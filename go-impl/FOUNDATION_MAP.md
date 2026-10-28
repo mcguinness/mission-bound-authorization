@@ -1,0 +1,59 @@
+# Frozen foundation map: C01–C11
+
+Inspection only, not executed TS tests, implemented Go capability or a conformance claim. Every reference below means commit `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, never current checkout source. Donor regressions supplement this map; they do not define reference completeness.
+
+## Exact source/test paths
+
+- S = `src/packages/mission-core/src/strict-json.ts` (`parseStrictJson`, decoded duplicate-name detection and complete-input check).
+- J = `src/packages/mission-core/src/canonicalize.ts` (`canonicalize`, UTF-16 ordering and binary64 serialization).
+- A = `src/packages/mission-core/src/anchors.ts` (`computeAnchor`, `verifyAnchor`, intent/authority/proposal helpers and typ constants).
+- AT = `src/packages/mission-core/test/anchors.test.ts` (JCS bytes, vectors, prefix refusal, duplicates and trailing input).
+- I = `src/services/authorization-server/src/kernel/intent.ts` (`validateMissionIntent`, private object validator, language/URI helpers; submission/evidence are separate functions).
+- T = `src/services/authorization-server/src/kernel/types.ts` (MissionIntent lines 13–33, states lines 85–113, MissionRecord from line 384 and referenced provenance types).
+- K = `src/services/authorization-server/src/kernel/kernel.ts` (approval, `insertRecord` line 774, `get` line 991 and derivation/expiry gates).
+- KT = `src/services/authorization-server/test/kernel.test.ts` (semantic intake, creation/provenance, time ceilings and lifecycle assertions).
+- ST = `src/services/authorization-server/test/submission-envelope.test.ts` (external envelope/evidence carriage, not bare semantic Intent).
+- AS = `src/services/authorization-server/src/kernel/authority-source.ts`; AST = `src/services/authorization-server/test/authority-source.test.ts` (source establishment/refusal and provenance).
+- D = `draft-mcguinness-oauth-mission.md` (named sections: Integrity Anchors, Canonicalization Rules, Mission Intent, Mission Record, Approval Event, Approval Basis, Authority Sources, Derivation Issuance Policy and Test Vectors; I-JSON requirements lines 2355–2375).
+
+Read any alias with `git show 0788b4dc:<exact-path>`. Numbers aid navigation, not substitutes for inspecting the complete relevant function and tests before implementation.
+
+## Capability-to-assertion schedule
+
+| Patch / dependency | Frozen behavior / test evidence | New Go acceptance and explicit limitation |
+|---|---|---|
+| C01 / C00 | S; AT `parseStrictJson` tests: duplicate names, nested duplicates, ordinary JSON, trailing input; D I-JSON before JCS | Complete-input, decoded duplicate, Unicode/noncharacter and finite binary64 refusal tests plus valid boundaries. TS S delegates string decoding to JSON.parse and numbers to Number: stricter malformed-input refusal is intentional, not malformed-input parity. |
+| C02 / C01 | J; AT `canonicalize (JCS)` byte fixtures and array-order test | Same canonical bytes for accepted JSON, UTF-16 key ordering, array/string preservation, negative zero/rounding boundaries. Typed Go containers, raw JSON and custom marshalers need new adapter tests; no corresponding arbitrary-Go-object TS contract. |
+| C03 / C02 | A; AT `vector 1 intent_hash`, `verifyAnchor round-trips and rejects unknown algorithm prefixes`; D Integrity Anchors | Complete envelope byte/hash fixture and compute/verify tests; issuer/type/value changes must fail against expected hash. Prefix refusal belongs here, not deferred to C04. Hash validity is not approval. |
+| C04 / C03 | AT vector 1 authority_hash, vector 3 intent_hash, Authority Set entry vector and reordered-entry assertion | Remaining exact byte/hash vectors mapped to names, deterministic sampled order/tamper invariants with fatal unexpected errors. No TS sampled property suite identified here; new properties supplement, never replace fixed vectors. Additional typ consumers stay in later inventoried profiles. |
+| C05 / C04 | T MissionIntent; I lines 450–552, `isAbsoluteUri`; KT `rejects missing required members and bad expires_at`, past-expiry tests lines 510/522 | Required members, bounded semantic wire decode and programmatic checks below, then commitment roundtrip. No accepted unsupported optional or unknown field. External Submission envelope is deferred, not redefined as bare Intent. |
+| C06 / C05 | I lines 527–535 and T task context members; KT MissionIntent validation group | Preserve absent versus present purpose/task_bounds/success_criteria through JSON and anchors; refuse null/wrong types/overbound arrays. Exhaustive presence/null/empty-array assertions are Go additions; not established by the narrow TS tests inspected. |
+| C07 / C06 | I lines 537–548; KT `rejects requested_derivation_limit below 1`; AT vector 3 | Accept only finite integral binary64 >=1 with exact optional preservation. Add overflow/fraction/zero/null and expanded-serialization size cases. Effective AS policy clamp is later approval behavior, not this client request. |
+| C08 / C07 | I language ABNF helper and lines 497–504; KT language test lines 71–119 and malformed Submission language test line 121 | Full syntactic BCP47 forms, duplicate variant/singleton refusal, case preservation, Unicode adversaries and changed commitment. No registry lookup or claim prose matches declared language. |
+| C09 / C08 | T record/state/provenance types; K insert/get; KT active creation line 392, direct basis line 546, frozen-context transitions line 599, expiry-clock line 790 | Explicitly untrusted direct/core DTO, flat JSON/null/presence/time fixtures and active/freshness predicates including equality. No transitions, IDs, authenticated approval, public accepted snapshot or complete-profile codec. |
+| C10 / C09 | T; K insertRecord expiry invariant lines 792–822; KT refusal tests lines 466/486 and effective expiry line 404; AS/AST provenance rules | Private complete direct/core consistency validator: required members, timestamps, provenance relations, ceilings, proposal/hash co-presence and anchor equality. Missing self-contained codec/refusal assertions must be added in Go. Source configuration/trust and atomic DB creation remain later runtime gates. |
+| C11 / C10 | K insert/get persisted JSON reconstruction; KT direct-basis store roundtrip line 546 and frozen-context line 599 | Only after C10 expose owned validated snapshots/JSON APIs, detached views/buffers, zero-value refusal and atomic replacement. These Go ownership tests are new; TS store roundtrip alone does not prove alias isolation. |
+
+## C05 required contract: inspect before sizing
+
+- `goal`: required nonempty string, at most 4096 UTF-16 code units (not Go byte/rune length). Preserve spelling for commitment.
+- `target_resources`: required array of 1–64 nonempty strings; each accepted by I's `new URL` absolute-URI check. Go URI parsing is not automatically equivalent; enumerate compatibility cases before implementation.
+- `expires_at`: required string; reference uses Date.parse and refuses `<= now` at admission. Preserve recorded spelling, inject admission time, and distinguish structural historical decoding from admitting a task now.
+- Closed semantic object; unknown members refused. Unsupported optional fields are temporarily refused until C06–C08, not silently discarded. A typed API must also prevent bypassing the same semantic checks.
+- I's bare semantic wire entry point bounds UTF-8 input at 65536 bytes before strict parsing. Programmatic validation is a separate Go entry point, not an invented TS API; decide and test its serialization/size contract explicitly. Do not conflate wire size with semantic validity or future submission-envelope bounds.
+- KT's required-member test is narrow, not a matrix proving every field/date/URI boundary. Add missing, null, type, cardinality, UTF-16, malformed-time, URI and boundary cases within C05; if complete work exceeds 400 changed lines, stop for a coherent resplit/exception before writing it.
+- D-02/D-03 are retained historical decisions, not fresh blanket approval of every Go Date.parse/URL difference. Reconcile their pinned records before C05 and document remaining differences; no silent normalization of committed strings.
+
+## Record acceptance dependencies and deferred gates
+
+1. C09 is representation only. Separate immutable approved-context members from mutable state/count/overlay observations. Map every DTO member and null/optional rule; unsupported profile fields must not become silently accepted data.
+2. C10 depends on all semantic members through C08 and C03 anchors. Validate recorded Intent structurally without rejecting a valid historical record solely because its expiry is now past. Check `created_at < expires_at <= intent.expires_at` and direct/core provenance and derivation consistency, not live approval authorization.
+3. C11 invokes the entire C10 gate before accepting any snapshot; no partially initialized public snapshot. Ownership and atomic replacement are separate observable Go guarantees, not implied by successful hash recomputation.
+4. D-05 keeps this scope direct/core. Parent/template/evidence/containment/discharge and other companion forms require later inventoried slices; refuse unsupported acceptance forms until implemented. Do not claim whole-MissionRecord parity from the subset.
+5. Reference source authority establishment, policy clamp, rechecking expiry at commit, state transitions, counters, stores and trust checks still require later implementation. A structurally consistent record or detached snapshot does not authenticate the approver or confer authority.
+
+## Open coverage and evidence limits
+
+- All Go foundation capabilities remain not-started; scenario IDs 0–14 remain not-started. This map is source-inspected only; no TS runner or integration deployment was executed for C00.
+- Strict Unicode/overflow, Go marshalers, exhaustive Intent boundaries, self-contained record validation and alias-isolation tests need explicit new Go assertions. Track them as gaps until those slices demonstrate them; do not inherit donor green status.
+- Full reference capability inventory/Phase 0 closure and D-01 acceptance remain open. Later profiles, canonicalDigest and additional typ consumers must be inventoried before their stages; this foundation schedule does not exclude them from the final port.
