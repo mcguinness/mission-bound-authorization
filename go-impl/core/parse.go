@@ -1,0 +1,58 @@
+// Package core provides the JSON input boundary for Mission commitments.
+package core
+
+import (
+	"encoding/json/v2"
+	"fmt"
+)
+
+// ParseStrict decodes exactly one JSON value, allowing surrounding whitespace.
+// It rejects duplicate decoded member names, invalid UTF-8, unpaired surrogates,
+// Unicode noncharacters and binary64 overflow. Valid U+FFFD is preserved.
+// Values are nil, bool, string, float64, []any, or map[string]any. Numbers use
+// binary64 precision, including rounding large integers and underflow to zero.
+// It does not validate a Mission schema, preserve wire bytes, or grant authority.
+// Callers impose their own wire-size bounds before parsing.
+// See the OAuth binding's Integrity Anchors and Canonicalization Rules.
+//
+// @spec mission#canonicalization
+// @spec mission#integrity-anchors
+func ParseStrict(data []byte) (any, error) {
+	var value any
+	if err := json.Unmarshal(data, &value); err != nil {
+		return nil, err
+	}
+	if err := rejectNoncharacters(value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// RFC 7493 section 2.1 excludes noncharacters, which json/v2 accepts.
+// Only values decoded by Unmarshal into any reach this helper.
+func rejectNoncharacters(value any) error {
+	switch v := value.(type) {
+	case string:
+		for _, r := range v {
+			if r >= 0xFDD0 && r <= 0xFDEF || r&0xFFFE == 0xFFFE {
+				return fmt.Errorf("JSON string contains Unicode noncharacter U+%04X", r)
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if err := rejectNoncharacters(item); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for name, item := range v {
+			if err := rejectNoncharacters(name); err != nil {
+				return err
+			}
+			if err := rejectNoncharacters(item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

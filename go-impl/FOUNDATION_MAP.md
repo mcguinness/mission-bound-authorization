@@ -54,6 +54,6 @@ Read any alias with `git show 0788b4dc:<exact-path>`. Numbers aid navigation, no
 
 ## Open coverage and evidence limits
 
-- All Go foundation capabilities remain not-started; scenario IDs 0–14 remain not-started. This map is source-inspected only; no TS runner or integration deployment was executed for C00.
+- Implementation status lives in PROGRESS.md; this map describes acceptance and evidence sources, not inherited completion. Scenario IDs 0–14 remain not-started. No TS runner or integration deployment was executed for the foundation map.
 - Strict Unicode/overflow, Go marshalers, exhaustive Intent boundaries, self-contained record validation and alias-isolation tests need explicit new Go assertions. Track them as gaps until those slices demonstrate them; do not inherit donor green status.
 - Full reference capability inventory/Phase 0 closure and D-01 acceptance remain open. Later profiles, canonicalDigest and additional typ consumers must be inventoried before their stages; this foundation schedule does not exclude them from the final port.

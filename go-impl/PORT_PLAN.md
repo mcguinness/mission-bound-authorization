@@ -1,6 +1,6 @@
 # Go port: clean, learning-oriented reconstruction
 
-C00 setup is authorized and prepared for review; no Go implementation exists on this branch. This plan supersedes the abandoned R00–R10 reconstruction, not the full-port destination.
+This plan supersedes the abandoned R00–R10 reconstruction, not the full-port destination. The branch starts with documentation only; current implementation and review status live in PROGRESS.md.
 
 ## Independent pins
 
@@ -42,7 +42,7 @@ Build the complete Go reimplementation of the frozen reference, not just the hea
 
 ## Initial sequence
 
-C01–C11 are not-started. Old R IDs are retired, not renumbered successes. Estimates include tests and progress. See FOUNDATION_MAP.md for exact frozen inputs and explicit gaps.
+Old R IDs are retired, not renumbered successes. Estimates include tests and progress. See PROGRESS.md for active status and FOUNDATION_MAP.md for exact frozen inputs and explicit gaps.
 
 | Patch | Learning question / delivered boundary | Acceptance / estimate |
 |---|---|---|
@@ -79,4 +79,4 @@ Phase 0 inventory closure and D-01 acceptance remain open. Preserve D-02/D-03 de
 
 ## Current stop
 
-C00 only. Present exact base/ancestry, complete doc-only file set and measured patch size for review. No code, commit or C01 implementation until separately authorized.
+Stop after the single authorized slice. Present its full patch against the prior accepted checkpoint, cumulative history and verification; commit and advance only with authorization. The next slice is recorded in PROGRESS.md.
