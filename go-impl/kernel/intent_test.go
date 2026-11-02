@@ -15,7 +15,10 @@ import (
 var intentNow = time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
 
 func minimalIntent() MissionIntent {
-	return MissionIntent{"Pay Acme invoices for Q3", []string{"https://erp.example.com"}, "2027-01-01T00:00:00Z"}
+	return MissionIntent{
+		Goal: "Pay Acme invoices for Q3", TargetResources: []string{"https://erp.example.com"},
+		ExpiresAt: "2027-01-01T00:00:00Z",
+	}
 }
 
 func encodeIntent(t *testing.T, value any) []byte {

@@ -16,7 +16,7 @@ import (
 // MissionIntent is semantic task context, not the external Submission envelope.
 // Keeping it separate from approved authority prevents "pay invoices" prose
 // from being mistaken for permission to execute a payment.
-// Only required fields are supported; optional members are refused until added.
+// Required fields and optional task context are supported; other members are refused.
 // Validate after mutation. This mutable value is not an approved snapshot.
 //
 // @spec mission#mission-intent
@@ -30,6 +30,20 @@ type MissionIntent struct {
 	// ExpiresAt is the client's requested lifetime ceiling; approval may shorten it.
 	// Preserve its spelling because rewriting an equivalent time changes intent_hash.
 	ExpiresAt string `json:"expires_at"`
+	// TaskBounds are prose for disclosure and audit, not enforced constraints.
+	// "Never pay more than $500" does not enforce a payment limit;
+	// enforcement requires approved structured authority and a runtime check.
+	// Absence and an explicit empty value are different submitted documents.
+	// Preserve that distinction: intent_hash commits to content, not our
+	// interpretation that two requests mean roughly the same thing.
+	// Pointers with omitzero omit nil without discarding present empty values.
+	TaskBounds *[]string `json:"task_bounds,omitzero"`
+	// SuccessCriteria describe completion to a human, never authorize an action.
+	SuccessCriteria *[]string `json:"success_criteria,omitzero"`
+	// Purpose is a configured-mapping lookup key, not permission. It is inert
+	// after approval. The draft calls this a URI; the frozen validator accepts
+	// any string, so this reference-compatible parser does not check URI syntax.
+	Purpose *string `json:"purpose,omitzero"`
 }
 
 const maxIntentBytes = 65536
@@ -49,8 +63,35 @@ func ParseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
 }
 
 func parseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
-	if _, err := core.ParseStrict(data); err != nil {
+	value, err := core.ParseStrict(data)
+	if err != nil {
 		return MissionIntent{}, err
+	}
+	obj, ok := value.(map[string]any)
+	if !ok {
+		return MissionIntent{}, fmt.Errorf("intent must be a JSON object")
+	}
+	// Validate presence and element types before decoding can turn null into
+	// a nil pointer or an empty string, changing what the client committed to.
+	if v, present := obj["purpose"]; present {
+		if _, ok := v.(string); !ok {
+			return MissionIntent{}, fmt.Errorf("purpose must be a string")
+		}
+	}
+	for _, name := range []string{"task_bounds", "success_criteria"} {
+		v, present := obj[name]
+		if !present {
+			continue
+		}
+		items, ok := v.([]any)
+		if !ok || len(items) > 64 {
+			return MissionIntent{}, fmt.Errorf("%s must be an array of at most 64 strings", name)
+		}
+		for _, item := range items {
+			if _, ok := item.(string); !ok {
+				return MissionIntent{}, fmt.Errorf("%s must contain only strings", name)
+			}
+		}
 	}
 	var intent MissionIntent
 	// Dropping an unknown member could commit a different task than the client sent.
