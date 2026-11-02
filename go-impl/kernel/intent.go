@@ -17,7 +17,7 @@ import (
 // MissionIntent is semantic task context, not the external Submission envelope.
 // Keeping it separate from approved authority prevents "pay invoices" prose
 // from being mistaken for permission to execute a payment.
-// Only language metadata remains unsupported among the core Intent members.
+// Core semantic members are supported; unknown members remain refused.
 // Validate after mutation. This mutable value is not an approved snapshot.
 //
 // @spec mission#mission-intent
@@ -25,6 +25,10 @@ type MissionIntent struct {
 	// Goal is shown to the approver, not interpreted as executable permission.
 	// Its 4096-unit UTF-16 limit matches the TS reference, including emoji.
 	Goal string `json:"goal"`
+	// GoalLang declares the language of task prose for rendering, not authority.
+	// Syntax validation proves neither that prose uses this language nor that a
+	// tag is registered. Preserve spelling: even casing is committed by intent_hash.
+	GoalLang *string `json:"goal_lang,omitzero"`
 	// TargetResources limits which resources the client requests for the task;
 	// naming the ERP here does not grant access to it or select a token audience.
 	TargetResources []string `json:"target_resources"`
@@ -109,6 +113,12 @@ func parseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
 			return MissionIntent{}, fmt.Errorf("requested_derivation_limit must be an integer >= 1")
 		}
 	}
+	if v, present := obj["goal_lang"]; present {
+		tag, ok := v.(string)
+		if !ok || !wellFormedLanguageTag(tag) {
+			return MissionIntent{}, fmt.Errorf("goal_lang must be a well-formed BCP47 language tag")
+		}
+	}
 	var intent MissionIntent
 	// Dropping an unknown member could commit a different task than the client sent.
 	if err := json.Unmarshal(data, &intent, json.RejectUnknownMembers(true)); err != nil {
@@ -133,6 +143,61 @@ func (m MissionIntent) Validate(now time.Time) error {
 	}
 	_, err = parseMissionIntent(data, now)
 	return err
+}
+
+// RFC5646 section 2.1: privateuse or language/extlang, script, region,
+// variants, extensions and privateuse suffix. Uniqueness is checked separately.
+var languageTagSyntax = regexp.MustCompile(`^(x(-[a-z0-9]{1,8})+|` +
+	`([a-z]{2,3}(-[a-z]{3}){0,3}|[a-z]{4}|[a-z]{5,8})` +
+	`(-[a-z]{4})?(-([a-z]{2}|[0-9]{3}))?` +
+	`(-([a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*` +
+	`(-[0-9a-wy-z](-[a-z0-9]{2,8})+)*(-x(-[a-z0-9]{1,8})+)?)$`)
+
+// @spec mission#mission-intent
+func wellFormedLanguageTag(tag string) bool {
+	// Approved deviation: reject non-ASCII before case folding, so Kelvin signs
+	// cannot become ASCII k as in the frozen TS helper. Never rewrite the field.
+	for i := range len(tag) {
+		if tag[i] >= 128 {
+			return false
+		}
+	}
+	lower := strings.ToLower(tag)
+	// RFC5646's fixed grandfathered list is accepted without registry lookups
+	// or replacement with preferred tags, which would change committed content.
+	switch lower {
+	case "en-gb-oed", "i-ami", "i-bnn", "i-default", "i-enochian", "i-hak",
+		"i-klingon", "i-lux", "i-mingo", "i-navajo", "i-pwn", "i-tao", "i-tay",
+		"i-tsu", "sgn-be-fr", "sgn-be-nl", "sgn-ch-de", "art-lojban", "cel-gaulish",
+		"no-bok", "no-nyn", "zh-guoyu", "zh-hakka", "zh-min", "zh-min-nan", "zh-xiang":
+		return true
+	}
+	if !languageTagSyntax.MatchString(lower) {
+		return false
+	}
+	if strings.HasPrefix(lower, "x-") {
+		return true
+	}
+	variants, singletons := map[string]bool{}, map[string]bool{}
+	inExtension := false
+	for _, sub := range strings.Split(lower, "-")[1:] {
+		if sub == "x" {
+			break // Private-use content has no variant/singleton uniqueness rule.
+		}
+		if len(sub) == 1 {
+			if singletons[sub] {
+				return false
+			}
+			singletons[sub] = true
+			inExtension = true
+		} else if !inExtension && (len(sub) >= 5 || len(sub) == 4 && sub[0] >= '0' && sub[0] <= '9') {
+			if variants[sub] {
+				return false
+			}
+			variants[sub] = true
+		}
+	}
+	return true
 }
 
 // time.Parse alone accepts comma fractions and some non-RFC3339 widths/ranges.
