@@ -30,6 +30,7 @@ Build the complete Go reimplementation of the frozen reference, not just the hea
 
 - One runnable capability, its trust-boundary tests and a short progress update per patch. No inherited scaffolding just to remove it later.
 - Before writing code, state the question, exact pinned reading, supported/refused/deferred inputs, observable acceptance, file scope and estimated additions plus deletions.
+- Keep domain validation on concrete Go fields, not dynamic JSON maps or string-key dispatch. Opaque JSON belongs only at documented extension boundaries. Comment new types/fields and explain commitment, presence and trust distinctions at the relevant checks.
 - Target 100–300 changed lines; hard ceiling 400, including tests, fixtures, documentation, generated/new/untracked files and deletions. Provisional estimates below are not exceptions.
 - If a complete safe capability will not fit, stop before implementation and propose a coherent split or request an explicit exception. Never omit validation, negative tests or required behavior to meet a line target.
 - Measure the entire patch from the last approved checkpoint, not the last edit. Review the combined tracked/staged delta to that checkpoint plus complete untracked files; count actual additions plus deletions for that same file set. Ordinary working-tree numstat misses new files. Reject binaries unless separately approved.
@@ -56,10 +57,14 @@ Old R IDs are retired, not renumbered successes. Estimates include tests and pro
 | C07 | What ceiling is the client requesting? | Requested derivation limit, finite integral binary64 rules and size-expansion regression; transport admission distinct from semantics. 160–280 lines. |
 | C08 | What does language metadata establish? | goal_lang with complete syntax/Unicode checks; metadata is not authority. 120–240 lines. |
 | C09 | Which facts were approved versus observed? | Untrusted record DTO/wire/null/time semantics and state/freshness predicates, including expiry equality. No snapshot approval claim, ID stub or transitions. 220–340 lines. |
-| C10 | Is a record consistent with its commitments? | Private complete validator, provenance, ceiling, required-member and hash-refusal tests; no accepted-snapshot API yet. 280–400 lines; mandatory preflight sizing. |
+| C10a | How can typed Intent decoding preserve omission without accepting null? | Repair C05–C08 decoding using MissionIntent as the schema, typed null-refusal hooks, named-field semantic checks and explanatory comments; retain every existing boundary/commitment assertion. No record acceptance. 250–350 lines. |
+| C10b | How does a typed record retain required, nullable and optional wire facts? | Typed direct/core wire boundary and inventoried authority-entry representation; comment fields and distinguish omitted/null/empty inputs. Inventory frozen authority variants before choosing their types; no map-based schema validator or accepted snapshot. 300–400 lines; mandatory preflight sizing/resplit if needed. |
+| C10c | Is the decoded record consistent with its commitments? | Complete PRIVATE validator over C10b's typed result: historical Intent/time, provenance/source, ceilings, proposal/hash pairing and all anchor equality/refusal tests. Untrusted decoding alone is not acceptance. 250–400 lines; mandatory preflight sizing. |
 | C11 | How does an accepted snapshot prevent aliasing? | Owned state, detached views/buffers, JSON integration, zero-value refusal and atomic replacement tests. Consistency is not authenticated approval. 220–360 lines. |
 
 C01–C04 build the former core foundation, not merely its migration. C05–C08 map to P1a-01/INT-01–04; C09–C11 to P1a-02/MOD-01 and the inspected state/expiry subset of MOD-02. No identifiers, lifecycle, storage or issuance hidden in record slices. Preserve the Acme inputs across slices. Neither C05 nor C10 may expose partially validated trusted APIs to fit the ceiling.
+
+C10 was split into C10a–C10c after the learner rejected the uncommitted map-driven validator and approved a typed, commented repair. C10a repairs Intent first; C10b remains an untrusted wire boundary; C11 must wait for the entire C10c consistency gate. Review and commit each slice separately.
 
 ## Remaining port: full scope, planned just in time
 
