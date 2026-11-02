@@ -4,6 +4,7 @@ package kernel
 import (
 	"encoding/json/v2"
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
 	"strings"
@@ -16,7 +17,7 @@ import (
 // MissionIntent is semantic task context, not the external Submission envelope.
 // Keeping it separate from approved authority prevents "pay invoices" prose
 // from being mistaken for permission to execute a payment.
-// Required fields and optional task context are supported; other members are refused.
+// Only language metadata remains unsupported among the core Intent members.
 // Validate after mutation. This mutable value is not an approved snapshot.
 //
 // @spec mission#mission-intent
@@ -44,6 +45,13 @@ type MissionIntent struct {
 	// after approval. The draft calls this a URI; the frozen validator accepts
 	// any string, so this reference-compatible parser does not check URI syntax.
 	Purpose *string `json:"purpose,omitzero"`
+	// RequestedDerivationLimit asks for a ceiling on successful credential
+	// issuance operations, not API calls or individual tokens returned.
+	// Asking for ten does not authorize ten: approval establishes an AS-clamped
+	// effective limit. Counters and issuance enforcement belong to later steps.
+	// Binary64 matches the reference: large integers may round before validation;
+	// nil preserves omission, which requests no ceiling rather than zero.
+	RequestedDerivationLimit *float64 `json:"requested_derivation_limit,omitzero"`
 }
 
 const maxIntentBytes = 65536
@@ -91,6 +99,14 @@ func parseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
 			if _, ok := item.(string); !ok {
 				return MissionIntent{}, fmt.Errorf("%s must contain only strings", name)
 			}
+		}
+	}
+	// ParseStrict already requires finite binary64. Check integrality without
+	// imposing Go integer bounds that would reject valid reference requests.
+	if v, present := obj["requested_derivation_limit"]; present {
+		n, ok := v.(float64)
+		if !ok || n < 1 || math.Trunc(n) != n {
+			return MissionIntent{}, fmt.Errorf("requested_derivation_limit must be an integer >= 1")
 		}
 	}
 	var intent MissionIntent
