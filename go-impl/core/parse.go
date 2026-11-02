@@ -7,6 +7,8 @@ import (
 )
 
 // ParseStrict decodes exactly one JSON value, allowing surrounding whitespace.
+// Reject ambiguous input before a map can lose information: {"a":1,"a":2}
+// must not become whichever value one decoder happens to retain.
 // It rejects duplicate decoded member names, invalid UTF-8, unpaired surrogates,
 // Unicode noncharacters and binary64 overflow. Valid U+FFFD is preserved.
 // Values are nil, bool, string, float64, []any, or map[string]any. Numbers use

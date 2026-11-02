@@ -1,0 +1,105 @@
+// Package kernel models Mission task context; validation alone grants no authority.
+package kernel
+
+import (
+	"encoding/json/v2"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf16"
+
+	"mission-bound-authorization/core"
+)
+
+// MissionIntent is semantic task context, not the external Submission envelope.
+// Keeping it separate from approved authority prevents "pay invoices" prose
+// from being mistaken for permission to execute a payment.
+// Only required fields are supported; optional members are refused until added.
+// Validate after mutation. This mutable value is not an approved snapshot.
+//
+// @spec mission#mission-intent
+type MissionIntent struct {
+	// Goal is shown to the approver, not interpreted as executable permission.
+	// Its 4096-unit UTF-16 limit matches the TS reference, including emoji.
+	Goal string `json:"goal"`
+	// TargetResources limits which resources the client requests for the task;
+	// naming the ERP here does not grant access to it or select a token audience.
+	TargetResources []string `json:"target_resources"`
+	// ExpiresAt is the client's requested lifetime ceiling; approval may shorten it.
+	// Preserve its spelling because rewriting an equivalent time changes intent_hash.
+	ExpiresAt string `json:"expires_at"`
+}
+
+const maxIntentBytes = 65536
+
+// ParseMissionIntent validates external semantic JSON at the supplied intake time.
+// Check the byte bound before decoding to bound work on untrusted submissions;
+// inject now so admission checks agree on when the requested lifetime runs out.
+// It is not a PAR/Submission-envelope endpoint, approval or authority derivation.
+//
+// @spec mission#mission-intent
+// @spec mission#submission-via-par
+func ParseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
+	if len(data) > maxIntentBytes {
+		return MissionIntent{}, fmt.Errorf("intent exceeds %d bytes", maxIntentBytes)
+	}
+	return parseMissionIntent(data, now)
+}
+
+func parseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
+	if _, err := core.ParseStrict(data); err != nil {
+		return MissionIntent{}, err
+	}
+	var intent MissionIntent
+	// Dropping an unknown member could commit a different task than the client sent.
+	if err := json.Unmarshal(data, &intent, json.RejectUnknownMembers(true)); err != nil {
+		return MissionIntent{}, err
+	}
+	if err := intent.validate(now); err != nil {
+		return MissionIntent{}, err
+	}
+	return intent, nil
+}
+
+// Validate applies the same time-sensitive semantic rules to programmatic values.
+// Going through the wire representation also catches invalid Unicode that Go
+// strings can hold, so constructing a struct cannot bypass the JSON safety gate.
+// The transport byte bound belongs to ParseMissionIntent, not this method:
+// a large internal value can be valid without being admissible as a submission.
+// No validation result authenticates a caller or grants authority.
+func (m MissionIntent) Validate(now time.Time) error {
+	data, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = parseMissionIntent(data, now)
+	return err
+}
+
+// time.Parse alone accepts comma fractions and some non-RFC3339 widths/ranges.
+var intentExpiry = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
+
+func (m MissionIntent) validate(now time.Time) error {
+	if n := len(utf16.Encode([]rune(m.Goal))); n == 0 || n > 4096 {
+		return fmt.Errorf("goal must contain 1–4096 UTF-16 code units")
+	}
+	if len(m.TargetResources) == 0 || len(m.TargetResources) > 64 {
+		return fmt.Errorf("target_resources must contain 1–64 strings")
+	}
+	for _, resource := range m.TargetResources {
+		u, err := url.Parse(resource)
+		if err != nil || !u.IsAbs() || (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() == "" {
+			return fmt.Errorf("target_resources contains an invalid absolute URI")
+		}
+	}
+	if !intentExpiry.MatchString(m.ExpiresAt) {
+		return fmt.Errorf("expires_at must be an RFC3339 date-time")
+	}
+	expiry, err := time.Parse(time.RFC3339Nano, strings.ToUpper(m.ExpiresAt))
+	if err != nil || !expiry.After(now) {
+		return fmt.Errorf("expires_at must be a valid RFC3339 date-time strictly after intake")
+	}
+	return nil
+}

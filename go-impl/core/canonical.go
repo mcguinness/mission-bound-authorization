@@ -6,8 +6,10 @@ import (
 )
 
 // CanonicalizeJSON returns the RFC 8785 (JCS) serialization of value.
-// Object keys sort by UTF-16 code units; array order and string data (including
-// URI spelling) are preserved. Numbers round to binary64 before serialization.
+// Two parties must hash the same bytes even if their JSON object members arrived
+// in different orders. JCS sorts names by UTF-16 units and rounds numbers to
+// binary64; it preserves array order and strings (including URI spelling), since
+// changing those would change the committed data rather than just its encoding.
 //
 // Inputs use json/v2.Marshal semantics: struct tags and custom marshalers apply,
 // []byte encodes base64 data, and nil maps/slices encode empty objects/arrays.
@@ -24,7 +26,8 @@ func CanonicalizeJSON(value any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Canonicalize saturates overflowing numbers, so validate before it can do so.
+	// Without prevalidation, Canonicalize turns 1e309 into the largest finite
+	// number: we would commit a substituted value instead of refusing overflow.
 	if _, err := ParseStrict(raw); err != nil {
 		return "", err
 	}
