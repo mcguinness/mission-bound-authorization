@@ -75,53 +75,19 @@ func ParseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
 }
 
 func parseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
-	value, err := core.ParseStrict(data)
-	if err != nil {
+	// The generic core gate checks I-JSON, not the Intent schema. Its decoded
+	// value is deliberately unused: struct fields below own the domain types.
+	if _, err := core.ParseStrict(data); err != nil {
 		return MissionIntent{}, err
 	}
-	obj, ok := value.(map[string]any)
-	if !ok {
-		return MissionIntent{}, fmt.Errorf("intent must be a JSON object")
-	}
-	// Validate presence and element types before decoding can turn null into
-	// a nil pointer or an empty string, changing what the client committed to.
-	if v, present := obj["purpose"]; present {
-		if _, ok := v.(string); !ok {
-			return MissionIntent{}, fmt.Errorf("purpose must be a string")
-		}
-	}
-	for _, name := range []string{"task_bounds", "success_criteria"} {
-		v, present := obj[name]
-		if !present {
-			continue
-		}
-		items, ok := v.([]any)
-		if !ok || len(items) > 64 {
-			return MissionIntent{}, fmt.Errorf("%s must be an array of at most 64 strings", name)
-		}
-		for _, item := range items {
-			if _, ok := item.(string); !ok {
-				return MissionIntent{}, fmt.Errorf("%s must contain only strings", name)
-			}
-		}
-	}
-	// ParseStrict already requires finite binary64. Check integrality without
-	// imposing Go integer bounds that would reject valid reference requests.
-	if v, present := obj["requested_derivation_limit"]; present {
-		n, ok := v.(float64)
-		if !ok || n < 1 || math.Trunc(n) != n {
-			return MissionIntent{}, fmt.Errorf("requested_derivation_limit must be an integer >= 1")
-		}
-	}
-	if v, present := obj["goal_lang"]; present {
-		tag, ok := v.(string)
-		if !ok || !wellFormedLanguageTag(tag) {
-			return MissionIntent{}, fmt.Errorf("goal_lang must be a well-formed BCP47 language tag")
-		}
-	}
 	var intent MissionIntent
-	// Dropping an unknown member could commit a different task than the client sent.
-	if err := json.Unmarshal(data, &intent, json.RejectUnknownMembers(true)); err != nil {
+	// Keep the schema in MissionIntent's tags. Typed hooks reject null before
+	// it can become omission or empty prose; unknown members cannot disappear
+	// because dropping one could change the task covered by intent_hash.
+	if err := json.Unmarshal(data, &intent,
+		json.RejectUnknownMembers(true),
+		json.WithUnmarshalers(intentJSONUnmarshalers),
+	); err != nil {
 		return MissionIntent{}, err
 	}
 	if err := intent.validate(now); err != nil {
@@ -204,6 +170,22 @@ func wellFormedLanguageTag(tag string) bool {
 var intentExpiry = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
 
 func (m MissionIntent) validate(now time.Time) error {
+	// Disclosure metadata is checked as submitted, never normalized or used
+	// as permission. Empty prose entries are valid; JSON null entries are not.
+	if m.GoalLang != nil && !wellFormedLanguageTag(*m.GoalLang) {
+		return fmt.Errorf("goal_lang must be a well-formed BCP47 language tag")
+	}
+	if m.TaskBounds != nil && len(*m.TaskBounds) > 64 {
+		return fmt.Errorf("task_bounds must contain at most 64 strings")
+	}
+	if m.SuccessCriteria != nil && len(*m.SuccessCriteria) > 64 {
+		return fmt.Errorf("success_criteria must contain at most 64 strings")
+	}
+	// ParseStrict has already established finite binary64. Integrality here
+	// must not impose a Go integer-width ceiling on the client's request.
+	if n := m.RequestedDerivationLimit; n != nil && (*n < 1 || math.Trunc(*n) != *n) {
+		return fmt.Errorf("requested_derivation_limit must be an integer >= 1")
+	}
 	if n := len(utf16.Encode([]rune(m.Goal))); n == 0 || n > 4096 {
 		return fmt.Errorf("goal must contain 1–4096 UTF-16 code units")
 	}
