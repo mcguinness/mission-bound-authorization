@@ -1,4 +1,14 @@
-// Package core provides the JSON input boundary for Mission commitments.
+// Package core provides strict JSON, canonicalization and integrity commitments
+// for Mission data. It does not validate Mission schemas or establish approval.
+//
+// Use [ComputeAnchor] with a domain such as [TypeIntent], the issuer and a typed
+// value. [VerifyAnchor] compares that value with an expected commitment obtained
+// from a trusted source; matching a caller-supplied hash is not authentication.
+//
+// [ParseStrict] and [CanonicalizeJSON] are lower-level operations for consumers
+// that need generic JSON handling. External JSON must pass the strict boundary
+// before ordinary decoding can discard duplicate members or other invalid input.
+// Callers bound input size; schema validation belongs to the consuming package.
 package core
 
 import (

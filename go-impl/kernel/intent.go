@@ -1,4 +1,24 @@
-// Package kernel models Mission task context; validation alone grants no authority.
+// Package kernel models Mission task context and untrusted record representations.
+// Validation alone grants no authority.
+//
+// # Task intake
+//
+// Start with [ParseMissionIntent] for external semantic JSON, supplying the intake
+// time explicitly. For programmatically constructed or mutated [MissionIntent]
+// values, call [MissionIntent.Validate]. Both check admission at that time, not
+// historical record consistency, approval or permission to execute.
+//
+// # Commitments
+//
+// Pass the validated Intent to core.ComputeAnchor with core.TypeIntent and the
+// issuer. core.VerifyAnchor compares against an expected commitment obtained
+// from a trusted source. Neither operation authenticates approval.
+//
+// # Records
+//
+// [MissionRecord] and its authority/provenance types are mutable, untrusted wire
+// representations. They have no public acceptance path yet. Direct JSON decoding
+// and the state/expiry predicates do not establish consistency or ownership.
 package kernel
 
 import (
@@ -111,6 +131,45 @@ func (m MissionIntent) Validate(now time.Time) error {
 	return err
 }
 
+func (m MissionIntent) validate(now time.Time) error {
+	// Disclosure metadata is checked as submitted, never normalized or used
+	// as permission. Empty prose entries are valid; JSON null entries are not.
+	if m.GoalLang != nil && !wellFormedLanguageTag(*m.GoalLang) {
+		return fmt.Errorf("goal_lang must be a well-formed BCP47 language tag")
+	}
+	if m.TaskBounds != nil && len(*m.TaskBounds) > 64 {
+		return fmt.Errorf("task_bounds must contain at most 64 strings")
+	}
+	if m.SuccessCriteria != nil && len(*m.SuccessCriteria) > 64 {
+		return fmt.Errorf("success_criteria must contain at most 64 strings")
+	}
+	// ParseStrict has already established finite binary64. Integrality here
+	// must not impose a Go integer-width ceiling on the client's request.
+	if n := m.RequestedDerivationLimit; n != nil && (*n < 1 || math.Trunc(*n) != *n) {
+		return fmt.Errorf("requested_derivation_limit must be an integer >= 1")
+	}
+	if n := len(utf16.Encode([]rune(m.Goal))); n == 0 || n > 4096 {
+		return fmt.Errorf("goal must contain 1–4096 UTF-16 code units")
+	}
+	if len(m.TargetResources) == 0 || len(m.TargetResources) > 64 {
+		return fmt.Errorf("target_resources must contain 1–64 strings")
+	}
+	for _, resource := range m.TargetResources {
+		u, err := url.Parse(resource)
+		if err != nil || !u.IsAbs() || (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() == "" {
+			return fmt.Errorf("target_resources contains an invalid absolute URI")
+		}
+	}
+	if !intentExpiry.MatchString(m.ExpiresAt) {
+		return fmt.Errorf("expires_at must be an RFC3339 date-time")
+	}
+	expiry, err := time.Parse(time.RFC3339Nano, strings.ToUpper(m.ExpiresAt))
+	if err != nil || !expiry.After(now) {
+		return fmt.Errorf("expires_at must be a valid RFC3339 date-time strictly after intake")
+	}
+	return nil
+}
+
 // RFC5646 section 2.1: privateuse or language/extlang, script, region,
 // variants, extensions and privateuse suffix. Uniqueness is checked separately.
 var languageTagSyntax = regexp.MustCompile(`^(x(-[a-z0-9]{1,8})+|` +
@@ -168,42 +227,3 @@ func wellFormedLanguageTag(tag string) bool {
 
 // time.Parse alone accepts comma fractions and some non-RFC3339 widths/ranges.
 var intentExpiry = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
-
-func (m MissionIntent) validate(now time.Time) error {
-	// Disclosure metadata is checked as submitted, never normalized or used
-	// as permission. Empty prose entries are valid; JSON null entries are not.
-	if m.GoalLang != nil && !wellFormedLanguageTag(*m.GoalLang) {
-		return fmt.Errorf("goal_lang must be a well-formed BCP47 language tag")
-	}
-	if m.TaskBounds != nil && len(*m.TaskBounds) > 64 {
-		return fmt.Errorf("task_bounds must contain at most 64 strings")
-	}
-	if m.SuccessCriteria != nil && len(*m.SuccessCriteria) > 64 {
-		return fmt.Errorf("success_criteria must contain at most 64 strings")
-	}
-	// ParseStrict has already established finite binary64. Integrality here
-	// must not impose a Go integer-width ceiling on the client's request.
-	if n := m.RequestedDerivationLimit; n != nil && (*n < 1 || math.Trunc(*n) != *n) {
-		return fmt.Errorf("requested_derivation_limit must be an integer >= 1")
-	}
-	if n := len(utf16.Encode([]rune(m.Goal))); n == 0 || n > 4096 {
-		return fmt.Errorf("goal must contain 1–4096 UTF-16 code units")
-	}
-	if len(m.TargetResources) == 0 || len(m.TargetResources) > 64 {
-		return fmt.Errorf("target_resources must contain 1–64 strings")
-	}
-	for _, resource := range m.TargetResources {
-		u, err := url.Parse(resource)
-		if err != nil || !u.IsAbs() || (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() == "" {
-			return fmt.Errorf("target_resources contains an invalid absolute URI")
-		}
-	}
-	if !intentExpiry.MatchString(m.ExpiresAt) {
-		return fmt.Errorf("expires_at must be an RFC3339 date-time")
-	}
-	expiry, err := time.Parse(time.RFC3339Nano, strings.ToUpper(m.ExpiresAt))
-	if err != nil || !expiry.After(now) {
-		return fmt.Errorf("expires_at must be a valid RFC3339 date-time strictly after intake")
-	}
-	return nil
-}

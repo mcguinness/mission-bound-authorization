@@ -5,79 +5,16 @@ import (
 	"time"
 )
 
-// MissionState names the frozen reference's core and companion states.
-// Declaring a companion state implements neither its profile nor transitions.
-type MissionState string
-
-const (
-	StateActive     MissionState = "active"
-	StateSuspended  MissionState = "suspended"
-	StateRevoked    MissionState = "revoked"
-	StateExpired    MissionState = "expired"
-	StateCompleted  MissionState = "completed"
-	StateSuperseded MissionState = "superseded"
-	StateCascaded   MissionState = "cascaded"
-)
-
-// Active checks only the state whitelist. Unknown values fail closed; an active
-// label alone proves neither freshness, record validity nor permission to issue.
-func (s MissionState) Active() bool { return s == StateActive }
-
-// Identity is an asserted issuer/subject pair, not proof of authentication.
-// Sub is scoped by Iss: "bob" from two issuers need not identify the same person.
-type Identity struct {
-	// Iss identifies the authority that assigned the subject identifier.
-	Iss string `json:"iss"`
-	// Sub identifies a person or workload within that issuer's namespace.
-	Sub string `json:"sub"`
-}
-
-// DirectApprovalBasis records a human approving this Mission itself, rather than
-// activation under earlier template/parent consent. For Alice's invoice task,
-// Bob is both the consenting principal and the actor who activates the Mission.
-// The event/root links explain which approval this claims; they are not proof.
-// A template could reuse Bob's consent but be activated by a client instead;
-// keeping the roles separate distinguishes that from Bob approving this task.
-// C10 will check their consistency with the enclosing record, not authenticate Bob.
-type DirectApprovalBasis struct {
-	// Type must be "direct" for this shape; it is a discriminator, not a role.
-	Type string `json:"type"`
-	// ConsentPrincipal is who consented, matching the record's Approver (Bob).
-	ConsentPrincipal Identity `json:"consent_principal"`
-	// Activation identifies the event that created this particular Mission.
-	Activation ApprovalActivation `json:"activation"`
-	// ActivationActor is also Bob for direct approval; other bases may differ.
-	ActivationActor Identity `json:"activation_actor"`
-	// RootCommitment is this record's AuthorityHash: what Bob consented to.
-	RootCommitment string `json:"root_commitment"`
-}
-
-// ApprovalActivation names the issuer's recorded approval event, not proof of it.
-type ApprovalActivation struct {
-	// ApprovalEventID matches the enclosing record's event ID, not its Mission ID.
-	ApprovalEventID string `json:"approval_event_id"`
-}
-
-// AuthoritySource records whose authority approval draws on, outside the anchors.
-// Policy is required for organizational authority only; no trusted policy lookup
-// or source/type consistency validation is performed by this representation.
-type AuthoritySource struct {
-	// Type is user_delegated, service_owned or organizational: whose authority,
-	// not which person clicked approve or which OAuth client will execute.
-	Type string `json:"type"`
-	// Policy pins the governed policy for organizational authority; nil omits it.
-	Policy *SourcePolicy `json:"policy,omitzero"`
-}
-
-// SourcePolicy retains a governed policy reference and asserted commitment;
-// these strings alone do not establish that policy's authenticity or applicability.
-type SourcePolicy struct {
-	// ID selects the governed policy, not a Mission or an individual grant.
-	ID string `json:"id"`
-	// Version pins which policy revision the approval drew authority from.
-	Version string `json:"version"`
-	// Digest commits to that policy's content; this DTO does not verify it.
-	Digest string `json:"digest"`
+// MissionRecord is an UNTRUSTED core/direct DTO with flat TS aggregate JSON,
+// not a public draft projection, accepted snapshot or authenticated approval.
+// Plain JSON decoding is not an acceptance path: presence/null policy, unknown
+// profile refusal and full consistency must be checked on original JSON before
+// owned acceptance. Supported parsing/validation comes in C10/C11.
+type MissionRecord struct {
+	// Inline keeps approval fields at the JSON top level, not in a nested object.
+	MissionApproval `json:",inline"`
+	// Inline also flattens bookkeeping without mixing it into MissionApproval.
+	MissionOperations `json:",inline"`
 }
 
 // MissionApproval represents content fixed at approval in the issuer's record.
@@ -149,18 +86,6 @@ type MissionOperations struct {
 	StatusListIndex *float64 `json:"status_list_idx"`
 }
 
-// MissionRecord is an UNTRUSTED core/direct DTO with flat TS aggregate JSON,
-// not a public draft projection, accepted snapshot or authenticated approval.
-// Plain JSON decoding is not an acceptance path: presence/null policy, unknown
-// profile refusal and full consistency must be checked on original JSON before
-// owned acceptance. Supported parsing/validation comes in C10/C11.
-type MissionRecord struct {
-	// Inline keeps approval fields at the JSON top level, not in a nested object.
-	MissionApproval `json:",inline"`
-	// Inline also flattens bookkeeping without mixing it into MissionApproval.
-	MissionOperations `json:",inline"`
-}
-
 // Fresh checks only an asserted active state and now strictly before expiry.
 // Equality is expired. It neither changes state nor checks creation, commitments,
 // provenance or other issuance gates, so it must not authorize from this DTO.
@@ -170,4 +95,90 @@ func (r MissionRecord) Fresh(now time.Time) bool {
 	}
 	expiry, err := time.Parse(time.RFC3339Nano, strings.ToUpper(r.ExpiresAt))
 	return err == nil && now.Before(expiry)
+}
+
+// MissionState names the frozen reference's core and companion states.
+// Declaring a companion state implements neither its profile nor transitions.
+type MissionState string
+
+const (
+	StateActive     MissionState = "active"
+	StateSuspended  MissionState = "suspended"
+	StateRevoked    MissionState = "revoked"
+	StateExpired    MissionState = "expired"
+	StateCompleted  MissionState = "completed"
+	StateSuperseded MissionState = "superseded"
+	StateCascaded   MissionState = "cascaded"
+)
+
+// Active checks only the state whitelist. Unknown values fail closed; an active
+// label alone proves neither freshness, record validity nor permission to issue.
+func (s MissionState) Active() bool { return s == StateActive }
+
+// Identity is an asserted issuer/subject pair, not proof of authentication.
+// Sub is scoped by Iss: "bob" from two issuers need not identify the same person.
+type Identity struct {
+	// Iss identifies the authority that assigned the subject identifier.
+	Iss string `json:"iss"`
+	// Sub identifies a person or workload within that issuer's namespace.
+	Sub string `json:"sub"`
+}
+
+// ApprovalBasisDirect identifies approval of this Mission itself, not a template.
+const ApprovalBasisDirect = "direct"
+
+// DirectApprovalBasis records a human approving this Mission itself, rather than
+// activation under earlier template/parent consent. For Alice's invoice task,
+// Bob is both the consenting principal and the actor who activates the Mission.
+// The event/root links explain which approval this claims; they are not proof.
+// A template could reuse Bob's consent but be activated by a client instead;
+// keeping the roles separate distinguishes that from Bob approving this task.
+// C10 will check their consistency with the enclosing record, not authenticate Bob.
+type DirectApprovalBasis struct {
+	// Type must be ApprovalBasisDirect for this shape; it is not a role.
+	Type string `json:"type"`
+	// ConsentPrincipal is who consented, matching the record's Approver (Bob).
+	ConsentPrincipal Identity `json:"consent_principal"`
+	// Activation identifies the event that created this particular Mission.
+	Activation ApprovalActivation `json:"activation"`
+	// ActivationActor is also Bob for direct approval; other bases may differ.
+	ActivationActor Identity `json:"activation_actor"`
+	// RootCommitment is this record's AuthorityHash: what Bob consented to.
+	RootCommitment string `json:"root_commitment"`
+}
+
+// ApprovalActivation names the issuer's recorded approval event, not proof of it.
+type ApprovalActivation struct {
+	// ApprovalEventID matches the enclosing record's event ID, not its Mission ID.
+	ApprovalEventID string `json:"approval_event_id"`
+}
+
+// Authority-source discriminators describe whose authority approval draws on.
+// Naming a source does not establish that the issuer verified it.
+const (
+	AuthoritySourceUserDelegated  = "user_delegated"
+	AuthoritySourceServiceOwned   = "service_owned"
+	AuthoritySourceOrganizational = "organizational"
+)
+
+// AuthoritySource records whose authority approval draws on, outside the anchors.
+// Policy is required for organizational authority only; no trusted policy lookup
+// or source/type consistency validation is performed by this representation.
+type AuthoritySource struct {
+	// Type uses the AuthoritySource constants to name whose authority, not
+	// which person clicked approve or which OAuth client will execute.
+	Type string `json:"type"`
+	// Policy pins the governed policy for organizational authority; nil omits it.
+	Policy *SourcePolicy `json:"policy,omitzero"`
+}
+
+// SourcePolicy retains a governed policy reference and asserted commitment;
+// these strings alone do not establish that policy's authenticity or applicability.
+type SourcePolicy struct {
+	// ID selects the governed policy, not a Mission or an individual grant.
+	ID string `json:"id"`
+	// Version pins which policy revision the approval drew authority from.
+	Version string `json:"version"`
+	// Digest commits to that policy's content; this DTO does not verify it.
+	Digest string `json:"digest"`
 }

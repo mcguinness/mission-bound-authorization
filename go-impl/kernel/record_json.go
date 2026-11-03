@@ -33,11 +33,11 @@ func decodeRecordJSON(data []byte) (MissionRecord, error) {
 	if original != typed {
 		return MissionRecord{}, fmt.Errorf("record shape changes under typed decoding: missing, null or unsupported member")
 	}
-	if r.ApprovalBasis.Type != "direct" {
+	if r.ApprovalBasis.Type != ApprovalBasisDirect {
 		return MissionRecord{}, fmt.Errorf("unsupported approval_basis.type")
 	}
 	switch r.AuthoritySource.Type {
-	case "user_delegated", "service_owned", "organizational":
+	case AuthoritySourceUserDelegated, AuthoritySourceServiceOwned, AuthoritySourceOrganizational:
 	default:
 		return MissionRecord{}, fmt.Errorf("unsupported authority_source.type")
 	}

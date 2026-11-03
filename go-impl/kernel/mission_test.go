@@ -20,12 +20,21 @@ func exampleRecord() MissionRecord {
 			AuthoritySet: []AuthorityEntry{{ResourceAccess: ResourceAccess{Type: MissionResourceAccess, Resource: "https://erp.example.com", Actions: []string{"payments:invoice.read"}}}},
 			IntentHash:   "unverified-intent", AuthorityHash: "unverified-authority",
 			Subject: Identity{"https://as.example.com", "alice"}, Approver: approver,
-			ApprovalBasis:   DirectApprovalBasis{"direct", approver, ApprovalActivation{"apev-acme"}, approver, "unverified-authority"},
-			AuthoritySource: AuthoritySource{Type: "user_delegated"}, ClientID: "ap-agent",
+			ApprovalBasis:   DirectApprovalBasis{ApprovalBasisDirect, approver, ApprovalActivation{"apev-acme"}, approver, "unverified-authority"},
+			AuthoritySource: AuthoritySource{Type: AuthoritySourceUserDelegated}, ClientID: "ap-agent",
 			PolicyVersion: "policy-v1", ApprovalEventID: "apev-acme",
 			CreatedAt: "2010-01-01t01:00:00+01:00", ExpiresAt: "2010-01-01T00:00:01.000000001Z",
 		},
 		MissionOperations: MissionOperations{State: StateActive, Version: 1},
+	}
+}
+
+func TestRecordDiscriminatorWireValues(t *testing.T) {
+	// Literal expectations keep constants from drifting with their consumers.
+	got := encodeIntent(t, []string{ApprovalBasisDirect, AuthoritySourceUserDelegated, AuthoritySourceServiceOwned, AuthoritySourceOrganizational, MissionResourceAccess})
+	want := `["direct","user_delegated","service_owned","organizational","mission_resource_access"]`
+	if string(got) != want {
+		t.Fatalf("discriminators = %s; want %s", got, want)
 	}
 }
 
@@ -71,7 +80,7 @@ func TestRecordDTOPresentOptionalsAndOperations(t *testing.T) {
 	r.ProposedAuthority, r.ProposalHash = &proposal, &hash
 	limit, index, grant := 3.0, 0.0, ""
 	r.DerivationLimit, r.StatusListIndex, r.GrantID = &limit, &index, &grant
-	r.AuthoritySource = AuthoritySource{"organizational", &SourcePolicy{"policy", "v1", "unverified-digest"}}
+	r.AuthoritySource = AuthoritySource{AuthoritySourceOrganizational, &SourcePolicy{"policy", "v1", "unverified-digest"}}
 	wire := encodeIntent(t, r)
 	var got MissionRecord
 	if err := json.Unmarshal(wire, &got, json.RejectUnknownMembers(true)); err != nil || !reflect.DeepEqual(r, got) {
