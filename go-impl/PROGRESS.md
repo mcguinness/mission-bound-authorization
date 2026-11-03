@@ -1,6 +1,19 @@
 # Clean Go port progress
 
-## C10b: typed untrusted record boundary, uncommitted; review pending
+## Library foundation readability: uncommitted; review pending
+
+- **Worktree / HEAD:** `go-port-clean`, `.worktrees/go-port-clean`; C10b committed as `999dea804`. No push or main cutover.
+- **Reference / freshness:** frozen TS `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, unchanged. Fetch succeeded; origin/main is `99f5376a5`. The clean Go port remains branch-local; origin/main has no go-impl/PORT_PLAN.md.
+- **Scope / preflight:** package guides, one external executable example, declaration order and repeated protocol discriminators; estimated 350–400 changed lines including tests/docs. No C10c/C11 implementation or commit authorized.
+- **Discovery:** package docs distinguish task intake, commitments and untrusted records. The external kernel_test example parses a task at fixed time and computes the frozen Intent-vector hash, without claiming approval.
+- **Reading order:** Intent semantic orchestration precedes language/time syntax helpers. MissionRecord composition, approval/operations and its predicate precede state/provenance details. No new packages, interfaces or DI machinery.
+- **Protocol names:** ApprovalBasisDirect and the three AuthoritySource constants replace discriminator literals in record logic and typed fixtures. Existing MissionResourceAccess/state/anchor constants remain. Domain field access stays typed; no duplicate JSON-name registry. Literal wire fixtures/expectations remain independent of constants.
+- **Compatibility:** declarations, comments and named values change, not validation rules, wire strings or commitments. C10b's documented closed max_amount discrepancy remains; record consistency and ownership are still unimplemented.
+- **Verification:** shuffled tests twice, vet, fresh race tests, build, formatting and whitespace checks pass. External example matches the frozen hash; literal discriminator assertions pass; both package guides inspected with go doc.
+- **Patch size:** 359 changed lines against C10b, including the untracked executable example and this checkpoint; below 400.
+- **Next:** review this readability patch; commit only when asked. Preflight C10c separately, preserving historical-versus-intake validation. Phase 0 inventory/D-01 remain open; scenario IDs 0–14 remain not-started.
+
+## Historical C10b checkpoint, subsequently committed as 999dea804
 
 - **Worktree / HEAD:** `go-port-clean`, `.worktrees/go-port-clean`; C10a committed as `9b3b0747d`. No push or main cutover.
 - **Reference / freshness:** frozen TS `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, unchanged. Final fetch failed because the SSH agent could not sign; cached origin/main is `e527ee461`. No claim of fresh upstream state.
