@@ -1,6 +1,24 @@
 # Clean Go port progress
 
-## C10a: typed Intent repair, uncommitted; review pending
+## C10b: typed untrusted record boundary, uncommitted; review pending
+
+- **Worktree / HEAD:** `go-port-clean`, `.worktrees/go-port-clean`; C10a committed as `9b3b0747d`. No push or main cutover.
+- **Reference / freshness:** frozen TS `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, unchanged. Final fetch failed because the SSH agent could not sign; cached origin/main is `e527ee461`. No claim of fresh upstream state.
+- **Preflight / scope:** C10b only, under the retained 400-changed-line cap. C10c consistency and C11 ownership remain separate reviewable slices; no commit authorized here.
+- **Inventory:** frozen AE/AB/AV/AM paths and limitation recorded in FOUNDATION_MAP.md. One advertised RAR type; four constraints; offline/child delegation; per-action capability bindings. No profile engine implemented.
+- **Representation:** authority maps replaced with typed entries, constraints and delegation. Approved entries and client proposals are distinct: client capability_sources stays opaque extension content, not a verified binding. Comments explain every field and trust boundary.
+- **Extensions:** raw JSON survives only at explicitly open RAR/delegation/child/matcher extension points. Closed modeled objects refuse unrepresented members rather than silently dropping committed content.
+- **Wire gate:** private decodeRecordJSON compares original canonical JSON with typed re-encoding. Existing tags express presence rules, without another field-name registry or map-based schema validator. All errors return a zero DTO.
+- **Presence:** required nullable fields must be present, optional null is refused, present empty collections/strings survive, and null string-array elements cannot become empty strings. Canonically equivalent number spelling is accepted.
+- **Evidence:** exhaustive required-member removal/null/wrong-type tests; malformed/duplicate/trailing JSON, unsupported profiles/types, nested loss, declared extensions and extension collisions. Hashes deliberately remain unverified and historical times unchanged.
+- **Regression witness:** bypassing the canonical comparison made the lossy-shape test fail, including missing identity, forbidden null and unsupported profile acceptance. Comparison restored before final checks.
+- **Known discrepancy / approval pending:** Go follows AM's closed max_amount schema and refuses extra amount members; the frozen hand-written TS validator permits them. Explicit refusal test added. Not a TS runtime-parity claim.
+- **Verification:** complete shuffled tests twice, vet, fresh race tests and build pass. No TS runner, conformance-ledger edits, dependencies or external writes.
+- **Patch size:** 381 changed lines including all three untracked Go files and documentation, against C10a; below 400. No implementation/test file hidden from the count.
+- **Learning question:** why must an issuer-recorded capability binding and a client's same-named proposal member have different Go representations, even though both contribute bytes to commitments?
+- **Next:** review C10b, including the schema/runtime discrepancy; commit only when asked. Preflight C10c separately. Scenario IDs 0–14 and Phase 0 inventory closure remain not-started/open; D-01 and retained decisions unchanged.
+
+## Historical C10a checkpoint, subsequently committed as 9b3b0747d
 
 - **Branch / worktree:** `go-port-clean`, `/Users/jakub/devel/mission-bound-authorization/.worktrees/go-port-clean`.
 - **BASE:** `ce6f3e72483946f9786a092b0522380508d095a4`, origin/main at clean setup; retained despite upstream movement. No inherited Go code.

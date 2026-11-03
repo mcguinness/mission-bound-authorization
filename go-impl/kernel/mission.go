@@ -82,8 +82,8 @@ type SourcePolicy struct {
 
 // MissionApproval represents content fixed at approval in the issuer's record.
 // These exported DTO fields are freely mutable: their names assert no approval
-// and provide no ownership guarantee. Authority maps retain heterogeneous JSON;
-// representing or hashing an entry does not validate its authority semantics.
+// and provide no ownership guarantee. Typed authority entries retain explicitly
+// open extension content; representing or hashing it does not enforce permissions.
 //
 // @spec mission#mission-record
 type MissionApproval struct {
@@ -94,7 +94,7 @@ type MissionApproval struct {
 	// Intent retains the requested task, not the machine-enforced permission set.
 	Intent MissionIntent `json:"intent"`
 	// AuthoritySet is the approved ceiling, not a live effective set after overlays.
-	AuthoritySet []map[string]any `json:"authority_set"`
+	AuthoritySet []AuthorityEntry `json:"authority_set"`
 	// These anchors commit separately to task and authority, not the whole record.
 	// Approval provenance and operational bookkeeping are outside both.
 	// IntentHash binds the exact semantic task under this Issuer, not Bob's identity.
@@ -123,7 +123,7 @@ type MissionApproval struct {
 	ExpiresAt string `json:"expires_at"`
 	// A submitted proposal is provenance, not granted authority. Nil means absent;
 	// empty-but-present arrays and their hashes must not disappear in encoding.
-	ProposedAuthority *[]map[string]any `json:"proposed_authority,omitzero"`
+	ProposedAuthority *[]ProposedAuthorityEntry `json:"proposed_authority,omitzero"`
 	// ProposalHash commits to ProposedAuthority, not the narrower approved set.
 	ProposalHash *string `json:"proposal_hash,omitzero"`
 	// The effective AS-established ceiling, not the client's requested value.
