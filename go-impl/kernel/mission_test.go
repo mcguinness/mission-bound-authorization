@@ -17,7 +17,7 @@ func exampleRecord() MissionRecord {
 	return MissionRecord{
 		MissionApproval: MissionApproval{
 			ID: "msn_acme_example", Issuer: "https://as.example.com", Intent: intent,
-			AuthoritySet: []map[string]any{{"type": "mission_resource_access", "resource": "https://erp.example.com", "actions": []any{"payments:invoice.read"}}},
+			AuthoritySet: []AuthorityEntry{{ResourceAccess: ResourceAccess{Type: MissionResourceAccess, Resource: "https://erp.example.com", Actions: []string{"payments:invoice.read"}}}},
 			IntentHash:   "unverified-intent", AuthorityHash: "unverified-authority",
 			Subject: Identity{"https://as.example.com", "alice"}, Approver: approver,
 			ApprovalBasis:   DirectApprovalBasis{"direct", approver, ApprovalActivation{"apev-acme"}, approver, "unverified-authority"},
@@ -67,7 +67,7 @@ func TestRecordDTOFlatWireAndHistoricalDates(t *testing.T) {
 
 func TestRecordDTOPresentOptionalsAndOperations(t *testing.T) {
 	r := exampleRecord()
-	proposal, hash := []map[string]any{}, ""
+	proposal, hash := []ProposedAuthorityEntry{}, ""
 	r.ProposedAuthority, r.ProposalHash = &proposal, &hash
 	limit, index, grant := 3.0, 0.0, ""
 	r.DerivationLimit, r.StatusListIndex, r.GrantID = &limit, &index, &grant
