@@ -1,6 +1,22 @@
 # Clean Go port progress
 
-## Library foundation readability: uncommitted; review pending
+## C10c-1: private record consistency, uncommitted; review pending
+
+- **Worktree / HEAD:** `go-port-clean`, `.worktrees/go-port-clean`; readability patch committed as `ebd05f7f2`. No push or main cutover.
+- **Reference / freshness:** frozen TS `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, unchanged. Fetch succeeded; cached origin/main remains `99f5376a5`; the clean port is branch-local.
+- **Authorization / preflight:** learner approved C10c-1 record consistency then C10c-2 supported authority semantics. C11 waits for BOTH. C10c-1 estimated 300–400 changed lines including tests/docs; no commit or next-slice implementation authorized.
+- **Evidence:** frozen K creation-time invariant 792–822; KT effective-expiry/refusal/direct-basis tests 404/466/486/546; AS source-policy parsing; derive.ts resolveDerivationLimit 91–100. Rejected C10 regression assertions adapted to typed fields, not copied as a domain-map schema. No TS runner executed.
+- **Private boundary:** record_json.go orchestrates original-JSON decoding then the private MissionRecord.validateConsistency method in record_validation.go. No public API, accepted DTO or ownership claim; named fields and existing constants govern invariants, not a second JSON-name registry.
+- **Library layering:** typed invariants cannot recover omitted wire members. A regression test shows ordinary decoding of missing grant_id passes typed consistency but fails the JSON orchestration; direct typed-method tests also cover valid input and broken approval links. Authority semantics still waits for C10c-2.
+- **Consistency:** required identifiers/identity content, nonempty sets, creation/effective/requested chronology, direct-basis actor/event/root links, organizational-only policy reference, integral counters/limits, requested ceiling, proposal/hash pairing and all three commitments.
+- **Historical Intent:** reuse Intent.Validate at recorded creation time, with no wall clock or transport byte cap. Unknown nonempty states remain non-active; exhausted counts may be consistent but cannot authorize issuance.
+- **Limits:** hashes supplied by a record establish no approval. Source trust, policy authenticity, activation rights, runtime enforcement, IDs, storage and atomic creation remain later work. Supported authority semantics are deliberately absent until C10c-2; a matching hash over empty actions passes this partial check and is tested explicitly.
+- **Regression witnesses:** disabling chronology accepted all three bad time relationships; bypassing hash equality accepted five commitment tamper cases; substituting today's clock rejected the historical positive fixture. All mutations restored before final verification.
+- **Verification:** complete shuffled tests twice, vet, fresh race tests and build pass; format/whitespace and final patch accounting checked before handoff. C01–C10b assertions retained, including original null/presence refusals; new tests assert the intended failure gate rather than incidental hash errors.
+- **Patch size:** 335 changed lines against `ebd05f7f2`, including both untracked Go files and plan/map/progress updates; below 400. Clean C00-through-readability history inspected; no inherited donor implementation added.
+- **Next / learning:** review C10c-1, then commit only when asked. Why can a perfectly matching authority_hash still describe unusable authority? Preflight C10c-2 separately, including proposal/derived extension differences; C11 remains blocked. Phase 0/D-01 remain open; scenarios 0–14 remain not-started.
+
+## Historical library readability checkpoint, subsequently committed as ebd05f7f2
 
 - **Worktree / HEAD:** `go-port-clean`, `.worktrees/go-port-clean`; C10b committed as `999dea804`. No push or main cutover.
 - **Reference / freshness:** frozen TS `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, unchanged. Fetch succeeded; origin/main is `99f5376a5`. The clean Go port remains branch-local; origin/main has no go-impl/PORT_PLAN.md.
