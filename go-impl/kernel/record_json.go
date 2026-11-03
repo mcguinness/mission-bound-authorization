@@ -8,6 +8,17 @@ import (
 	"mission-bound-authorization/core"
 )
 
+// validateRecordConsistencyJSON orchestrates wire decoding and typed record
+// validation. It remains a PRIVATE, partial check: C10c-2 must add supported
+// authority semantics before C11 exposes accepted snapshots. No DTO escapes.
+func validateRecordConsistencyJSON(data []byte) error {
+	r, err := decodeRecordJSON(data)
+	if err != nil {
+		return err
+	}
+	return r.validateConsistency()
+}
+
 // decodeRecordJSON returns an UNTRUSTED core/direct DTO, not an accepted record.
 // The wire shape must survive typed decoding unchanged in canonical JSON. Thus
 // missing grant_id cannot turn into the required null, proposal_hash:null cannot
@@ -53,7 +64,7 @@ func decodeRecordJSON(data []byte) (MissionRecord, error) {
 			}
 		}
 	}
-	// Shape preservation is NOT anchor verification, chronology, source-policy
-	// consistency or permission to issue. Those gates remain mandatory in C10c.
+	// Shape preservation is NOT record consistency or permission to issue.
+	// C10c-1 checks links/anchors; C10c-2 must also check authority semantics.
 	return r, nil
 }
