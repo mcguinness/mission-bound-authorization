@@ -1,6 +1,16 @@
 # Clean Go port progress
 
-## C10c-1: private record consistency, uncommitted; review pending
+## C10c-2 implementation: supported authority semantics
+
+- **Worktree / baseline:** `go-port-clean`; C10c-1 committed as `4b81a2c0b`. Learner authorized committing C10c-2; no push or main cutover. Frozen TS remains `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`.
+- **Boundary contracts:** proposal intake and recorded grant validation remain distinct typed methods. Proposal amounts/client assertions remain untrusted; recorded amounts, vendors, selectors and child controls receive their supported value checks. Open extensions remain committed and opaque.
+- **Bindings:** mandatory content, canonical SHA-256 digest encoding, action membership and per-entry action/tool uniqueness are checked without sorting committed arrays or authenticating catalog sources.
+- **Private pipeline:** original-JSON preservation, C10c-1 consistency and C10c-2 authority checks compose in validateRecordJSON. No accepted snapshot API, policy derivation, runtime enforcement, new dependency or conformance claim.
+- **Verification:** shuffled complete tests twice, vet, fresh race tests and build pass. Kernel statement coverage is 98.9%. Tests distinguish proposal/grant contracts, malformed authority with matching hashes, binding conflicts and unchanged committed content.
+- **Learning checkpoint:** a matching commitment proves neither supported permission values nor approval trust. Review the complete gate before C11 ownership work; Phase 0/D-01 and scenarios 0–14 remain unchanged.
+- **Next / architecture:** before C11, rework the generic kernel boundary so authority-specific types such as AmountLimit belong to the shipped vocabulary, not the kernel. Use JSON Schema plus one selected policy engine; a second needs a concrete justification. No engine selected or dependency added; PORT_PLAN.md remains unchanged.
+
+## Historical C10c-1 checkpoint, subsequently committed as 4b81a2c0b
 
 - **Worktree / HEAD:** `go-port-clean`, `.worktrees/go-port-clean`; readability patch committed as `ebd05f7f2`. No push or main cutover.
 - **Reference / freshness:** frozen TS `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, unchanged. Fetch succeeded; cached origin/main remains `99f5376a5`; the clean port is branch-local.

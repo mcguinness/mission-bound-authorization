@@ -59,7 +59,8 @@ type AuthorityConstraints struct {
 }
 
 // AmountLimit keeps the submitted decimal/currency spelling inside the anchor.
-// Decimal validation and arithmetic belong to the later authority engine.
+// Syntax is checked during record validation; exact arithmetic and narrowing
+// belong to the later authority engine.
 type AmountLimit struct {
 	// Amount is decimal text, not a binary64 value to round or reformat.
 	Amount string `json:"amount"`
