@@ -8,15 +8,18 @@ import (
 	"mission-bound-authorization/core"
 )
 
-// validateRecordConsistencyJSON orchestrates wire decoding and typed record
-// validation. It remains a PRIVATE, partial check: C10c-2 must add supported
-// authority semantics before C11 exposes accepted snapshots. No DTO escapes.
-func validateRecordConsistencyJSON(data []byte) error {
+// validateRecordJSON is the private, complete supported-record validation path.
+// Original wire facts, record relationships and known authority semantics must
+// all pass. It returns no accepted snapshot and establishes no approval trust.
+func validateRecordJSON(data []byte) error {
 	r, err := decodeRecordJSON(data)
 	if err != nil {
 		return err
 	}
-	return r.validateConsistency()
+	if err := r.validateConsistency(); err != nil {
+		return err
+	}
+	return r.validateAuthority()
 }
 
 // decodeRecordJSON returns an UNTRUSTED core/direct DTO, not an accepted record.

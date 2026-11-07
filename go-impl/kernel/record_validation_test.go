@@ -9,6 +9,16 @@ import (
 	"mission-bound-authorization/core"
 )
 
+// Retain the earlier slice's partial contract only as a test helper. Production
+// has one full orchestration path, validateRecordJSON, never this shortcut.
+func validateRecordConsistencyJSON(data []byte) error {
+	r, err := decodeRecordJSON(data)
+	if err != nil {
+		return err
+	}
+	return r.validateConsistency()
+}
+
 func consistentRecord(t *testing.T) MissionRecord {
 	t.Helper()
 	r := exampleRecord()
