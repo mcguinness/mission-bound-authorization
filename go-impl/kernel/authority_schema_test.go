@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"testing"
 
@@ -140,7 +141,7 @@ func TestAuthoritySchemaContentAndCommitment(t *testing.T) {
 		}
 		return `{"allow":true,"authority":` + input + `}`, nil
 	})
-	allow, output, err := m.evaluate(m.identity, authorityTransform, original)
+	allow, output, err := m.evaluate(context.Background(), m.identity, authorityTransform, original)
 	if err != nil || !allow || calls != 1 || output.canonical != canonical {
 		t.Fatalf("allow=%v calls=%d output=%+v error=%v", allow, calls, output, err)
 	}
@@ -156,14 +157,14 @@ func TestAuthoritySchemaContentAndCommitment(t *testing.T) {
 	if err != nil || before != after {
 		t.Fatalf("commitment changed: %s %s %v", before, after, err)
 	}
-	allow, output, err = m.evaluate(m.identity, authorityTransform, `{}`)
+	allow, output, err = m.evaluate(context.Background(), m.identity, authorityTransform, `{}`)
 	if err == nil || allow || output != (authorityJSON{}) || calls != 1 {
 		t.Fatal("invalid input reached policy")
 	}
 	m.transform = policyFake(func(string) (string, error) {
 		return `{"allow":true,"authority":{}}`, nil
 	})
-	allow, output, err = m.evaluate(m.identity, authorityTransform, original)
+	allow, output, err = m.evaluate(context.Background(), m.identity, authorityTransform, original)
 	if err == nil || allow || output != (authorityJSON{}) {
 		t.Fatal("invalid transformed authority accepted")
 	}

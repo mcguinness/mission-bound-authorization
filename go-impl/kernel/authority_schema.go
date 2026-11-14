@@ -27,7 +27,7 @@ type authorityJSONSchema struct {
 func compileAuthoritySchema(original string) (authorityJSONSchema, error) {
 	document, err := decodeAuthoritySchemaJSON(original)
 	if err != nil {
-		return authorityJSONSchema{}, err
+		return authorityJSONSchema{}, fmt.Errorf("authority schema parse: %w", err)
 	}
 	// A fresh compiler isolates each call's resource registry. Proposal and grant
 	// validators can use different documents without sharing or replacing schemas.
@@ -42,11 +42,11 @@ func compileAuthoritySchema(original string) (authorityJSONSchema, error) {
 	// the root; the library resolves relative refs against opaque URNs as self.
 	const location = "mission-schema:///authority.json"
 	if err := compiler.AddResource(location, document); err != nil {
-		return authorityJSONSchema{}, err
+		return authorityJSONSchema{}, fmt.Errorf("authority schema resource: %w", err)
 	}
 	schema, err := compiler.Compile(location)
 	if err != nil {
-		return authorityJSONSchema{}, err
+		return authorityJSONSchema{}, fmt.Errorf("authority schema compile: %w", err)
 	}
 	return authorityJSONSchema{schema: schema}, nil
 }
@@ -57,9 +57,12 @@ func (s authorityJSONSchema) Validate(original string) error {
 	}
 	instance, err := decodeAuthoritySchemaJSON(original)
 	if err != nil {
-		return err
+		return fmt.Errorf("authority schema input parse: %w", err)
 	}
-	return s.schema.Validate(instance)
+	if err := s.schema.Validate(instance); err != nil {
+		return fmt.Errorf("authority schema validate: %w", err)
+	}
+	return nil
 }
 
 func decodeAuthoritySchemaJSON(original string) (any, error) {
@@ -68,7 +71,11 @@ func decodeAuthoritySchemaJSON(original string) (any, error) {
 	// not int64 or rounded floats. JCS still uses the existing binary64 contract;
 	// schema validity is not a statement that the commitment is injective.
 	if _, err := core.ParseStrict([]byte(original)); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("authority JSON strict parse: %w", err)
 	}
-	return jsonschema.UnmarshalJSON(strings.NewReader(original))
+	value, err := jsonschema.UnmarshalJSON(strings.NewReader(original))
+	if err != nil {
+		return nil, fmt.Errorf("authority JSON number decode: %w", err)
+	}
+	return value, nil
 }
