@@ -1,7 +1,9 @@
 package kernel
 
 import (
+	"context"
 	"encoding/json/jsontext"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -16,7 +18,10 @@ func (f schemaFake) Validate(s string) error { return f(s) }
 
 type policyFake func(string) (string, error)
 
-func (f policyFake) Decide(s string) (string, error)    { return f(s) }
+type decisionFake func(context.Context, string) (bool, error)
+
+func (f decisionFake) Decide(ctx context.Context, s string) (bool, error) { return f(ctx, s) }
+
 func (f policyFake) Transform(s string) (string, error) { return f(s) }
 
 func testAuthorityModel(result string) authorityModel {
@@ -29,7 +34,32 @@ func testAuthorityModel(result string) authorityModel {
 			}
 			return nil
 		}),
-		decision: policy, transform: policy,
+		decision:  decisionFake(func(context.Context, string) (bool, error) { return true, nil }),
+		transform: policy,
+	}
+}
+
+func TestAuthorityModelDecisions(t *testing.T) {
+	for _, allowed := range []bool{true, false} {
+		for _, cause := range []error{nil, context.Canceled, context.DeadlineExceeded} {
+			m := testAuthorityModel("")
+			m.transform = nil
+			ctx := context.WithValue(context.Background(), struct{}{}, "original context")
+			const original = ` {"n":1.0} `
+			m.decision = decisionFake(func(gotCtx context.Context, input string) (bool, error) {
+				if gotCtx != ctx || input != original {
+					t.Fatal("decision context or original input changed")
+				}
+				return allowed, cause
+			})
+			allow, output, err := m.evaluate(ctx, m.identity, authorityDecide, original)
+			if allow != (allowed && cause == nil) || output != (authorityJSON{}) || !errors.Is(err, cause) {
+				t.Fatalf("decision=%v cause=%v: allow=%v output=%+v error=%v", allowed, cause, allow, output, err)
+			}
+			if cause != nil && err.Error() != "authority model policy: "+cause.Error() {
+				t.Fatalf("lost policy error context: %v", err)
+			}
+		}
 	}
 }
 
@@ -39,34 +69,27 @@ func TestAuthorityModelResults(t *testing.T) {
 		op           authorityOperation
 		allow, bad   bool
 	}{
-		{"decision allow", `{"allow":true}`, authorityDecide, true, false},
-		{"decision deny", `{"allow":false}`, authorityDecide, false, false},
 		{"transform deny", `{"allow":false}`, authorityTransform, false, false},
 		{"transform allow", `{"allow":true,"authority":{}}`, authorityTransform, true, false},
 		{"missing output", `{"allow":true}`, authorityTransform, false, true},
 		{"invalid output schema", `{"allow":true,"authority":null}`, authorityTransform, false, true},
-		{"decision output", `{"allow":true,"authority":[]}`, authorityDecide, false, true},
 		{"denial output", `{"allow":false,"authority":[]}`, authorityTransform, false, true},
-		{"denial null", `{"allow":false,"authority":null}`, authorityDecide, false, true},
-		{"undefined", ``, authorityDecide, false, true},
-		{"default", `{}`, authorityDecide, false, true},
-		{"null allow", `{"allow":null}`, authorityDecide, false, true},
-		{"wrong allow", `{"allow":"true"}`, authorityDecide, false, true},
-		{"bare bool", `true`, authorityDecide, false, true},
-		{"null result", `null`, authorityDecide, false, true},
-		{"unknown result", `{"allow":true,"extra":1}`, authorityDecide, false, true},
-		{"duplicate result", `{"allow":false,"allow":true}`, authorityDecide, false, true},
+		{"denial null", `{"allow":false,"authority":null}`, authorityTransform, false, true},
+		{"undefined", ``, authorityTransform, false, true},
+		{"default", `{}`, authorityTransform, false, true},
+		{"null allow", `{"allow":null}`, authorityTransform, false, true},
+		{"wrong allow", `{"allow":"true"}`, authorityTransform, false, true},
+		{"bare bool", `true`, authorityTransform, false, true},
+		{"null result", `null`, authorityTransform, false, true},
+		{"unknown result", `{"allow":true,"extra":1}`, authorityTransform, false, true},
+		{"duplicate result", `{"allow":false,"allow":true}`, authorityTransform, false, true},
 		{"malformed output", `{"allow":true,"authority":[}`, authorityTransform, false, true},
 		{"overflow output", `{"allow":true,"authority":1e309}`, authorityTransform, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := testAuthorityModel(tc.result)
-			if tc.op == authorityDecide {
-				m.transform = nil
-			} else {
-				m.decision = nil
-			}
-			allow, output, err := m.evaluate(m.identity, tc.op, `[]`)
+			m.decision = nil
+			allow, output, err := m.evaluate(context.Background(), m.identity, tc.op, `[]`)
 			if (err != nil) != tc.bad || allow != tc.allow {
 				t.Fatalf("allow=%v error=%v", allow, err)
 			}
@@ -84,18 +107,18 @@ func TestAuthorityModelResults(t *testing.T) {
 func TestAuthorityModelBoundaries(t *testing.T) {
 	for _, fault := range []string{"model", "pin", "empty model", "unconfigured", "zero model", "operation", "schema", "decision", "transform", "schema error", "policy error", "transform error", "duplicate", "trailing", "unicode", "overflow"} {
 		t.Run(fault, func(t *testing.T) {
-			m := testAuthorityModel(`{"allow":true}`)
+			m := testAuthorityModel("")
 			id, op, input := m.identity, authorityDecide, `[]`
 			schemaCalls, policyCalls := 0, 0
 			m.schema = schemaFake(func(string) error { schemaCalls++; return nil })
-			policy := policyFake(func(string) (string, error) {
+			m.decision = decisionFake(func(context.Context, string) (bool, error) {
 				policyCalls++
-				if op == authorityDecide {
-					return `{"allow":true}`, fmt.Errorf("policy failed")
-				}
+				return true, fmt.Errorf("policy failed")
+			})
+			m.transform = policyFake(func(string) (string, error) {
+				policyCalls++
 				return `{"allow":true,"authority":{}}`, fmt.Errorf("policy failed")
 			})
-			m.decision, m.transform = policy, policy
 			switch fault {
 			case "model":
 				id.model = "caller-installed"
@@ -132,7 +155,7 @@ func TestAuthorityModelBoundaries(t *testing.T) {
 			case "overflow":
 				input = `1e309`
 			}
-			allow, output, err := m.evaluate(id, op, input)
+			allow, output, err := m.evaluate(context.Background(), id, op, input)
 			wantSchema, wantPolicy := 0, 0
 			if fault == "schema error" || fault == "policy error" || fault == "transform error" {
 				wantSchema = 1
@@ -157,8 +180,8 @@ func TestAuthorityModelOutputRevalidation(t *testing.T) {
 		}
 		return nil
 	})
-	allow, output, err := m.evaluate(m.identity, authorityTransform, ` {"valid":true} `)
-	if err == nil || err.Error() != "invalid transformed object" || allow || output != (authorityJSON{}) || len(inputs) != 2 || inputs[0] != ` {"valid":true} ` || inputs[1] != `{"invalid":true}` {
+	allow, output, err := m.evaluate(context.Background(), m.identity, authorityTransform, ` {"valid":true} `)
+	if err == nil || err.Error() != "authority model output schema: invalid transformed object" || allow || output != (authorityJSON{}) || len(inputs) != 2 || inputs[0] != ` {"valid":true} ` || inputs[1] != `{"invalid":true}` {
 		t.Fatalf("allow=%v output=%+v error=%v schema inputs=%q", allow, output, err, inputs)
 	}
 }
@@ -189,7 +212,7 @@ func TestAuthorityJSONOwnershipAndCommitment(t *testing.T) {
 		}
 		return `{"allow":true,"authority":` + s + `}`, nil
 	})
-	allow, output, err := m.evaluate(m.identity, authorityTransform, owned.originalJSON)
+	allow, output, err := m.evaluate(context.Background(), m.identity, authorityTransform, owned.originalJSON)
 	if err != nil || !allow || checks != 2 || output.canonical != canonical {
 		t.Fatalf("allow=%v checks=%d output=%+v error=%v", allow, checks, output, err)
 	}
