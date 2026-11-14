@@ -1,0 +1,2 @@
+input.proposal.revision != "" &&
+input.proposal.operations.all(op, op != "approve" || "tests" in input.proposal.required_checks)

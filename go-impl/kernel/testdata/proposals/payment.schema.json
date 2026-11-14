@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "required": ["proposal", "target_resources"], "additionalProperties": false,
+  "properties": {
+    "target_resources": {"type": "array", "items": {"type": "string"}},
+    "proposal": {
+      "type": "object", "required": ["type", "resource", "actions"], "additionalProperties": true,
+      "properties": {
+        "type": {"const": "mission_resource_access"},
+        "resource": {"type": "string"},
+        "actions": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "constraints": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "max_amount": {
+              "type": "object", "required": ["amount", "currency"], "additionalProperties": false,
+              "properties": {"amount": {"type": "string"}, "currency": {"type": "string"}}
+            }
+          }
+        }
+      }
+    }
+  }
+}
