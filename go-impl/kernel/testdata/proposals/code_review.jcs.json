@@ -1,0 +1,1 @@
+{"proposal":{"extension":{"empty":[],"nil":null,"ordered":[3,1,3]},"operations":["comment","approve"],"paths":["src/b.go","src/a.go","src/b.go"],"pr":17,"repo":"acme/app","required_checks":["lint","tests"],"revision":"abc123","type":"code_review"}}
