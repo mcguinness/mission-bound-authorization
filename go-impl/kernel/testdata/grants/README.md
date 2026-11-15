@@ -24,6 +24,16 @@ Inspected directly through Git at `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`:
   and target containment are separate from the standalone entry predicate.
   See ../proposals/README.md for the published-schema/hand-validator discrepancy.
 
+- `src/packages/mission-core/src/authority-subset.ts:60-75`: the bounded vendor
+  rule is an optional nonempty array of nonempty strings. No uniqueness,
+  trimming, case folding, catalog membership or URI rule is added. Frozen
+  `test/authority-subset.test.ts:42-58` concerns vendor narrowing, not extra
+  standalone-entry restrictions. These line boundaries are owner-supplied;
+  fresh Git inspection was blocked in this slice, not retried.
+- `src/services/authorization-server/src/kernel/authorization-details-metadata.ts:220-223`
+  permits broader proposal vendor arrays. Our proposal artifact still excludes
+  vendors; this slice makes no proposal coverage or parity claim.
+
 ## Acceptance table
 
 | Fact | Proposal artifact | Recorded-entry artifact |
@@ -39,7 +49,11 @@ Inspected directly through Git at `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`:
 | Missing/empty constraints | accepted | accepted |
 | Null/malformed cap, extra amount member | schema error | schema error |
 | Payment delegation/capability_sources | opaque in this proposal subset | explicitly refused |
-| Other payment constraints | outside subset | explicitly refused |
+| Payment vendors missing | outside subset | accepted, with or without max_amount |
+| Nonempty vendors array of nonempty strings | outside subset | accepted; order, duplicates, case, whitespace and Unicode preserved |
+| Vendors empty/null/scalar or empty/nonstring items | outside subset | schema error |
+| Valid vendors plus NaN cap / malformed cap | outside subset | CEL denial / schema error respectively |
+| Other payment constraints, including requires_action_approval and terminal_when | outside subset | explicitly refused |
 | Code-review revision empty / approve without tests | denied | denied |
 | Code-review schema and other semantics | illustrative rules | same rules, no artificial tightening |
 
