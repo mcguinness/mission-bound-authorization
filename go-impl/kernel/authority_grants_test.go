@@ -42,7 +42,7 @@ func TestAuthorityGrantArtifacts(t *testing.T) {
 			{"numeric_amount", `"0001.2300"`, `1`, false, "input schema"},
 			{"numeric_currency", `"USD"`, `1`, false, "input schema"},
 			{"extra_cap_member", `"currency": "USD"`, `"currency": "USD", "extra": true`, false, "input schema"},
-			{"unsupported_constraint", `"max_amount":`, `"vendors":`, false, "input schema"},
+			{"unsupported_constraint", `"max_amount":`, `"unsupported_control":`, false, "input schema"},
 			{"empty_resource", `"https://payments.example/mcp"`, `""`, false, "input schema"},
 			{"empty_action", `"payments:remittance.send"`, `""`, false, "input schema"},
 			{"empty_actions", `["payments:payment.execute", "payments:remittance.send", "payments:payment.execute"]`, `[]`, false, "input schema"},
@@ -86,6 +86,54 @@ func TestAuthorityGrantArtifacts(t *testing.T) {
 			bundles[0].cases = append(bundles[0].cases, fixture{tc.from + "=" + strconv.Quote(value), tc.from, strconv.Quote(value), false, ""})
 		}
 	}
+	for _, tc := range []struct {
+		name, vendors string
+		allow         bool
+	}{
+		{"single", `["acme"]`, true},
+		{"ordered_duplicates", `["zeta", "acme", "zeta"]`, true},
+		{"case", `["Acme", "acme"]`, true},
+		{"whitespace", `[" ", " acme ", "\t\n"]`, true},
+		{"unicode", `["供应商", "é", "e\u0301", "😀"]`, true},
+		{"opaque_not_uri", `["not a URI"]`, true},
+		{"empty", `[]`, false},
+		{"empty_string", `[""]`, false},
+		{"mixed_empty", `["acme", ""]`, false},
+		{"null", `null`, false},
+		{"string", `"acme"`, false},
+		{"number", `1`, false},
+		{"boolean", `true`, false},
+		{"object", `{}`, false},
+		{"null_item", `["acme", null]`, false},
+		{"number_item", `["acme", 1]`, false},
+		{"boolean_item", `["acme", false]`, false},
+		{"object_item", `["acme", {}]`, false},
+		{"array_item", `["acme", []]`, false},
+	} {
+		stage := ""
+		if !tc.allow {
+			stage = "input schema"
+		}
+		for _, withCap := range []bool{false, true} {
+			constraints := `"vendors": ` + tc.vendors
+			if withCap {
+				constraints += `, "max_amount": {"amount": "0001.2300", "currency": "USD"}`
+			}
+			bundles[0].cases = append(bundles[0].cases, fixture{
+				"vendors/" + tc.name + "/cap=" + strconv.FormatBool(withCap),
+				`"max_amount": {"amount": "0001.2300", "currency": "USD"}`, constraints, tc.allow, stage,
+			})
+		}
+	}
+	for _, tc := range []fixture{
+		{"vendors_nan_cap", `"max_amount": {"amount": "0001.2300", "currency": "USD"}`, `"vendors": ["acme"], "max_amount": {"amount": "NaN", "currency": "USD"}`, false, ""},
+		{"vendors_malformed_cap", `"max_amount": {"amount": "0001.2300", "currency": "USD"}`, `"vendors": ["acme"], "max_amount": {"currency": "USD"}`, false, "input schema"},
+		{"vendors_fractional_extension", `"constraints": {`, `"unused": 0.1, "constraints": {"vendors": ["acme"], `, false, "policy: authority CEL input conversion"},
+		{"deferred_action_approval", `"max_amount":`, `"requires_action_approval":`, false, "input schema"},
+		{"deferred_terminal_when", `"max_amount":`, `"terminal_when":`, false, "input schema"},
+	} {
+		bundles[0].cases = append(bundles[0].cases, tc)
+	}
 	var models []authorityModel
 	var originals []string
 	for i, bundle := range bundles {
@@ -101,6 +149,20 @@ func TestAuthorityGrantArtifacts(t *testing.T) {
 			// Synthetic test identities are distinct from proposal identities, not authenticated pins.
 			m := authorityModel{identity: authorityIdentity{bundle.name + "-recorded", authorityBundleDigest{byte(i + 11)}}, schema: schema, decision: policy}
 			original := grantArtifact(t, bundle.name, ".json")
+			if bundle.name == "payment" {
+				t.Run("vendors_independent_golden", func(t *testing.T) {
+					const input = `{"type":"mission_resource_access", "resource":"opaque", "actions":["pay"], "constraints":{"vendors":["zeta"," Acme ","zeta","供应商"]}, "extension":{"nil":null,"empty":[],"ordered":[3,1,3]}}`
+					const canonical = `{"actions":["pay"],"constraints":{"vendors":["zeta"," Acme ","zeta","供应商"]},"extension":{"empty":[],"nil":null,"ordered":[3,1,3]},"resource":"opaque","type":"mission_resource_access"}`
+					parsed, err := parseAuthorityJSON(input)
+					if err != nil || parsed.originalJSON != input || parsed.canonical != canonical {
+						t.Fatalf("vendor original/JCS golden: %+v %v", parsed, err)
+					}
+					allow, output, err := m.evaluate(context.Background(), m.identity, authorityDecide, input)
+					if err != nil || !allow || output != (authorityJSON{}) {
+						t.Fatalf("vendor decision: %v %+v %v", allow, output, err)
+					}
+				})
+			}
 			models = append(models, m)
 			originals = append(originals, original)
 			cases := append(bundle.cases,

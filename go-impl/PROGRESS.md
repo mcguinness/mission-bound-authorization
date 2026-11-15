@@ -1,5 +1,14 @@
 # Clean Go port progress
 
+## C10d-2v bounded recorded payment vendors (working checkpoint)
+
+- **Baseline / authorization:** implemented directly after `84e3aae45` in the existing worktree. Owner authorized implementation and verification, not commit/push. Initial origin fetch succeeded. A subsequent combined freshness/frozen-source inspection command was blocked by a guardrail and was not retried; no fresh frozen-source verification is claimed. Existing notes/caches preserved, no copy/fork/download or cleanup.
+- **Delivered:** optional constraints.vendors, a nonempty array of nonempty strings, in the test-only recorded payment schema. Missing vendors, with/without max_amount, order, duplicates, case, whitespace and Unicode are accepted unchanged. Empty arrays/strings, null, scalars and nonstring items refuse at schema validation. No uniqueness, normalization, catalog or URI restriction.
+- **Evidence / boundaries:** owner-supplied frozen `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945` authority-subset.ts:60-75 defines the rule; tests:42-58 cover narrowing separately. Proposal metadata:220-223 is broader than the proposal artifact, which still excludes vendors. No TS oracle execution or false proposal/full-reference parity claim.
+- **Tests:** 38 vendor table cases (19 shapes, each with/without cap), five interaction/deferred-control cases and one independent literal original/JCS vendor golden added through the same real adapters/model.evaluate. Valid vendors plus NaN cap is CEL denial; malformed cap is schema error; unused 0.1 extension is an explicit CEL conversion error. The unsupported-key case now uses unsupported_control. Existing cross-model tests and code_review artifacts remain unchanged.
+- **Verification / size:** Go 1.27.0 gofmt, complete shuffled tests twice, vet, fresh race tests (`-race -count=1`) and build all passed using existing caches. Final formatting and diff whitespace checks pass. Full delta against `84e3aae45`: 89 additions + 2 deletions = 91 changed lines across exactly five files, below the 111-173-line estimate and 400-line hard cap.
+- **Limits / next:** no CEL policy, production Go, typed-validator, dependency or baseline payment.json changes. Other constraints including requires_action_approval/terminal_when/unknown keys still refuse; delegation/bindings remain deferred. Ordinary extensions remain opaque. Provisioning, numeric compatibility, full recorded authority, integration/removal, executed frozen comparisons and C11 remain open. GO-to-replace NO.
+
 ## C10d-2g standalone recorded-entry artifacts (committed checkpoint)
 
 - **Baseline / authorization:** verified parent `8f0b86141ab02c235cec59498540abec817124a1`; origin fetched again before closure, and origin/main has neither progress nor foundation-map file. Owner authorized this commit only, no push or next-feature implementation. No production Go/dependency edits; existing notes/caches preserved.
