@@ -1,0 +1,3 @@
+!has(input.constraints) || !has(input.constraints.max_amount) ||
+(input.constraints.max_amount.amount.matches('^[0-9]+([.][0-9]{1,18})?$') &&
+ input.constraints.max_amount.currency.matches('^[A-Z]{3}$'))
