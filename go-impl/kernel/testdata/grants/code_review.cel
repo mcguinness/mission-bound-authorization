@@ -1,0 +1,2 @@
+input.revision != "" &&
+input.operations.all(op, op != "approve" || "tests" in input.required_checks)

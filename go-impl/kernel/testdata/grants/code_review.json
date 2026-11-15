@@ -1,0 +1,10 @@
+{
+  "type": "code_review",
+  "repo": "acme/app",
+  "pr": 17,
+  "revision": "abc123",
+  "paths": ["src/b.go", "src/a.go", "src/b.go"],
+  "operations": ["comment", "approve"],
+  "required_checks": ["lint", "tests"],
+  "extension": {"ordered": [3, 1, 3], "nil": null, "empty": []}
+}
