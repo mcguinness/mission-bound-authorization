@@ -13,11 +13,14 @@ import (
 // Original wire facts, record relationships and known authority semantics must
 // all pass. It returns no accepted snapshot and establishes no approval trust.
 func validateRecordJSON(data []byte) error {
-	return validateRecordJSONWithModel(context.Background(), data, nil)
+	if defaultRecordAdmissionError != nil {
+		return defaultRecordAdmissionError
+	}
+	return defaultRecordAdmission.ValidateJSON(context.Background(), data)
 }
 
 // admissionRecord keeps domain entries raw while reusing the concrete envelope.
-// The shallower fields shadow only the legacy DTO's authority arrays in JSON.
+// The shallower fields shadow only the record DTO's authority arrays in JSON.
 // This is untrusted input, not an accepted snapshot.
 type admissionRecord struct {
 	MissionRecord     `json:",inline"`
@@ -25,18 +28,9 @@ type admissionRecord struct {
 	ProposedAuthority *[]jsontext.Value `json:"proposed_authority,omitzero"`
 }
 
-func validateRecordJSONWithModel(ctx context.Context, data []byte, model *authorityModel) error {
-	if defaultRecordAdmissionError != nil {
-		return defaultRecordAdmissionError
-	}
-	return defaultRecordAdmission.validate(ctx, data, model)
-}
-
-// decodeLosslessRecord preserves the selected representation's wire shape in
-// canonical JSON. Missing grant_id cannot become required null, and optional
-// proposal_hash:null cannot become omission. Raw authority stays uninterpreted;
-// the legacy adapter additionally refuses lossy domain shapes such as [null]
-// becoming [""]. Decoding alone establishes neither consistency nor approval.
+// decodeLosslessRecord preserves the selected representation's canonical wire
+// shape, including missing versus null members. In admissionRecord, authority
+// stays raw for commitment checks and subsequent role-specific validation.
 func decodeLosslessRecord(data []byte, dst any) error {
 	original, err := core.CanonicalizeJSON(jsontext.Value(data))
 	if err != nil {
@@ -67,30 +61,4 @@ func validateRecordProfile(r MissionRecord) error {
 		return fmt.Errorf("unsupported authority_source.type")
 	}
 	return nil
-}
-
-// decodeRecordJSON returns an untrusted legacy DTO with lossless domain fields.
-func decodeRecordJSON(data []byte) (MissionRecord, error) {
-	var r MissionRecord
-	if err := decodeLosslessRecord(data, &r); err != nil {
-		return MissionRecord{}, err
-	}
-	if err := validateRecordProfile(r); err != nil {
-		return MissionRecord{}, err
-	}
-	for _, entry := range r.AuthoritySet {
-		if entry.Type != MissionResourceAccess {
-			return MissionRecord{}, fmt.Errorf("unsupported authority_set entry type")
-		}
-	}
-	if r.ProposedAuthority != nil {
-		for _, entry := range *r.ProposedAuthority {
-			if entry.Type != MissionResourceAccess {
-				return MissionRecord{}, fmt.Errorf("unsupported proposed_authority entry type")
-			}
-		}
-	}
-	// Shape preservation is NOT record consistency or permission to issue.
-	// C10c-1 checks links/anchors; C10c-2 must also check authority semantics.
-	return r, nil
 }

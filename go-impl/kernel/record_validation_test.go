@@ -9,16 +9,6 @@ import (
 	"mission-bound-authorization/core"
 )
 
-// Retain the earlier slice's partial contract only as a test helper. Production
-// has one full orchestration path, validateRecordJSON, never this shortcut.
-func validateRecordConsistencyJSON(data []byte) error {
-	r, err := decodeRecordJSON(data)
-	if err != nil {
-		return err
-	}
-	return r.validateConsistency()
-}
-
 func consistentRecord(t *testing.T) MissionRecord {
 	t.Helper()
 	r := exampleRecord()
@@ -58,7 +48,7 @@ func TestRecordConsistencyHistoricalAndOptional(t *testing.T) {
 	r := consistentRecord(t)
 	check := func() {
 		t.Helper()
-		if err := validateRecordConsistencyJSON(encodeIntent(t, r)); err != nil {
+		if err := validateRecordJSON(encodeIntent(t, r)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -151,7 +141,7 @@ func TestRecordConsistencyRefusals(t *testing.T) {
 		t.Run(tc.reason, func(t *testing.T) {
 			r := consistentRecord(t)
 			tc.change(&r)
-			if err := validateRecordConsistencyJSON(encodeIntent(t, r)); err == nil || !strings.Contains(err.Error(), tc.reason) {
+			if err := validateRecordJSON(encodeIntent(t, r)); err == nil || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("refusal = %v; want gate %q", err, tc.reason)
 			}
 		})
@@ -172,7 +162,7 @@ func TestRecordConsistencyKeepsOriginalJSONGate(t *testing.T) {
 	if err := r.validateConsistency(); err != nil {
 		t.Fatalf("typed invariants cannot recover the missing wire member: %v", err)
 	}
-	if err := validateRecordConsistencyJSON(data); err == nil || !strings.Contains(err.Error(), "shape") {
+	if err := validateRecordJSON(data); err == nil || !strings.Contains(err.Error(), "shape") {
 		t.Fatalf("original presence gate bypassed: %v", err)
 	}
 }
@@ -182,7 +172,8 @@ func TestRecordConsistencyIsNotAuthorityValidation(t *testing.T) {
 	r.AuthoritySet[0].Actions = []string{} // Invalid authority, but hashable JSON.
 	r.AuthoritySet[0].Extensions = jsontext.Value(`{"x-assertion":"not trusted"}`)
 	bindRecord(t, &r)
-	if err := validateRecordConsistencyJSON(encodeIntent(t, r)); err != nil {
-		t.Fatal(err) // C10c-2 must reject invalid authority before C11 acceptance.
+	if err := r.validateConsistency(); err != nil {
+		t.Fatal(err)
 	}
+	checkPaymentRecord(t, encodeIntent(t, r), "authority_set[0]", "input schema")
 }

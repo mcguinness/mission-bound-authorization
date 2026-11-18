@@ -19,20 +19,20 @@ func TestRecordedAuthorityRefusals(t *testing.T) {
 		change func(*AuthorityEntry)
 	}{
 		{"unsupported", func(a *AuthorityEntry) { a.Type = "unknown" }},
-		{"outside Intent", func(a *AuthorityEntry) { a.Resource = "https://other.example.com" }},
-		{"empty resource/action", func(a *AuthorityEntry) { a.Actions = []string{} }},
-		{"nonempty names", func(a *AuthorityEntry) { a.Actions = []string{""} }},
-		{"max_amount", func(a *AuthorityEntry) { a.Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{"NaN", "USD"}} }},
-		{"max_amount", func(a *AuthorityEntry) { a.Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{"1", "usd"}} }},
+		{"artifact denied", func(a *AuthorityEntry) { a.Resource = "https://other.example.com" }},
+		{"/actions", func(a *AuthorityEntry) { a.Actions = []string{} }},
+		{"/actions/0", func(a *AuthorityEntry) { a.Actions = []string{""} }},
+		{"artifact denied", func(a *AuthorityEntry) { a.Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{"NaN", "USD"}} }},
+		{"artifact denied", func(a *AuthorityEntry) { a.Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{"1", "usd"}} }},
 		{"vendors", func(a *AuthorityEntry) { a.Constraints = &AuthorityConstraints{Vendors: new([]string{})} }},
 		{"vendors", func(a *AuthorityEntry) { a.Constraints = &AuthorityConstraints{Vendors: new([]string{""})} }},
 		{"terminal_when", func(a *AuthorityEntry) {
 			a.Constraints = &AuthorityConstraints{TerminalWhen: new([]TerminalWhenCondition{})}
 		}},
-		{"discharge_policy", func(a *AuthorityEntry) {
+		{"artifact denied", func(a *AuthorityEntry) {
 			a.Constraints = &AuthorityConstraints{TerminalWhen: new([]TerminalWhenCondition{{EventType: "paid", DischargePolicy: new("")}})}
 		}},
-		{"duplicate terminal_when", func(a *AuthorityEntry) {
+		{"/terminal_when", func(a *AuthorityEntry) {
 			a.Constraints = &AuthorityConstraints{TerminalWhen: new([]TerminalWhenCondition{{EventType: "paid"}, {EventType: "paid"}})}
 		}},
 		{"max_depth", func(a *AuthorityEntry) { a.Delegation = &AuthorityDelegation{MaxDepth: -1} }},
@@ -74,22 +74,22 @@ func TestProposalAndRecordedAuthorityAreDifferentContracts(t *testing.T) {
 	if err := validateAuthorityFixture(t, &r); err != nil {
 		t.Fatal(err) // Frozen proposal schema, not a grant or verified binding.
 	}
-	// Foreign/config validation is not reused for a stored record. Empty actor
-	// matchers assert no eligibility; open companion content remains opaque.
+	// Recorded controls are closed; proposals can retain open control members.
 	r.AuthoritySet[0].Delegation = &AuthorityDelegation{
 		MaxDepth: 0, AllowedDelegates: new([]DelegateMatcher{{Sub: new(""), Extensions: jsontext.Value(`{"x-matcher":true}`)}}),
 		Children:   &ChildFanoutControls{MaxChildren: new(float64(0)), MaxChildDepth: new(float64(0)), AllowedChildActors: new([]DelegateMatcher{}), Extensions: jsontext.Value(`{"x-child":false}`)},
 		Extensions: jsontext.Value(`{"x-ceiling-control":true}`),
 	}
+	if err := validateAuthorityFixture(t, &r); err == nil || !strings.Contains(err.Error(), "input schema") {
+		t.Fatalf("open recorded controls: %v", err)
+	}
+	r.AuthoritySet[0].Delegation = &AuthorityDelegation{MaxDepth: 0, Children: &ChildFanoutControls{MaxChildren: new(float64(0)), MaxChildDepth: new(float64(0)), AllowedChildActors: new([]DelegateMatcher{})}}
 	if err := validateAuthorityFixture(t, &r); err != nil {
 		t.Fatal(err)
 	}
-	before := string(encodeIntent(t, r))
-	if err := validateRecordJSON([]byte(before)); err != nil || string(encodeIntent(t, r)) != before {
-		t.Fatalf("validation changed committed content: %v", err)
-	}
+	checkPaymentRecord(t, encodeIntent(t, r), "", "")
 	(*r.ProposedAuthority)[0].Delegation.Children.MaxChildDepth = new(float64(0))
-	if err := validateAuthorityFixture(t, &r); err == nil || !strings.Contains(err.Error(), "proposed max_child_depth") {
+	if err := validateAuthorityFixture(t, &r); err == nil || !strings.Contains(err.Error(), "/max_child_depth") {
 		t.Fatalf("proposal accepted recorded/configured depth zero: %v", err)
 	}
 }
@@ -99,8 +99,8 @@ func TestProposalRulesAndRecordPipeline(t *testing.T) {
 		reason string
 		change func(*ProposedAuthorityEntry)
 	}{
-		{"outside Intent", func(p *ProposedAuthorityEntry) { p.Resource = "https://other.example.com" }},
-		{"empty resource/action", func(p *ProposedAuthorityEntry) { p.Actions = []string{} }},
+		{"artifact denied", func(p *ProposedAuthorityEntry) { p.Resource = "https://other.example.com" }},
+		{"/actions", func(p *ProposedAuthorityEntry) { p.Actions = []string{} }},
 		{"terminal_when", func(p *ProposedAuthorityEntry) {
 			p.Constraints = &AuthorityConstraints{TerminalWhen: new([]TerminalWhenCondition{})}
 		}},
@@ -152,14 +152,16 @@ func TestRecordedMoneyAndConditions(t *testing.T) {
 		}
 	}
 	for _, amount := range []string{"", "-1", "+1", ".5", "1.", "1e3", "Infinity", "1.1234567890123456789", "1\n"} {
-		a := exampleRecord().AuthoritySet[0]
-		a.Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{amount, "USD"}}
-		if err := a.validate(); err == nil {
+		r := consistentRecord(t)
+		r.AuthoritySet[0].Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{amount, "USD"}}
+		if err := validateAuthorityFixture(t, &r); err == nil || !strings.Contains(err.Error(), "authority_set[0] artifact denied") {
 			t.Fatalf("accepted decimal %q", amount)
 		}
 	}
 	for _, selector := range []string{"", "a/b", "é", strings.Repeat("p", 65), "p\n"} {
-		if err := validateRecordedConditions([]TerminalWhenCondition{{EventType: "paid", DischargePolicy: new(selector)}}); err == nil {
+		r := consistentRecord(t)
+		r.AuthoritySet[0].Constraints = &AuthorityConstraints{TerminalWhen: new([]TerminalWhenCondition{{EventType: "paid", DischargePolicy: new(selector)}})}
+		if err := validateAuthorityFixture(t, &r); err == nil || !strings.Contains(err.Error(), "authority_set[0] artifact denied") {
 			t.Fatalf("accepted selector %q", selector)
 		}
 	}

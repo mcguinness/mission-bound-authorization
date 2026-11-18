@@ -1,28 +1,24 @@
 # Go port: clean, learning-oriented reconstruction
 
-## Active milestone: raw default admission before host registry
+## Active milestone: stored payment record admission
 
-Default admission decodes a concrete envelope with raw authority/proposal arrays,
-checks shared consistency and JCS commitments, then dispatches the supported type
-to the legacy lossless decoder and all existing domain validators. Unknown types
-refuse before domain decoding. The public DTO and accepted legacy inputs remain
-unchanged; no default size/depth limits are added. Next: host-owned model selection
-for recorded entries and proposals without payment-shaped decoding on artifact paths.
+Default admission checks the wire envelope, record relationships and original
+JCS commitments before selecting a stored role. The host registers the embedded
+payment schema and CEL for recorded grants and stored proposals separately;
+proposal intake is a different contract. Unknown types refuse. The public DTO
+is unchanged and direct decoding is not validation.
 
-The optional `newPaymentRecordAdmission().validateJSON` uses
-embedded payment recorded-entry artifacts, then retains all typed authority checks.
-Acceptance requires original wire shape, all commitments/consistency, every recorded
-entry's schema/CEL allow, and existing grant/proposal validators. This remains
-additional validation, not domain-validator replacement or demonstrated parity.
-The named opt-in contract bounds whole records to 64 KiB and nesting to 64.
-Only accessed numbers have CEL exact-number, 128-byte token and exponent limits;
-unused opaque numbers are preserved. Any attempted conversion failure denies,
-even if CEL masks its error; each evaluation owns its conversion-error latch.
-Supported artifact constraints are max_amount/vendors only; delegation/bindings and
-other known constraints refuse. Proposals remain on the existing typed path.
-Success criteria are actual-record positive, tamper, schema denial, CEL denial/error,
-original-entry preservation, typed target/proposal refusal and unchanged regressions.
-No C11, third model, runtime permission or authenticated approval is included.
+Each contextual `{entry,target_resources}` is bounded to 65,536 bytes and a
+nesting depth of 64. Only accessed numbers have CEL exact-number, token and
+exponent limits. A conversion error refuses even if CEL masks it. The default
+CEL budget is 50,000 per evaluation; exhaustion is not a semantic denial.
+The default has no whole-record byte limit. The deprecated
+`NewPaymentRecordGateValidator` retains its 65,536-byte whole-record check
+before parsing, then delegates to the same validator. Hosts using the default
+must bound whole records separately and preflight their original stored
+bytes before deployment. See PROGRESS.md for approved differences and frozen
+comparison evidence. Neither admission nor matching commitments establish
+source authenticity, approval or runtime permission.
 
 This plan supersedes the abandoned R00–R10 reconstruction, not the full-port destination. The branch starts with documentation only; current implementation and review status live in PROGRESS.md.
 
