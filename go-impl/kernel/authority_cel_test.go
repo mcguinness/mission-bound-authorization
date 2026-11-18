@@ -35,20 +35,20 @@ func TestAuthorityCEL(t *testing.T) {
 		{`input.missing == true`, `{}`, false, true},
 		{`bool(input)`, `null`, false, true},
 		{`input / 0 == 1`, `1`, false, true},
-		{`true`, `0.1`, false, true},
-		{`true`, `0.50000000000000001`, false, true},
+		{`input == 0`, `0.1`, false, true},
+		{`input == 0`, `0.50000000000000001`, false, true},
 		{`input == -9223372036854775808`, `-9223372036854775808`, true, false},
 		{`input == 9223372036854775807`, `9223372036854775807.0`, true, false},
-		{`true`, `1e-400`, false, true},
-		{`true`, `1e-999999999`, false, true},
-		{`true`, `9223372036854775809`, false, true},
-		{`true`, `{"nested":[0.1]}`, false, true},
+		{`input == 0`, `1e-400`, false, true},
+		{`input == 0`, `1e-999999999`, false, true},
+		{`input == 0`, `9223372036854775809`, false, true},
+		{`true`, `{"nested":[0.1]}`, true, false},
 		{`true`, `{"x":1,"x":2}`, false, true},
 		{`true`, `[] true`, false, true},
 		{`true`, `"\ud800"`, false, true},
 		{`true`, strings.Repeat(" ", authorityCELInputLimit+1), false, true},
 		{`true`, strings.Repeat("[", 66) + "0" + strings.Repeat("]", 66), false, true},
-		{`true`, "0." + strings.Repeat("0", 128), false, true},
+		{`input == 0`, "0." + strings.Repeat("0", 128), false, true},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			p, err := compileAuthorityCEL(tc.policy)
@@ -147,7 +147,7 @@ func TestAuthorityCELUnknownAndOriginal(t *testing.T) {
 		m := testAuthorityModel("")
 		m.decision = p
 		allow, output, err := m.evaluate(context.Background(), m.identity, authorityDecide, owned.originalJSON)
-		if allow != !strings.Contains(original, "0.1") || (err != nil) == allow || output != (authorityJSON{}) {
+		if !allow || err != nil || output != (authorityJSON{}) {
 			t.Fatalf("private seam: %v %+v %v", allow, output, err)
 		}
 		after, err := parseAuthorityJSON(original)

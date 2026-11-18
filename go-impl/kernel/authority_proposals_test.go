@@ -71,7 +71,7 @@ func TestAuthorityProposalArtifacts(t *testing.T) {
 			models = append(models, m)
 			originals = append(originals, original)
 			cases := append(bundle.cases,
-				fixture{"unused_fractional_extension", `[3, 1, 3]`, `[3, 0.1, 3]`, false, "policy: authority CEL input conversion"},
+				fixture{"unused_fractional_extension", `[3, 1, 3]`, `[3, 0.1, 3]`, true, ""},
 				fixture{"duplicate_member", `"type":`, `"type": "duplicate", "type":`, false, "input parse"},
 				fixture{"unknown_type", `"type": "`, `"type": "unknown_`, false, "input schema"},
 			)
