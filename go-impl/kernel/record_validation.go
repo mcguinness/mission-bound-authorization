@@ -14,6 +14,12 @@ import (
 // shape and finite numbers; this method cannot recover missing/null facts.
 // Authority semantics and authenticated approval are separate gates.
 func (r MissionRecord) validateConsistency() error {
+	return validateRecordConsistency(r, r.AuthoritySet, r.ProposedAuthority)
+}
+
+// Both raw admission and the legacy DTO use the same envelope and commitment
+// mechanics. Entry vocabulary belongs to the selected domain adapter only.
+func validateRecordConsistency[A, P any](r MissionRecord, authority []A, proposal *[]P) error {
 	// Named fields own the schema; no string-keyed field registry is needed.
 	if r.ID == "" || r.Issuer == "" || r.State == "" || r.ClientID == "" || r.PolicyVersion == "" || r.ApprovalEventID == "" {
 		return fmt.Errorf("record identifiers/state must not be empty")
@@ -21,7 +27,7 @@ func (r MissionRecord) validateConsistency() error {
 	if r.Subject.Iss == "" || r.Subject.Sub == "" || r.Approver.Iss == "" || r.Approver.Sub == "" {
 		return fmt.Errorf("subject and approver identities must not be empty")
 	}
-	if len(r.AuthoritySet) == 0 || r.ProposedAuthority != nil && len(*r.ProposedAuthority) == 0 {
+	if len(authority) == 0 || proposal != nil && len(*proposal) == 0 {
 		return fmt.Errorf("authority and present proposal must not be empty")
 	}
 	created, err := recordTime(r.CreatedAt)
@@ -70,17 +76,17 @@ func (r MissionRecord) validateConsistency() error {
 	if n := r.Intent.RequestedDerivationLimit; n != nil && (r.DerivationLimit == nil || *r.DerivationLimit > *n) {
 		return fmt.Errorf("derivation_limit exceeds requested ceiling")
 	}
-	if (r.ProposedAuthority == nil) != (r.ProposalHash == nil) {
+	if (proposal == nil) != (r.ProposalHash == nil) {
 		return fmt.Errorf("proposed_authority and proposal_hash must be paired")
 	}
 	if err := checkRecordAnchor(r.IntentHash, core.TypeIntent, r.Issuer, r.Intent); err != nil {
 		return err
 	}
-	if err := checkRecordAnchor(r.AuthorityHash, core.TypeAuthoritySet, r.Issuer, r.AuthoritySet); err != nil {
+	if err := checkRecordAnchor(r.AuthorityHash, core.TypeAuthoritySet, r.Issuer, authority); err != nil {
 		return err
 	}
 	if r.ProposalHash != nil {
-		return checkRecordAnchor(*r.ProposalHash, core.TypeProposedAuthority, r.Issuer, *r.ProposedAuthority)
+		return checkRecordAnchor(*r.ProposalHash, core.TypeProposedAuthority, r.Issuer, *proposal)
 	}
 	return nil
 }
