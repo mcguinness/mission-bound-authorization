@@ -128,7 +128,7 @@ func TestAuthorityGrantArtifacts(t *testing.T) {
 	for _, tc := range []fixture{
 		{"vendors_nan_cap", `"max_amount": {"amount": "0001.2300", "currency": "USD"}`, `"vendors": ["acme"], "max_amount": {"amount": "NaN", "currency": "USD"}`, false, ""},
 		{"vendors_malformed_cap", `"max_amount": {"amount": "0001.2300", "currency": "USD"}`, `"vendors": ["acme"], "max_amount": {"currency": "USD"}`, false, "input schema"},
-		{"vendors_fractional_extension", `"constraints": {`, `"unused": 0.1, "constraints": {"vendors": ["acme"], `, false, "policy: authority CEL input conversion"},
+		{"vendors_fractional_extension", `"constraints": {`, `"unused": 0.1, "constraints": {"vendors": ["acme"], `, true, ""},
 		{"deferred_action_approval", `"max_amount":`, `"requires_action_approval":`, false, "input schema"},
 		{"deferred_terminal_when", `"max_amount":`, `"terminal_when":`, false, "input schema"},
 	} {
@@ -167,7 +167,7 @@ func TestAuthorityGrantArtifacts(t *testing.T) {
 			originals = append(originals, original)
 			cases := append(bundle.cases,
 				fixture{"allow", "", "", true, ""},
-				fixture{"fractional_extension", `[3, 1, 3]`, `[3, 0.1, 3]`, false, "policy: authority CEL input conversion"},
+				fixture{"fractional_extension", `[3, 1, 3]`, `[3, 0.1, 3]`, true, ""},
 				fixture{"duplicate_member", `"type":`, `"type": "duplicate", "type":`, false, "input parse"},
 				fixture{"unknown_type", `"type": "`, `"type": "unknown_`, false, "input schema"},
 			)

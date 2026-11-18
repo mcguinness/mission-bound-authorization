@@ -10,6 +10,7 @@ import (
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/common/types/ref"
 )
 
 const authorityCELInputLimit = 64 << 10
@@ -56,11 +57,16 @@ func (p authorityCEL) Decide(ctx context.Context, original string) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("authority CEL input parse: %w", err)
 	}
-	input, err = authorityCELValue(input, 0)
-	if err != nil {
+	if err := authorityCELDepth(input, 0); err != nil {
 		return false, fmt.Errorf("authority CEL input conversion: %w", err)
 	}
-	result, _, err := p.program.ContextEval(ctx, map[string]any{"input": input})
+	adapter := &authorityCELAdapter{}
+	result, _, err := p.program.ContextEval(ctx, map[string]any{"input": func() ref.Val { return adapter.NativeToValue(input) }})
+	// Containers and boolean operators can swallow CEL errors. Never swallow a
+	// conversion failure, even when the resulting expression would otherwise allow.
+	if adapter.err != nil {
+		return false, fmt.Errorf("authority CEL input conversion: %w", adapter.err)
+	}
 	if err != nil {
 		return false, fmt.Errorf("authority CEL evaluate: %w", err)
 	}
@@ -78,18 +84,62 @@ func (p authorityCEL) Decide(ctx context.Context, original string) (bool, error)
 	}
 }
 
-// Convert only the detached exact-number tree, never committed original bytes.
+// Each evaluation owns its adapter and sticky error, including nested containers.
+// Unvisited numbers are opaque. Presence checks may convert values, and any
+// attempted failed conversion denies even if CEL masks it with a later true.
+// Return CEL containers rather than native maps/slices so qualifiers use this adapter.
+type authorityCELAdapter struct{ err error }
+
+func (a *authorityCELAdapter) NativeToValue(value any) ref.Val {
+	switch v := value.(type) {
+	case json.Number:
+		converted, err := authorityCELValue(v)
+		if err != nil {
+			if a.err == nil {
+				a.err = err
+			}
+			return types.NewErr("%s", err)
+		}
+		return types.DefaultTypeAdapter.NativeToValue(converted)
+	case []any:
+		return types.NewDynamicList(a, v)
+	case map[string]any:
+		return types.NewDynamicMap(a, v)
+	default:
+		return types.DefaultTypeAdapter.NativeToValue(value)
+	}
+}
+
+func authorityCELDepth(value any, depth int) error {
+	if depth > 64 {
+		return fmt.Errorf("authority input nesting limit")
+	}
+	switch v := value.(type) {
+	case []any:
+		for _, item := range v {
+			if err := authorityCELDepth(item, depth+1); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for _, item := range v {
+			if err := authorityCELDepth(item, depth+1); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Convert only accessed numbers in the detached tree, never committed original bytes.
 // Integers fitting int64 use CEL int; other values require exact binary64.
 // Numeric tokens are bounded to 128 bytes and exponents to [-400,400] before
 // rational parsing. This deliberately does not accept all schema-valid numbers.
 // CEL arithmetic/literals still have CEL semantics, not arbitrary decimal math.
 // Exact input preservation does not guarantee mixed int/double comparison fidelity.
 // Integral JSON token 1.0 normalizes to CEL int, affecting division and overloads.
-// These constraints preclude any production admission readiness claim.
-func authorityCELValue(value any, depth int) (any, error) {
-	if depth > 64 {
-		return nil, fmt.Errorf("authority input nesting limit")
-	}
+// These constraints require explicit opt-in, not general numeric compatibility.
+func authorityCELValue(value any) (any, error) {
 	switch v := value.(type) {
 	case json.Number:
 		s := string(v)
@@ -114,22 +164,6 @@ func authorityCELValue(value any, depth int) (any, error) {
 			return nil, fmt.Errorf("authority number not exactly representable in CEL")
 		}
 		return f, nil
-	case []any:
-		for i, item := range v {
-			converted, err := authorityCELValue(item, depth+1)
-			if err != nil {
-				return nil, err
-			}
-			v[i] = converted
-		}
-	case map[string]any:
-		for key, item := range v {
-			converted, err := authorityCELValue(item, depth+1)
-			if err != nil {
-				return nil, err
-			}
-			v[key] = converted
-		}
 	}
 	return value, nil
 }

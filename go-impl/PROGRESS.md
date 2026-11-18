@@ -1,5 +1,13 @@
 # Clean Go port progress
 
+## C10d-4 lazy numeric prerequisite closeout
+
+- **Baseline / authorization:** vendor proof `170516234` is committed. Owner renewed authorization for explicit-path staging, two <=400-line commits and isolated staged-tree verification. The earlier staging denial was before execution; it is no longer an active closeout blocker. No push, merge or TS oracle execution.
+- **Contract:** strict parsing and the full depth walk precede lazy CEL conversion. Unvisited numbers remain opaque; accessed numbers retain exact int64/binary64, token and exponent limits. Each evaluation owns a sticky conversion-error latch, including nested containers. Conversion failure takes precedence over simultaneous evaluation/cancellation errors; ordinary cancellation still preserves its cause.
+- **Evidence:** direct/dynamic nested access, equality in both operand orders, membership, comprehensions, concatenation, presence/size, masked errors and short circuits; sequential and 32 concurrent calls prove latch isolation. Existing proposal/grant tests and proposal documentation accept unused fractional extensions without projecting or rounding bytes.
+- **Verification:** staged-tree tests, vet and build must pass before the numeric commit; exact counts and final checks belong in the closeout receipt. No dependency change or public API added.
+- **Split / scope:** numeric conversion, tests and proposal/grant semantics/docs form the first commit. Opt-in record integration, embedded assets, pipeline tests and milestone docs remain a separate pending slice. No generic/default admission replacement, authenticated provisioning, full parity or C11 claim. Historical unused-number refusal claims below are superseded by the lazy adapter. Existing notes remain untouched.
+
 ## C10d-2v bounded recorded payment vendors (working checkpoint)
 
 - **Baseline / authorization:** implemented directly after `84e3aae45` in the existing worktree. Owner authorized implementation and verification, not commit/push. Initial origin fetch succeeded. A subsequent combined freshness/frozen-source inspection command was blocked by a guardrail and was not retried; no fresh frozen-source verification is claimed. Existing notes/caches preserved, no copy/fork/download or cleanup.

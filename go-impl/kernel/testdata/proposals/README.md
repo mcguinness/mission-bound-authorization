@@ -42,10 +42,13 @@ Declaring required checks does not prove they ran or authorize a review.
 ## Fidelity and limits
 
 Original examples and independent JCS goldens retain string spelling, array
-order/duplicates, null, empty and open extension content. Both models explicitly
-refuse an otherwise schema-valid unused extension containing 0.1 at CEL numeric
-conversion. Nothing drops that extension or re-encodes input to gain acceptance.
-This is a known adapter limitation, not generic numeric acceptance or full parity.
+order/duplicates, null, empty and open extension content. Both models accept
+schema-valid unused extensions containing 0.1 without converting their numbers.
+Accessed numbers require exact CEL representation; a per-evaluation error latch
+refuses failed conversions even if CEL operators mask the error. Nothing drops or
+re-encodes extensions. Presence checks can convert values and conservatively refuse.
+Structural depth and byte bounds still apply to unused content. This is not generic
+numeric acceptance or full parity.
 The test also checks schema independence, shape errors versus semantic denials,
 no decision authority output, and identity/operation/missing-transform refusal
 before parsing malformed input. No active validator replacement, accepted
