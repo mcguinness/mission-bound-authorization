@@ -71,7 +71,7 @@ func TestPaymentBudgetPins(t *testing.T) {
 		roles := a.models[MissionResourceAccess].roles
 		return [3]authorityIdentity{roles[0].identity, roles[1].identity, gate.model.identity}
 	}
-	defaults, explicit, small, larger := pins(), pins(10_000), pins(20_000), pins(20_001)
+	defaults, explicit, small, larger := pins(), pins(50_000), pins(10_000), pins(50_001)
 	for i := range defaults {
 		if defaults[i] != explicit[i] || defaults[i] == small[i] || small[i] == larger[i] {
 			t.Errorf("artifact %d pin does not identify effective cost limit", i)

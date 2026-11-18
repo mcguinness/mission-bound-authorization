@@ -6,16 +6,16 @@
     "resource": {"type": "string", "minLength": 1},
     "actions": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
     "delegation": {
-      "type": "object", "required": ["max_depth"],
+      "type": "object", "required": ["max_depth"], "additionalProperties": false,
       "properties": {
         "max_depth": {"type": "integer", "minimum": 0},
-        "allowed_delegates": {"type": "array", "items": {"type": "object", "properties": {"sub": {"type": "string"}, "sub_profile": {"type": "string"}}}},
+        "allowed_delegates": {"type": "array", "items": {"type": "object", "minProperties": 1, "additionalProperties": false, "properties": {"sub": {"type": "string", "minLength": 1}, "sub_profile": {"type": "string", "minLength": 1}}}},
         "children": {
-          "type": "object",
+          "type": "object", "additionalProperties": false,
           "properties": {
             "max_children": {"type": "integer", "minimum": 0},
             "max_child_depth": {"type": "integer", "minimum": 0},
-            "allowed_child_actors": {"type": "array", "items": {"type": "object", "properties": {"sub": {"type": "string"}, "sub_profile": {"type": "string"}}}},
+            "allowed_child_actors": {"type": "array", "items": {"type": "object", "minProperties": 1, "additionalProperties": false, "properties": {"sub": {"type": "string", "minLength": 1}, "sub_profile": {"type": "string", "minLength": 1}}}},
             "child_creation_policy": {"type": "string", "minLength": 1}
           }
         }
