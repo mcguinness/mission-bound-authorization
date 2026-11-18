@@ -1,9 +1,19 @@
 package kernel
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"strings"
 	"time"
 )
+
+// NewMissionID returns an msn_ identifier with 144 bits of cryptographic randomness.
+// It does not reserve the identifier or guarantee durable nonreuse.
+func NewMissionID() string {
+	var entropy [18]byte
+	rand.Read(entropy[:])
+	return "msn_" + base64.RawURLEncoding.EncodeToString(entropy[:])
+}
 
 // MissionRecord is an UNTRUSTED core/direct DTO with flat TS aggregate JSON,
 // not a public draft projection, accepted snapshot or authenticated approval.

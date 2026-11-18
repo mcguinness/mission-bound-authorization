@@ -1,13 +1,20 @@
 # Clean Go port progress
 
-## Current checkpoint: C11 owned record snapshots
+## Current checkpoint: C12 Mission identifier generation
+
+- **Baseline:** `go-port-clean` at `f071b74bc`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Inspected frozen `0788b4dc` `mission-id.ts`.
+- **Reviewed plan and scope:** expose only `kernel.NewMissionID() string`. Draw 18 private bytes with `crypto/rand.Read` and emit `msn_` plus unpadded base64url. Leave existing ID validation untouched. No new callers, storage, entropy injection API or durable nonreuse guarantee.
+- **Evidence:** the module's Go 1.27.0 toolchain provides `testing/cryptotest.SetGlobalRandom`. One serial test replays the same seeded `crypto/rand` stream against an independent 18-byte draw. No probabilistic collision test or dependency change.
+- **Verification:** with `GOEXPERIMENT=jsonv2`, two fresh shuffled runs, vet, fresh race tests and build passed. Formatting and whitespace checks passed. Working tree only; no index changes.
+- **Next (not started):** preflight lifecycle transitions, generation/version rules and expiry against the frozen reference. Inventory the rules and refusal cases and size the next slice before implementation. Keep persistence and durable nonreuse separate.
+
+## C11 owned record snapshots
 
 - **Baseline:** `go-port-clean` at `b8247b76f`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Reviewed frozen `0788b4dc` `kernel.ts` insert/get and `kernel.test.ts` direct-basis and approved-context round trips. The donor `3b3fd36db` was a checklist only.
 - **Delivered:** `MissionSnapshot` copies input before the complete default payment validator and retains the exact bytes it validated. `MarshalJSON` returns a copy; `DecodeView` decodes a detached projection, with `jsontext.Value` available for raw entries. Neither path reserializes through the payment DTO.
 - **Replacement:** call `UnmarshalJSON` directly to validate the entire candidate before assigning. On refusal it leaves the previous snapshot intact. JSON v2 may report an outer error after calling the hook, so decode enclosing JSON into a temporary before assigning. The zero value cannot be read or serialized.
 - **Evidence:** tests cover exact bytes and tokens in both roles, input/output/view mutation, historical records, malformed and trailing input, commitment mismatch, real schema/CEL refusals, and successful replacement without changing a prior value copy. No TS execution, approval authentication, liveness, concurrency guarantee, store or lifecycle implementation.
 - **Verification:** Go 1.27.0 with `GOEXPERIMENT=jsonv2`: two fresh shuffled runs, vet, fresh race tests, build, formatting and whitespace checks passed. Working tree only; no index changes.
-- **Next (C12, not started):** preflight Mission identifier generation against the frozen reference. Leave durable nonreuse, lifecycle and persistence for separate milestones.
 
 ## Payment cutover ledger (artifacts are the default)
 
