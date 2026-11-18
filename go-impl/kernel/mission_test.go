@@ -1,13 +1,30 @@
 package kernel
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/cryptotest"
 	"time"
 )
+
+func TestNewMissionID(t *testing.T) {
+	// The deterministic random source is process-wide, so keep this test serial.
+	const seed = 1
+	cryptotest.SetGlobalRandom(t, seed)
+	var entropy [18]byte
+	rand.Read(entropy[:])
+	want := "msn_" + base64.RawURLEncoding.EncodeToString(entropy[:])
+
+	cryptotest.SetGlobalRandom(t, seed)
+	if got := NewMissionID(); got != want {
+		t.Fatalf("NewMissionID() = %q; want %q", got, want)
+	}
+}
 
 // Fictional asserted record data, not an authenticated approval or valid hashes.
 func exampleRecord() MissionRecord {
