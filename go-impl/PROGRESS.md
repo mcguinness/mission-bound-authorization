@@ -1,5 +1,14 @@
 # Clean Go port progress
 
+## Current checkpoint: C11 owned record snapshots
+
+- **Baseline:** `go-port-clean` at `b8247b76f`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Reviewed frozen `0788b4dc` `kernel.ts` insert/get and `kernel.test.ts` direct-basis and approved-context round trips. The donor `3b3fd36db` was a checklist only.
+- **Delivered:** `MissionSnapshot` copies input before the complete default payment validator and retains the exact bytes it validated. `MarshalJSON` returns a copy; `DecodeView` decodes a detached projection, with `jsontext.Value` available for raw entries. Neither path reserializes through the payment DTO.
+- **Replacement:** call `UnmarshalJSON` directly to validate the entire candidate before assigning. On refusal it leaves the previous snapshot intact. JSON v2 may report an outer error after calling the hook, so decode enclosing JSON into a temporary before assigning. The zero value cannot be read or serialized.
+- **Evidence:** tests cover exact bytes and tokens in both roles, input/output/view mutation, historical records, malformed and trailing input, commitment mismatch, real schema/CEL refusals, and successful replacement without changing a prior value copy. No TS execution, approval authentication, liveness, concurrency guarantee, store or lifecycle implementation.
+- **Verification:** Go 1.27.0 with `GOEXPERIMENT=jsonv2`: two fresh shuffled runs, vet, fresh race tests, build, formatting and whitespace checks passed. Working tree only; no index changes.
+- **Next (C12, not started):** preflight Mission identifier generation against the frozen reference. Leave durable nonreuse, lifecycle and persistence for separate milestones.
+
 ## Payment cutover ledger (artifacts are the default)
 
 `validateRecordJSON` reuses a validator compiled by `NewPaymentRecordValidator`.
