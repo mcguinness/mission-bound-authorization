@@ -23,11 +23,10 @@ const authorityCELInputLimit = 64 << 10
 
 // CELCostLimit bounds interpreter cost for each evaluation, not total record cost,
 // CPU time or memory. The range builtin retains its independent size limit.
-// Omit the constructor argument for 10,000; an explicit limit must be 1..100,000.
-// The ceiling allows ten times the default work without permitting unbounded evaluation.
+// Omit the constructor argument for 50,000; an explicit limit must be 1..100,000.
 type CELCostLimit uint64
 
-const defaultCELCostLimit CELCostLimit = 10_000
+const defaultCELCostLimit CELCostLimit = 50_000
 const maxCELCostLimit CELCostLimit = 100_000
 
 // ErrCELBudgetExhausted identifies a failed evaluation, not a policy returning false.
