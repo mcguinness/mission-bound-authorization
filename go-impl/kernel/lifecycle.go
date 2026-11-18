@@ -1,5 +1,7 @@
 package kernel
 
+import "time"
+
 type lifecycleOperation string
 
 const (
@@ -8,6 +10,14 @@ const (
 	operationRevoke   lifecycleOperation = "revoke"
 	operationComplete lifecycleOperation = "complete"
 )
+
+// stateAfterExpiry compares the effective record deadline at millisecond precision.
+func stateAfterExpiry(state MissionState, deadline, now time.Time) MissionState {
+	if (state == StateActive || state == StateSuspended) && deadline.UnixMilli() <= now.UnixMilli() {
+		return StateExpired
+	}
+	return state
+}
 
 // decideLifecycleOperation assumes expiry has already been evaluated. An
 // unchanged state with ok=true is a no-op; a conflict returns no usable state.

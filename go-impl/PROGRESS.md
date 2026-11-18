@@ -1,6 +1,13 @@
 # Clean Go port progress
 
-## Current checkpoint: C13 pure lifecycle operation decision
+## Current checkpoint: C14 pure expiry decision
+
+- **Baseline:** `go-port-clean` at `057689108`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Frozen reference: `0788b4dc` `kernel.ts:1822`.
+- **Delivered:** only active and suspended expire when the effective record deadline is due at Unix millisecond precision. Tests cover before, equality, after, one nanosecond before in the same millisecond, unchanged terminal and unknown states, and refusal to resume after expiry. No parsing, clock access, `Fresh` change, or write.
+- **Next (preflight only):** trace expiry-before-operation writes, state/version CAS and version increments, no-op handling, and store failure and concurrency behavior in the frozen reference. Size the first persistence slice before implementation.
+- **Verification:** Go 1.27.0 with `GOEXPERIMENT=jsonv2`: two fresh shuffled test runs, vet, fresh race tests, and build passed. Formatting and whitespace checks passed.
+
+## C13 pure lifecycle operation decision
 
 - **Preflight:** `go-port-clean` at `0a42912b8`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Checked frozen `0788b4dc` `types.ts` and `kernel.ts` for lifecycle, version, lineage generation and expiry.
 - **Delivered:** private decision over an already expiry-checked state. The independent matrix covers 6 changes, 3 no-ops and 19 conflicts; empty and unknown inputs fail closed with no next state.
