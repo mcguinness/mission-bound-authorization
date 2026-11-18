@@ -3,7 +3,7 @@ package kernel
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"reflect"
+	"strings"
 	"testing"
 
 	"mission-bound-authorization/core"
@@ -14,7 +14,7 @@ import (
 func recordObject(t *testing.T) map[string]jsontext.Value {
 	t.Helper()
 	var obj map[string]jsontext.Value
-	if err := json.Unmarshal(encodeIntent(t, exampleRecord()), &obj); err != nil {
+	if err := json.Unmarshal(encodeIntent(t, consistentRecord(t)), &obj); err != nil {
 		t.Fatal(err)
 	}
 	return obj
@@ -22,9 +22,8 @@ func recordObject(t *testing.T) map[string]jsontext.Value {
 
 func refuseRecordShape(t *testing.T, data []byte) {
 	t.Helper()
-	got, err := decodeRecordJSON(data)
-	if err == nil || !reflect.DeepEqual(got, MissionRecord{}) {
-		t.Fatalf("decode = %#v, %v; want zero record and error", got, err)
+	if err := validateRecordJSON(data); err == nil || strings.Contains(err.Error(), "commitment mismatch") {
+		t.Fatalf("expected wire or shape refusal, got %v", err)
 	}
 }
 
@@ -49,9 +48,10 @@ func TestRecordJSONTypedAuthorityAndLosslessExtensions(t *testing.T) {
 	}]`)
 	obj["proposal_hash"], obj["grant_id"] = jsontext.Value(`"unverified-proposal"`), jsontext.Value(`""`)
 	obj["derivation_limit"], obj["status_list_idx"] = jsontext.Value(`3`), jsontext.Value(`0`)
+	obj["intent_hash"] = jsontext.Value(`"unverified-intent"`) // DTO decoding is not admission.
 	wire := encodeIntent(t, obj)
-	got, err := decodeRecordJSON(wire)
-	if err != nil {
+	var got MissionRecord
+	if err := decodeLosslessRecord(wire, &got); err != nil {
 		t.Fatal(err)
 	}
 	entry := got.AuthoritySet[0]
@@ -82,7 +82,7 @@ func TestAuthorityExtensionsCannotOverwriteTypedFields(t *testing.T) {
 func TestRecordJSONRequiredNullableAndOptional(t *testing.T) {
 	obj := recordObject(t)
 	obj["version"] = jsontext.Value(`1.0`) // Canonical equality, not raw-byte equality.
-	if _, err := decodeRecordJSON(encodeIntent(t, obj)); err != nil {
+	if err := validateRecordJSON(encodeIntent(t, obj)); err != nil {
 		t.Fatal(err) // Required nullable fields are present as null in this fixture.
 	}
 	for name, value := range obj {
@@ -100,7 +100,8 @@ func TestRecordJSONRequiredNullableAndOptional(t *testing.T) {
 	}
 	// Empty-but-present optionals are shape facts; C10c will judge consistency.
 	obj["proposed_authority"], obj["proposal_hash"] = jsontext.Value(`[]`), jsontext.Value(`""`)
-	got, err := decodeRecordJSON(encodeIntent(t, obj))
+	var got MissionRecord
+	err := decodeLosslessRecord(encodeIntent(t, obj), &got)
 	if err != nil || got.ProposedAuthority == nil || got.ProposalHash == nil {
 		t.Fatalf("empty optional presence lost: %#v, %v", got, err)
 	}
@@ -120,14 +121,6 @@ func TestRecordJSONRefusesLossyOrUnsupportedShapes(t *testing.T) {
 		{"authority_source", `{"type":"future-source"}`},
 		{"subject", `{"sub":"alice"}`}, {"subject", `{"iss":"issuer","sub":null}`},
 		{"approver", `{"iss":"issuer","sub":"bob","extra":true}`},
-		{"authority_set", `[null]`}, {"authority_set", `[7]`},
-		{"authority_set", `[{"type":"future-type","resource":"urn:acme","actions":[]}]`},
-		{"proposed_authority", `[{"type":"future-type","resource":"urn:acme","actions":[]}]`},
-		{"authority_set", `[{"type":"mission_resource_access","resource":"urn:acme","actions":[],"capability_sources":"client-assertion"}]`},
-		{"authority_set", `[{"type":"mission_resource_access","actions":[]}]`},
-		{"authority_set", `[{"type":"mission_resource_access","resource":"urn:acme","actions":[null]}]`},
-		{"authority_set", `[{"type":"mission_resource_access","resource":"urn:acme","actions":[],"constraints":{"tenant":"x"}}]`},
-		{"authority_set", `[{"type":"mission_resource_access","resource":"urn:acme","actions":[],"constraints":{"max_amount":{"amount":"10","currency":"USD","extra":true}}}]`},
 		{"Subject", `{"iss":"issuer","sub":"alice"}`},
 		{"intent", `{"goal":"x","target_resources":["urn:acme"],"expires_at":"2010-01-02T00:00:00Z","purpose":null}`},
 		{"id", `"\ufdd0"`}, {"version", `1e309`},
@@ -138,7 +131,22 @@ func TestRecordJSONRefusesLossyOrUnsupportedShapes(t *testing.T) {
 			refuseRecordShape(t, encodeIntent(t, obj))
 		})
 	}
-	r := exampleRecord()
+	// Recommit malformed entries so neither stale hashes nor an unrelated
+	// empty action list can satisfy a schema or dispatch assertion.
+	grant := string(encodeIntent(t, consistentRecord(t).AuthoritySet[0]))
+	for _, tc := range []struct{ entry, stage string }{
+		{`null`, "type must be nonempty"}, {`7`, "unmarshal JSON number"},
+		{`{"type":"future-type","resource":"urn:acme","actions":[]}`, "unsupported authority entry type"},
+		{strings.TrimSuffix(grant, "}") + `,"capability_sources":"client-assertion"}`, "/capability_sources"},
+		{`{"type":"mission_resource_access","actions":["read"]}`, "missing property 'resource'"},
+		{strings.Replace(grant, `"payments:invoice.read"`, `null`, 1), "/actions/0"},
+		{strings.TrimSuffix(grant, "}") + `,"constraints":{"tenant":"x"}}`, "'tenant'"},
+		{strings.TrimSuffix(grant, "}") + `,"constraints":{"max_amount":{"amount":"10","currency":"USD","extra":true}}}`, "'extra'"},
+	} {
+		checkPaymentRecord(t, rawRecordFixture(t, tc.entry, ""), "", tc.stage)
+	}
+	checkPaymentRecord(t, rawRecordFixture(t, grant, `{"type":"future-type","resource":"urn:acme","actions":[]}`), "", "unsupported authority entry type")
+	r := consistentRecord(t)
 	r.ApprovalBasis.Type = "template" // Still the direct shape: reject its discriminator too.
 	refuseRecordShape(t, encodeIntent(t, r))
 	for _, raw := range []string{`null`, `[]`, `{}`, `{"id":"a","id":"b"}`, `{} {}`} {

@@ -68,7 +68,7 @@ const (
 	authorityTransform
 )
 
-// evaluate is the private protocol seam used by opt-in record admission. The
+// evaluate is the private protocol seam used by record admission. The
 // host bounds input sizes before calling: parsing/schema work precedes adapter
 // limits and is not interruptible. Only decisions receive the evaluation context;
 // the separate transformation seam retains its future resource-control contract.

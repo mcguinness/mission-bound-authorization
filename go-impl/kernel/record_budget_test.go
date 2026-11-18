@@ -57,19 +57,43 @@ func TestPaymentValidatorBudget(t *testing.T) {
 	}
 }
 
-func TestPaymentBudgetPins(t *testing.T) {
-	pins := func(limits ...CELCostLimit) [3]authorityIdentity {
-		t.Helper()
-		a, err := newRecordAdmission([]recordModelConfig{paymentStoredCandidateConfig()}, limits...)
-		if err != nil {
-			t.Fatal(err)
+func TestPaymentGateWholeRecordLimit(t *testing.T) {
+	gate, err := NewPaymentRecordGateValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Padding changes the wire size without changing the committed entries.
+	data := encodeIntent(t, consistentRecord(t))
+	data = append(data, strings.Repeat(" ", 65536-len(data))...)
+	ctx := context.Background()
+	if err := gate.ValidateJSON(ctx, data); err != nil {
+		t.Fatalf("record at limit: %v", err)
+	}
+	data = append(data, ' ')
+	if err := validateRecordJSON(data); err != nil {
+		t.Fatalf("default applied a whole-record limit: %v", err)
+	}
+	for _, over := range [][]byte{data, append([]byte{'!'}, data[1:]...)} {
+		if err := gate.ValidateJSON(ctx, over); err == nil || err.Error() != "payment record exceeds 65536 bytes" {
+			t.Fatalf("expected size refusal before parsing, got %v", err)
 		}
-		gate, err := newPaymentRecordAdmission(limits...)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := gate.ValidateJSON(canceled, data); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation before size refusal, got %v", err)
+	}
+}
+
+func TestPaymentBudgetPins(t *testing.T) {
+	pins := func(limits ...CELCostLimit) [2]authorityIdentity {
+		t.Helper()
+		a, err := newRecordAdmission([]recordModelConfig{paymentStoredConfig()}, limits...)
 		if err != nil {
 			t.Fatal(err)
 		}
 		roles := a.models[MissionResourceAccess].roles
-		return [3]authorityIdentity{roles[0].identity, roles[1].identity, gate.model.identity}
+		return [2]authorityIdentity{roles[0].identity, roles[1].identity}
 	}
 	defaults, explicit, small, larger := pins(), pins(50_000), pins(10_000), pins(50_001)
 	for i := range defaults {

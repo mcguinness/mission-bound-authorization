@@ -5,47 +5,43 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestPaymentRecordAdmission(t *testing.T) {
-	admission, err := newPaymentRecordAdmission()
-	if err != nil {
-		t.Fatal(err)
-	}
 	if paymentRecordSchema != grantArtifact(t, "payment", ".schema.json") || paymentRecordPolicy != grantArtifact(t, "payment", ".cel") {
 		t.Fatal("production bundle drifted from the recorded-entry proof")
 	}
 	for _, tc := range []struct {
 		name, stage string
 		change      func(*MissionRecord)
-		defaultOK   bool
 	}{
-		{"valid", "", func(*MissionRecord) {}, true},
-		{"invalid_authority", "input schema", func(r *MissionRecord) { r.AuthoritySet[0].Actions = []string{""} }, false},
-		{"approval_false", "", func(r *MissionRecord) { r.AuthoritySet[0].Constraints.RequiresActionApproval = new(false) }, true},
-		{"delegation_zero", "", func(r *MissionRecord) { r.AuthoritySet[0].Delegation = &AuthorityDelegation{MaxDepth: 0} }, true},
-		{"bindings_empty", "", func(r *MissionRecord) { r.AuthoritySet[0].CapabilitySources = new([]CapabilitySourceBinding{}) }, true},
-		{"cel_deny", "artifact denied", func(r *MissionRecord) { r.AuthoritySet[0].Constraints.MaxAmount.Amount = "NaN" }, false},
-		{"unused_opaque_number", "", func(r *MissionRecord) { r.AuthoritySet[0].Extensions = jsontext.Value(`{"unused":0.1}`) }, true},
+		{"valid", "", func(*MissionRecord) {}},
+		{"invalid_authority", "input schema", func(r *MissionRecord) { r.AuthoritySet[0].Actions = []string{""} }},
+		{"approval_false", "", func(r *MissionRecord) { r.AuthoritySet[0].Constraints.RequiresActionApproval = new(false) }},
+		{"delegation_zero", "", func(r *MissionRecord) { r.AuthoritySet[0].Delegation = &AuthorityDelegation{MaxDepth: 0} }},
+		{"bindings_empty", "", func(r *MissionRecord) { r.AuthoritySet[0].CapabilitySources = new([]CapabilitySourceBinding{}) }},
+		{"cel_deny", "authority_set[0] artifact denied", func(r *MissionRecord) { r.AuthoritySet[0].Constraints.MaxAmount.Amount = "NaN" }},
+		{"unused_opaque_number", "", func(r *MissionRecord) { r.AuthoritySet[0].Extensions = jsontext.Value(`{"unused":0.1}`) }},
 		{"unused_large_tiny", "", func(r *MissionRecord) {
 			r.AuthoritySet[0].Extensions = jsontext.Value(`{"unused":[{"large":1e300,"tiny":1e-300,"integer":9223372036854775809}]}`)
-		}, true},
-		{"typed_target_check", "outside Intent", func(r *MissionRecord) { r.AuthoritySet[0].Resource = "https://other.example.com" }, false},
-		{"typed_proposal_check", "proposed_authority[0]", func(r *MissionRecord) {
+		}},
+		{"target_check", "authority_set[0] artifact denied", func(r *MissionRecord) { r.AuthoritySet[0].Resource = "https://other.example.com" }},
+		{"proposal_check", "proposed_authority[0] artifact: authority model input schema", func(r *MissionRecord) {
 			r.ProposedAuthority = new([]ProposedAuthorityEntry{{ResourceAccess: ResourceAccess{Type: MissionResourceAccess, Resource: r.Intent.TargetResources[0], Actions: []string{}}}})
-		}, false},
+		}},
 		{"proposal_not_grant", "", func(r *MissionRecord) {
 			p := r.AuthoritySet[0].ResourceAccess
 			p.Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{"NaN", "usd"}}
 			r.ProposedAuthority = new([]ProposedAuthorityEntry{{ResourceAccess: p}})
-		}, true},
+		}},
 		{"second_entry_denied", "authority_set[1] artifact denied", func(r *MissionRecord) {
 			p := r.AuthoritySet[0]
 			p.Constraints = &AuthorityConstraints{MaxAmount: &AmountLimit{"NaN", "USD"}}
 			r.AuthoritySet = append(r.AuthoritySet, p)
-		}, false},
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := consistentRecord(t)
@@ -54,23 +50,13 @@ func TestPaymentRecordAdmission(t *testing.T) {
 			tc.change(&r)
 			bindRecord(t, &r)
 			data := encodeIntent(t, r)
-			before := string(data)
-			err := admission.validateJSON(context.Background(), data)
-			if (err == nil) != (tc.stage == "") || err != nil && !strings.Contains(err.Error(), tc.stage) {
-				t.Fatalf("admission = %v; want %q", err, tc.stage)
-			}
-			if err := validateRecordJSON(data); (err == nil) != tc.defaultOK {
-				t.Fatalf("default contract changed: %v", err)
-			}
-			if string(data) != before {
-				t.Fatal("admission mutated committed input")
-			}
+			checkPaymentRecord(t, data, "", tc.stage)
 		})
 	}
 }
 
 func TestPaymentRecordOriginalAndEarlyGates(t *testing.T) {
-	a, err := newPaymentRecordAdmission()
+	a, err := newRecordAdmission([]recordModelConfig{paymentStoredConfig()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,15 +77,21 @@ func TestPaymentRecordOriginalAndEarlyGates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy, calls := a.model.decision, 0
-	a.model.decision = decisionFake(func(ctx context.Context, original string) (bool, error) {
+	model := a.models[MissionResourceAccess]
+	policy, calls := model.roles[0].decision, 0
+	model.roles[0].decision = decisionFake(func(ctx context.Context, original string) (bool, error) {
 		calls++
-		if original != string(raw.AuthoritySet[0]) || !strings.Contains(original, `1e-1`) {
-			t.Fatalf("policy did not receive original entry: %s", original)
+		var wrapper struct {
+			Entry   jsontext.Value `json:"entry"`
+			Targets []string       `json:"target_resources"`
+		}
+		if err := json.Unmarshal([]byte(original), &wrapper); err != nil || string(wrapper.Entry) != string(raw.AuthoritySet[0]) || !strings.Contains(original, `1e-1`) || !slices.Equal(wrapper.Targets, r.Intent.TargetResources) {
+			t.Fatalf("policy received wrong contextual input: %s (%v)", original, err)
 		}
 		return policy.Decide(ctx, original)
 	})
-	if err := a.validateJSON(context.Background(), data); err != nil || calls != 1 {
+	a.models[MissionResourceAccess] = model
+	if err := a.ValidateJSON(context.Background(), data); err != nil || calls != 1 {
 		t.Fatalf("original input: %v, calls=%d", err, calls)
 	}
 	after, err := parseAuthorityJSON(string(raw.AuthoritySet[0]))
@@ -118,7 +110,7 @@ func TestPaymentRecordOriginalAndEarlyGates(t *testing.T) {
 				t.Fatal("fixture replacement missing")
 			}
 			bad := []byte(strings.ReplaceAll(string(data), tc.from, tc.to))
-			if err := a.validateJSON(context.Background(), bad); err == nil || !strings.Contains(err.Error(), tc.stage) {
+			if err := a.ValidateJSON(context.Background(), bad); err == nil || !strings.Contains(err.Error(), tc.stage) {
 				t.Fatalf("early gate = %v; want %q", err, tc.stage)
 			}
 			if calls != 1 {
@@ -128,14 +120,14 @@ func TestPaymentRecordOriginalAndEarlyGates(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := a.validateJSON(ctx, data); !errors.Is(err, context.Canceled) {
+	if err := a.ValidateJSON(ctx, data); !errors.Is(err, context.Canceled) {
 		t.Fatalf("precancelled admission = %v; want context.Canceled", err)
 	}
 	t.Run("cancel_during_admission", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		calls := 0
-		a.model.decision = decisionFake(func(ctx context.Context, original string) (bool, error) {
+		model.roles[0].decision = decisionFake(func(ctx context.Context, original string) (bool, error) {
 			calls++
 			cancel()
 			allow, err := policy.Decide(ctx, original)
@@ -144,30 +136,32 @@ func TestPaymentRecordOriginalAndEarlyGates(t *testing.T) {
 			}
 			return allow, err
 		})
-		err := a.validateJSON(ctx, data)
+		a.models[MissionResourceAccess] = model
+		err := a.ValidateJSON(ctx, data)
 		if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "authority_set[0] artifact: authority model policy: authority CEL context:") || calls != 1 {
 			t.Fatalf("cancelled admission = %v, calls=%d; want wrapped context.Canceled, calls=1", err, calls)
 		}
 	})
-	if err := a.validateJSON(context.Background(), []byte(strings.Repeat(" ", authorityCELInputLimit+1))); err == nil || !strings.Contains(err.Error(), "exceeds") {
+	large := consistentRecord(t)
+	large.AuthoritySet[0].Extensions = jsontext.Value(`{"text":"` + strings.Repeat("x", authorityCELInputLimit) + `"}`)
+	bindRecord(t, &large)
+	if err := a.ValidateJSON(context.Background(), encodeIntent(t, large)); err == nil || !strings.Contains(err.Error(), "authority_set[0] artifact input exceeds") {
 		t.Fatalf("byte bound: %v", err)
 	}
-	if err := (paymentRecordAdmission{}).validateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "identity") {
+	if err := (&recordAdmission{}).ValidateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "unconfigured") {
 		t.Fatalf("zero admission: %v", err)
 	}
-	// A real CEL runtime error, not a false result, must never fall back to typed admission.
-	a.model.decision, err = compileAuthorityCEL(`input.missing == true`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.validateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "authority CEL evaluate") {
-		t.Fatalf("runtime error fallback: %v", err)
-	}
-	a.model.decision, err = compileAuthorityCEL(`input.unused == 0.1 || true`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.validateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "input conversion") {
-		t.Fatalf("accessed numeric error fallback: %v", err)
+	for _, tc := range []struct{ policy, stage string }{
+		{`input.missing == true`, "authority CEL evaluate"},
+		{`input.entry.unused == 0.1 || true`, "input conversion"},
+	} {
+		model.roles[0].decision, err = compileAuthorityCEL(tc.policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.models[MissionResourceAccess] = model
+		if err := a.ValidateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), tc.stage) {
+			t.Fatalf("policy %s: %v; want %s", tc.policy, err, tc.stage)
+		}
 	}
 }

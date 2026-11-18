@@ -189,7 +189,7 @@ func authorityCELDepth(value any, depth int) error {
 // CEL arithmetic/literals still have CEL semantics, not arbitrary decimal math.
 // Exact input preservation does not guarantee mixed int/double comparison fidelity.
 // Integral JSON token 1.0 normalizes to CEL int, affecting division and overloads.
-// These constraints require explicit opt-in, not general numeric compatibility.
+// A host policy accessing a number must account for these conversion limits.
 func authorityCELValue(value any) (any, error) {
 	switch v := value.(type) {
 	case json.Number:

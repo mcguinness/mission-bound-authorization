@@ -2,7 +2,6 @@ package kernel
 
 import (
 	"encoding/json/jsontext"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -30,8 +29,17 @@ func TestCapabilityDigestEncoding(t *testing.T) {
 		{"sha-256:" + strings.Repeat("A", 42) + "\n", false},
 		{"sha-256:" + strings.Repeat("A", 41) + "+/", false},
 	} {
-		if got := validCapabilityDigest(tc.value); got != tc.valid {
-			t.Fatalf("digest %q: got %v; want %v", tc.value, got, tc.valid)
+		r := consistentRecord(t)
+		binding := exampleBinding()
+		binding.SourceDigest = tc.value
+		r.AuthoritySet[0].CapabilitySources = new([]CapabilitySourceBinding{binding})
+		stage := "authority_set[0] artifact denied"
+		if tc.value == "" {
+			stage = "input schema"
+		}
+		err := validateAuthorityFixture(t, &r)
+		if (err == nil) != tc.valid || err != nil && !strings.Contains(err.Error(), stage) {
+			t.Fatalf("digest %q: got %v; valid=%v", tc.value, err, tc.valid)
 		}
 	}
 }
@@ -41,16 +49,16 @@ func TestRecordedCapabilityBindingRefusals(t *testing.T) {
 		reason string
 		change func(*CapabilitySourceBinding)
 	}{
-		{"members", func(b *CapabilitySourceBinding) { b.Action = "" }},
-		{"members", func(b *CapabilitySourceBinding) { b.ToolID = "" }},
-		{"members", func(b *CapabilitySourceBinding) { b.SourceURI = "" }},
-		{"members", func(b *CapabilitySourceBinding) { b.SourceDigest = "" }},
-		{"members", func(b *CapabilitySourceBinding) { b.OperationRef = "" }},
-		{"source_digest", func(b *CapabilitySourceBinding) { b.SourceDigest = "sha-256:bad" }},
-		{"source_digest", func(b *CapabilitySourceBinding) { b.SourceDigest = "other:bad" }},
-		{"catalog_digest", func(b *CapabilitySourceBinding) { b.CatalogDigest = new("") }},
-		{"catalog_digest", func(b *CapabilitySourceBinding) { b.CatalogDigest = new("other:bad") }},
-		{"outside its entry", func(b *CapabilitySourceBinding) { b.Action = "ungranted" }},
+		{"input schema", func(b *CapabilitySourceBinding) { b.Action = "" }},
+		{"input schema", func(b *CapabilitySourceBinding) { b.ToolID = "" }},
+		{"input schema", func(b *CapabilitySourceBinding) { b.SourceURI = "" }},
+		{"input schema", func(b *CapabilitySourceBinding) { b.SourceDigest = "" }},
+		{"input schema", func(b *CapabilitySourceBinding) { b.OperationRef = "" }},
+		{"artifact denied", func(b *CapabilitySourceBinding) { b.SourceDigest = "sha-256:bad" }},
+		{"artifact denied", func(b *CapabilitySourceBinding) { b.SourceDigest = "other:bad" }},
+		{"artifact denied", func(b *CapabilitySourceBinding) { b.CatalogDigest = new("") }},
+		{"artifact denied", func(b *CapabilitySourceBinding) { b.CatalogDigest = new("other:bad") }},
+		{"artifact denied", func(b *CapabilitySourceBinding) { b.Action = "ungranted" }},
 	} {
 		r := consistentRecord(t)
 		binding := exampleBinding()
@@ -64,7 +72,7 @@ func TestRecordedCapabilityBindingRefusals(t *testing.T) {
 	first, second := exampleBinding(), exampleBinding()
 	second.SourceURI = "https://other-catalog.example.com/tools"
 	r.AuthoritySet[0].CapabilitySources = new([]CapabilitySourceBinding{first, second})
-	if err := validateAuthorityFixture(t, &r); err == nil || !strings.Contains(err.Error(), "duplicate capability") {
+	if err := validateAuthorityFixture(t, &r); err == nil || !strings.Contains(err.Error(), "authority_set[0] artifact denied") {
 		t.Fatalf("conflicting pair accepted: %v", err)
 	}
 }
@@ -80,22 +88,20 @@ func TestRecordedBindingsPreserveContentAndScope(t *testing.T) {
 	r.AuthoritySet[0].Extensions = jsontext.Value(`{"x-audit":{"retained":true}}`)
 	r.ProposedAuthority = new([]ProposedAuthorityEntry{{ResourceAccess: r.AuthoritySet[0].ResourceAccess, Extensions: jsontext.Value(`{"capability_sources":false}`)}})
 	bindRecord(t, &r)
-	before := string(encodeIntent(t, r))
-	if err := r.validateAuthority(); err != nil {
+	data := encodeIntent(t, r)
+	before := string(data)
+	if err := validateRecordJSON(data); err != nil {
 		t.Fatal(err)
 	}
-	if string(encodeIntent(t, r)) != before || !reflect.DeepEqual(*r.AuthoritySet[0].CapabilitySources, []CapabilitySourceBinding{first, second}) {
+	if string(data) != before {
 		t.Fatal("validation normalized or dropped committed content")
-	}
-	if err := validateRecordJSON([]byte(before)); err != nil {
-		t.Fatal(err)
 	}
 	// Pair uniqueness is per entry, not a global constraint across split grants.
 	r.AuthoritySet = append(r.AuthoritySet, r.AuthoritySet[0])
 	if err := validateAuthorityFixture(t, &r); err != nil {
 		t.Fatal(err)
 	}
-	// Typed tuples do not confuse (a:b,c) with (a,b:c).
+	// Pair identity does not confuse (a:b,c) with (a,b:c).
 	r = consistentRecord(t)
 	first, second = exampleBinding(), exampleBinding()
 	first.Action, first.ToolID, second.Action, second.ToolID = "a:b", "c", "a", "b:c"

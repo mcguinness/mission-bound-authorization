@@ -9,15 +9,13 @@ import (
 	"mission-bound-authorization/core"
 )
 
-// validateConsistency checks the relationships between typed record fields.
-// Its caller must first use decodeRecordJSON to establish the supported wire
-// shape and finite numbers; this method cannot recover missing/null facts.
-// Authority semantics and authenticated approval are separate gates.
+// validateConsistency checks typed record relationships, not wire presence or
+// authority semantics. Admission checks the same relationships on raw entries.
 func (r MissionRecord) validateConsistency() error {
 	return validateRecordConsistency(r, r.AuthoritySet, r.ProposedAuthority)
 }
 
-// Both raw admission and the legacy DTO use the same envelope and commitment
+// Both raw admission and the typed DTO use the same envelope and commitment
 // mechanics. Entry vocabulary belongs to the selected domain adapter only.
 func validateRecordConsistency[A, P any](r MissionRecord, authority []A, proposal *[]P) error {
 	// Named fields own the schema; no string-keyed field registry is needed.

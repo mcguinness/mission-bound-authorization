@@ -15,13 +15,14 @@ type recordModelConfig struct {
 	Type               string
 	Recorded, Proposal recordRoleConfig
 	MaxInputBytes      int // Contextual artifact input, before schema evaluation.
-	LegacyPayment      bool
 }
 type recordModel struct {
-	roles  [2]authorityModel
-	limit  int
-	legacy bool
+	roles [2]authorityModel
+	limit int
 }
+
+const maxAuthorityProposalEntries = 64
+
 type recordAdmission struct {
 	models map[string]recordModel // Owned at construction; never updated during admission.
 }
@@ -35,13 +36,6 @@ func newRecordAdmission(configs []recordModelConfig, limits ...CELCostLimit) (*r
 	for _, config := range configs {
 		if _, exists := a.models[config.Type]; exists || config.Type == "" {
 			return nil, fmt.Errorf("empty or duplicate model %q", config.Type)
-		}
-		if config.LegacyPayment {
-			if config.Type != MissionResourceAccess || config.Recorded != (recordRoleConfig{}) || config.Proposal != (recordRoleConfig{}) || config.MaxInputBytes != 0 {
-				return nil, fmt.Errorf("legacy payment requires its explicit, unmodified contract")
-			}
-			a.models[config.Type] = recordModel{legacy: true}
-			continue
 		}
 		if config.MaxInputBytes <= 0 || config.MaxInputBytes > authorityCELInputLimit {
 			return nil, fmt.Errorf("artifact input limit must be in [1,%d]", authorityCELInputLimit)
@@ -73,33 +67,23 @@ type RecordValidator interface {
 	ValidateJSON(context.Context, []byte) error
 }
 
-// NewPaymentRecordValidator opts into the embedded stored payment artifacts for
+// NewPaymentRecordValidator compiles the embedded stored payment artifacts for
 // both recorded entries and proposals. Construct once using trusted host settings:
 //
 //	v, err := kernel.NewPaymentRecordValidator(kernel.CELCostLimit(20_000))
 //	if err != nil { return err }
 //	return v.ValidateJSON(ctx, recordBytes)
 func NewPaymentRecordValidator(limits ...CELCostLimit) (RecordValidator, error) {
-	a, err := newRecordAdmission([]recordModelConfig{paymentStoredCandidateConfig()}, limits...)
+	a, err := newRecordAdmission([]recordModelConfig{paymentStoredConfig()}, limits...)
 	if err != nil {
 		return nil, err
 	}
 	return a, nil
 }
 
+var defaultRecordAdmission, defaultRecordAdmissionError = NewPaymentRecordValidator()
+
 func (a *recordAdmission) ValidateJSON(ctx context.Context, data []byte) error {
-	return a.validateJSON(ctx, data)
-}
-
-var defaultRecordAdmission, defaultRecordAdmissionError = newRecordAdmission([]recordModelConfig{
-	{Type: MissionResourceAccess, LegacyPayment: true},
-})
-
-func (a *recordAdmission) validateJSON(ctx context.Context, data []byte) error {
-	return a.validate(ctx, data, nil)
-}
-
-func (a *recordAdmission) validate(ctx context.Context, data []byte, legacyGate *authorityModel) error {
 	if a == nil || a.models == nil {
 		return fmt.Errorf("unconfigured record admission")
 	}
@@ -139,12 +123,6 @@ func (a *recordAdmission) validate(ctx context.Context, data []byte, legacyGate 
 				return fmt.Errorf("unsupported authority entry type %q", header.Type)
 			}
 			label := [2]string{"authority_set", "proposed_authority"}[role]
-			if model.legacy {
-				if err := validateLegacyEntry(ctx, raw.MissionRecord, entry, role, legacyGate); err != nil {
-					return fmt.Errorf("%s[%d] %w", label, i, err)
-				}
-				continue
-			}
 			input, err := json.Marshal(struct {
 				Entry   jsontext.Value `json:"entry"`
 				Targets []string       `json:"target_resources"`
@@ -166,30 +144,4 @@ func (a *recordAdmission) validate(ctx context.Context, data []byte, legacyGate 
 		}
 	}
 	return ctx.Err()
-}
-
-func validateLegacyEntry(ctx context.Context, r MissionRecord, entry jsontext.Value, role int, gate *authorityModel) error {
-	if role == 0 {
-		var value AuthorityEntry
-		if err := decodeLosslessRecord(entry, &value); err != nil {
-			return err
-		}
-		if gate != nil {
-			allow, _, err := gate.evaluate(ctx, gate.identity, authorityDecide, string(entry))
-			if err != nil {
-				return fmt.Errorf("artifact: %w", err)
-			}
-			if !allow {
-				return fmt.Errorf("artifact denied")
-			}
-		}
-		r.AuthoritySet = []AuthorityEntry{value}
-	} else {
-		var value ProposedAuthorityEntry
-		if err := decodeLosslessRecord(entry, &value); err != nil {
-			return err
-		}
-		r.ProposedAuthority = new([]ProposedAuthorityEntry{value})
-	}
-	return r.validateAuthority()
 }

@@ -22,7 +22,7 @@ func reviewHostConfig(t *testing.T) recordModelConfig {
 
 func TestConfiguredRecordAdmission(t *testing.T) {
 	config := reviewHostConfig(t)
-	configs := []recordModelConfig{config, {Type: MissionResourceAccess, LegacyPayment: true}}
+	configs := []recordModelConfig{config, paymentStoredConfig()}
 	a, err := newRecordAdmission(configs)
 	if err != nil {
 		t.Fatal(err)
@@ -32,16 +32,21 @@ func TestConfiguredRecordAdmission(t *testing.T) {
 	entry := `{"type":"code_review","repo":"` + repo + `","pr":1,"revision":"abc","paths":["src/"],"operations":["approve"],"required_checks":["tests"],"opaque":1e-1}`
 	data := rawRecordFixture(t, entry, entry)
 	before := string(data)
-	if err := a.validateJSON(context.Background(), data); err != nil {
+	if err := a.ValidateJSON(context.Background(), data); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateRecordJSON(data); err == nil {
+	if err := validateRecordJSON(data); err == nil || !strings.Contains(err.Error(), `unsupported authority entry type "code_review"`) {
 		t.Fatal("default trusted unregistered model")
 	}
-	for _, bad := range []string{strings.Replace(entry, repo, "urn:other", 1), strings.Replace(entry, `"tests"`, `"lint"`, 1), strings.Replace(entry, `"pr":1`, `"pr":null`, 1)} {
-		for _, pair := range [][2]string{{bad, entry}, {entry, bad}} {
-			if err := a.validateJSON(context.Background(), rawRecordFixture(t, pair[0], pair[1])); err == nil {
-				t.Fatal("accepted invalid role/target")
+	for i, bad := range []string{strings.Replace(entry, repo, "urn:other", 1), strings.Replace(entry, `"tests"`, `"lint"`, 1), strings.Replace(entry, `"pr":1`, `"pr":null`, 1)} {
+		stage := "artifact denied"
+		if i == 2 {
+			stage = "input schema"
+		}
+		for role, pair := range [][2]string{{bad, entry}, {entry, bad}} {
+			label := [2]string{"authority_set[0]", "proposed_authority[0]"}[role]
+			if err := a.ValidateJSON(context.Background(), rawRecordFixture(t, pair[0], pair[1])); err == nil || !strings.Contains(err.Error(), label) || !strings.Contains(err.Error(), stage) {
+				t.Fatalf("%s: %v; want %s", label, err, stage)
 			}
 		}
 	}
@@ -55,33 +60,33 @@ func TestConfiguredRecordAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw.AuthorityHash, raw.ApprovalBasis.RootCommitment = string(h), string(h)
-	if err := a.validateJSON(context.Background(), encodeIntent(t, raw)); err != nil {
+	if err := a.ValidateJSON(context.Background(), encodeIntent(t, raw)); err != nil {
 		t.Fatal(err)
 	}
-	legacyProposal := ProposedAuthorityEntry{ResourceAccess: consistentRecord(t).AuthoritySet[0].ResourceAccess}
-	*raw.ProposedAuthority = append(*raw.ProposedAuthority, jsontext.Value(encodeIntent(t, legacyProposal)))
+	paymentProposal := ProposedAuthorityEntry{ResourceAccess: consistentRecord(t).AuthoritySet[0].ResourceAccess}
+	*raw.ProposedAuthority = append(*raw.ProposedAuthority, jsontext.Value(encodeIntent(t, paymentProposal)))
 	ph, err := core.ComputeAnchor(core.TypeProposedAuthority, raw.Issuer, *raw.ProposedAuthority)
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw.ProposalHash = new(string(ph))
-	if err := a.validateJSON(context.Background(), encodeIntent(t, raw)); err != nil {
+	if err := a.ValidateJSON(context.Background(), encodeIntent(t, raw)); err != nil {
 		t.Fatal(err)
 	}
-	legacyProposal.Resource = "urn:outside"
-	(*raw.ProposedAuthority)[1] = jsontext.Value(encodeIntent(t, legacyProposal))
+	paymentProposal.Resource = "urn:outside"
+	(*raw.ProposedAuthority)[1] = jsontext.Value(encodeIntent(t, paymentProposal))
 	ph, err = core.ComputeAnchor(core.TypeProposedAuthority, raw.Issuer, *raw.ProposedAuthority)
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw.ProposalHash = new(string(ph))
-	if err := a.validateJSON(context.Background(), encodeIntent(t, raw)); err == nil || !strings.Contains(err.Error(), "outside Intent") {
-		t.Fatal("mixed record skipped legacy target validation", err)
+	if err := a.ValidateJSON(context.Background(), encodeIntent(t, raw)); err == nil || !strings.Contains(err.Error(), "proposed_authority[1] artifact denied") {
+		t.Fatal("mixed record skipped payment target validation", err)
 	}
 	var wg sync.WaitGroup
 	for range 16 {
 		wg.Go(func() {
-			if err := a.validateJSON(context.Background(), data); err != nil {
+			if err := a.ValidateJSON(context.Background(), data); err != nil {
 				t.Error(err)
 			}
 		})
@@ -101,10 +106,10 @@ func TestConfiguredRecordAdmission(t *testing.T) {
 		return true, sentinel
 	})
 	a.models[config.Type] = roles
-	if err := a.validateJSON(context.Background(), []byte(strings.Replace(before, `1e-1`, `2e-1`, 1))); err == nil || calls != 0 {
+	if err := a.ValidateJSON(context.Background(), []byte(strings.Replace(before, `1e-1`, `2e-1`, 1))); err == nil || !strings.Contains(err.Error(), "mission-authority-set commitment mismatch") || calls != 0 {
 		t.Fatal("commitment did not precede policy", err)
 	}
-	if err := a.validateJSON(context.Background(), data); !errors.Is(err, sentinel) || calls != 1 {
+	if err := a.ValidateJSON(context.Background(), data); !errors.Is(err, sentinel) || calls != 1 {
 		t.Fatal("true plus error accepted", err)
 	}
 	roles.roles[0].decision, err = compileAuthorityCEL(`input.missing == true`)
@@ -112,7 +117,7 @@ func TestConfiguredRecordAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.models[config.Type] = roles
-	if err := a.validateJSON(context.Background(), data); err == nil {
+	if err := a.ValidateJSON(context.Background(), data); err == nil {
 		t.Fatal("CEL error fell back")
 	}
 	// Separate role policies are selected, not silently substituted.
@@ -121,11 +126,11 @@ func TestConfiguredRecordAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.validateJSON(context.Background(), rawRecordFixture(t, entry, "")); err != nil {
+	if err := b.ValidateJSON(context.Background(), rawRecordFixture(t, entry, "")); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.validateJSON(context.Background(), data); err == nil {
-		t.Fatal("ignored proposal role")
+	if err := b.ValidateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "proposed_authority[0] artifact denied") {
+		t.Fatal("ignored proposal role", err)
 	}
 }
 
@@ -139,8 +144,7 @@ func TestRecordAdmissionConfiguration(t *testing.T) {
 	invalidSchema.Recorded.Schema = `{"type":"invalid"}`
 	unbounded := config
 	unbounded.MaxInputBytes = 0
-	legacy := recordModelConfig{Type: MissionResourceAccess, LegacyPayment: true}
-	for _, configs := range [][]recordModelConfig{{config, config}, {missing}, {invalid}, {invalidSchema}, {unbounded}, {legacy, legacy}, {{Type: "other", LegacyPayment: true}}, {{}}} {
+	for _, configs := range [][]recordModelConfig{{config, config}, {missing}, {invalid}, {invalidSchema}, {unbounded}, {{}}} {
 		if _, err := newRecordAdmission(configs); err == nil {
 			t.Fatal("invalid configuration accepted")
 		}
@@ -150,14 +154,9 @@ func TestRecordAdmissionConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, a := range []*recordAdmission{nil, {}, empty} {
-		if err := a.validateJSON(context.Background(), encodeIntent(t, consistentRecord(t))); err == nil {
+		if err := a.ValidateJSON(context.Background(), encodeIntent(t, consistentRecord(t))); err == nil {
 			t.Fatal("unconfigured model accepted")
 		}
-	}
-	config.Type = MissionResourceAccess
-	config.LegacyPayment = true
-	if _, err := newRecordAdmission([]recordModelConfig{config}); err == nil {
-		t.Fatal("legacy silently discarded artifacts")
 	}
 }
 
@@ -169,11 +168,11 @@ func TestRecordArtifactBoundsAndZeroHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := rawRecordFixture(t, `{"type":"code_review"}`, "")
-	if err := a.validateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "limit") {
+	if err := a.ValidateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "limit") {
 		t.Fatal("artifact byte bound", err)
 	}
 	a.models[config.Type] = recordModel{limit: authorityCELInputLimit}
-	if err := a.validateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "identity") {
+	if err := a.ValidateJSON(context.Background(), data); err == nil || !strings.Contains(err.Error(), "identity") {
 		t.Fatal("zero role handle", err)
 	}
 }

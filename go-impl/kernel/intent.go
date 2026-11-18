@@ -17,9 +17,9 @@
 // # Records
 //
 // [MissionRecord] and its authority/provenance types are mutable, untrusted wire
-// representations. [NewPaymentRecordValidator] opts into artifact validation
-// of stored records. Direct JSON decoding and the state/expiry predicates do
-// not establish consistency or ownership.
+// representations. [NewPaymentRecordValidator] validates original stored record
+// bytes using the embedded payment artifacts. Direct JSON decoding and the
+// state/expiry predicates do not establish consistency or ownership.
 package kernel
 
 import (
