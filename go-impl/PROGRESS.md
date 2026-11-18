@@ -1,6 +1,20 @@
 # Clean Go port progress
 
-## Current checkpoint: C12 Mission identifier generation
+## Current checkpoint: C13 pure lifecycle operation decision
+
+- **Preflight:** `go-port-clean` at `0a42912b8`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Checked frozen `0788b4dc` `types.ts` and `kernel.ts` for lifecycle, version, lineage generation and expiry.
+- **Delivered:** private decision over an already expiry-checked state. The independent matrix covers 6 changes, 3 no-ops and 19 conflicts; empty and unknown inputs fail closed with no next state.
+- **Reference boundaries:** expiry is persisted before deciding the operation,
+  even if it is refused. Changes increment version under state/version CAS.
+  An operation no-op does not write; a metadata revision can write and advance
+  version without a state change. Lineage generation tracks child depth, not version.
+- **Next (not started):** pure deadline decision using reference millisecond
+  precision; only active and suspended expire, including at equality. Keep clock
+  access and persistence separate.
+- **Verification:** with `GOEXPERIMENT=jsonv2`, two fresh shuffled runs, vet,
+  fresh race tests and build passed. Formatting and whitespace checks passed.
+
+## C12 Mission identifier generation
 
 - **Baseline:** `go-port-clean` at `f071b74bc`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Inspected frozen `0788b4dc` `mission-id.ts`.
 - **Reviewed plan and scope:** expose only `kernel.NewMissionID() string`. Draw 18 private bytes with `crypto/rand.Read` and emit `msn_` plus unpadded base64url. Leave existing ID validation untouched. No new callers, storage, entropy injection API or durable nonreuse guarantee.
