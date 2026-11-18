@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "required": ["type", "resource", "actions"], "additionalProperties": true,
+  "properties": {
+    "type": {"const": "mission_resource_access"},
+    "resource": {"type": "string", "minLength": 1},
+    "actions": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "delegation": {
+      "type": "object", "required": ["max_depth"],
+      "properties": {
+        "max_depth": {"type": "integer", "minimum": 0},
+        "allowed_delegates": {"type": "array", "items": {"type": "object", "properties": {"sub": {"type": "string"}, "sub_profile": {"type": "string"}}}},
+        "children": {
+          "type": "object",
+          "properties": {
+            "max_children": {"type": "integer", "minimum": 0},
+            "max_child_depth": {"type": "integer", "minimum": 0},
+            "allowed_child_actors": {"type": "array", "items": {"type": "object", "properties": {"sub": {"type": "string"}, "sub_profile": {"type": "string"}}}},
+            "child_creation_policy": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
+    "capability_sources": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["action", "tool_id", "source_uri", "source_digest", "operation_ref"], "additionalProperties": false,
+        "properties": {
+          "action": {"type": "string", "minLength": 1},
+          "tool_id": {"type": "string", "minLength": 1},
+          "source_uri": {"type": "string", "minLength": 1},
+          "source_digest": {"type": "string", "minLength": 1},
+          "operation_ref": {"type": "string", "minLength": 1},
+          "catalog_digest": {"type": "string"}
+        }
+      }
+    },
+    "constraints": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "requires_action_approval": {"type": "boolean"},
+        "terminal_when": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "type": "object", "required": ["event_type"], "additionalProperties": false,
+            "properties": {"event_type": {"type": "string"}, "discharge_policy": {"type": "string"}}
+          }
+        },
+        "vendors": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "max_amount": {
+          "type": "object", "required": ["amount", "currency"], "additionalProperties": false,
+          "properties": {"amount": {"type": "string"}, "currency": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

@@ -46,8 +46,8 @@ func TestAuthorityGrantArtifacts(t *testing.T) {
 			{"empty_resource", `"https://payments.example/mcp"`, `""`, false, "input schema"},
 			{"empty_action", `"payments:remittance.send"`, `""`, false, "input schema"},
 			{"empty_actions", `["payments:payment.execute", "payments:remittance.send", "payments:payment.execute"]`, `[]`, false, "input schema"},
-			{"deferred_delegation", `"extension":`, `"delegation": {"max_depth": 0}, "extension":`, false, "input schema"},
-			{"deferred_bindings", `"extension":`, `"capability_sources": [], "extension":`, false, "input schema"},
+			{"delegation_zero", `"extension":`, `"delegation": {"max_depth": 0}, "extension":`, true, ""},
+			{"bindings_empty", `"extension":`, `"capability_sources": [], "extension":`, true, ""},
 			{"capped_catalog_non_amount", `"payments:remittance.send"`, `"payments:invoice.list"`, true, ""},
 			{"undeclared_action", `"payments:remittance.send"`, `"payments:vendor.delete"`, true, ""},
 		}, []contrast{
@@ -129,8 +129,8 @@ func TestAuthorityGrantArtifacts(t *testing.T) {
 		{"vendors_nan_cap", `"max_amount": {"amount": "0001.2300", "currency": "USD"}`, `"vendors": ["acme"], "max_amount": {"amount": "NaN", "currency": "USD"}`, false, ""},
 		{"vendors_malformed_cap", `"max_amount": {"amount": "0001.2300", "currency": "USD"}`, `"vendors": ["acme"], "max_amount": {"currency": "USD"}`, false, "input schema"},
 		{"vendors_fractional_extension", `"constraints": {`, `"unused": 0.1, "constraints": {"vendors": ["acme"], `, true, ""},
-		{"deferred_action_approval", `"max_amount":`, `"requires_action_approval":`, false, "input schema"},
-		{"deferred_terminal_when", `"max_amount":`, `"terminal_when":`, false, "input schema"},
+		{"malformed_action_approval", `"max_amount":`, `"requires_action_approval":`, false, "input schema"},
+		{"malformed_terminal_when", `"max_amount":`, `"terminal_when":`, false, "input schema"},
 	} {
 		bundles[0].cases = append(bundles[0].cases, tc)
 	}

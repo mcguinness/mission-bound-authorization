@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"strconv"
@@ -11,9 +12,44 @@ import (
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
+	"cel.dev/cel-go/ext"
+	"cel.dev/cel-go/interpreter"
 )
 
+// Keep the versioned policy environment in both artifact identity preimages.
+const authorityCELEngine = "cel-go-v0.32.0/lists-v4-range10000"
+
 const authorityCELInputLimit = 64 << 10
+
+// CELCostLimit bounds interpreter cost for each evaluation, not total record cost,
+// CPU time or memory. The range builtin retains its independent size limit.
+// Omit the constructor argument for 10,000; an explicit limit must be 1..100,000.
+// The ceiling allows ten times the default work without permitting unbounded evaluation.
+type CELCostLimit uint64
+
+const defaultCELCostLimit CELCostLimit = 10_000
+const maxCELCostLimit CELCostLimit = 100_000
+
+// ErrCELBudgetExhausted identifies a failed evaluation, not a policy returning false.
+var ErrCELBudgetExhausted = errors.New("CEL evaluation budget exhausted")
+
+func resolveCELCostLimit(limits []CELCostLimit) (CELCostLimit, error) {
+	if len(limits) == 0 {
+		return defaultCELCostLimit, nil
+	}
+	if len(limits) != 1 || limits[0] == 0 || limits[0] > maxCELCostLimit {
+		return 0, fmt.Errorf("expected one CEL cost limit in [1,%d]", maxCELCostLimit)
+	}
+	return limits[0], nil
+}
+
+func (limit CELCostLimit) engineIdentity() string {
+	// The original engine pin already implied a 10,000-unit budget.
+	if limit == 10_000 {
+		return authorityCELEngine
+	}
+	return fmt.Sprintf("%s/cost%d", authorityCELEngine, limit)
+}
 
 // authorityCEL is a decision-only adapter for trusted host policy, not a loader.
 // Limits bound bytes, nesting and interpreter cost, not process CPU or memory.
@@ -24,10 +60,15 @@ type authorityCEL struct{ program cel.Program }
 // Compile trusted host policy once and require a statically boolean result.
 // Dynamic input members still need runtime checks; compilation is not admission.
 func compileAuthorityCEL(source string) (authorityCEL, error) {
+	return defaultCELCostLimit.compile(source)
+}
+
+func (limit CELCostLimit) compile(source string) (authorityCEL, error) {
 	if len(source) > 4096 {
 		return authorityCEL{}, fmt.Errorf("authority policy too large")
 	}
-	env, err := cel.NewEnv(cel.Variable("input", cel.DynType), cel.ParserRecursionLimit(64))
+	env, err := cel.NewEnv(cel.Variable("input", cel.DynType), cel.ParserRecursionLimit(64),
+		ext.Lists(ext.ListsVersion(4), ext.ListsMaxRangeSize(10000)))
 	if err != nil {
 		return authorityCEL{}, fmt.Errorf("authority CEL environment: %w", err)
 	}
@@ -38,7 +79,7 @@ func compileAuthorityCEL(source string) (authorityCEL, error) {
 	if ast.OutputType() != cel.BoolType {
 		return authorityCEL{}, fmt.Errorf("authority policy must return bool")
 	}
-	program, err := env.Program(ast, cel.CostLimit(10000), cel.InterruptCheckFrequency(1))
+	program, err := env.Program(ast, cel.CostLimit(uint64(limit)), cel.InterruptCheckFrequency(1))
 	if err != nil {
 		return authorityCEL{}, fmt.Errorf("authority CEL program: %w", err)
 	}
@@ -68,6 +109,17 @@ func (p authorityCEL) Decide(ctx context.Context, original string) (bool, error)
 		return false, fmt.Errorf("authority CEL input conversion: %w", adapter.err)
 	}
 	if err != nil {
+		var stopped interpreter.EvalCancelledError
+		if errors.As(err, &stopped) {
+			switch stopped.Cause {
+			case interpreter.CostLimitExceeded:
+				return false, fmt.Errorf("%w: %w", ErrCELBudgetExhausted, err)
+			case interpreter.ContextCancelled:
+				if cause := ctx.Err(); cause != nil {
+					return false, fmt.Errorf("authority CEL evaluate: %w: %w", cause, err)
+				}
+			}
+		}
 		return false, fmt.Errorf("authority CEL evaluate: %w", err)
 	}
 	if err := ctx.Err(); err != nil {

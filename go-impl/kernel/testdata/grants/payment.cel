@@ -1,3 +1,12 @@
-!has(input.constraints) || !has(input.constraints.max_amount) ||
-(input.constraints.max_amount.amount.matches('^[0-9]+([.][0-9]{1,18})?$') &&
- input.constraints.max_amount.currency.matches('^[A-Z]{3}$'))
+(!has(input.constraints) || !has(input.constraints.max_amount) ||
+ (input.constraints.max_amount.amount.matches('^[0-9]+([.][0-9]{1,18})?$') &&
+  input.constraints.max_amount.currency.matches('^[A-Z]{3}$'))) &&
+(!has(input.constraints) || !has(input.constraints.terminal_when) ||
+ input.constraints.terminal_when.all(c, !has(c.discharge_policy) ||
+   c.discharge_policy.matches('^[A-Za-z0-9_:.-]{1,64}$'))) &&
+(!has(input.capability_sources) || (
+ input.capability_sources.all(b, b.action in input.actions &&
+   b.source_digest.matches('^sha-256:[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$') &&
+   (!has(b.catalog_digest) || b.catalog_digest.matches('^sha-256:[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'))) &&
+ [input.capability_sources.map(b, string(b.action.size()) + ':' + string(b.action) + string(b.tool_id)).sort()]
+   .all(keys, lists.range(keys.size()).all(i, i == 0 || keys[i-1] != keys[i]))))

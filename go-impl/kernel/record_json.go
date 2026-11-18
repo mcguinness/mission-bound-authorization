@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -12,48 +13,70 @@ import (
 // Original wire facts, record relationships and known authority semantics must
 // all pass. It returns no accepted snapshot and establishes no approval trust.
 func validateRecordJSON(data []byte) error {
-	r, err := decodeRecordJSON(data)
-	if err != nil {
-		return err
-	}
-	if err := r.validateConsistency(); err != nil {
-		return err
-	}
-	return r.validateAuthority()
+	return validateRecordJSONWithModel(context.Background(), data, nil)
 }
 
-// decodeRecordJSON returns an UNTRUSTED core/direct DTO, not an accepted record.
-// The wire shape must survive typed decoding unchanged in canonical JSON. Thus
-// missing grant_id cannot turn into the required null, proposal_hash:null cannot
-// turn into omission, and [null] cannot turn into [""]. Existing field tags are
-// the schema: no parallel list of JSON names or presence flags can drift from it.
-func decodeRecordJSON(data []byte) (MissionRecord, error) {
+// admissionRecord keeps domain entries raw while reusing the concrete envelope.
+// The shallower fields shadow only the legacy DTO's authority arrays in JSON.
+// This is untrusted input, not an accepted snapshot.
+type admissionRecord struct {
+	MissionRecord     `json:",inline"`
+	AuthoritySet      []jsontext.Value  `json:"authority_set"`
+	ProposedAuthority *[]jsontext.Value `json:"proposed_authority,omitzero"`
+}
+
+func validateRecordJSONWithModel(ctx context.Context, data []byte, model *authorityModel) error {
+	if defaultRecordAdmissionError != nil {
+		return defaultRecordAdmissionError
+	}
+	return defaultRecordAdmission.validate(ctx, data, model)
+}
+
+// decodeLosslessRecord preserves the selected representation's wire shape in
+// canonical JSON. Missing grant_id cannot become required null, and optional
+// proposal_hash:null cannot become omission. Raw authority stays uninterpreted;
+// the legacy adapter additionally refuses lossy domain shapes such as [null]
+// becoming [""]. Decoding alone establishes neither consistency nor approval.
+func decodeLosslessRecord(data []byte, dst any) error {
 	original, err := core.CanonicalizeJSON(jsontext.Value(data))
 	if err != nil {
-		return MissionRecord{}, err
+		return err
 	}
-	var r MissionRecord
-	// A global RejectUnknownMembers would also reject permitted RAR extensions.
-	// Only explicitly open structs capture them. Unmodeled closed members are
-	// dropped by this intermediate decode, then refused by the comparison below;
-	// no partially decoded value escapes on failure.
-	if err := json.Unmarshal(data, &r); err != nil {
-		return MissionRecord{}, err
+	// Only explicitly open structs retain unknown members. Canonical comparison
+	// refuses closed members and changes to required/nullable/optional presence.
+	if err := json.Unmarshal(data, dst); err != nil {
+		return err
 	}
-	typed, err := core.CanonicalizeJSON(r)
+	typed, err := core.CanonicalizeJSON(dst)
 	if err != nil {
-		return MissionRecord{}, err
+		return err
 	}
 	if original != typed {
-		return MissionRecord{}, fmt.Errorf("record shape changes under typed decoding: missing, null or unsupported member")
+		return fmt.Errorf("record shape changes under typed decoding: missing, null or unsupported member")
 	}
+	return nil
+}
+
+func validateRecordProfile(r MissionRecord) error {
 	if r.ApprovalBasis.Type != ApprovalBasisDirect {
-		return MissionRecord{}, fmt.Errorf("unsupported approval_basis.type")
+		return fmt.Errorf("unsupported approval_basis.type")
 	}
 	switch r.AuthoritySource.Type {
 	case AuthoritySourceUserDelegated, AuthoritySourceServiceOwned, AuthoritySourceOrganizational:
 	default:
-		return MissionRecord{}, fmt.Errorf("unsupported authority_source.type")
+		return fmt.Errorf("unsupported authority_source.type")
+	}
+	return nil
+}
+
+// decodeRecordJSON returns an untrusted legacy DTO with lossless domain fields.
+func decodeRecordJSON(data []byte) (MissionRecord, error) {
+	var r MissionRecord
+	if err := decodeLosslessRecord(data, &r); err != nil {
+		return MissionRecord{}, err
+	}
+	if err := validateRecordProfile(r); err != nil {
+		return MissionRecord{}, err
 	}
 	for _, entry := range r.AuthoritySet {
 		if entry.Type != MissionResourceAccess {

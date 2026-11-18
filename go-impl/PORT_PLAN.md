@@ -1,5 +1,29 @@
 # Go port: clean, learning-oriented reconstruction
 
+## Active milestone: raw default admission before host registry
+
+Default admission decodes a concrete envelope with raw authority/proposal arrays,
+checks shared consistency and JCS commitments, then dispatches the supported type
+to the legacy lossless decoder and all existing domain validators. Unknown types
+refuse before domain decoding. The public DTO and accepted legacy inputs remain
+unchanged; no default size/depth limits are added. Next: host-owned model selection
+for recorded entries and proposals without payment-shaped decoding on artifact paths.
+
+The optional `newPaymentRecordAdmission().validateJSON` uses
+embedded payment recorded-entry artifacts, then retains all typed authority checks.
+Acceptance requires original wire shape, all commitments/consistency, every recorded
+entry's schema/CEL allow, and existing grant/proposal validators. This remains
+additional validation, not domain-validator replacement or demonstrated parity.
+The named opt-in contract bounds whole records to 64 KiB and nesting to 64.
+Only accessed numbers have CEL exact-number, 128-byte token and exponent limits;
+unused opaque numbers are preserved. Any attempted conversion failure denies,
+even if CEL masks its error; each evaluation owns its conversion-error latch.
+Supported artifact constraints are max_amount/vendors only; delegation/bindings and
+other known constraints refuse. Proposals remain on the existing typed path.
+Success criteria are actual-record positive, tamper, schema denial, CEL denial/error,
+original-entry preservation, typed target/proposal refusal and unchanged regressions.
+No C11, third model, runtime permission or authenticated approval is included.
+
 This plan supersedes the abandoned R00–R10 reconstruction, not the full-port destination. The branch starts with documentation only; current implementation and review status live in PROGRESS.md.
 
 ## Independent pins
