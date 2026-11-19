@@ -1,10 +1,20 @@
 # Clean Go port progress
 
-## Current checkpoint: C14 pure expiry decision
+## Current checkpoint: C15 issuer create and recovery
+
+- **Baseline:** `go-port-clean` at `8d4e26a00`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Traced the frozen creation and lookup paths at `0788b4dc` `kernel.ts:774,991`.
+- **Delivered (C15 redo):** `issuer` lives in the parent module, with a consumer-owned two-method `Store` interface and `New(store)`. Admission, exact snapshot bytes, recovery validation and both index consistency checks stay in issuer. Optional nested module `issuer/sqlite` depends on the parent and owns Open/Close, atomic insertion, independent SQLite key constraints, lookup, context handling and storage error classification. Duplicates do not overwrite or replay approval. Parent dependencies and kernel code are unchanged.
+- **Scope:** file-local persistence only. Approval, liveness, version CAS, expiry writes, and a multiwriter service remain outside this slice.
+- **Verification:** both modules passed two fresh shuffled test runs, vet, a fresh shuffled race run, and build on Go 1.27.0 with `GOEXPERIMENT=jsonv2`. Parent issuer also passed tests and build with `CGO_ENABLED=0`; parent package and module graphs contain no SQLite driver or adapter dependency. An alternative test store proves issuer-owned admission, recovery, byte ownership, index checks and error propagation. SQLite integration retains separate-process restart, independent conflicts, invalid stored bytes and key mismatches, and covers canceled/closed operations. Formatting and whitespace checks passed. Extra `go mod verify` in the adapter reported a missing ziphash for the locally replaced parent `v0.0.0`; `go list -m -json` confirms it resolves to `../..`, not a downloaded module.
+
+## C14 pure expiry decision
 
 - **Baseline:** `go-port-clean` at `057689108`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Frozen reference: `0788b4dc` `kernel.ts:1822`.
 - **Delivered:** only active and suspended expire when the effective record deadline is due at Unix millisecond precision. Tests cover before, equality, after, one nanosecond before in the same millisecond, unchanged terminal and unknown states, and refusal to resume after expiry. No parsing, clock access, `Fresh` change, or write.
-- **Next (preflight only):** trace expiry-before-operation writes, state/version CAS and version increments, no-op handling, and store failure and concurrency behavior in the frozen reference. Size the first persistence slice before implementation.
+- **Persistence preflight (complete, implementation pending):** frozen `kernel.ts:1211-1222,1822-1830,2123-2171` commits a due expiry before refusing the requested operation. A successful state change matches ID, prior state and version and increments version once. Same-target operation no-ops do not write. Missing rows, stale writes, rollback and post-commit publication failures are distinct.
+- **Proposed next step (for review): separate snapshot ownership from issuer persistence.** The kernel already validates and owns original bytes (`kernel/record_snapshot.go:19-36`). Reuse `MarshalJSON` and `ParseMissionSnapshot`; do not add a serializer, database dependency, or generic `Store` to the kernel. A valid snapshot is not necessarily the current revision.
+- **First issuer integration, when there is a caller:** trace mission creation and lookup from frozen `kernel.ts:774,991`. Derive mission and approval-event IDs from the admitted record. Creation must reject either duplicate without overwriting the original; lookup after restart must recover the exact bytes and revalidate them. Missing, corrupt, and unavailable records are distinct outcomes. Choose storage and its API in the issuer, not as a prerequisite for using the library.
+- **Later issuer acceptance case:** two requests read version 7. If one commits revocation at version 8, the other's write conditioned on the old ID, state, and version must fail without overwriting it. For a due suspended mission, a refused resume must leave expiry committed exactly once, including after restart. These are service requirements, not serialization tests or capabilities claimed by C14.
 - **Verification:** Go 1.27.0 with `GOEXPERIMENT=jsonv2`: two fresh shuffled test runs, vet, fresh race tests, and build passed. Formatting and whitespace checks passed.
 
 ## C13 pure lifecycle operation decision
