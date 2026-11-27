@@ -1,6 +1,14 @@
 # Clean Go port progress
 
-## Current checkpoint: C15 issuer create and recovery
+## Current checkpoint: C16 conditional persistence
+
+- **Baseline:** `go-port-clean` at `3bd8333ac`; fetched `origin/main` at `4bef9863c`. Origin has no issuer tree or C16 plan; the approved local `notes/go-port-c16-plan.md` is the implementation input. Frozen trace and transaction boundaries are recorded in `issuer/README.md`.
+- **Delivered:** optional `ConditionalStore`, unchanged C15 `Store`, and issuer-owned `CompareAndSwapState` successor construction. Exact-BLOB CAS binds state/version and all authority bytes, refusing even a valid same-version forged authority snapshot. Only state/version tokens change; all other bytes and both indexes survive. SQLite retains the C15 schema and distinguishes stale/missing under one writer transaction. No public lifecycle operation, expiry composition, projection, event or tombstone writes/publication.
+- **Evidence:** active/7 winner becomes revoked/8, stale suspension fails, two independent SQLite handles race with one winner, and reopening recovers exact bytes. Tests cover forged authority with recomputed commitments, independent state/version/byte mismatches, failed-update rollback, missing/closed/canceled storage, non-SQLite conditional storage, legacy Store compatibility, invalid input and unincrementable versions.
+- **Verification:** Go 1.27.0 with `GOEXPERIMENT=jsonv2`: both modules passed two shuffled test runs, vet, fresh race tests and builds. Parent issuer also passed CGO-disabled tests/build; its dependency graph contains no SQLite driver. Formatting and whitespace checks passed. No commit, staging or GitHub writes.
+- **Caveats:** exact-byte matching intentionally rejects semantically equivalent reserialization. Versions at or above 2^53 - 1 are refused by this writer, without narrowing C15 admission. The trusted persistence primitive does not enforce lifecycle legality, authorization, expiry, descendant or event transaction guarantees. SQLite still requires CGO, a trusted dedicated file and the existing schema; no service-wide retry or authentication claim.
+
+## C15 issuer create and recovery
 
 - **Baseline:** `go-port-clean` at `8d4e26a00`; fetched `origin/main` at `d5b598815` (no `go-impl` tree). Traced the frozen creation and lookup paths at `0788b4dc` `kernel.ts:774,991`.
 - **Delivered (C15 redo):** `issuer` lives in the parent module, with a consumer-owned two-method `Store` interface and `New(store)`. Admission, exact snapshot bytes, recovery validation and both index consistency checks stay in issuer. Optional nested module `issuer/sqlite` depends on the parent and owns Open/Close, atomic insertion, independent SQLite key constraints, lookup, context handling and storage error classification. Duplicates do not overwrite or replay approval. Parent dependencies and kernel code are unchanged.
