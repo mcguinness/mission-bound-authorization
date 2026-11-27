@@ -17,6 +17,7 @@ import (
 type Store struct{ db *sql.DB }
 
 var _ issuer.Store = (*Store)(nil)
+var _ issuer.ConditionalStore = (*Store)(nil)
 
 // Open requires a new file or one initialized by this package in a trusted directory.
 // It does not verify or migrate an existing schema, or authenticate records.
@@ -77,6 +78,39 @@ func (s *Store) Lookup(ctx context.Context, id string) (string, []byte, error) {
 		return "", nil, fmt.Errorf("%w: snapshot is not a BLOB", issuer.ErrCorrupt)
 	}
 	return event, wire, nil
+}
+
+// CompareAndSwap leaves the C15 schema and indexes untouched. The write obtains
+// SQLite's writer lock before distinguishing stale from missing in the same transaction.
+func (s *Store) CompareAndSwap(ctx context.Context, id string, prior, successor []byte) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return storageError("begin conditional write", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE missions SET snapshot = ? WHERE id = ? AND snapshot = ?`, successor, id, prior)
+	if err != nil {
+		return storageError("conditional write", err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return storageError("conditional write result", err)
+	}
+	if changed == 0 {
+		var exists int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM missions WHERE id = ?`, id).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return issuer.ErrMissing
+		}
+		if err != nil {
+			return storageError("conditional write lookup", err)
+		}
+		return issuer.ErrStale
+	}
+	if err := tx.Commit(); err != nil {
+		return storageError("commit conditional write", err)
+	}
+	return nil
 }
 
 func storageError(op string, err error) error {
