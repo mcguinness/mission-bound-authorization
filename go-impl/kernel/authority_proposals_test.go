@@ -9,6 +9,9 @@ import (
 
 func proposalArtifact(t *testing.T, name, suffix string) string {
 	t.Helper()
+	if name == "payment" && suffix == ".cel" {
+		return paymentIntakePolicy
+	}
 	b, err := os.ReadFile("testdata/proposals/" + name + suffix)
 	if err != nil {
 		t.Fatal(err)
