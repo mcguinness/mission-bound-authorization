@@ -18,7 +18,7 @@ including non-array values. In contrast, recorded bindings are closed and checke
 recorded delegation, child controls and named matchers are closed as well.
 Neither role authenticates sources or performs runtime actor matching.
 
-Intake's catalog exclusion (`../testdata/proposals/payment.cel`) is not a stored
+Intake's catalog exclusion (`payment-intake.cel`) is not a stored
 record rule. Capped invoice.list and vendor.read pass stored proposal validation
 but fail that intake policy after passing its schema.
 

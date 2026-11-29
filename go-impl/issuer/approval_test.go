@@ -11,11 +11,16 @@ import (
 	"mission-bound-authorization/kernel"
 )
 
+const (
+	acmeIntent   = `{"goal":"Pay Acme invoices, up to $100","target_resources":["http://localhost:4403/mcp"],"expires_at":"2027-01-01T00:00:00Z"}`
+	acmeProposal = `[{"type":"mission_resource_access","resource":"http://localhost:4403/mcp","actions":["payments:payment.execute"],"constraints":{"max_amount":{"amount":"100.00","currency":"USD"},"vendors":["acme"]}}]`
+)
+
 func TestPaymentProposalNeedsSeparateApproval(t *testing.T) {
 	const (
 		issuer                   = "https://as.demo"
-		intentJSON               = `{"goal":"Pay Acme invoices, up to $100","target_resources":["http://localhost:4403/mcp"],"expires_at":"2027-01-01T00:00:00Z"}`
-		proposal                 = `[{"type":"mission_resource_access","resource":"http://localhost:4403/mcp","actions":["payments:payment.execute"],"constraints":{"max_amount":{"amount":"100.00","currency":"USD"},"vendors":["acme"]}}]`
+		intentJSON               = acmeIntent
+		proposal                 = acmeProposal
 		intentHash   core.Anchor = "sha-256:_S5omhJnctoG5kEt9nc5uipsQ3ifblXuoUNJxA1gfCg"
 		proposalHash core.Anchor = "sha-256:hMYBjL65nXnFM5JtKU_1kzjuEYxJQ8X-pZzwx0KsTsA"
 	)

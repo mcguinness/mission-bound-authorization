@@ -28,7 +28,11 @@ type Store interface {
 	Lookup(ctx context.Context, id string) (approvalEventID string, snapshot []byte, err error)
 }
 
-type Issuer struct{ store Store }
+// Issuer must not be copied after first use.
+type Issuer struct {
+	store   Store
+	pending pendingInteractions
+}
 
 // New uses the supplied, non-nil store.
 func New(store Store) *Issuer { return &Issuer{store: store} }
