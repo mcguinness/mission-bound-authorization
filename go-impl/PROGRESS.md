@@ -1,6 +1,14 @@
 # Clean Go port progress
 
-## Current checkpoint: C16 conditional persistence
+## Current checkpoint: C17 expiry before operation
+
+- **Baseline:** `go-port-clean` at `6f8e90cbf`; fetched `origin/main` at `4e142e2a2` (no `go-impl` tree). Rechecked frozen `0788b4dc` `kernel.ts:1211-1222,1822-1830,2123-2171` and `types.ts:95-103`. Current main uses a different termination model and is not the port reference. Reran the committed C16 issuer and SQLite tests before adding C17 tests.
+- **Delivered:** issuer-internal composition reuses the C13/C14 pure decisions and C16 exact-byte CAS. It recovers an admitted snapshot, compares its record deadline against explicit time at millisecond precision, and commits expiry before deciding the operation. A due `suspended/7` becomes `expired/8` before resume is refused; a repeated refusal after reopen leaves `expired/8`. Stale and storage errors propagate with no result, retry or expiry claim.
+- **Evidence:** a real SQLite file survives close/reopen with exact authority and approval bytes and approval-key uniqueness. A failing SQLite UPDATE leaves the original bytes. An alternate store verifies pre-deadline resume, a no-op, expiry, an intervening revocation winning the CAS, and propagation of storage and deadline failures.
+- **Verification:** Go 1.27.0 with `GOEXPERIMENT=jsonv2` and `GOWORK=off`: both modules passed two shuffled runs, vet, fresh race tests and build. Parent tests/build also passed with CGO disabled; the parent dependency graph is driver-free. Parent `go mod verify` passed. In SQLite, `go mod verify` retains the baseline missing ziphash for the parent `v0.0.0` replaced by `../..`; tests and builds used that local checkout in readonly mode. No staging, commits or pushes.
+- **Scope:** no public lifecycle API, authorization, descendant projection, event or tombstone writes, or service. No change to store contracts, schema or dependencies.
+
+## C16 conditional persistence
 
 - **Baseline:** `go-port-clean` at `3bd8333ac`; fetched `origin/main` at `4bef9863c`. Origin has no issuer tree or C16 plan; the approved local `notes/go-port-c16-plan.md` is the implementation input. Frozen trace and transaction boundaries are recorded in `issuer/README.md`.
 - **Delivered:** optional `ConditionalStore`, unchanged C15 `Store`, and issuer-owned `CompareAndSwapState` successor construction. Exact-BLOB CAS binds state/version and all authority bytes, refusing even a valid same-version forged authority snapshot. Only state/version tokens change; all other bytes and both indexes survive. SQLite retains the C15 schema and distinguishes stale/missing under one writer transaction. No public lifecycle operation, expiry composition, projection, event or tombstone writes/publication.
