@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"strings"
 	"time"
+
+	"mission-bound-authorization/internal/lifecycle"
 )
 
 // NewMissionID returns an msn_ identifier with 144 bits of cryptographic randomness.
@@ -112,13 +114,13 @@ func (r MissionRecord) Fresh(now time.Time) bool {
 type MissionState string
 
 const (
-	StateActive     MissionState = "active"
-	StateSuspended  MissionState = "suspended"
-	StateRevoked    MissionState = "revoked"
-	StateExpired    MissionState = "expired"
-	StateCompleted  MissionState = "completed"
-	StateSuperseded MissionState = "superseded"
-	StateCascaded   MissionState = "cascaded"
+	StateActive     MissionState = lifecycle.StateActive
+	StateSuspended  MissionState = lifecycle.StateSuspended
+	StateRevoked    MissionState = lifecycle.StateRevoked
+	StateExpired    MissionState = lifecycle.StateExpired
+	StateCompleted  MissionState = lifecycle.StateCompleted
+	StateSuperseded MissionState = lifecycle.StateSuperseded
+	StateCascaded   MissionState = lifecycle.StateCascaded
 )
 
 // Active checks only the state whitelist. Unknown values fail closed; an active

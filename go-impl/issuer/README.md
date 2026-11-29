@@ -22,8 +22,8 @@ context errors.
 
 Revalidation checks record consistency, not approval authenticity or liveness.
 A database edit that leaves a valid snapshot with matching keys is not detected.
-There is no network API, lifecycle operation, expiry evaluation, event publication,
-or multiwriter service claim.
+Creation and recovery do not evaluate expiry. There is no network API, event
+publication, or multiwriter service claim.
 
 ## C16 conditional persistence
 
@@ -33,7 +33,7 @@ validates the successor inside issuer, patches only the top-level state/version
 tokens, and preserves all other bytes, including opaque authority numbers and
 whitespace. A change increments version once. Same-state requests, unknown target
 states, and versions at or above 2^53 - 1 are refused. Lifecycle legality and
-no-op handling belong to a future orchestration layer, not this primitive.
+no-op handling are outside this primitive.
 
 The optional `ConditionalStore` extends, but does not change, the C15 `Store`.
 Older stores still support creation/recovery; a conditional request reports
@@ -62,8 +62,17 @@ persisted row supplies the commit payload. `:2267-2307` enqueues the lifecycle
 outbox event and records a terminal tombstone in that same caller transaction;
 terminal cascades recursively participate. Publication waits for the outer commit.
 
-Go's `kernel/lifecycle.go:24` only decides an operation after expiry has been
-handled; `issuer/issuer.go:55` only recovers and validates a snapshot. Neither
-supplies those transaction guarantees. C16 implements only the conditional write.
-No expiry composition, descendant mutation, outbox, tombstones or publication is
-added, so this primitive must not be exposed as a complete lifecycle service.
+## C17 expiry before operation
+
+The pure C13/C14 decisions live in `internal/lifecycle`. The composition in
+`issuer/internal/transition` uses issuer recovery and `CompareAndSwapState`. It
+evaluates expiry at the supplied time using the admitted record's `expires_at`,
+not the requested Intent deadline. At `0788b4dc`, `kernel.ts:1822-1830` checks
+that deadline at millisecond precision and calls `setState` when due.
+
+The expiry write completes before checking the requested operation. A due
+suspended mission therefore stays expired even when resume is refused. Repeating
+the refusal does not write again. A failed or stale write is returned without a
+lifecycle conflict or a snapshot; the caller must choose whether to read again.
+This composition does not add an `Issuer` method, authorize operations, or
+implement descendant mutation, outbox, tombstones or publication.
