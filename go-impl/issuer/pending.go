@@ -6,6 +6,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +20,13 @@ var (
 	errPendingMissing   = errors.New("pending interaction not found")
 )
 
+// These are requested parameters from admission, never achieved context.
+// A nil pointer denotes an omitted parameter.
+type pendingParameters struct {
+	loginHint, maxAge *string
+	acrValues, prompt string
+}
+
 // Retain the admitted inner Intent and separate pushed parameters as immutable values.
 // Each lookup returns a value, not a mutable alias to issuer state.
 type pendingInteraction struct {
@@ -24,6 +34,10 @@ type pendingInteraction struct {
 	intent, proposal string // Empty proposal means absent, not an admitted [].
 	loginHint        string
 	hasLoginHint     bool // A present empty hint must not default to the approver.
+	acrValues        string
+	maxAge           string
+	hasMaxAge        bool
+	forceFreshLogin  bool
 }
 
 type pendingInteractions struct {
@@ -32,9 +46,9 @@ type pendingInteractions struct {
 }
 
 // admitPending binds the ID assigned by the issuer's interaction machinery,
-// never a client-selected or recycled ID. The separate pushed parameter values
-// are not an authentication result. A nil loginHint denotes omission.
-func (i *Issuer) admitPending(ctx context.Context, id string, submission, proposal []byte, loginHint *string, now time.Time) error {
+// never a client-selected or recycled ID. The parameters are from the same
+// admitted request, including prompt after any upstream normalization.
+func (i *Issuer) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time) error {
 	if id == "" {
 		return errors.New("pending interaction ID required")
 	}
@@ -74,9 +88,15 @@ func (i *Issuer) admitPending(ctx context.Context, id string, submission, propos
 	if p.byID == nil {
 		p.byID = make(map[string]pendingInteraction)
 	}
-	pending := pendingInteraction{id: id, intent: string(envelope.Intent), proposal: string(proposal)}
-	if loginHint != nil {
-		pending.loginHint, pending.hasLoginHint = *loginHint, true
+	pending := pendingInteraction{id: id, intent: string(envelope.Intent), proposal: string(proposal), acrValues: params.acrValues}
+	if params.loginHint != nil {
+		pending.loginHint, pending.hasLoginHint = *params.loginHint, true
+	}
+	if params.maxAge != nil {
+		pending.maxAge, pending.hasMaxAge = *params.maxAge, true
+	} else {
+		// The reference normalizes max_age=0 to prompt=login with max_age absent.
+		pending.forceFreshLogin = slices.Contains(strings.Split(params.prompt, " "), "login")
 	}
 	p.byID[id] = pending
 	return nil
@@ -95,9 +115,10 @@ func (i *Issuer) lookupPending(id string) (pendingInteraction, error) {
 	return pending, nil
 }
 
-// pendingForApproval checks the interaction-bound decision and subject entitlement.
-// Success does not authorize the proposal or create a Mission.
-func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution) (pendingInteraction, error) {
+// pendingForApproval checks the interaction-bound decision, subject entitlement,
+// and requested authentication context. decisionTime comes from the issuer's
+// trusted clock, not the request. Success does not authorize the proposal.
+func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution, decisionTime time.Time) (pendingInteraction, error) {
 	pending, err := i.lookupPending(id)
 	if err != nil {
 		return pendingInteraction{}, err
@@ -120,5 +141,29 @@ func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution) (pe
 			return pendingInteraction{}, errApprovalForbidden
 		}
 	}
+	if !pending.approverAuthenticationSatisfies(resolved, decisionTime) {
+		return pendingInteraction{}, errApprovalAuthentication
+	}
 	return pending, nil
+}
+
+func (p pendingInteraction) approverAuthenticationSatisfies(resolved *approvalResolution, decisionTime time.Time) bool {
+	// The reference splits on ASCII spaces and ignores empty ACR choices.
+	if strings.Trim(p.acrValues, " ") != "" &&
+		(resolved.acr == "" || !slices.Contains(strings.Split(p.acrValues, " "), resolved.acr)) {
+		return false
+	}
+	if !p.hasMaxAge && !p.forceFreshLogin {
+		return true
+	}
+	var maxAge uint64 // A normalized login prompt alone requires age zero.
+	if p.hasMaxAge {
+		var err error
+		maxAge, err = strconv.ParseUint(p.maxAge, 10, 53)
+		if err != nil {
+			return false
+		}
+	}
+	now := decisionTime.Unix()
+	return resolved.authTime >= 0 && resolved.authTime <= now && uint64(now-resolved.authTime) <= maxAge
 }

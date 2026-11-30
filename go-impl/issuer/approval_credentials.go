@@ -17,11 +17,12 @@ var (
 )
 
 // Registrations come only from trusted issuer configuration. authTime is the
-// achieved authentication time in Unix seconds, not the decision time.
+// achieved authentication time in Unix seconds, not the decision time. Nil
+// denotes missing context; an explicitly registered Unix epoch 0 is valid.
 type serviceApproverRegistration struct {
 	scopes        []string
 	approver, acr string
-	authTime      int64
+	authTime      *int64
 }
 
 // Install only when headless adjudication is explicitly enabled, before use.
@@ -47,7 +48,7 @@ func (i *Issuer) resolvePendingApproval(activeID, requestedID, serviceToken stri
 	}
 	registration, ok := i.approvalCredentials[sha256.Sum256([]byte(serviceToken))]
 	if !ok || !slices.Contains(registration.scopes, missionApprovalScope) || registration.approver == "" ||
-		registration.acr == "" || registration.authTime < 0 || registration.authTime > now.Unix() {
+		registration.acr == "" || registration.authTime == nil || *registration.authTime < 0 || *registration.authTime > now.Unix() {
 		return nil, errApproverUnauthenticated
 	}
 	if activeID == "" || activeID != requestedID {
@@ -62,7 +63,7 @@ func (i *Issuer) resolvePendingApproval(activeID, requestedID, serviceToken stri
 		interactionID: pending.id,
 		approver:      registration.approver,
 		acr:           registration.acr,
-		authTime:      registration.authTime,
+		authTime:      *registration.authTime,
 		decision:      input.Decision,
 	}, nil
 }

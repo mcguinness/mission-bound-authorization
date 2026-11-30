@@ -3,8 +3,9 @@ package issuer
 import "errors"
 
 var (
-	errApprovalRequired  = errors.New("explicit approval for this interaction required")
-	errApprovalForbidden = errors.New("approver is not entitled to approve for the subject")
+	errApprovalRequired       = errors.New("explicit approval for this interaction required")
+	errApprovalForbidden      = errors.New("approver is not entitled to approve for the subject")
+	errApprovalAuthentication = errors.New("approver authentication does not satisfy the retained request")
 )
 
 // approvalResolution records an independently authenticated decision bound to
