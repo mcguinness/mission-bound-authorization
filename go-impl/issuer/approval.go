@@ -4,13 +4,14 @@ import "errors"
 
 var errApprovalRequired = errors.New("explicit approval for this interaction required")
 
-// approvalResolution is input from a trusted approval surface, not a request
-// DTO. The surface must independently authenticate the approver and bind their
-// decision to the immutable pending interaction before supplying this value.
-// No Go producer of this input exists yet.
+// approvalResolution records an independently authenticated decision bound to
+// a retained interaction. It is not a request DTO or an authorization result.
 type approvalResolution struct {
+	issuer        *Issuer
 	interactionID string
 	approver      string
+	acr           string
+	authTime      int64
 	decision      string
 }
 

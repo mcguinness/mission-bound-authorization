@@ -32,6 +32,8 @@ type Store interface {
 type Issuer struct {
 	store   Store
 	pending pendingInteractions
+
+	approvalCredentials approvalCredentials // nil by default: headless adjudication disabled
 }
 
 // New uses the supplied, non-nil store.

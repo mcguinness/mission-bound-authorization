@@ -96,6 +96,9 @@ func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution) (pe
 	if err != nil {
 		return pendingInteraction{}, err
 	}
+	if resolved == nil || resolved.issuer != i {
+		return pendingInteraction{}, errApprovalRequired
+	}
 	if err := requireApproval(pending.id, resolved); err != nil {
 		return pendingInteraction{}, err
 	}
