@@ -1,6 +1,14 @@
 # Clean Go port progress
 
-## Current checkpoint: C20 authenticate a decision for the retained interaction
+## Current checkpoint: C21 subject entitlement
+
+- **Baseline:** `370f1d1c7`; fetched `origin/main` at `4e142e2a2` (no `go-impl` tree). No TS repin.
+- **Frozen `0788b4dc` trace:** `src/services/authorization-server/src/adapters/provider.ts:3031-3046` selects the subject from the retained `login_hint` or the authenticated approver, requires a known subject and a directional relationship for a different subject, and stops on denial. `src/services/authorization-server/src/index.ts:898-899` builds those policy sets from issuer configuration. Go preserves the existing C20 denial check before applying entitlement.
+- **Delivered:** the issuer retains the optional hint by value with the immutable pending request. Omission defaults to the C20 approver; an explicit empty hint is refused. A hint nominates a subject, not an identity or entitlement. The subject must be known to issuer policy. Bob needs an explicit Bob-to-Alice relationship to pass for Alice on the retained $100 Acme request; missing or reverse relationships and unknown subjects fail closed. A known Bob can pass the subject gate for himself without authorizing the payment. An authenticated denial cannot pass, even with entitlement.
+- **Verification:** Go 1.27.0 with `GOWORK=off`, `GOEXPERIMENT=jsonv2` and readonly modules: both Go modules passed two shuffled test runs, vet, fresh shuffled race tests and build. Focused tests cover hint ownership, decision-body injection, issuer and interaction binding, policy direction, omitted versus empty hints, and denial. Frozen TS was traced, not run.
+- **Still open:** requested authentication strength and freshness, effective authority derivation, write governance over the derived set, and Mission creation. No public endpoint, policy engine, storage or token changes.
+
+## C20 authenticate a decision for the retained interaction
 
 - **Baseline:** `287e94aa2`; fetched `origin/main` at `4e142e2a2` (no `go-impl` tree). No TS repin.
 - **Frozen `0788b4dc` trace:** `src/services/authorization-server/src/adapters/approval-resolution.ts:3-15` defines the approval scope and achieved context. `provider.ts:1770-1794,2976-3037,3047-3075` resolves the independently registered headless credential, compares the route UID to the provider's interaction, and separately applies subject entitlement and requested authentication context. `src/demo/test/approval-resolution-identity.test.ts:43-73,89-128` covers agent exclusion, identity injection, scope, authentication context, entitlement and default-off behavior.

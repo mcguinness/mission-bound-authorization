@@ -17,11 +17,13 @@ var (
 	errPendingMissing   = errors.New("pending interaction not found")
 )
 
-// Retain the admitted inner Intent and separate proposal as immutable bytes.
+// Retain the admitted inner Intent and separate pushed parameters as immutable values.
 // Each lookup returns a value, not a mutable alias to issuer state.
 type pendingInteraction struct {
 	id               string
 	intent, proposal string // Empty proposal means absent, not an admitted [].
+	loginHint        string
+	hasLoginHint     bool // A present empty hint must not default to the approver.
 }
 
 type pendingInteractions struct {
@@ -30,9 +32,9 @@ type pendingInteractions struct {
 }
 
 // admitPending binds the ID assigned by the issuer's interaction machinery,
-// never a client-selected or recycled ID. The other two arguments are the
-// separate pushed parameter values, not an authentication result.
-func (i *Issuer) admitPending(ctx context.Context, id string, submission, proposal []byte, now time.Time) error {
+// never a client-selected or recycled ID. The separate pushed parameter values
+// are not an authentication result. A nil loginHint denotes omission.
+func (i *Issuer) admitPending(ctx context.Context, id string, submission, proposal []byte, loginHint *string, now time.Time) error {
 	if id == "" {
 		return errors.New("pending interaction ID required")
 	}
@@ -72,7 +74,11 @@ func (i *Issuer) admitPending(ctx context.Context, id string, submission, propos
 	if p.byID == nil {
 		p.byID = make(map[string]pendingInteraction)
 	}
-	p.byID[id] = pendingInteraction{id: id, intent: string(envelope.Intent), proposal: string(proposal)}
+	pending := pendingInteraction{id: id, intent: string(envelope.Intent), proposal: string(proposal)}
+	if loginHint != nil {
+		pending.loginHint, pending.hasLoginHint = *loginHint, true
+	}
+	p.byID[id] = pending
 	return nil
 }
 
@@ -89,8 +95,8 @@ func (i *Issuer) lookupPending(id string) (pendingInteraction, error) {
 	return pending, nil
 }
 
-// pendingForApproval checks only the C18 prerequisite over retained context.
-// It takes no replacement Intent, proposal, or caller-supplied commitments.
+// pendingForApproval checks the interaction-bound decision and subject entitlement.
+// Success does not authorize the proposal or create a Mission.
 func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution) (pendingInteraction, error) {
 	pending, err := i.lookupPending(id)
 	if err != nil {
@@ -101,6 +107,18 @@ func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution) (pe
 	}
 	if err := requireApproval(pending.id, resolved); err != nil {
 		return pendingInteraction{}, err
+	}
+	subject := resolved.approver
+	if pending.hasLoginHint {
+		subject = pending.loginHint
+	}
+	if _, known := i.knownSubjects[subject]; subject == "" || !known {
+		return pendingInteraction{}, errApprovalForbidden
+	}
+	if subject != resolved.approver {
+		if _, allowed := i.approverApprovesFor[resolved.approver][subject]; !allowed {
+			return pendingInteraction{}, errApprovalForbidden
+		}
 	}
 	return pending, nil
 }

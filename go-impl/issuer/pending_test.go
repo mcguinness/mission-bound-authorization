@@ -14,9 +14,10 @@ var pendingIntakeTime = time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
 
 func TestPendingPaymentOwnershipAndApprovalBoundary(t *testing.T) {
 	issuer := New(nil) // This slice never uses Mission persistence.
+	issuer.knownSubjects = map[string]struct{}{"bob": {}}
 	ctx := t.Context()
 	submission, proposal := []byte(acmeSubmission), []byte(acmeProposal)
-	if err := issuer.admitPending(ctx, "original", submission, proposal, pendingIntakeTime); err != nil {
+	if err := issuer.admitPending(ctx, "original", submission, proposal, nil, pendingIntakeTime); err != nil {
 		t.Fatal(err)
 	}
 	clear(submission)
@@ -29,13 +30,13 @@ func TestPendingPaymentOwnershipAndApprovalBoundary(t *testing.T) {
 		t.Fatalf("disclosure must contain the submitted $100 Acme request: %+v, %v", view, err)
 	}
 	view.id, view.intent, view.proposal = "other", "different task", changed
-	if err := issuer.admitPending(ctx, "original", []byte(acmeSubmission), proposal, pendingIntakeTime); !errors.Is(err, errPendingDuplicate) {
+	if err := issuer.admitPending(ctx, "original", []byte(acmeSubmission), proposal, nil, pendingIntakeTime); !errors.Is(err, errPendingDuplicate) {
 		t.Fatalf("replacement must be refused: %v", err)
 	}
-	if err := issuer.admitPending(ctx, "other", []byte(acmeSubmission), proposal, pendingIntakeTime); err != nil {
+	if err := issuer.admitPending(ctx, "other", []byte(acmeSubmission), proposal, nil, pendingIntakeTime); err != nil {
 		t.Fatal(err)
 	}
-	if err := issuer.admitPending(ctx, "same-request-new-interaction", []byte(acmeSubmission), []byte(acmeProposal), pendingIntakeTime); err != nil {
+	if err := issuer.admitPending(ctx, "same-request-new-interaction", []byte(acmeSubmission), []byte(acmeProposal), nil, pendingIntakeTime); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := issuer.lookupPending("other"); err != nil || got.proposal != changed || got.intent != acmeIntent {
@@ -96,7 +97,7 @@ func TestPendingAdmissionRejectsWithoutBinding(t *testing.T) {
 		{"too many entries", acmeSubmission, `[` + strings.Repeat(acmeProposal[1:len(acmeProposal)-1]+`,`, 64) + acmeProposal[1:]},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := issuer.admitPending(t.Context(), "pending", []byte(tc.submission), []byte(tc.proposal), pendingIntakeTime); err == nil {
+			if err := issuer.admitPending(t.Context(), "pending", []byte(tc.submission), []byte(tc.proposal), nil, pendingIntakeTime); err == nil {
 				t.Fatal("invalid submission was admitted")
 			}
 			if got, err := issuer.lookupPending("pending"); got != (pendingInteraction{}) || !errors.Is(err, errPendingMissing) {
@@ -115,7 +116,7 @@ func TestPendingProposalOmissionIsNotAnEmptyArray(t *testing.T) {
 		{"omitted", nil},
 		{"empty-array", []byte(`[]`)},
 	} {
-		if err := issuer.admitPending(t.Context(), tc.id, []byte(acmeSubmission), tc.proposal, pendingIntakeTime); err != nil {
+		if err := issuer.admitPending(t.Context(), tc.id, []byte(acmeSubmission), tc.proposal, nil, pendingIntakeTime); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := issuer.lookupPending(tc.id); err != nil || got.intent != acmeIntent || got.proposal != string(tc.proposal) {
