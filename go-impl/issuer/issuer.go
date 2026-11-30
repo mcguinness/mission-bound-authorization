@@ -34,6 +34,10 @@ type Issuer struct {
 	pending pendingInteractions
 
 	approvalCredentials approvalCredentials // nil by default: headless adjudication disabled
+
+	// Trusted issuer policy, configured before use and read-only thereafter.
+	knownSubjects       map[string]struct{}
+	approverApprovesFor map[string]map[string]struct{} // approver -> subjects
 }
 
 // New uses the supplied, non-nil store.

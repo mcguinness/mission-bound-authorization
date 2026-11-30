@@ -13,10 +13,10 @@ func TestResolvePendingApprovalRefusesUntrustedInput(t *testing.T) {
 	const activeID = "acme-active"
 	const approve = `{"decision":"approve"}`
 	i := New(nil)
-	if err := i.admitPending(t.Context(), activeID, []byte(acmeSubmission), []byte(acmeProposal), pendingIntakeTime); err != nil {
+	if err := i.admitPending(t.Context(), activeID, []byte(acmeSubmission), []byte(acmeProposal), nil, pendingIntakeTime); err != nil {
 		t.Fatal(err)
 	}
-	if err := i.admitPending(t.Context(), "other", []byte(acmeSubmission), []byte(acmeProposal), pendingIntakeTime); err != nil {
+	if err := i.admitPending(t.Context(), "other", []byte(acmeSubmission), []byte(acmeProposal), nil, pendingIntakeTime); err != nil {
 		t.Fatal(err)
 	}
 	token, otherService := rand.Text(), rand.Text()
@@ -52,6 +52,7 @@ func TestResolvePendingApprovalRefusesUntrustedInput(t *testing.T) {
 		{"submitted Bob", activeID, activeID, "", `{"decision":"approve","approver":"bob"}`, valid, errApprovalDecision},
 		{"asserted approver", activeID, activeID, token, `{"decision":"approve","approver":"bob"}`, valid, errApprovalDecision},
 		{"asserted subject", activeID, activeID, token, `{"decision":"approve","subject":"bob"}`, valid, errApprovalDecision},
+		{"replacement hint", activeID, activeID, token, `{"decision":"approve","login_hint":"bob"}`, valid, errApprovalDecision},
 		{"asserted acr", activeID, activeID, token, `{"decision":"approve","approver_acr":"mfa"}`, valid, errApprovalDecision},
 		{"asserted auth time", activeID, activeID, token, `{"decision":"approve","approver_auth_time":0}`, valid, errApprovalDecision},
 		{"asserted interaction", activeID, activeID, token, `{"decision":"approve","interaction_id":"other"}`, valid, errApprovalDecision},
@@ -72,17 +73,19 @@ func TestResolvePendingApprovalRefusesUntrustedInput(t *testing.T) {
 
 func TestAuthenticatedDecisionIsNotAuthorization(t *testing.T) {
 	const original, other = "acme-100", "acme-200"
-	i := New(nil) // No Mission store or entitlement backend needed or used.
+	i := New(nil) // No Mission store needed or used.
+	i.knownSubjects = map[string]struct{}{"bob": {}}
 	now := pendingIntakeTime
-	if err := i.admitPending(t.Context(), original, []byte(acmeSubmission), []byte(acmeProposal), now); err != nil {
+	if err := i.admitPending(t.Context(), original, []byte(acmeSubmission), []byte(acmeProposal), nil, now); err != nil {
 		t.Fatal(err)
 	}
 	changed := strings.Replace(acmeProposal, `"100.00"`, `"200.00"`, 1)
-	if err := i.admitPending(t.Context(), other, []byte(acmeSubmission), []byte(changed), now); err != nil {
+	if err := i.admitPending(t.Context(), other, []byte(acmeSubmission), []byte(changed), nil, now); err != nil {
 		t.Fatal(err)
 	}
 	secondIssuer := New(nil)
-	if err := secondIssuer.admitPending(t.Context(), original, []byte(acmeSubmission), []byte(changed), now); err != nil {
+	secondIssuer.knownSubjects = i.knownSubjects
+	if err := secondIssuer.admitPending(t.Context(), original, []byte(acmeSubmission), []byte(changed), nil, now); err != nil {
 		t.Fatal(err)
 	}
 	token := rand.Text()
@@ -109,7 +112,69 @@ func TestAuthenticatedDecisionIsNotAuthorization(t *testing.T) {
 			continue
 		}
 		if err != nil || pending != (pendingInteraction{id: original, intent: acmeIntent, proposal: acmeProposal}) {
-			t.Fatal("authenticated approve must satisfy the prerequisite for the original retained $100 proposal only")
+			t.Fatal("authenticated approve must satisfy the prerequisites for the original retained $100 proposal only")
 		}
+	}
+}
+
+func TestPendingApprovalSubjectEntitlement(t *testing.T) {
+	const id = "acme-100"
+	now := pendingIntakeTime
+	token := rand.Text()
+	bothKnown := map[string]struct{}{"alice": {}, "bob": {}}
+	bobToAlice := map[string]map[string]struct{}{"bob": {"alice": {}}}
+	aliceToBob := map[string]map[string]struct{}{"alice": {"bob": {}}}
+	for _, tc := range []struct {
+		name         string
+		hint         *string
+		known        map[string]struct{}
+		entitlements map[string]map[string]struct{}
+		decision     string
+		wantErr      error
+	}{
+		{"entitled for Alice", new("alice"), bothKnown, bobToAlice, "approve", nil},
+		{"no relationship", new("alice"), bothKnown, nil, "approve", errApprovalForbidden},
+		{"reverse relationship", new("alice"), bothKnown, aliceToBob, "approve", errApprovalForbidden},
+		{"unknown Alice despite relationship", new("alice"), map[string]struct{}{"bob": {}}, bobToAlice, "approve", errApprovalForbidden},
+		{"omitted hint selects known Bob", nil, bothKnown, nil, "approve", nil},
+		{"no issuer policy", nil, nil, nil, "approve", errApprovalForbidden},
+		{"empty hint does not select known Bob", new(""), bothKnown, nil, "approve", errApprovalForbidden},
+		{"entitled denial stays denied", new("alice"), bothKnown, bobToAlice, "deny", errApprovalRequired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i := New(nil) // Passing this gate must not require or write a Mission store.
+			i.knownSubjects, i.approverApprovesFor = tc.known, tc.entitlements
+			i.approvalCredentials = approvalCredentials{
+				sha256.Sum256([]byte(token)): {scopes: []string{missionApprovalScope}, approver: "bob", acr: "mfa", authTime: now.Unix()},
+			}
+			want := pendingInteraction{id: id, intent: acmeIntent, proposal: acmeProposal}
+			if tc.hint != nil {
+				want.loginHint, want.hasLoginHint = *tc.hint, true
+			}
+			if err := i.admitPending(t.Context(), id, []byte(acmeSubmission), []byte(acmeProposal), tc.hint, now); err != nil {
+				t.Fatal(err)
+			}
+			if tc.hint != nil {
+				*tc.hint = "bob" // Caller mutation must not change the nominated subject.
+			}
+			if err := i.admitPending(t.Context(), id, []byte(acmeSubmission), []byte(acmeProposal), new("bob"), now); !errors.Is(err, errPendingDuplicate) {
+				t.Fatalf("replacement hint must be refused: %v", err)
+			}
+			view, err := i.lookupPending(id)
+			if err != nil || view != want {
+				t.Fatalf("retained request = %+v, %v; want %+v", view, err, want)
+			}
+			view.loginHint, view.hasLoginHint = "bob", false
+			resolved, err := i.resolvePendingApproval(id, id, token, []byte(`{"decision":"`+tc.decision+`"}`), now)
+			if err != nil || resolved == nil || resolved.approver != "bob" || resolved.decision != tc.decision {
+				t.Fatalf("expected authenticated Bob's %s decision, got error %v", tc.decision, err)
+			}
+			if tc.wantErr != nil {
+				want = pendingInteraction{}
+			}
+			if got, err := i.pendingForApproval(id, resolved); !errors.Is(err, tc.wantErr) || got != want {
+				t.Fatalf("approval prerequisites = %+v, %v; want %+v, %v", got, err, want, tc.wantErr)
+			}
+		})
 	}
 }
