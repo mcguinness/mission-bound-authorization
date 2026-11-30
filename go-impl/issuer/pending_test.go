@@ -46,7 +46,7 @@ func TestPendingPaymentOwnershipAndApprovalBoundary(t *testing.T) {
 	}
 
 	// A fixture for trusted adapter output, not an authentication mechanism.
-	resolution := &approvalResolution{interactionID: "original", approver: "bob", decision: "approve"}
+	resolution := &approvalResolution{issuer: issuer, interactionID: "original", approver: "bob", decision: "approve"}
 	for _, tc := range []struct {
 		id         string
 		resolution *approvalResolution
