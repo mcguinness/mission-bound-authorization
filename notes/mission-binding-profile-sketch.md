@@ -51,6 +51,14 @@ normative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
+  MISSION-DERIVATION:
+    title: "OAuth 2.0 Mission Derivation"
+    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-derivation-sketch.md
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   MISSION-APPROVAL-CEREMONY:
     title: "OAuth 2.0 Mission Approval Ceremony"
     target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-approval-ceremony-sketch.md
@@ -149,7 +157,8 @@ Composed document:
 
 # Composed Documents {#composed}
 
-A conforming authorization server implements all of these:
+A conforming authorization server implements all of these, except a
+document the table marks optional:
 
 | Document | Role |
 |---|---|
@@ -157,6 +166,7 @@ A conforming authorization server implements all of these:
 | OAuth 2.0 Mission Intent {{MISSION-INTENT}} | Layer: the Mission Intent, its ceiling on resources, lifetime and audiences, and its confirmation |
 | OAuth 2.0 Mission Approval Ceremony {{MISSION-APPROVAL-CEREMONY}} | Layer: the Approver and Subject, approval authentication, authority sources, presentation, and the recorded approval |
 | OAuth 2.0 Mission Commitments {{MISSION-COMMITMENTS}} | Layer: the authority commitment, the entry commitment, and the approval event identifier |
+| OAuth 2.0 Mission Derivation {{MISSION-DERIVATION}} | Optional layer: proposals and derived candidates ({{choices}}) |
 {: title="Documents this profile composes"}
 
 Intent and Commitments compute their anchors with OAuth 2.0 Mission
@@ -176,6 +186,15 @@ Where a composed document leaves a choice, this profile fixes it:
   `invalid_request`. Missions are therefore created through the base's
   authorization request, since no composed document carries an Intent
   on another creation path.
+- **Configured mapping under the Intent.** Where the authorization
+  server implements OAuth 2.0 Mission Derivation and advertises
+  `mission_derivation_supported`, an Intent-bound Mission request can
+  omit `authorization_details`. The trusted mapping is keyed only on
+  structured inputs, such as the Intent's `target_resources`, never on
+  its `goal`, `task_bounds`, or `purpose`; the Intent's resource and
+  lifetime ceilings bound the candidates, an entry outside them is
+  omitted, and the authorization server presents the remaining entries
+  for approval. An explicit proposal remains the ceiling.
 - **A Mission-governed client cannot drop the Mission.** An
   authorization server that registers a client as Mission-governed
   MUST refuse, with `invalid_request`, an authorization request from it
@@ -318,11 +337,10 @@ needs one cites that document for it until a layer defines it:
   template or policy, and `approval_basis`.
 - **Derivation**: configured-mapping derivation, the authority
   proposal and `proposal_hash`, and declared transformation
-  capabilities. OAuth 2.0 Mission Derivation, an optional layer on the
-  base's "Derived Authority" hook, records the proposal with
+  capabilities. OAuth 2.0 Mission Derivation records the proposal with
   `proposal_hash` and `policy_version` and derives candidates from a
-  trusted mapping; this profile does not yet compose it, and declared
-  transformation capabilities have no layer.
+  trusted mapping, and this profile composes it as optional
+  ({{choices}}); declared transformation capabilities have no layer.
 - **Delegation**: designation, delegated exchange, instance context,
   and delegation constraints.
 - **Cross-domain**: claim reservation, issuer-only members, and

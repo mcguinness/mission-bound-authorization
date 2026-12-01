@@ -229,12 +229,13 @@ This document defines the following authorization request parameter:
 
 An authorization request that carries `mission_expires_in` MUST also
 carry `authorization_details` {{RFC9396}}, unless the authorization
-server implements a derivation specification that supplies candidate
-entries for it ({{derivation}}). The authorization server MUST refuse,
+server implements a derivation specification that accepts a request
+without them ({{derivation}}). The authorization server MUST refuse,
 with the `invalid_request` error code, an authorization request that
 carries `mission_expires_in` with a value that is not a positive
-integer, or without `authorization_details` when no derivation
-specification it implements supplies candidates for the request. A client SHOULD send
+integer, or without `authorization_details` when it implements no
+derivation specification. A derivation specification states the
+refusal when its mapping yields no candidates. A client SHOULD send
 the request as a Pushed Authorization Request {{RFC9126}}. The request
 can also carry `scope`, as {{Section 3.1 of RFC9396}} allows, but a
 Mission-bound access token conveys no authority through it

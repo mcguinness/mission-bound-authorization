@@ -122,9 +122,10 @@ This document adds that description, a Mission Intent, to the base:
   ({{confirming}}).
 
 The Intent describes and narrows; it never supplies authority. The
-approved authority still comes from the `authorization_details` the
-client requested, which every Intent-bound request carries
-({{request}}). This document adds requirements to its base and
+approved authority comes from the `authorization_details` the client
+requested, or, where its base admits derived authority, from the
+candidate entries a trusted mapping yields ({{request}}); the Intent's
+ceiling bounds both ({{ceiling}}). This document adds requirements to its base and
 relaxes none: token issuance, the subset rule, issuance gating, and
 resource server enforcement are the base's.
 What this document records reaches a resource server only through
@@ -192,7 +193,9 @@ The authorization server MUST refuse, with `invalid_request`, a
 use a pushed `request_uri`, and ignores one on the request that redeems
 a `request_uri`. It MUST refuse, with `invalid_request`, a request that
 carries `mission_intent` but is not a Mission request of its base, or
-that carries no `authorization_details`.
+that carries no `authorization_details` where no derivation
+specification its base admits supplies candidates for it
+({{MISSION-BASE}}, Section "Derived Authority").
 
 ## The Submission Envelope {#envelope}
 
@@ -274,14 +277,17 @@ Intent yields does not apply: the base governs `resource`.
 
 The Intent bounds the authority a Mission can approve:
 
-- **Resources.** Each requested entry, and each entry of the Approved
-  Authority, MUST name only resources among the Intent's
+- **Resources.** Each requested entry, each candidate entry a
+  derivation mapping yields, and each entry of the Approved Authority,
+  MUST name only resources among the Intent's
   `target_resources`, compared by exact string equality. An entry names
   a resource through each value of its `locations` member
   ({{Section 2.2 of RFC9396}}) and through any member its type defines
   as naming a resource. The authorization server refuses a request
-  with an entry that names any other resource, or that names no
-  resource and so cannot be bounded, with `invalid_request`.
+  with a requested entry that names any other resource, or that names
+  no resource and so cannot be bounded, with `invalid_request`. It
+  omits a candidate entry that fails this way, and treats a request
+  whose candidates all fail as one whose mapping yields none.
 - **Lifetime.** The Mission's expiry MUST NOT be later than the
   Intent's `expires_at`, in addition to any bound its base sets. An
   approval decision made after `expires_at` creates no Mission, and the

@@ -165,7 +165,10 @@ candidate entries from a derivation mapping it is configured to trust,
 keyed on inputs it has verified or authenticated:
 
 - the requested `scope` and `resource` values;
-- the client's registration; or
+- the client's registration;
+- the structured members of a recorded task description another
+  specification defines, such as the `target_resources` of a Mission
+  Intent ({{MISSION-INTENT}}), never its free text; or
 - the members of a verified task description that another
   specification defines, such as an Intent Token, after the
   authorization server verifies it as that specification requires and
@@ -178,10 +181,6 @@ refuses, with `access_denied` ({{Section 4.1.2.1 of RFC6749}}), a
 request whose inputs match no mapping, or whose candidates policy
 narrows to nothing. Each Mission derived this way takes its own
 approval.
-
-OAuth 2.0 Mission Intent {{MISSION-INTENT}} requires
-`authorization_details`, so an Intent-bound Mission request is always
-a proposal under this document.
 
 A Mission derived from a mapping records which mapping applied:
 
