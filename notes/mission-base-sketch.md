@@ -625,13 +625,7 @@ The authorization server MUST NOT add `mission_error` for a Mission
 that is not terminated. A client that receives `mission_error`, with
 any value, including one it does not recognize, stops the work and
 does not seek another credential for it: the Mission has ended, and no
-retry under it succeeds. These semantics apply to a grant created by a
-Mission request of this document at an authorization server that
-advertises `mission_supported` ({{metadata}}). A grant created under
-Mission-Bound Authorization for OAuth 2.0
-{{I-D.draft-mcguinness-oauth-mission}} keeps that document's
-semantics, under which a value such as `suspended` reports a refusal
-the Mission can return from.
+retry under it succeeds.
 
 When the authorization server refuses an issuance under a Mission that
 has not ended because of the Mission rather than the request, either
@@ -847,12 +841,9 @@ reason `revoked` and returns HTTP 204. A `DELETE` for a Mission that has already
 changes nothing and returns HTTP 204.
 
 This endpoint is the one operation that reads, and the one that
-revokes, a Mission by its identifier that this document requires.
-Another specification can offer a further route that reads or ends a
-Mission by its identifier, such as a route it keeps for compatibility;
-that route MUST apply caller authorization and disclosure equivalent
-to this endpoint's, and MUST commit to the same Mission state. Further
-operations, such as suspension, resumption, completion, or richer
+revokes, a Mission by its identifier that this document requires; a
+specification that extends Missions reads and revokes through it
+rather than through a route of its own. Further operations, such as suspension, resumption, completion, or richer
 status reporting, belong to the specifications that define them
 ({{extension-points}}).
 

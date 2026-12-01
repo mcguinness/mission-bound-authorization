@@ -237,8 +237,7 @@ metadata member declares.
 
 A conforming authorization server offers one operation that reads,
 and one that revokes, a Mission by its identifier: the base's Mission
-Record endpoint. A specification that keeps another route for either
-applies the base's rules for such routes.
+Record endpoint.
 
 A resource server declares Mission-governed operations with
 `mission_required` in its protected resource metadata {{RFC9728}}, as
@@ -304,11 +303,10 @@ Reasons registries. They differ where the meaning differs. Their
 Mission request carries `mission_expires_in`. Their discovery members
 (`mission_supported`, `mission_required`, and this profile's
 `mission_binding_profile_supported`) are distinct, so a client can
-tell which contract applies. For a grant created under the base,
-`mission_error` reports only an ended Mission; a grant created under
-that document keeps its semantics, in which `suspended` reports a
-refusal the Mission can return from. A specification that moves its
-citation here checks each of these.
+tell which contract applies. `mission_error` reports only an ended
+Mission, and a refusal while a Mission continues carries
+`mission_refusal`. A specification that moves its citation here checks
+each of these.
 
 # Parts Not Yet Composed {#not-composed}
 

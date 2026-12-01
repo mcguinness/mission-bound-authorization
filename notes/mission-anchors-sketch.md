@@ -178,7 +178,6 @@ that defines them.
 | `mission-shaping-evidence` | draft-mcguinness-mission-shaping | a shaping evidence object |
 | `mission-substrate-context` | draft-mcguinness-mission-substrate | the context object of that document's illustrative worked example |
 | `mission-submission-evidence-v1` | draft-mcguinness-mission-approval-governance | the recorded `submission_evidence` array |
-| `mission-submission-provenance` | draft-mcguinness-oauth-mission-consent-evidence | the recorded `submission_evidence` array |
 | `mission-template` | draft-mcguinness-oauth-mission-template | a Mission Template |
 | `mission-unwind-plan` | draft-mcguinness-mission-orchestration | a step's unwind plan |
 | `mission-work-product-provenance` | draft-mcguinness-oauth-mission-work-products | a work product's provenance object |
