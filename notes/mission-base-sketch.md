@@ -133,10 +133,8 @@ authorization with these properties; a Mission realizes it, and
 requirements. Mission-Bound Authorization for OAuth 2.0
 {{I-D.draft-mcguinness-oauth-mission}} defines a Mission that also
 records a description of the task and adds further mechanisms. The
-token claim and response parameters this document shares with it have
-the same meaning; `mission_error` is narrower here, reporting only an
-ended Mission, with `mission_refusal` for a refusal while a Mission
-continues.
+token claim, response parameters, and refusal signals this document
+defines are the ones it uses.
 
 ## Conventions and Terminology {#terminology}
 
@@ -1161,11 +1159,9 @@ revealing which Missions exist.
 
 The token claim, response parameters, `mission_error`, and the
 Mission Lifecycle States and Mission Termination Reasons registries
-below share their names with Mission-Bound Authorization for OAuth 2.0
-{{I-D.draft-mcguinness-oauth-mission}}, which requests the same
-registrations with the same fields; `mission_error` is narrower here
-({{gating}}). The two documents are expected to converge on one
-registration of each.
+below keep the names and fields Mission-Bound Authorization for OAuth
+2.0 {{I-D.draft-mcguinness-oauth-mission}} gave them. This document is
+their one registration; that document uses them.
 
 ## OAuth Parameters {#iana-oauth-parameters}
 

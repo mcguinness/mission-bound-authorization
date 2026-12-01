@@ -315,17 +315,18 @@ Metadata" and "Resource Server Enforcement", with the members renamed
 Delegation Constraints, Claim Reservation, and Error and Challenge
 Mapping are not composed ({{not-composed}}).
 
-The composed documents keep the names of Mission-Bound Authorization
-for OAuth 2.0 wherever their meaning survives, including the record
-members and the Mission Lifecycle States and Mission Termination
-Reasons registries. They differ where the meaning differs. Their
-Mission request carries `mission_expires_in`. Their discovery members
-(`mission_supported`, `mission_required`, and this profile's
-`mission_binding_profile_supported`) are distinct, so a client can
-tell which contract applies. `mission_error` reports only an ended
-Mission, and a refusal while a Mission continues carries
-`mission_refusal`. A specification that moves its citation here checks
-each of these.
+The composed documents are the one home of the Mission wire contract:
+the Mission request (`mission_expires_in`, with `mission_intent` under
+this profile), the token response members, the `mission` claim, the
+refusal signals (`mission_error` only for an ended Mission, and
+`mission_refusal` with `mission_refused` while it continues),
+discovery (`mission_supported`, `mission_required`, and this profile's
+`mission_binding_profile_supported`), and the registries. They keep
+the names of Mission-Bound Authorization for OAuth 2.0 wherever the
+meaning survives. That document keeps only the capabilities this
+profile leaves there ({{not-composed}}) and cites the composed
+documents for the rest. A specification that moves its citation here
+checks each composed section it cites.
 
 # Parts Not Yet Composed {#not-composed}
 
