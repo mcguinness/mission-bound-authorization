@@ -589,9 +589,17 @@ section applies, and so do the limits of {{extension-points}}.
 A specification can define a relationship under which an issuer other
 than the Mission's issues tokens for it, such as an authorization
 server in another trust domain. Such a specification names a distinct
-token type that the Mission's issuer issues by exchange to carry the
-Mission to the receiving issuer: the token is addressed to that
+token type that the Mission's issuer issues by exchange, from a
+presented Mission-bound access token, to carry the Mission to the
+receiving issuer: the token is bounded by that access token's
+`authorization_details` and expiry, is addressed to the receiving
 issuer, and is redeemable once, by the party that proves it holds it.
+Because the exchange's bound is the presented access token's
+`authorization_details`, which apply to that token's audience
+({{subset}}), a client carries authority for a resource the receiving
+issuer serves by first obtaining an access token whose entries apply
+to that resource, and each carrying token carries the entries of one
+such access token.
 The specification defines when an entry of the Approved Authority
 applies to the receiving issuer for the subset rule, how that issuer
 redeems the token, in place of this section's exchange rules, and how
@@ -603,7 +611,9 @@ active, at introspection, only while the Mission is active.
 The specification MUST restrict the receiving issuer to issuing
 sender-constrained access tokens that keep the Mission reference, only
 while the Mission is active, and within the carrying token's authority
-and expiry. The receiving issuer issues no refresh token: the client
+and expiry. The receiving issuer establishes that the Mission is
+active at redemption and before each later issuance, and issues
+nothing when it cannot establish it. The receiving issuer issues no refresh token: the client
 renews by a new exchange at the Mission's issuer. The limits of
 {{extension-points}} bind the receiving issuer as they bind the
 Mission's issuer. A resource server accepts its tokens only under that
