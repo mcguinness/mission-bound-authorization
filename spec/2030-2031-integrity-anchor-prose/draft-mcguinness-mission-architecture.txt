@@ -4,8 +4,8 @@
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Informational                          16 November 2026
-Expires: 20 May 2027
+Intended status: Informational                           1 December 2026
+Expires: 4 June 2027
 
 
             An Architecture for Mission-Bound Authorization
@@ -58,7 +58,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 20 May 2027.
+   This Internet-Draft will expire on 4 June 2027.
 
 Copyright Notice
 
@@ -4805,9 +4805,9 @@ Table of Contents
    [I-D.draft-mcguinness-oauth-actor-profile]
               McGuinness, K., "OAuth Actor Profile for Delegation", Work
               in Progress, Internet-Draft, draft-mcguinness-oauth-actor-
-              profile-01, 8 October 2026,
+              profile-02, 26 November 2026,
               <https://datatracker.ietf.org/doc/html/draft-mcguinness-
-              oauth-actor-profile-01>.
+              oauth-actor-profile-02>.
 
    [I-D.draft-mcguinness-oauth-client-attesters]
               McGuinness, K., "OAuth 2.0 Client Attester Endorsement",
