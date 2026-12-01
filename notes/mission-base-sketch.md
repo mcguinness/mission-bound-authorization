@@ -681,8 +681,12 @@ failures keep their own errors and leave the Mission unchanged. At the
 first issuance through an authorization code, it authenticates the
 client, validates the code, including any code verifier, proof of
 possession, and DPoP nonce ({{Section 8 of RFC9449}}) it requires, and
-checks the audiences the request names ({{subset}}, {{governed}}). At
-the first
+checks the audiences the request names ({{subset}}, {{governed}}). A
+`use_dpop_nonce` challenge MUST leave an otherwise usable Mission
+authorization code available for retry with the supplied nonce. Any
+other refusal before the Mission issuance gate MUST preserve an
+otherwise usable Mission authorization code and MUST leave the Mission
+unchanged. At the first
 issuance on another creation path, it validates the grant as that path
 requires. At refresh, it authenticates the client, confirms that the
 refresh token belongs to a lineage issued to that client, including
@@ -713,7 +717,7 @@ type. It checks every audience the token would carry, including one
 it assigns by default, and refuses the whole request with
 `invalid_target` ({{Section 2 of RFC8707}}) when any of them is
 Mission-governed and the issuance is not under a Mission, before it
-consumes an authorization code or rotates a refresh token. An
+consumes or rotates a refresh token. An
 issuance is under a Mission when it derives from the Mission's grant
 lineage, from an exchange of a Mission-bound token, or from a token an
 issuer relationship names ({{other-issuers}}). A token for the Mission
