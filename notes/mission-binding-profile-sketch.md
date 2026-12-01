@@ -282,7 +282,7 @@ citations each received.
 | Mission Termination (13) | Base, "Lifecycle" and "The Mission Record", in part: termination when the Subject is deprovisioned is not composed |
 | Principals and Approval Basis (12) | Approval Ceremony, "Principals" and "The Recorded Approval", in part: the Ceremony records a lighter `approver`, and `approval_basis` with its `consent_principal` is not composed |
 | Subset Rule (12) | Base, "The Subset Rule" |
-| Issuance Gating (12) | Base, "Issuance Gating", where `mission_error` reports only an ended Mission and `mission_refusal` a refusal while it continues. The minimum checks for issuance paths a companion defines, and the check at release after an acknowledged revocation, are not composed |
+| Issuance Gating (12) | Base, "Issuance Gating", where `mission_error` reports only an ended Mission and `mission_refusal` a refusal while it continues. The minimum checks for issuance paths a companion defines are not composed |
 | Mission Record (10) | Base, "The Mission Record", with the facts each layer records; member names match Mission-Bound Authorization for OAuth 2.0 (`authority_set`, `created_at`), and `policy_version` is not composed |
 | Submitting a Mission Intent (9) | Intent, "Requesting an Intent-Bound Mission" and "The Submission Envelope"; the request is the base's Mission request, and back-channel carriage is not composed |
 | Revocation (8) | Base, "Lifecycle" and "Mission Record Endpoint"; revoking a refresh token ends the Mission here, where revoking a token does not by itself in Mission-Bound Authorization |
@@ -350,8 +350,7 @@ needs one cites that document for it until a layer defines it:
   registers in the base's termination reasons registry.
 - **Error and challenge mapping** as one table, and conformance roles.
 - **Guarantees no composed document carries**: termination
-  when the Subject is deprovisioned; the check at release after an
-  acknowledged revocation; the consent-reuse rule; the
+  when the Subject is deprovisioned; the consent-reuse rule; the
   `mission_denial` values `insufficient_authority` and
   `constraint_unrecognized`, and `insufficient_user_authentication`; the claim's `expires_at`;
   `mission.state` in an inactive introspection response; the Mission

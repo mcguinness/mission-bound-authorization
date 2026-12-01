@@ -628,6 +628,17 @@ any value, including one it does not recognize, stops the work and
 does not seek another credential for it: the Mission has ended, and no
 retry under it succeeds.
 
+The authorization server MUST refuse an issuance that it releases
+after it has acknowledged a revocation of the Mission, as it refuses
+one under an ended Mission. It releases a result when it makes its
+final decision to return it, not when delivery of the response
+completes, so a result prepared before the acknowledgment and released
+after it is refused. It acknowledges a revocation when it commits the
+Mission's termination with reason `revoked`; receiving or queuing a
+revocation request does not acknowledge it, and acknowledgment does
+not wait for a response to complete. This re-checks only an
+acknowledged revocation, not the Mission's state in general.
+
 When the authorization server refuses an issuance under a Mission that
 has not ended because of the Mission rather than the request, either
 because the Mission is in a state another specification registers or
