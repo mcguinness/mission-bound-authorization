@@ -644,8 +644,9 @@ completes, so a result prepared before the acknowledgment and released
 after it is refused. It acknowledges a revocation when it commits the
 Mission's termination with reason `revoked`; receiving or queuing a
 revocation request does not acknowledge it, and acknowledgment does
-not wait for a response to complete. This re-checks only an
-acknowledged revocation, not the Mission's state in general.
+not wait for a response to complete. This check at release concerns
+an acknowledged revocation; the gate above governs the Mission's state
+at issuance.
 
 When the authorization server refuses an issuance under a Mission that
 has not ended because of the Mission rather than the request, either
@@ -821,10 +822,14 @@ A request for an access token for the endpoint is not a Mission
 request. The token's audience is the endpoint URL, which the request
 names with `resource` ({{RFC8707}}); it authorizes `GET` only when it
 carries the scope value `mission:read`, and `DELETE` only when it
-carries `mission:end`, in addition to the authorization below.
+carries `mission:end`, in addition to the authorization below. A
+token without the operation's scope value is refused with HTTP 403 and
+`insufficient_scope` ({{Section 3.1 of RFC6750}}) before any Mission is
+looked up, so a caller authorized only to read cannot revoke.
 
 Every request to the endpoint carries an access token issued for the
-endpoint, presented as {{RFC6750}} or, for a DPoP-bound token,
+endpoint, except a `DELETE` that carries client authentication
+instead (below). The access token is presented as {{RFC6750}} or, for a DPoP-bound token,
 {{RFC9449}} describes. A missing or invalid access token, or one not
 issued for the endpoint, such as a Mission-bound token, is refused
 with `invalid_token` ({{Section 3.1 of RFC6750}}). A `DELETE` can

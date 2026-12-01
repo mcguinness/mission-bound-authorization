@@ -168,7 +168,9 @@ keyed on inputs it has verified or authenticated:
 - the client's registration;
 - the structured members of a recorded task description another
   specification defines, such as the `target_resources` of a Mission
-  Intent ({{MISSION-INTENT}}), never its free text; or
+  Intent ({{MISSION-INTENT}}), never its free text, nor a member that
+  specification limits to refusals or stricter treatment, such as a
+  Mission Intent's `purpose`; or
 - the members of a verified task description that another
   specification defines, such as an Intent Token, after the
   authorization server verifies it as that specification requires and

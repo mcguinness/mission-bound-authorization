@@ -136,9 +136,9 @@ This document defines the Mission Intent and the Submission envelope
 with the members and meaning they have in Mission-Bound Authorization
 for OAuth 2.0 {{I-D.draft-mcguinness-oauth-mission}}, and computes
 `intent_hash` with the construction of OAuth 2.0 Mission Anchors
-{{MISSION-ANCHORS}} ({{intent-hash}}). A Mission created under this document is not a
-Mission of that document: it has its base's record, lifecycle, and
-tokens. The names it shares with that document have the same meaning.
+{{MISSION-ANCHORS}} ({{intent-hash}}). A Mission created under this
+document has its base's record, lifecycle, and tokens, and the names
+it shares with that document have the same meaning.
 
 ## Conventions and Terminology {#terminology}
 
@@ -175,7 +175,7 @@ Intent-bound Mission:
 
 A client requests an Intent-bound Mission by adding the `mission_intent`
 parameter to its base's Mission request, which also carries
-`authorization_details`. The parameter carries a Submission envelope
+`authorization_details` unless its base admits derived authority. The parameter carries a Submission envelope
 ({{envelope}}). The client MUST send it through a Pushed Authorization
 Request {{RFC9126}}, in one of two forms:
 
@@ -193,9 +193,10 @@ The authorization server MUST refuse, with `invalid_request`, a
 use a pushed `request_uri`, and ignores one on the request that redeems
 a `request_uri`. It MUST refuse, with `invalid_request`, a request that
 carries `mission_intent` but is not a Mission request of its base, or
-that carries no `authorization_details` where no derivation
-specification its base admits supplies candidates for it
-({{MISSION-BASE}}, Section "Derived Authority").
+that carries no `authorization_details` where the authorization server
+implements no derivation specification ({{MISSION-BASE}}, Section
+"Derived Authority"); a derivation specification states the refusal
+when its mapping yields no candidates.
 
 ## The Submission Envelope {#envelope}
 

@@ -152,8 +152,8 @@ Authority, and Mission-bound token from {{MISSION-BASE}}, and Mission
 request from {{MISSION-INTENT}}.
 
 Composed document:
-: A document this profile requires a conforming party to implement
-  ({{composed}}).
+: A document this profile requires a conforming party to implement,
+  or, for one the table marks optional, permits it to ({{composed}}).
 
 # Composed Documents {#composed}
 
@@ -191,10 +191,10 @@ Where a composed document leaves a choice, this profile fixes it:
   `mission_derivation_supported`, an Intent-bound Mission request can
   omit `authorization_details`. The trusted mapping is keyed only on
   structured inputs, such as the Intent's `target_resources`, never on
-  its `goal`, `task_bounds`, or `purpose`; the Intent's resource and
-  lifetime ceilings bound the candidates, an entry outside them is
-  omitted, and the authorization server presents the remaining entries
-  for approval. An explicit proposal remains the ceiling.
+  its `goal`, `task_bounds`, or `purpose`; the Intent's resource
+  ceiling bounds the candidates, an entry outside it is omitted, its
+  lifetime ceiling bounds the Mission's expiry, and the authorization
+  server presents the remaining entries for approval. An explicit proposal remains the ceiling.
 - **A Mission-governed client cannot drop the Mission.** An
   authorization server that registers a client as Mission-governed
   MUST refuse, with `invalid_request`, an authorization request from it
@@ -237,7 +237,7 @@ advertise it otherwise:
 
 `mission_binding_profile_supported`:
 : A boolean. `true` declares that the authorization server implements
-  every composed document and applies this profile's choices
+  every required composed document and applies this profile's choices
   ({{choices}}) to every Mission it issues. Absent means `false`.
 
 It also advertises each composed document's own member:
@@ -285,7 +285,7 @@ citations each received.
 | Issuance Gating (12) | Base, "Issuance Gating", where `mission_error` reports only an ended Mission and `mission_refusal` a refusal while it continues. The minimum checks for issuance paths a companion defines are not composed |
 | Mission Record (10) | Base, "The Mission Record", with the facts each layer records; member names match Mission-Bound Authorization for OAuth 2.0 (`authority_set`, `created_at`), and `policy_version` is not composed |
 | Submitting a Mission Intent (9) | Intent, "Requesting an Intent-Bound Mission" and "The Submission Envelope"; the request is the base's Mission request, and back-channel carriage is not composed |
-| Revocation (8) | Base, "Lifecycle" and "Mission Record Endpoint"; revoking a refresh token ends the Mission here, where revoking a token does not by itself in Mission-Bound Authorization |
+| Revocation (8) | Base, "Lifecycle" and "Mission Record Endpoint": revoking a refresh token ends the Mission, and an authorized operator ends one at the record endpoint |
 | Binding the Mission to the Grant (8) | Base, "Mission Grant Lineage", in part: one lineage per Mission, started only by the grant that creates it; further grant bindings and the consent-reuse rule are not composed |
 | Caller Authorization and Minimization (8) | Base, "Disclosure of Mission Facts"; each layer's "Disclosure" for its own members |
 | Mission State via Token Introspection (7) | Base, "Mission Record Endpoint" (`GET`); introspection reports activity, not the Mission's state |
@@ -311,7 +311,8 @@ it ({{not-composed}}).
 Other cited parts map as follows. Authorization Server Metadata and
 Protected Resource Metadata are the base's "Authorization Server
 Metadata" and "Resource Server Enforcement", with the members renamed
-`mission_supported` and `mission_required`. Authority Proposal,
+`mission_supported` and `mission_required`. Authority Proposal is
+composed through the optional OAuth 2.0 Mission Derivation.
 Delegation Constraints, Claim Reservation, and Error and Challenge
 Mapping are not composed ({{not-composed}}).
 
@@ -336,12 +337,9 @@ needs one cites that document for it until a layer defines it:
 
 - **Standing consent and the approval basis**: activation under a
   template or policy, and `approval_basis`.
-- **Derivation**: configured-mapping derivation, the authority
-  proposal and `proposal_hash`, and declared transformation
-  capabilities. OAuth 2.0 Mission Derivation records the proposal with
-  `proposal_hash` and `policy_version` and derives candidates from a
-  trusted mapping, and this profile composes it as optional
-  ({{choices}}); declared transformation capabilities have no layer.
+- **Declared transformation capabilities.** The authority proposal,
+  `proposal_hash`, and configured-mapping derivation are composed
+  through the optional OAuth 2.0 Mission Derivation ({{choices}}).
 - **Delegation**: designation, delegated exchange, instance context,
   and delegation constraints.
 - **Cross-domain**: claim reservation, issuer-only members, and
