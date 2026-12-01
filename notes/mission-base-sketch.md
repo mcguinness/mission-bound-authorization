@@ -808,7 +808,14 @@ Every request to the endpoint carries an access token issued for the
 endpoint, presented as {{RFC6750}} or, for a DPoP-bound token,
 {{RFC9449}} describes. A missing or invalid access token, or one not
 issued for the endpoint, such as a Mission-bound token, is refused
-with `invalid_token` ({{Section 3.1 of RFC6750}}). The authorization
+with `invalid_token` ({{Section 3.1 of RFC6750}}). A `DELETE` can
+instead carry direct client authentication
+({{Section 2.3 of RFC6749}}) and no access token, so that an
+authorized operator can stop a Mission when token issuance is
+unavailable; a `GET` always carries an access token. A failed client
+authentication receives HTTP 400 with `invalid_client`, as
+{{Section 5.2 of RFC6749}} answers one, unless its method defines
+another error. Client authentication grants no authority by itself. The authorization
 server MUST authorize each operation separately, reading a Mission
 (`GET`) and ending it (`DELETE`); authorization to read never implies
 authorization to end. It MUST NOT authorize an operation on a Mission
@@ -826,9 +833,14 @@ unless:
   administrator, for that operation on that particular Mission. A
   token issued to the client for one user authorizes nothing on
   another user's Missions.
+- **Operator.** For a `DELETE` carrying client authentication, the
+  authorization server has explicitly granted the authenticated client
+  the ending of that particular Mission. Authorization to read never
+  carries it.
 
-Under an accepted access token, an unknown Mission Identifier and one
-the caller is not authorized for both return HTTP 404, so the endpoint
+Under an accepted access token or client authentication, an unknown
+Mission Identifier and one the caller is not authorized for both
+return HTTP 404, so the endpoint
 does not reveal which identifiers exist.
 
 `GET` returns HTTP 200 and a JSON object with the Mission's `id`,
