@@ -318,8 +318,11 @@ needs one cites that document for it until a layer defines it:
   template or policy, and `approval_basis`.
 - **Derivation**: configured-mapping derivation, the authority
   proposal and `proposal_hash`, and declared transformation
-  capabilities. The base's "Derived Authority" is the hook such a
-  layer uses; the layer is not yet written.
+  capabilities. OAuth 2.0 Mission Derivation, an optional layer on the
+  base's "Derived Authority" hook, records the proposal with
+  `proposal_hash` and `policy_version` and derives candidates from a
+  trusted mapping; this profile does not yet compose it, and declared
+  transformation capabilities have no layer.
 - **Delegation**: designation, delegated exchange, instance context,
   and delegation constraints.
 - **Cross-domain**: claim reservation, issuer-only members, and
@@ -328,7 +331,7 @@ needs one cites that document for it until a layer defines it:
 - **Further termination reasons**, such as supersession, which a layer
   registers in the base's termination reasons registry.
 - **Error and challenge mapping** as one table, and conformance roles.
-- **Guarantees no composed document carries**: `policy_version`; termination
+- **Guarantees no composed document carries**: termination
   when the Subject is deprovisioned; the check at release after an
   acknowledged revocation; the consent-reuse rule; the
   `mission_denial` values `insufficient_authority` and
