@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-11-26T07:49:09.436415+00:00",
+  "timestamp": "2026-12-01T15:27:06.917650+00:00",
   "repo": "mcguinness/mission-bound-authorization",
   "labels": [
     {
@@ -10652,7 +10652,7 @@
       ],
       "body": "Narrowed from #1019, which reproduces my OAuth WG write-up and answers\nmost of it. This is the part that is left, filed as #1019 asks.\n\n## Problem\n\nFirst, a concession. #1019 is right that the positive case in my\nwrite-up attests a field the payments permit never evaluated. Payments\nhas no item, so either that attestation is unearned or the comparison\nruns on order line and amount, and then the negative case passes too.\nEvidence alone cannot find the item mismatch. It needs the reference to\nmean the same thing on both sides, which is a services consistency\nproblem, through an immutable order reference, a bound revision or a\ncurrent-state check before the charge. My section 9 gave the services\natomicity; it should have given them meaning as well. I agree with\nalternative (C) and with a yes on #1019's open question 1.\n\nWhat remains is #1019's open question 2. Within one deployment, 2.7.8\ncomposes history through the deployment's evidence store, and the\nAuthZEN History Context defines one predicate, action_class_completed.\nAcross PDPs in mutually opaque domains there is no defined comparing\nparty, no defined set of required records, and no rule for what the\ncomparison returns when a record is missing. A gateway that fronts\nsome resource servers and not others is the concrete case. It can\ncollect the records for the hops it mediates and nothing else.\n\n## Sketch\n\nInformative only, no wire member.\n\n1. In the Cross-Entry Correspondence section (#1019 sketch step 2),\n   state the comparing party's contract. Named required records,\n   each verified against its commitment, a trusted field mapping, and\n   an inconclusive result whenever a required record is unavailable,\n   never a pass.\n2. Tie that to PEP Placement. A party that mediates only some paths\n   compares only what it mediates and says so, in the same terms the\n   deployment uses to name the action classes it enforces.\n3. In the AuthZEN profile's History Context, a predicate keyed by the\n   shared reference, such as \"a reservation on this order line\n   completed\", alongside action_class_completed. It shows that the\n   reservation completed, not that it is still valid; the text should\n   say so.\n\n## Open questions\n\n1. Is the comparing party's contract informative guidance in Runtime\n   Evidence, or does it belong in the architecture guide beside the\n   Ontology Contract?\n2. Should the reference-keyed predicate be defined now, or wait for a\n   deployment that needs joins beyond action class?\n\nI can draft the service-side paragraph of the Cross-Entry\nCorrespondence section, or review it when it exists, whichever helps.",
       "createdAt": "2026-10-03T17:47:51Z",
-      "updatedAt": "2026-11-02T14:29:52Z",
+      "updatedAt": "2026-11-29T18:01:53Z",
       "closedAt": null,
       "comments": [
         {
@@ -10682,6 +10682,13 @@
           "body": "Ron, agreed on the record requirement, and I should have said so sooner. I\u2019d take it as informative guidance, which fits D413. In the architecture guide, beside the comparison contract, add one sentence: a record intended for cross-PDP comparison carries a commitment on the shared reference the comparison joins on, otherwise the comparing party can only return indeterminate. I\u2019m not asking for normative text or the reference-keyed predicate now. Both wait for a named consumer, as #1019 records. Ron, if your purchase deployment is that consumer, say so here and it becomes the trigger.",
           "createdAt": "2026-11-02T14:29:52Z",
           "updatedAt": "2026-11-02T14:29:52Z"
+        },
+        {
+          "author": "rcbart",
+          "authorAssociation": "NONE",
+          "body": "Thanks, Kieran. Agreed, and the sentence works for me as you have it. Informative guidance in the architecture guide, beside the comparison contract, is the right weight for it.\n\nOn the named consumer, no. The purchase case is a use case I wrote up for the list, not a deployment I can put a name to, so it shouldn't be the trigger. I'm fine with the normative text and the reference-keyed predicate waiting until someone has one.\n\nOne piece is left from the list thread. We settled there that the join reference is the third commitment, and that the correspondence between two declarations is pairwise per Mission entry. If it helps, the same paragraph in the guide could carry both, still informative:\n\n> Which field is authoritative for the join is stated in the resource server's declaration, the one the Mandate's amb digest points to. Where the compared fields are typed in two different declarations, the comparing party relies on a stated correspondence between them: pairwise for that Mission entry, naming only the join key and the compared quantities, each side identified by its amb-digested declaration, signed, and scoped to the Mission. A missing or unresolvable correspondence gives `indeterminate`.\n\nIf you'd rather keep that for the -01 comments, leave it out and the one sentence stands by itself. Happy to review the PR either way.",
+          "createdAt": "2026-11-29T18:01:53Z",
+          "updatedAt": "2026-11-29T18:01:53Z"
         }
       ]
     },
