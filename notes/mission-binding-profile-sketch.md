@@ -183,9 +183,11 @@ Where a composed document leaves a choice, this profile fixes it:
 - **Every Mission is Intent-bound.** A Mission request under this
   profile MUST carry `mission_intent` ({{MISSION-INTENT}}), and the
   authorization server MUST refuse one that does not with
-  `invalid_request`. Missions are therefore created through the base's
-  authorization request, since no composed document carries an Intent
-  on another creation path.
+  `invalid_request`. Another creation path qualifies only if it
+  carries the Intent as {{MISSION-INTENT}} requires, supplies the
+  requested lifetime and authority under {{MISSION-BASE}}, and
+  preserves this profile's approval, commitments and first token
+  response confirmations.
 - **Configured mapping under the Intent.** Where the authorization
   server implements OAuth 2.0 Mission Derivation and advertises
   `mission_derivation_supported`, an Intent-bound Mission request can
@@ -194,7 +196,10 @@ Where a composed document leaves a choice, this profile fixes it:
   its `goal`, `task_bounds`, or `purpose`; the Intent's resource
   ceiling bounds the candidates, an entry outside it is omitted, its
   lifetime ceiling bounds the Mission's expiry, and the authorization
-  server presents the remaining entries for approval. An explicit proposal remains the ceiling.
+  server presents the remaining entries for approval. If none
+  remain, it refuses with `access_denied`. An explicit proposal
+  remains the ceiling. An entry in it outside the Intent's
+  resource ceiling causes `invalid_request`.
 - **A Mission-governed client cannot drop the Mission.** An
   authorization server that registers a client as Mission-governed
   MUST refuse, with `invalid_request`, an authorization request from it
@@ -283,8 +288,8 @@ citations each received.
 | Principals and Approval Basis (12) | Approval Ceremony, "Principals" and "The Recorded Approval", in part: the Ceremony records a lighter `approver`, and `approval_basis` with its `consent_principal` is not composed |
 | Subset Rule (12) | Base, "The Subset Rule" |
 | Issuance Gating (12) | Base, "Issuance Gating", where `mission_error` reports only an ended Mission and `mission_refusal` a refusal while it continues. The minimum checks for issuance paths a companion defines are not composed |
-| Mission Record (10) | Base, "The Mission Record", with the facts each layer records; member names match Mission-Bound Authorization for OAuth 2.0 (`authority_set`, `created_at`), and `policy_version` is not composed |
-| Submitting a Mission Intent (9) | Intent, "Requesting an Intent-Bound Mission" and "The Submission Envelope"; the request is the base's Mission request, and back-channel carriage is not composed |
+| Mission Record (10) | Base, "The Mission Record", with the facts each layer records; member names match Mission-Bound Authorization for OAuth 2.0 (`authority_set`, `created_at`), and optional Derivation defines `policy_version` |
+| Submitting a Mission Intent (9) | Intent, "Requesting an Intent-Bound Mission" and "The Submission Envelope"; Intent also sets the conditions for direct submission on other creation paths |
 | Revocation (8) | Base, "Lifecycle" and "Mission Record Endpoint": revoking a refresh token ends the Mission, and an authorized operator ends one at the record endpoint |
 | Binding the Mission to the Grant (8) | Base, "Mission Grant Lineage", in part: one lineage per Mission, started only by the grant that creates it; further grant bindings and the consent-reuse rule are not composed |
 | Caller Authorization and Minimization (8) | Base, "Disclosure of Mission Facts"; each layer's "Disclosure" for its own members |
@@ -303,10 +308,9 @@ citations each received.
 Several of these parts are re-expressed rather than copied, and their
 details differ from Mission-Bound Authorization for OAuth 2.0; a
 citing specification checks the composed section it cites. In
-particular, the composed record does not retain the authority proposal,
-so a specification that relies on the original request, such as which
-requested entry an approval removed, keeps citing that document for
-it ({{not-composed}}).
+particular, a specification that relies on the original proposal
+requires the optional Derivation layer and a request that supplied
+a proposal.
 
 Other cited parts map as follows. Authorization Server Metadata and
 Protected Resource Metadata are the base's "Authorization Server
@@ -320,7 +324,8 @@ The composed documents are the one home of the Mission wire contract:
 the Mission request (`mission_expires_in`, with `mission_intent` under
 this profile), the token response members, the `mission` claim, the
 refusal signals (`mission_error` only for an ended Mission, and
-`mission_refusal` with `mission_refused` while it continues),
+`mission_refusal` with the error for the issuance path while it
+continues),
 discovery (`mission_supported`, `mission_required`, and this profile's
 `mission_binding_profile_supported`), and the registries. They keep
 the names of Mission-Bound Authorization for OAuth 2.0 wherever the
@@ -354,7 +359,8 @@ needs one cites that document for it until a layer defines it:
   `constraint_unrecognized`, and `insufficient_user_authentication`; the claim's `expires_at`;
   `mission.state` in an inactive introspection response; the Mission
   Intent Members registry; the evidence element shape and the
-  required-evidence hook; and back-channel Intent carriage.
+  required-evidence hook. Specific back-channel transports are
+  defined by their creation paths.
 
 When a layer for one of these exists, a revision of this profile can
 compose it.

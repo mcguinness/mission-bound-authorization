@@ -284,12 +284,15 @@ A specification can define another path that creates a Mission, such
 as a backchannel or device authorization flow, a deferred approval, or
 the activation of a standing approval. Such a path:
 
-- creates the Mission atomically with the grant it issues, which
-  starts the Mission's grant lineage ({{lineage}});
+- creates the Mission atomically with the grant that starts its
+  lineage ({{lineage}}). Where the client already holds a code
+  for a pending request, approval binds that code to the grant.
+  Before approval the code conveys no authority;
 - carries the client's requested lifetime, as `mission_expires_in` or
   an equivalent the path defines, and the requested authority, as
-  `authorization_details` or by reference to a standing approval that
-  states it;
+  `authorization_details`, by reference to a standing approval that
+  states it, or by derivation ({{derivation}}) where the path
+  explicitly permits that omission;
 - establishes the Approved Authority as {{approval}} requires, under
   the approval model it or another specification defines; and
 - issues tokens under the Mission only as this document does, with the
@@ -398,8 +401,8 @@ record, or a part of it, is exchanged.
 
 ## Token Response {#token-response}
 
-The token response that first issues tokens under a Mission,
-redeeming its authorization code or the grant a creation path defines,
+The token response that starts issuance from the Mission's grant
+lineage by redeeming its code or the grant a creation path defines
 MUST carry a refresh token, so that the client can always end its Mission
 ({{lifecycle}}), and, besides the tokens and the granted
 `authorization_details` ({{Section 7 of RFC9396}}):
@@ -413,6 +416,7 @@ MUST carry a refresh token, so that the client can always end its Mission
   `expires_in` parameter describes the access token's lifetime, not
   the Mission's.
 
+A receiving issuer issues no refresh token ({{receiving-issuer}}).
 Any other token response under a Mission SHOULD carry `mission_id`
 and `mission_expires_at`.
 
@@ -656,11 +660,13 @@ the specified relationship ({{rs-enforcement}}).
 
 The authorization server MUST NOT issue a token under a Mission, at
 any issuance path, unless the Mission is `active` at the instant of
-issuance. It refuses a first issuance or a refresh under a Mission
-that has ended with `invalid_grant` ({{Section 5.2 of RFC6749}}),
-and a Token Exchange whose subject token's Mission is not active with
-`invalid_request` ({{Section 2.2.2 of RFC8693}}). When the Mission is
-`terminated`, it adds this member to either error response:
+issuance. For an ended Mission the authorization server refuses a
+first issuance or refresh with `invalid_grant` ({{Section 5.2 of RFC6749}}).
+A creation path that uses a different error for a terminal polling
+outcome specifies that error ({{creation-paths}}). A Token Exchange
+whose subject token's Mission is inactive receives `invalid_request`
+({{Section 2.2.2 of RFC8693}}). When the Mission is `terminated`, the
+authorization server MUST add this member to the error response:
 
 `mission_error`:
 : A string: the Mission's termination reason ({{record}}).
@@ -690,8 +696,9 @@ because the Mission is in a state another specification registers or
 because of a condition of the Mission as a whole that another
 specification defines, such as an exhausted budget, it refuses at
 refresh with the error code `mission_refused` and at Token Exchange
-with `invalid_request` ({{Section 2.2.2 of RFC8693}}), and, except at
-the first issuance, MUST add this member in place of `mission_error`:
+with `invalid_request` ({{Section 2.2.2 of RFC8693}}). Except for a
+first issuance through an authorization code, the authorization
+server MUST add this member in place of `mission_error`:
 
 `mission_refusal`:
 : A string: why the issuance is refused while the Mission continues:
@@ -705,15 +712,21 @@ neither member. A specification that defines a condition states
 whether a refusal under it is because of the Mission or the request.
 
 `mission_refused` is a token error response code
-({{Section 5.2 of RFC6749}}): the issuance is refused while the
-Mission continues, and the presented refresh token remains usable. A refusal with it does not
-rotate or revoke that token, so a client that does not understand
-`mission_refusal` still has no instruction to discard its grant. Access tokens already issued can remain usable, since a condition such
-as an exhausted limit stops further issuance without withdrawing what
-was issued. A client that receives `mission_refusal` keeps its grant,
-does not treat the Mission as ended, and retries only as the value's
-specification allows; for a value it does not recognize, it keeps its
-grant and stops automatic retries.
+({{Section 5.2 of RFC6749}}). The Mission continues and the
+presented grant remains usable. A refusal with this code MUST NOT
+consume, rotate or revoke the grant. At refresh the authorization
+server MUST decide whether to issue and whether to rotate the
+refresh token atomically with respect to suspension. If suspension
+takes effect first, the server MUST refuse the refresh without
+consuming, rotating or revoking its otherwise usable token. If
+refresh succeeds first, suspension preserves the resulting current
+token. Neither case extends a token's lifetime.
+
+A client that receives `mission_refusal` keeps its grant and
+retries only as both the grant and the refusal reason permit.
+For an unknown reason it stops automatic retries. An exhausted
+limit can stop further issuance while access tokens already
+issued remain usable.
 
 The first issuance through an authorization code is the exception. An
 authorization code is used once ({{Section 4.1.2 of RFC6749}}), so
@@ -724,8 +737,16 @@ already ended, in which case it keeps the reason already recorded; it
 then refuses with `invalid_grant` and a `mission_error` carrying that
 reason. Ending the Mission is this document's choice: a Mission whose
 code is spent has no grant through which its client could use or end
-it. A creation path whose grant can be presented again defines its own
-behavior for a refused first issuance ({{creation-paths}}).
+it.
+
+For a first issuance on a grant the client can present again, a
+non-ending refusal MUST leave the grant unconsumed with its
+original expiry. The creation path specifies the error code,
+which can be `mission_refused`, and how the client can resume.
+It MUST preserve the underlying protocol's polling, expiry and
+replay rules. Before approval the pending request has no Mission
+and receives neither Mission signal. After approval, repeated
+presentations MUST yield at most one successful first issuance.
 
 Before this gate, the authorization server applies the checks whose
 failures keep their own errors and leave the Mission unchanged. At the
@@ -750,8 +771,8 @@ expiry and revocation, refusing a token that fails them with
 refresh under a Mission that has not ended. So a refresh token of an
 ended Mission that the authorization server still recognizes,
 including one it revoked when the Mission ended, is refused with
-`mission_error`, and `mission_refused` is returned only for a refresh
-token that remains usable. At Token Exchange it follows the order of
+`mission_error`. At refresh, `mission_refused` is returned only for
+a token that remains usable. At Token Exchange it follows the order of
 {{exchange}}. It returns `mission_error`, `mission_refused`, or
 `mission_refusal` only to a request that passes the checks preceding
 this gate.
@@ -910,8 +931,12 @@ also returns `authority_set` to a caller the authorization server
 authorizes to read the Approved Authority.
 
 `DELETE` moves a Mission that has not ended to `terminated` with
-reason `revoked` and returns HTTP 204. A `DELETE` for a Mission that has already ended
-changes nothing and returns HTTP 204.
+reason `revoked` and returns HTTP 204. A `DELETE` for a Mission that
+has already ended changes nothing and returns HTTP 204. The
+response confirms that the Mission has ended. It does not establish
+which request ended it. A signed representation obtained by a
+subsequent `GET` attests to the state alone. The caller needs separate read
+authorization for it, and revocation never depends on that read.
 
 This endpoint is the one operation that reads, and the one that
 revokes, a Mission by its identifier that this document requires; a

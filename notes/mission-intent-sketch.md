@@ -175,9 +175,10 @@ Intent-bound Mission:
 
 A client requests an Intent-bound Mission by adding the `mission_intent`
 parameter to its base's Mission request, which also carries
-`authorization_details` unless its base admits derived authority. The parameter carries a Submission envelope
-({{envelope}}). The client MUST send it through a Pushed Authorization
-Request {{RFC9126}}, in one of two forms:
+`authorization_details` unless the path admits derived authority.
+The parameter carries a Submission envelope ({{envelope}}). On the
+base's authorization request the client MUST send it through a
+Pushed Authorization Request {{RFC9126}}, in one of two forms:
 
 1. the form-encoded `mission_intent` parameter of the pushed request,
    whose value is the UTF-8 JSON {{RFC8259}} serialization of the
@@ -197,6 +198,20 @@ that carries no `authorization_details` where the authorization server
 implements no derivation specification ({{MISSION-BASE}}, Section
 "Derived Authority"); a derivation specification states the refusal
 when its mapping yields no candidates.
+
+## Other Creation Paths {#other-paths}
+
+A specification defining another creation path under {{MISSION-BASE}}
+MAY define direct submission of the same envelope at the path's
+back-channel endpoint. It MUST specify how support is advertised,
+how the server binds the envelope, requested lifetime and authority
+inputs to the requesting client and its pending request, and how
+it prevents their replacement at approval or redemption. The client
+MUST use that submission only where the server advertises the path
+with Intent support. The server applies the same processing order,
+ceilings, presentation, recording and confirmation rules. An
+authorization request that leads to deferred approval still uses
+PAR. No path accepts an Intent from the front channel.
 
 ## The Submission Envelope {#envelope}
 

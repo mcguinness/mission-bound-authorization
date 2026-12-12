@@ -326,14 +326,18 @@ Subject the Approver consented to.
 
 # Protecting the Approval Leg {#leg}
 
-The authorization code carries the approval through the front channel.
+On a path that uses an authorization code, including one that
+defers the approval decision, the code travels through the front
+channel.
 The authorization server MUST bind it to the requesting client with
 PKCE {{RFC7636}} using the `S256` method. A DPoP-bound authorization
 code ({{Section 10 of RFC9449}}) can be used in addition; alone it
 protects only when each authorization request uses a fresh key. The
 authorization server SHOULD return the `iss` authorization response
 parameter {{RFC9207}} so the client can detect a mix-up on the
-approval's redirect.
+approval's redirect. A creation path without an authorization
+code MUST bind its grant to the requesting client and specify how
+the client proves that binding at redemption.
 
 # The Recorded Approval {#record}
 
@@ -435,6 +439,9 @@ response ({{Section 4.1.2.1 of RFC6749}}):
 | The source is unrecognized, or the authority exceeds it | `access_denied` |
 {: title="Approval refusals"}
 
+A creation path that delivers the approval outcome by polling
+reports these refusals through the polling response, using the
+path's mapping where its protocol requires a particular error.
 No refused approval creates a Mission or a grant that starts its
 lineage.
 
