@@ -174,7 +174,8 @@ Anchors {{MISSION-ANCHORS}}, which a conforming authorization server
 therefore also implements.
 
 A conforming client and a conforming resource server implement the
-roles each composed document gives them.
+roles each required document gives them. The roles of an optional
+document apply when they use that layer.
 
 # Profile Choices {#choices}
 

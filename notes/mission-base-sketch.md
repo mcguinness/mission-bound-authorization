@@ -416,9 +416,9 @@ MUST carry a refresh token, so that the client can always end its Mission
   `expires_in` parameter describes the access token's lifetime, not
   the Mission's.
 
-A receiving issuer issues no refresh token ({{receiving-issuer}}).
 Any other token response under a Mission SHOULD carry `mission_id`
-and `mission_expires_at`.
+and `mission_expires_at`. A receiving issuer issues no refresh
+token ({{receiving-issuer}}).
 
 A public client's refresh token MUST be sender-constrained or rotated
 on each use ({{Section 2.2.2 of RFC9700}}), since it carries the
@@ -486,9 +486,10 @@ entry of `authorization_details` MUST meet three conditions:
 3. **For the audience.** The entry applies to every audience of the
    credential: its `locations` ({{Section 2.2 of RFC9396}}) include the
    audience value, compared as strings, or its type defines how it
-   applies to that audience, or the issuer relationship defines
-   how an entry applies to the receiving issuer ({{other-issuers}}). An entry with none of these
-   applies nowhere.
+   applies to that audience. Only for a carrying token or direct
+   grant can the issuer relationship define how an entry applies
+   to the receiving issuer ({{other-issuers}}). An entry with none
+   of these applies nowhere.
 
 Where the request carries no `authorization_details`, the
 authorization server issues the entries of the bound that apply to the
@@ -627,16 +628,23 @@ Token Exchange.
 
 The Mission authority is the Mission's issuer in an exchange or
 the authority responsible for the record in a direct grant.
-The receiving issuer MUST accept a carrying token or direct grant
-only from its proven holder and at most once, including concurrent
-presentations. The issuers MUST coordinate consumption so that
-only one redemption can succeed across all instances. A replay
-establishes no authority. The receiving issuer retains the
-verified Mission reference, holder binding, authority and expiry
-for any later issuance the specification permits. That issuance
+The receiving issuer MUST verify the credential's issuer and
+integrity, its own audience, the client and holder binding, and
+expiry before disclosing a Mission refusal. It MUST accept a
+carrying token or direct grant only from its proven holder and
+at most once, including concurrent presentations. The issuers
+MUST coordinate consumption so that only one redemption can
+succeed across all instances. A replay establishes no authority
+and reveals no Mission state.
+
+For any later issuance the specification permits, the receiving
+issuer retains the verified Mission reference, holder binding,
+authority and expiry of the redeemed credential. That issuance
 requires a fresh proof by the holder and a fresh check of the
 Mission with its authority, independent of the spent credential.
-The specification defines that check and how to authenticate it.
+The specification defines that check, how to authenticate it and
+which error codes carry the signals in {{gating}}. An unavailable
+check establishes neither termination nor a reason for refusal.
 
 At redemption and at each later issuance, the receiving issuer
 MUST establish that the Mission is active. It MUST order its
@@ -880,9 +888,10 @@ request. The token's audience is the endpoint URL, which the request
 names with `resource` ({{RFC8707}}); it authorizes `GET` only when it
 carries the scope value `mission:read`, and `DELETE` only when it
 carries `mission:end`, in addition to the authorization below. A
-token without the operation's scope value is refused with HTTP 403 and
-`insufficient_scope` ({{Section 3.1 of RFC6750}}) before any Mission is
-looked up, so a caller authorized only to read cannot revoke.
+valid endpoint token without the operation's scope value is
+refused with HTTP 403 and `insufficient_scope`
+({{Section 3.1 of RFC6750}}) before any Mission is looked up.
+A caller authorized only to read cannot revoke.
 
 Every request to the endpoint carries an access token issued for the
 endpoint, except a `DELETE` that carries client authentication
@@ -935,8 +944,9 @@ reason `revoked` and returns HTTP 204. A `DELETE` for a Mission that
 has already ended changes nothing and returns HTTP 204. The
 response confirms that the Mission has ended. It does not establish
 which request ended it. A signed representation obtained by a
-subsequent `GET` attests to the state alone. The caller needs separate read
-authorization for it, and revocation never depends on that read.
+subsequent `GET` attests to the state alone. The caller needs
+separate read authorization for it. Revocation never depends on
+that read.
 
 This endpoint is the one operation that reads, and the one that
 revokes, a Mission by its identifier that this document requires; a
