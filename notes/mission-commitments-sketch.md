@@ -248,9 +248,11 @@ JSON forms ({{construction}}).
 
 # Disclosure {#disclosure}
 
-No commitment this document defines is carried in the `mission` claim
-of a JWT access token: a resource server enforces the authorization
-details a token carries, not the Approved Authority as a whole.
+An issuer MUST NOT put a commitment this document defines in an
+access token or in a token or grant that carries the Mission to
+another issuer. A resource server enforces the authorization
+details the token carries. A receiving issuer checks the authority
+it receives without requiring the Mission's `authority_hash`.
 
 An introspection response {{RFC7662}} for a Mission-bound token MAY
 carry `authority_hash` and `approval_event_id` as members of its

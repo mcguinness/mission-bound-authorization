@@ -453,12 +453,13 @@ member grants or widens authority.
 ## The Subset Rule {#subset}
 
 Every access token the authorization server issues under a Mission,
-and every token that carries a Mission to another issuer
-({{other-issuers}}), has an audience: the resource the request names with `resource`
-({{RFC8707}}), or with `resource` or `audience` at Token Exchange
-({{RFC8693}}), or, where the request names none, one the authorization
-server assigns. Each entry of the token's `authorization_details` MUST
-meet three conditions:
+and every token or grant that carries a Mission to another issuer
+({{other-issuers}}), has an audience. For an access token, this is
+the resource the request names with `resource` ({{RFC8707}}), with
+`resource` or `audience` at Token Exchange ({{RFC8693}}), or one the
+authorization server assigns when the request names none. For a
+credential addressed to another issuer, it is that issuer. Each
+entry of `authorization_details` MUST meet three conditions:
 
 1. **Within the bound.** It is an entry of the bound carried
    unchanged, or a narrowing of one such entry under a comparison that
@@ -469,19 +470,20 @@ meet three conditions:
    for any scope originally granted. At Token Exchange, the bound is
    the subject token's `authorization_details`, so an exchange never
    restores authority the subject token does not carry, and a chain of
-   exchanges only narrows. At another issuer's redemption of a token
-   that carries the Mission ({{other-issuers}}), the bound is that
-   token's `authorization_details`.
+   exchanges only narrows. For a direct grant the bound is the
+   Mission's current authority within the Approved Authority. At a
+   receiving issuer, the bound at redemption and each later issuance
+   is the redeemed credential's `authorization_details`
+   ({{receiving-issuer}}).
 2. **Within the request.** Where the request carries
    `authorization_details`, the entry is a requested entry or a
    narrowing of one; an entry broader than the requested one is never
    issued in its place.
 3. **For the audience.** The entry applies to every audience of the
-   token: its `locations` ({{Section 2.2 of RFC9396}}) include the
+   credential: its `locations` ({{Section 2.2 of RFC9396}}) include the
    audience value, compared as strings, or its type defines how it
-   applies to that audience, or, for a token that carries the Mission
-   to another issuer, the issuer relationship defines how it applies
-   to that issuer ({{other-issuers}}). An entry with none of these
+   applies to that audience, or the issuer relationship defines
+   how an entry applies to the receiving issuer ({{other-issuers}}). An entry with none of these
    applies nowhere.
 
 Where the request carries no `authorization_details`, the
@@ -584,38 +586,71 @@ section applies, and so do the limits of {{extension-points}}.
 
 ### Other Issuers {#other-issuers}
 
-A specification can define a relationship under which an issuer other
-than the Mission's issues tokens for it, such as an authorization
-server in another trust domain. Such a specification names a distinct
-token type that the Mission's issuer issues by exchange, from a
-presented Mission-bound access token, to carry the Mission to the
-receiving issuer: the token is bounded by that access token's
-`authorization_details` and expiry, is addressed to the receiving
-issuer, and is redeemable once, by the party that proves it holds it.
-Because the exchange's bound is the presented access token's
-`authorization_details`, which apply to that token's audience
-({{subset}}), a client carries authority for a resource the receiving
-issuer serves by first obtaining an access token whose entries apply
-to that resource, and each carrying token carries the entries of one
-such access token.
-The specification defines when an entry of the Approved Authority
-applies to the receiving issuer for the subset rule, how that issuer
-redeems the token, in place of this section's exchange rules, and how
-it learns that the Mission is no longer active, such as by
-introspecting the carrying token at the Mission's issuer before each
-issuance. The Mission's issuer MUST report the carrying token as
-active, at introspection, only while the Mission is active.
+A specification can let another issuer issue access tokens for a
+Mission. It defines how the two issuers trust each other, which
+entries apply to the receiving issuer ({{subset}}), and how the
+receiving issuer verifies the Mission reference, the intended
+recipient, the holder, the authority, and the expiry.
 
-The specification MUST restrict the receiving issuer to issuing
-sender-constrained access tokens that keep the Mission reference, only
-while the Mission is active, and within the carrying token's authority
-and expiry. The receiving issuer establishes that the Mission is
-active at redemption and before each later issuance, and issues
-nothing when it cannot establish it. The receiving issuer issues no refresh token: the client
-renews by a new exchange at the Mission's issuer. The limits of
-{{extension-points}} bind the receiving issuer as they bind the
-Mission's issuer. A resource server accepts its tokens only under that
-relationship ({{rs-enforcement}}).
+#### Exchange at the Mission's Issuer {#carrying-token}
+
+For Token Exchange, the specification names a distinct token type
+that carries the Mission to the receiving issuer. Each carrying
+token has one presented Mission-bound access token as its source.
+Its audience is the receiving issuer. Its authority and expiry
+are bounded by the source token ({{exchange}}). To carry authority
+for a resource, the client first obtains an access token with
+entries that apply to that resource.
+
+A client MAY present the same access token in another exchange.
+The Mission's issuer MUST apply every exchange check again,
+including the Mission gate and any applicable limit. Each success
+produces a distinct carrying token with its own single use. A new
+exchange neither restores a spent token nor resets a Mission limit.
+At introspection the issuer MUST NOT report a carrying token active
+after redemption or while the Mission is inactive.
+
+#### Redemption and Issuance {#receiving-issuer}
+
+These requirements also apply when a specification adopts them
+for a grant that a Mission authority issues directly from its
+record. That specification defines how the authority authenticates
+and authorizes the requester, checks the active Mission, and bounds
+the grant by the current authority and expiry of that Mission.
+Such a grant has one receiving issuer and a bound holder. It does
+not require the authority to issue an access token or perform
+Token Exchange.
+
+The Mission authority is the Mission's issuer in an exchange or
+the authority responsible for the record in a direct grant.
+The receiving issuer MUST accept a carrying token or direct grant
+only from its proven holder and at most once, including concurrent
+presentations. The issuers MUST coordinate consumption so that
+only one redemption can succeed across all instances. A replay
+establishes no authority. The receiving issuer retains the
+verified Mission reference, holder binding, authority and expiry
+for any later issuance the specification permits. That issuance
+requires a fresh proof by the holder and a fresh check of the
+Mission with its authority, independent of the spent credential.
+The specification defines that check and how to authenticate it.
+
+At redemption and at each later issuance, the receiving issuer
+MUST establish that the Mission is active. It MUST order its
+final decision to release each result with the Mission authority's
+revocation commit ({{gating}}). For example, the authority can
+commit the decision for one specific prepared result together
+with its state check and, at redemption, the single use. An earlier
+introspection response alone cannot establish that order. If the
+issuer cannot establish the state or that order, it MUST issue
+nothing.
+
+The receiving issuer issues only sender-constrained access tokens
+that preserve the Mission reference and stay within the authority
+and expiry of the redeemed credential. It MUST NOT issue a refresh
+token. Renewal requires a new exchange or a new direct grant at the
+Mission authority. The limits of {{extension-points}} bind the
+receiving issuer. A resource server accepts its tokens only under
+the specified relationship ({{rs-enforcement}}).
 
 ## Issuance Gating {#gating}
 
@@ -631,10 +666,11 @@ and a Token Exchange whose subject token's Mission is not active with
 : A string: the Mission's termination reason ({{record}}).
 
 The authorization server MUST NOT add `mission_error` for a Mission
-that is not terminated. A client that receives `mission_error`, with
-any value, including one it does not recognize, stops the work and
-does not seek another credential for it: the Mission has ended, and no
-retry under it succeeds.
+that is not terminated. A client that receives `mission_error`
+from the authorization server, even with an unknown value, stops
+the work and does not seek another credential for it. The Mission
+has ended and no retry under it succeeds. A resource
+server's challenge alone is advisory ({{challenge}}).
 
 The authorization server MUST refuse an issuance that it releases
 after it has acknowledged a revocation of the Mission, as it refuses
@@ -734,7 +770,7 @@ it assigns by default, and refuses the whole request with
 Mission-governed and the issuance is not under a Mission, before it
 consumes or rotates a refresh token. An
 issuance is under a Mission when it derives from the Mission's grant
-lineage, from an exchange of a Mission-bound token, or from a token an
+lineage, from an exchange of a Mission-bound token, or from a token or grant an
 issuer relationship names ({{other-issuers}}). A token for the Mission
 Record endpoint ({{management}}) is not a token for a Mission-governed
 resource. Authentication, syntax, and grant-validation failures keep
