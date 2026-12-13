@@ -15,10 +15,10 @@ specification defines the OpenID AuthZEN profile of that contract. Its
 Decision Base maps the decision inputs onto the AuthZEN Authorization
 API request, shapes permit and denial responses, and binds every
 runtime failure condition to a wire-visible identifier, so two
-implementations interoperate on decisions with the base alone. Six
+implementations interoperate on decisions with the base alone. Seven
 optional feature profiles compose on the base: Transaction Assurance,
 Runtime Evidence, Obligations, the Access Request and Approval Profile
-(ARAP), History, and Batch. 
+(ARAP), History, Batch, and Speculative Evaluations. 
     " name="description">
 <meta content="xml2rfc 3.35.0" name="generator">
 <meta content="oauth" name="keyword">
@@ -1102,10 +1102,10 @@ specification defines the OpenID AuthZEN profile of that contract. Its
 Decision Base maps the decision inputs onto the AuthZEN Authorization
 API request, shapes permit and denial responses, and binds every
 runtime failure condition to a wire-visible identifier, so two
-implementations interoperate on decisions with the base alone. Six
+implementations interoperate on decisions with the base alone. Seven
 optional feature profiles compose on the base: Transaction Assurance,
 Runtime Evidence, Obligations, the Access Request and Approval Profile
-(ARAP), History, and Batch.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
+(ARAP), History, Batch, and Speculative Evaluations.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
 </section>
 <section class="note rfcEditorRemove" id="section-note.1">
       <h2 id="name-about-this-document">
@@ -1258,7 +1258,10 @@ Runtime Evidence, Obligations, the Access Request and Approval Profile
                 <p id="section-toc.1-1.5.2.22.1"><a href="#section-5.22" class="auto internal xref">5.22</a>. <a href="#name-batch-evaluations" class="internal xref">Batch Evaluations</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.23">
-                <p id="section-toc.1-1.5.2.23.1"><a href="#section-5.23" class="auto internal xref">5.23</a>. <a href="#name-timeouts-retries-and-overlo" class="internal xref">Timeouts, Retries, and Overload</a></p>
+                <p id="section-toc.1-1.5.2.23.1"><a href="#section-5.23" class="auto internal xref">5.23</a>. <a href="#name-speculative-evaluations" class="internal xref">Speculative Evaluations</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.24">
+                <p id="section-toc.1-1.5.2.24.1"><a href="#section-5.24" class="auto internal xref">5.24</a>. <a href="#name-timeouts-retries-and-overlo" class="internal xref">Timeouts, Retries, and Overload</a></p>
 </li>
             </ul>
 </li>
@@ -1443,7 +1446,7 @@ profile's failure conditions onto wire-visible identifiers
 (<a href="#runtime-denial-classification" class="auto internal xref">Section 6.5</a>, <a href="#failure-condition-coverage" class="auto internal xref">Section 6.8</a>).<a href="#section-1-5.4.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="section-1-6">Six optional feature profiles compose on the base
+<p id="section-1-6">Seven optional feature profiles compose on the base
 (<a href="#profiles-and-capabilities" class="auto internal xref">Section 2</a>):<a href="#section-1-6" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-1-7.1">
@@ -1470,7 +1473,12 @@ Execution Evidence (<a href="#context-history" class="auto internal xref">Sectio
 </li>
         <li class="normal" id="section-1-7.6">
           <p id="section-1-7.6.1"><strong>Batch</strong>: evaluations over the AuthZEN evaluations endpoint
-(<a href="#batch-evaluations" class="auto internal xref">Section 5.22</a>).<a href="#section-1-7.6.1" class="pilcrow">¶</a></p>
+(<a href="#batch-evaluations" class="auto internal xref">Section 5.22</a>);<a href="#section-1-7.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-7.7">
+          <p id="section-1-7.7.1"><strong>Speculative Evaluations</strong>: previews of whether candidate actions
+would be permitted, without attempting them
+(<a href="#speculative-evaluations" class="auto internal xref">Section 5.23</a>).<a href="#section-1-7.7.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-1-8">Two companions extend the request without changing the base. Mission
@@ -1511,7 +1519,7 @@ settlement exchange and duration-lease renewal.<a href="#section-1-8" class="pil
       <h2 id="name-profiles-and-capabilities">
 <a href="#section-2" class="section-number selfRef">2. </a><a href="#name-profiles-and-capabilities" class="section-name selfRef">Profiles and Capabilities</a>
       </h2>
-<p id="section-2-1">This profile is a Decision Base plus six feature profiles. Each feature
+<p id="section-2-1">This profile is a Decision Base plus seven feature profiles. Each feature
 profile depends on the Decision Base alone; none depends on another:<a href="#section-2-1" class="pilcrow">¶</a></p>
 <div class="alignLeft art-text artwork" id="section-2-2">
 <pre>
@@ -1522,6 +1530,7 @@ Decision Base
  +-- ARAP
  +-- History
  +-- Batch
+ +-- Speculative Evaluations
 </pre><a href="#section-2-2" class="pilcrow">¶</a>
 </div>
 <p id="section-2-3">Feature profile selection is issuer or deployment policy plus
@@ -1722,6 +1731,35 @@ action, at the same enforcement strength.<a href="#section-2-6.12.1.4.1" class="
             <li class="normal" id="section-2-6.12.1.5">
               <p id="section-2-6.12.1.5.1">Assurance: transport amortization only, never a change in per-item
 enforcement semantics.<a href="#section-2-6.12.1.5.1" class="pilcrow">¶</a></p>
+</li>
+          </ul>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-2-6.13">Speculative Evaluations:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-6.14">
+          <ul class="normal">
+<li class="normal" id="section-2-6.14.1.1">
+              <p id="section-2-6.14.1.1.1">Prerequisites: the Decision Base.<a href="#section-2-6.14.1.1.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-2-6.14.1.2">
+              <p id="section-2-6.14.1.2.1">Roles: a requester authorized on the decision channel asks whether
+candidate actions would be permitted; the PDP answers each with a
+preview; a PEP refuses a preview presented for execution
+(<a href="#speculative-evaluations" class="auto internal xref">Section 5.23</a>).<a href="#section-2-6.14.1.2.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-2-6.14.1.3">
+              <p id="section-2-6.14.1.3.1">Required members: the speculative request's shared <code>context</code> and
+<code>items</code>, and the response <code>items</code>, whose permit previews carry
+<code>prospective_conditions</code>.<a href="#section-2-6.14.1.3.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-2-6.14.1.4">
+              <p id="section-2-6.14.1.4.1">Absence: a requester learns whether an action is permitted only by
+an evaluation, which is an attempt. A speculative request is never
+evaluated as one.<a href="#section-2-6.14.1.4.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-2-6.14.1.5">
+              <p id="section-2-6.14.1.5.1">Assurance: planning without attempting: a preview spends no metered
+capacity, consumes no permit, and enters no Mission history.<a href="#section-2-6.14.1.5.1" class="pilcrow">¶</a></p>
 </li>
           </ul>
 </dd>
@@ -3561,44 +3599,180 @@ Evidence <code>contributing_constraints</code>:<a href="#section-5.22-5" class="
 </div>
 </section>
 </div>
-<div id="transport-behavior">
+<div id="speculative-evaluations">
 <section id="section-5.23">
-        <h3 id="name-timeouts-retries-and-overlo">
-<a href="#section-5.23" class="section-number selfRef">5.23. </a><a href="#name-timeouts-retries-and-overlo" class="section-name selfRef">Timeouts, Retries, and Overload</a>
+        <h3 id="name-speculative-evaluations">
+<a href="#section-5.23" class="section-number selfRef">5.23. </a><a href="#name-speculative-evaluations" class="section-name selfRef">Speculative Evaluations</a>
         </h3>
-<p id="section-5.23-1">An evaluation exchange carries metered and single-use consequences.
-Its transport behavior is as follows:<a href="#section-5.23-1" class="pilcrow">¶</a></p>
+<p id="section-5.23-1">This section defines the Speculative Evaluations feature profile
+(<a href="#profiles-and-capabilities" class="auto internal xref">Section 2</a>). A speculative evaluation asks whether
+candidate actions would be permitted under a Mission without attempting
+any of them, so a planner can weigh actions before the PEP requests a
+decision for the one it performs. A speculative result is a preview. It
+is not a decision on a consequential action, it authorizes nothing, and
+the action still needs an ordinary evaluation before it runs.<a href="#section-5.23-1" class="pilcrow">¶</a></p>
+<p id="section-5.23-2">A PDP claiming this feature profile serves speculative evaluation at an
+endpoint of its own, distinct from the evaluation and evaluations
+endpoints, at a location the deployment configures. The request is a
+JSON object with these members:<a href="#section-5.23-2" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5.23-3">
+          <dt id="section-5.23-3.1">
+<code>context</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.23-3.2">
+            <p id="section-5.23-3.2.1"><span class="bcp14">REQUIRED</span>. An object: the decision context every item shares. It <span class="bcp14">MUST</span>
+carry <code>context.mission</code> (<a href="#context-mission" class="auto internal xref">Section 5.4</a>).<a href="#section-5.23-3.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.23-3.3">
+<code>items</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.23-3.4">
+            <p id="section-5.23-3.4.1"><span class="bcp14">REQUIRED</span>. A non-empty array of objects. Each carries <code>id</code>, a string
+unique within the request, and the <code>subject</code>, <code>resource</code>, <code>action</code>
+and, optionally, <code>context</code> members of an evaluation request
+(<a href="#pdp-request" class="auto internal xref">Section 5</a>).<a href="#section-5.23-3.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-5.23-4">The PDP evaluates each item as the evaluation request formed from its
+<code>subject</code>, <code>resource</code> and <code>action</code> and its <code>context</code> merged with the
+shared <code>context</code>. A member present in both the item's <code>context</code> and the
+shared <code>context</code> is an item error, never an override of either. The
+request carries no top-level <code>subject</code>, <code>resource</code> or <code>action</code>, so an
+endpoint that does not recognize it finds no evaluation to perform.<a href="#section-5.23-4" class="pilcrow">¶</a></p>
+<p id="section-5.23-5">Each item is evaluated on the same terms as an ordinary evaluation: both
+authority bounds, Resource policy, and every check of the Decision Base
+and the composed feature profiles apply, except that the PDP makes no
+idempotency claim (<a href="#idempotency-claim" class="auto internal xref">Section 5.7.1</a>) and reserves no metered bound
+for the item, so a preview cannot see an existing claim or an exhausted
+counter. An item whose Mission the PDP
+cannot establish from <code>context.mission</code>, an unrecognized Mission
+included, fails closed: the PDP returns no permit preview for it and
+never evaluates it without that Mission (<a href="#pdp-consistency-checks" class="auto internal xref">Section 5.20</a>).<a href="#section-5.23-5" class="pilcrow">¶</a></p>
+<p id="section-5.23-6">The response carries <code>items</code>, one entry per request item in request
+order, each with the item's <code>id</code>, a boolean <code>decision</code>, and a <code>context</code>
+object:<a href="#section-5.23-6" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="section-5.23-2.1">
-            <p id="section-5.23-2.1.1">A PEP <span class="bcp14">MUST</span> bound each evaluation call with a timeout inside the
+<li class="normal" id="section-5.23-7.1">
+            <p id="section-5.23-7.1.1">A permit preview carries <code>prospective_conditions</code>: the decision
+conditions (<a href="#decision-conditions" class="auto internal xref">Section 6.1.1</a>) an ordinary evaluation of the
+item would return at that instant.<a href="#section-5.23-7.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.23-7.2">
+            <p id="section-5.23-7.2.1">A deny carries <code>reason</code>, a value from
+<a href="#runtime-denial-classification" class="auto internal xref">Section 6.5</a>, and <span class="bcp14">MAY</span> carry <code>next_action</code> and
+<code>retry_after</code> (<a href="#response-context" class="auto internal xref">Section 6.1</a>).<a href="#section-5.23-7.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.23-7.3">
+            <p id="section-5.23-7.3.1">An item the PDP cannot evaluate carries AuthZEN's per-evaluation
+<code>error</code> object <span>[<a href="#AUTHZEN" class="cite xref">AUTHZEN</a>]</span>: a malformed item, a member present in both
+contexts, an input the PDP refuses before evaluation
+(<a href="#pdp-consistency-checks" class="auto internal xref">Section 5.20</a>), or an item outside the requester's
+authorized enforcement scope.<a href="#section-5.23-7.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-5.23-8">No item carries an <code>evaluation_id</code>, <code>conditions</code>, <code>obligations</code>, or
+<code>decision_evidence</code>, so no preview can be redeemed, cached, or presented
+as a permit. A preview reflects what the PDP establishes when it
+evaluates the item, so the evaluation that follows can decide
+differently, for example with <code>duplicate_suppressed</code> or
+<code>quota_exceeded</code>.<a href="#section-5.23-8" class="pilcrow">¶</a></p>
+<p id="section-5.23-9">Submitted as items under one shared <code>context.mission</code>, the two
+journal-entry writes of the batch example (<a href="#batch-evaluations" class="auto internal xref">Section 5.22</a>)
+receive these previews:<a href="#section-5.23-9" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="section-5.23-10">
+<pre>
+{
+  "items": [
+    {
+      "id": "je_2026Q3_inv_8421",
+      "decision": true,
+      "context": {
+        "prospective_conditions": {
+          "parameter_digest":
+            "sha-256:WPVi6EnQ7H9Fh-qk9ADxmTg8zruOdVUX1esl-v3TfCI",
+          "valid_until": "2026-11-02T08:15:00Z",
+          "use_limit": 1
+        }
+      }
+    },
+    {
+      "id": "je_2026Q3_inv_9310",
+      "decision": false,
+      "context": { "reason": "parameter_violation" }
+    }
+  ]
+}
+</pre><a href="#section-5.23-10" class="pilcrow">¶</a>
+</div>
+<p id="section-5.23-11">A speculative evaluation is not an attempt. For a speculative
+evaluation, the PDP <span class="bcp14">MUST NOT</span> emit Decision Evidence or a Refusal Record,
+assign a Decision Evidence <code>sequence</code> position, claim an idempotency key
+(<a href="#idempotency-claim" class="auto internal xref">Section 5.7.1</a>), or consume or reserve a metered bound, a
+duration lease included (<span>[<a href="#I-D.draft-mcguinness-mission-metering" class="cite xref">I-D.draft-mcguinness-mission-metering</a>]</span>).
+Nothing it produces enters Mission history (<a href="#context-history" class="auto internal xref">Section 5.17</a>), and it
+<span class="bcp14">MUST NOT</span> start an approval workflow.<a href="#section-5.23-11" class="pilcrow">¶</a></p>
+<p id="section-5.23-12">The PDP <span class="bcp14">MAY</span> keep an audit record of a speculative evaluation. A
+speculative deny the PDP would mark requestable
+(<a href="#requestable-denials" class="auto internal xref">Section 6.6</a>) <span class="bcp14">MAY</span> carry <code>context.access_request</code>; the item
+has no <code>evaluation_id</code> for an access request to reference, so its
+denial binding is ARAP's PDP-signed <code>binding_token</code> form <span>[<a href="#ARAP" class="cite xref">ARAP</a>]</span>, and
+an approval obtained through it satisfies only a fresh ordinary
+evaluation. Such an audit record and such denial-binding state <span class="bcp14">MUST</span> be
+distinguishable from those of an evaluation, and <span class="bcp14">MUST NOT</span> count as an
+attempt, a completion, or a prerequisite in any calculation, such as a
+metered bound, a use limit, or a history predicate
+(<a href="#context-history" class="auto internal xref">Section 5.17</a>).<a href="#section-5.23-12" class="pilcrow">¶</a></p>
+<p id="section-5.23-13">These guarantees hold through every component downstream of the PDP. A
+PEP <span class="bcp14">MUST NOT</span> treat a speculative result as a permit: one presented for
+execution is refused before any attempt, so it releases no effect,
+consumes no permit, and produces no Execution Evidence.<a href="#section-5.23-13" class="pilcrow">¶</a></p>
+<p id="section-5.23-14">Speculation never falls back to ordinary evaluation. A PDP <span class="bcp14">MUST NOT</span>
+evaluate a speculative request, or any item of one, as an ordinary
+evaluation, and a PDP claiming this feature profile <span class="bcp14">MUST</span> reject, as an
+AuthZEN request error rather than an attempt, an evaluation or
+evaluations request that carries a top-level <code>items</code> member. A requester
+whose PDP does not advertise this feature profile's capability URN
+(<a href="#capability-discovery" class="auto internal xref">Section 8.1</a>) does not speculate.<a href="#section-5.23-14" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="transport-behavior">
+<section id="section-5.24">
+        <h3 id="name-timeouts-retries-and-overlo">
+<a href="#section-5.24" class="section-number selfRef">5.24. </a><a href="#name-timeouts-retries-and-overlo" class="section-name selfRef">Timeouts, Retries, and Overload</a>
+        </h3>
+<p id="section-5.24-1">An evaluation exchange carries metered and single-use consequences.
+Its transport behavior is as follows:<a href="#section-5.24-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-5.24-2.1">
+            <p id="section-5.24-2.1.1">A PEP <span class="bcp14">MUST</span> bound each evaluation call with a timeout inside the
 action class's staleness budget and treat expiry as
 <code>pdp_unreachable</code>
 (<span>[<a href="#I-D.draft-mcguinness-mission-runtime-evidence" class="cite xref">I-D.draft-mcguinness-mission-runtime-evidence</a>]</span>): fail closed,
-never a permit.<a href="#section-5.23-2.1.1" class="pilcrow">¶</a></p>
+never a permit.<a href="#section-5.24-2.1.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-5.23-2.2">
-            <p id="section-5.23-2.2.1">A PEP <span class="bcp14">MAY</span> retry an evaluation whose response was lost, carrying
+          <li class="normal" id="section-5.24-2.2">
+            <p id="section-5.24-2.2.1">A PEP <span class="bcp14">MAY</span> retry an evaluation whose response was lost, carrying
 the same normalized parameters and idempotency key. The runtime
 profile's retransmission rule then returns the prior decision
 where its permit is unexpired and unconsumed
 (<span>[<a href="#I-D.draft-mcguinness-mission-runtime" class="cite xref">I-D.draft-mcguinness-mission-runtime</a>]</span>). Whether the retried
 request consumes a metered bound is the metering companion's rule
-(<span>[<a href="#I-D.draft-mcguinness-mission-metering" class="cite xref">I-D.draft-mcguinness-mission-metering</a>]</span>).<a href="#section-5.23-2.2.1" class="pilcrow">¶</a></p>
+(<span>[<a href="#I-D.draft-mcguinness-mission-metering" class="cite xref">I-D.draft-mcguinness-mission-metering</a>]</span>).<a href="#section-5.24-2.2.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-5.23-2.3">
-            <p id="section-5.23-2.3.1">A PDP under overload sheds load explicitly with HTTP 429 and
+          <li class="normal" id="section-5.24-2.3">
+            <p id="section-5.24-2.3.1">A PDP under overload sheds load explicitly with HTTP 429 and
 <code>Retry-After</code>. This is transport backpressure, not an authorization
 result: the PEP <span class="bcp14">MUST NOT</span> retry before <code>Retry-After</code> elapses, and
 when no decision is obtainable within its policy window it fails
 closed as <code>pdp_unreachable</code> under the runtime profile. A successful
 evaluation that denies transiently is expressed with
 <code>context.next_action: retry</code> (<a href="#response-context" class="auto internal xref">Section 6.1</a>), never as an
-HTTP error.<a href="#section-5.23-2.3.1" class="pilcrow">¶</a></p>
+HTTP error.<a href="#section-5.24-2.3.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-5.23-2.4">
-            <p id="section-5.23-2.4.1">A PDP <span class="bcp14">MAY</span> publish a maximum batch size and refuse an oversized
+          <li class="normal" id="section-5.24-2.4">
+            <p id="section-5.24-2.4.1">A PDP <span class="bcp14">MAY</span> publish a maximum batch size and refuse an oversized
 boxcar with HTTP 413; the PEP splits the batch rather than
-dropping items.<a href="#section-5.23-2.4.1" class="pilcrow">¶</a></p>
+dropping items.<a href="#section-5.24-2.4.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 </section>
@@ -5106,6 +5280,8 @@ Decision Evidence, Execution Evidence, and Refusal Records of the
 runtime evidence companion
 (<span>[<a href="#I-D.draft-mcguinness-mission-runtime-evidence" class="cite xref">I-D.draft-mcguinness-mission-runtime-evidence</a>]</span>) for every decision,
 execution outcome, and pre-decision refusal this profile produces. A
+speculative evaluation (<a href="#speculative-evaluations" class="auto internal xref">Section 5.23</a>) is not a decision
+on a consequential action and produces none of these records. A
 PEP/PDP pair claiming only the Decision Base satisfies the runtime
 profile's baseline evidence duty in its own internal form instead
 (<span>[<a href="#I-D.draft-mcguinness-mission-runtime" class="cite xref">I-D.draft-mcguinness-mission-runtime</a>]</span>).<a href="#section-7-1" class="pilcrow">¶</a></p>
@@ -5359,7 +5535,9 @@ URN in its metadata <code>capabilities</code> array (<a href="#capability-discov
 (<a href="#profiles-and-capabilities" class="auto internal xref">Section 2</a>) <span class="bcp14">MUST</span> emit the records of
 <span>[<a href="#I-D.draft-mcguinness-mission-runtime-evidence" class="cite xref">I-D.draft-mcguinness-mission-runtime-evidence</a>]</span> for every decision,
 and a Refusal Record for an in-scope request it refuses before
-evaluation (<a href="#pdp-consistency-checks" class="auto internal xref">Section 5.20</a>). A PDP claiming only the
+evaluation (<a href="#pdp-consistency-checks" class="auto internal xref">Section 5.20</a>). A speculative evaluation is
+not a decision for this purpose and produces no record
+(<a href="#speculative-evaluations" class="auto internal xref">Section 5.23</a>). A PDP claiming only the
 Decision Base records a decision or refusal in its own internal form,
 sufficient to satisfy the runtime profile's baseline evidence duty
 (<span>[<a href="#I-D.draft-mcguinness-mission-runtime" class="cite xref">I-D.draft-mcguinness-mission-runtime</a>]</span>) without this profile's
@@ -5457,6 +5635,17 @@ response. To bound probing through the request loop, deployments <span class="bc
 rate-limit access requests per Mission and surface request provenance to
 Approvers, so a compromised agent driving repeated requestable denials
 is visible to the humans adjudicating them.<a href="#section-9.3-1" class="pilcrow">¶</a></p>
+<p id="section-9.3-2">The speculative endpoint (<a href="#speculative-evaluations" class="auto internal xref">Section 5.23</a>) is a policy
+oracle that answers without an attempt, so probing it costs the prober
+no metered capacity and leaves no Decision Evidence. A PDP <span class="bcp14">MUST</span> answer a
+speculative request only from a requester it has authenticated, and
+only for items within the enforcement scope that requester is
+authorized for, as it does for an evaluation; an item outside that
+scope is an item error with no decision work. A deployment <span class="bcp14">SHOULD</span>
+further limit speculation to requesters authorized to ask about the
+item's subject and the Mission the request names, and <span class="bcp14">SHOULD</span> rate-limit
+it per Mission. An unrecognized <code>context.mission</code> fails closed for the
+affected items.<a href="#section-9.3-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="materialized-view-fidelity">
@@ -5537,7 +5726,7 @@ obligation type it uses, <code>step-up</code> (<a href="#step-up" class="auto in
         <h3 id="name-authzen-policy-decision-poi">
 <a href="#section-11.1" class="section-number selfRef">11.1. </a><a href="#name-authzen-policy-decision-poi" class="section-name selfRef">AuthZEN Policy Decision Point Capabilities Registration</a>
         </h3>
-<p id="section-11.1-1">This document requests registration of the following seven
+<p id="section-11.1-1">This document requests registration of the following eight
 capabilities in the AuthZEN Policy Decision Point Capabilities registry
 established by <span>[<a href="#AUTHZEN" class="cite xref">AUTHZEN</a>]</span>: one for the Decision Base and one for each
 feature profile (<a href="#profiles-and-capabilities" class="auto internal xref">Section 2</a>).<a href="#section-11.1-1" class="pilcrow">¶</a></p>
@@ -5653,6 +5842,22 @@ profile (<a href="#profiles-and-capabilities" class="auto internal xref">Section
 </li>
           <li class="normal" id="section-11.1-2.35">
             <p id="section-11.1-2.35.1">Specification Document(s): this document<a href="#section-11.1-2.35.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-11.1-2.36">
+            <p id="section-11.1-2.36.1">Capability Name: :mission-runtime-speculative<a href="#section-11.1-2.36.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-11.1-2.37">
+            <p id="section-11.1-2.37.1">Capability URN: urn:ietf:params:authzen:mission-runtime-speculative<a href="#section-11.1-2.37.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-11.1-2.38">
+            <p id="section-11.1-2.38.1">Capability Description: support for the Speculative Evaluations
+feature profile (<a href="#profiles-and-capabilities" class="auto internal xref">Section 2</a>).<a href="#section-11.1-2.38.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-11.1-2.39">
+            <p id="section-11.1-2.39.1">Change Controller: the author of this document<a href="#section-11.1-2.39.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-11.1-2.40">
+            <p id="section-11.1-2.40.1">Specification Document(s): this document<a href="#section-11.1-2.40.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 </section>
@@ -5843,7 +6048,26 @@ Protocol (HTTP) Field Name" registry (<span>[<a href="#RFC9110" class="cite xref
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">Changes a requirement (#2067): Approval Context binds an action
+          <p id="appendix-A-2.1.1">Changes a requirement (#2067): Speculative Evaluations, a seventh
+optional feature profile with its own capability URN, previews whether
+candidate actions would be permitted without attempting them. A
+speculative request carries a shared <code>context.mission</code> and <code>items</code>,
+each evaluated on the same terms as an evaluation and answered with a
+preview: <code>prospective_conditions</code> on a permit, a reason on a deny, never
+an <code>evaluation_id</code>, <code>conditions</code> or Decision Evidence. A speculative
+evaluation emits no evidence, claims and reserves nothing (so a preview
+cannot see an existing claim or an exhausted counter), enters no
+Mission history and starts no approval workflow, and its audit records
+and denial-binding state count toward no attempt, completion or
+prerequisite. A PEP refuses a preview presented for execution, a
+speculative request is never evaluated as an attempt, an evaluation
+request carrying <code>items</code> is a request error, and the speculative
+endpoint is treated as a policy oracle. Runtime Evidence and the PDP
+checklist exclude speculative evaluations from the records emitted for
+every decision.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.2">
+          <p id="appendix-A-2.2.1">Changes a requirement (#2067): Approval Context binds an action
 approval to the qualified Mission identity, <code>issuer</code> and <code>id</code>, which
 the PDP establishes from integrity-protected approval material or the
 approval record, never from <code>context.mission</code>. An approval bound to
@@ -5857,35 +6081,35 @@ re-evaluation denial may be marked requestable for a replacement
 approval, its <code>access_request</code> bound to the denied evaluation and its
 auto-approval bounded as for <code>approval_required</code>; an
 <code>approval_unverifiable</code> denial never is, and <code>next_action: request</code>
-without an <code>access_request</code> authorizes no submission.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+without an <code>access_request</code> authorizes no submission.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">History Context: the specification defining a predicate type states
+        <li class="normal" id="appendix-A-2.3">
+          <p id="appendix-A-2.3.1">History Context: the specification defining a predicate type states
 whether it selects an operation and which of its members names it.
 Where a type selects one, its <code>mission_history</code> entry carries that
 operation's identifier as <code>action</code>; an <code>action_class_completed</code>
 entry, or one for a type the PDP does not recognize, carries none
-(#2048).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+(#2048).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">Protected-Data Context: <code>context.protected_data</code> is a harness-owned
+        <li class="normal" id="appendix-A-2.4">
+          <p id="appendix-A-2.4.1">Protected-Data Context: <code>context.protected_data</code> is a harness-owned
 extension point carrying the exposure determination that the harness
 profile's exposure qualification relies on. It is part of the
 authorization binding and recorded in Decision Evidence, and
-<code>taint_context_missing</code> is unchanged (#2044).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">History Context: names <code>work_item_prerequisite_completed</code>, the
-harness profile's coordinated predicate type (#815).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+<code>taint_context_missing</code> is unchanged (#2044).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">Changes a requirement (#1994): a mediated request carried with an
-action class other than the one the PDP's trusted declaration assigns
-its operation and phase has no class established, and the PDP refuses
-it before evaluation as <code>action_class_missing</code>.<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.5.1">History Context: names <code>work_item_prerequisite_completed</code>, the
+harness profile's coordinated predicate type (#815).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.6">
-          <p id="appendix-A-2.6.1">Taint, Work-Item and History Context: PDP-enforced taint, the
+          <p id="appendix-A-2.6.1">Changes a requirement (#1994): a mediated request carried with an
+action class other than the one the PDP's trusted declaration assigns
+its operation and phase has no class established, and the PDP refuses
+it before evaluation as <code>action_class_missing</code>.<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.7">
+          <p id="appendix-A-2.7.1">Taint, Work-Item and History Context: PDP-enforced taint, the
 <code>external_communication</code> member and work-item attribution apply when
 a class that applies to the action calls for them, and
 <code>action_class_completed</code> counts a permit when the named class is in
@@ -5896,26 +6120,26 @@ digests equal the authorized ones; a digest deviation is none, a
 failed use or suppressed replay removes none, a single-use permit's
 completion other than the one that took its use creates none, a
 missing effective digest leaves completion undetermined, and the
-evaluation relies on a complete history read (#2029).<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+evaluation relies on a complete history read (#2029).<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.7">
-          <p id="appendix-A-2.7.1">Credential Decision Context: requiring a credential's whole authority
+        <li class="normal" id="appendix-A-2.8">
+          <p id="appendix-A-2.8.1">Credential Decision Context: requiring a credential's whole authority
 description to be evaluable is this profile's credential validation
 policy, stricter than Resource Access's alternative-entry rule and
 not a consequence of the prohibition on falling back to the Mission's
 authority; an entry the PDP evaluates and finds unsatisfied still
 lets another complete entry authorize; the interoperability cost is
-stated (#1806).<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
+stated (#1806).<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.8">
-          <p id="appendix-A-2.8.1">Changes a requirement (#956, D814): where the runtime Enforcement
+        <li class="normal" id="appendix-A-2.9">
+          <p id="appendix-A-2.9.1">Changes a requirement (#956, D814): where the runtime Enforcement
 Scope Statement declares action classes, the PDP refuses a mediated
 request with no action class established before evaluation, records
 the Refusal Record <code>action_class_missing</code>, and never evaluates it
-under a default class or records one in Decision Evidence.<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
+under a default class or records one in Decision Evidence.<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.9">
-          <p id="appendix-A-2.9.1">Work-Item Context: <code>context.work_item</code> is a harness-owned extension
+        <li class="normal" id="appendix-A-2.10">
+          <p id="appendix-A-2.10.1">Work-Item Context: <code>context.work_item</code> is a harness-owned extension
 point the PEP populates only from the harness's authenticated
 attachment. A malformed member is refused before evaluation as
 <code>work_item_invalid</code>, and an absent one where work-item attribution is
@@ -5923,34 +6147,34 @@ claimed for the action's class is denied
 <code>work_item_context_missing</code>. The member is part of the authorization
 binding and the cache key, a permit binds it as the <code>work_item</code>
 condition, and a permit for another work item is Execution Evidence
-<code>suppressed</code> / <code>work_item_mismatch</code> (#815).<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
+<code>suppressed</code> / <code>work_item_mismatch</code> (#815).<a href="#appendix-A-2.10.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.10">
-          <p id="appendix-A-2.10.1">Failure-Condition Coverage maps a covered operation's evaluation
+        <li class="normal" id="appendix-A-2.11">
+          <p id="appendix-A-2.11.1">Failure-Condition Coverage maps a covered operation's evaluation
 context not capturable at the PEP to the Refusal Record
 <code>evaluation_context_unresolvable</code>, and limits the <code>parameter_mismatch</code>
 row to a parameter no claimed binding declares as a fact; a context
 failure at use carries the <code>error</code> the runtime evidence profile's
 classification names; the context digest condition is recomputed under
-the descriptor the binding committed (#773).<a href="#appendix-A-2.10.1" class="pilcrow">¶</a></p>
+the descriptor the binding committed (#773).<a href="#appendix-A-2.11.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.11">
-          <p id="appendix-A-2.11.1">Compensation link (#252). <code>context.compensates_evaluation_id</code> is
+        <li class="normal" id="appendix-A-2.12">
+          <p id="appendix-A-2.12.1">Compensation link (#252). <code>context.compensates_evaluation_id</code> is
 <span class="bcp14">REQUIRED</span> on a compensate-phase request, established by the PEP from
 retained, verified evidence of the committed effect and its Decision,
 never from an agent argument. PDP-side consistency check 12 refuses a
 missing or malformed link before evaluation as
 <code>compensation_link_invalid</code>, and Failure-Condition Coverage maps it and
-the PEP's <code>compensation_link_unavailable</code>.<a href="#appendix-A-2.11.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.12">
-          <p id="appendix-A-2.12.1">Failure-Condition Coverage maps a named target object, or the
-effective parameters it determines, not establishable at use to
-Execution Evidence <code>target_drift</code>, the post-permit counterpart of the
-pre-decision <code>target_unresolvable</code> (#786).<a href="#appendix-A-2.12.1" class="pilcrow">¶</a></p>
+the PEP's <code>compensation_link_unavailable</code>.<a href="#appendix-A-2.12.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.13">
-          <p id="appendix-A-2.13.1">Owner-ruled follow-ups to the editorial pass (#1629). A PDP claiming
+          <p id="appendix-A-2.13.1">Failure-Condition Coverage maps a named target object, or the
+effective parameters it determines, not establishable at use to
+Execution Evidence <code>target_drift</code>, the post-permit counterpart of the
+pre-decision <code>target_unresolvable</code> (#786).<a href="#appendix-A-2.13.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.14">
+          <p id="appendix-A-2.14.1">Owner-ruled follow-ups to the editorial pass (#1629). A PDP claiming
 the Obligations feature publishes its supported obligation types; a
 PEP's <code>supported_obligations</code> declaration is optional and its
 omission relaxes nothing. Obligation Processing holds the
@@ -5965,10 +6189,10 @@ Binding and the harness are normative references, scoped to
 deployments adopting them. The history request object is
 <code>context.mission_history</code>. Transaction Assurance is required, and
 advertised, for the parameter-bound and high-consequence classes. A
-propagated <code>Mission-Decision</code> field travels over TLS.<a href="#appendix-A-2.13.1" class="pilcrow">¶</a></p>
+propagated <code>Mission-Decision</code> field travels over TLS.<a href="#appendix-A-2.14.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.14">
-          <p id="appendix-A-2.14.1">Editorial and structural pass. Mission-Bound Authorization for OAuth
+        <li class="normal" id="appendix-A-2.15">
+          <p id="appendix-A-2.15.1">Editorial and structural pass. Mission-Bound Authorization for OAuth
 2.0 is called the OAuth binding throughout. Each repeated rule keeps
 one home, with pointers elsewhere: obligation processing, the
 idempotency claim (now its own subsection), ARAP's re-evaluation
@@ -5980,39 +6204,39 @@ advertisement rules move from IANA Considerations to a Capability
 Discovery subsection of Conformance, and IANA Considerations drop the
 withdrawn composite obligation's history. Mission Runtime Evidence is
 a normative reference and RAR metadata remediation an informative one.
-No requirement changed.<a href="#appendix-A-2.14.1" class="pilcrow">¶</a></p>
+No requirement changed.<a href="#appendix-A-2.15.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.15">
-          <p id="appendix-A-2.15.1">Failure-condition coverage: a duration-lease renewal that names no
+        <li class="normal" id="appendix-A-2.16">
+          <p id="appendix-A-2.16.1">Failure-condition coverage: a duration-lease renewal that names no
 lease the PDP issued or an ended activity, or fails continuity with
 the evaluation it renews, is denied <code>out_of_authority</code>; a
 retransmission of a settled renewal receives that renewal's permit
-while it is valid, not <code>duplicate_suppressed</code> (#1464).<a href="#appendix-A-2.15.1" class="pilcrow">¶</a></p>
+while it is valid, not <code>duplicate_suppressed</code> (#1464).<a href="#appendix-A-2.16.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.16">
-          <p id="appendix-A-2.16.1">Runtime Denial Classification and Failure-condition coverage: a
+        <li class="normal" id="appendix-A-2.17">
+          <p id="appendix-A-2.17.1">Runtime Denial Classification and Failure-condition coverage: a
 resource contract reference missing where required, or not
 resolvable, is denied <code>resource_contract_drift</code>; the PEP records
 <code>resource_contract_unresolvable</code> before the decision request or at
-use (#249).<a href="#appendix-A-2.16.1" class="pilcrow">¶</a></p>
+use (#249).<a href="#appendix-A-2.17.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.17">
-          <p id="appendix-A-2.17.1">Resource Contract: <code>resource.properties.resource_contract</code> carries
+        <li class="normal" id="appendix-A-2.18">
+          <p id="appendix-A-2.18.1">Resource Contract: <code>resource.properties.resource_contract</code> carries
 the reference the PEP will perform under, and the PDP requires it to
 equal the applicable entry's. The approval binds it through the
 approved Resource, and an approval under another reference is denied
 <code>out_of_scope</code>. The permit returns it as <code>conditions.resource_contract</code>,
-which the executing PEP compares before release (#249).<a href="#appendix-A-2.17.1" class="pilcrow">¶</a></p>
+which the executing PEP compares before release (#249).<a href="#appendix-A-2.18.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.18">
-          <p id="appendix-A-2.18.1"><code>resource.properties.audience</code> carries the runtime profile's
+        <li class="normal" id="appendix-A-2.19">
+          <p id="appendix-A-2.19.1"><code>resource.properties.audience</code> carries the runtime profile's
 boundary identifier, the boundary the PEP established, byte for
 byte: on OAuth, the protected resource's identifier, never an <code>aud</code>
 value or alias. The authorization binding, and so the cache key,
-names it. Operation-target matching is unchanged (#853).<a href="#appendix-A-2.18.1" class="pilcrow">¶</a></p>
+names it. Operation-target matching is unchanged (#853).<a href="#appendix-A-2.19.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.19">
-          <p id="appendix-A-2.19.1"><code>resource.properties.operation_target</code> carries the operation target
+        <li class="normal" id="appendix-A-2.20">
+          <p id="appendix-A-2.20.1"><code>resource.properties.operation_target</code> carries the operation target
 the PEP establishes from its trusted operation contract. The PDP
 matches <code>mission_resource_access</code> entries in the credential's and
 the current effective authority against it, never against
@@ -6020,66 +6244,66 @@ the current effective authority against it, never against
 absent, malformed or outside the PEP's enforcement scope
 (<code>operation_target_invalid</code>). The target is part of the operation
 identity, the authorization binding and the cache key; a target
-that changes at use is <code>target_drift</code> (#1276).<a href="#appendix-A-2.19.1" class="pilcrow">¶</a></p>
+that changes at use is <code>target_drift</code> (#1276).<a href="#appendix-A-2.20.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.20">
-          <p id="appendix-A-2.20.1"><code>context.mission</code>'s <code>id</code> and <code>issuer</code> are the binding's Mission
+        <li class="normal" id="appendix-A-2.21">
+          <p id="appendix-A-2.21.1"><code>context.mission</code>'s <code>id</code> and <code>issuer</code> are the binding's Mission
 Reference identifier and Controller namespace in that binding's
 representation, with the OAuth realization unchanged, and <code>issuer</code>
 is distinct from <code>context.credential.issuer</code>. Terminology states the
-same (#1169).<a href="#appendix-A-2.20.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.21">
-          <p id="appendix-A-2.21.1"><code>mission_state_observation</code> gains an <span class="bcp14">OPTIONAL</span> <code>termination</code>, the
-Mission's <code>termination</code> when <code>state</code> is <code>terminated</code>. The PDP rule,
-which keys only on exact <code>active</code>, is unchanged (#705).<a href="#appendix-A-2.21.1" class="pilcrow">¶</a></p>
+same (#1169).<a href="#appendix-A-2.21.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.22">
-          <p id="appendix-A-2.22.1">Decision Evidence gains <code>authority_bound</code>, registered by this
-profile: <code>credential</code> or <code>mission</code>, the authority bound that decided
-an <code>out_of_authority</code> or <code>parameter_violation</code> deny (#825).<a href="#appendix-A-2.22.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.22.1"><code>mission_state_observation</code> gains an <span class="bcp14">OPTIONAL</span> <code>termination</code>, the
+Mission's <code>termination</code> when <code>state</code> is <code>terminated</code>. The PDP rule,
+which keys only on exact <code>active</code>, is unchanged (#705).<a href="#appendix-A-2.22.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.23">
-          <p id="appendix-A-2.23.1">The failure-condition table maps supplied arguments that fail the
-PEP-established action's required input schema to the Refusal
-Record's <code>request_invalid</code> (#1106).<a href="#appendix-A-2.23.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.23.1">Decision Evidence gains <code>authority_bound</code>, registered by this
+profile: <code>credential</code> or <code>mission</code>, the authority bound that decided
+an <code>out_of_authority</code> or <code>parameter_violation</code> deny (#825).<a href="#appendix-A-2.23.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.24">
-          <p id="appendix-A-2.24.1"><code>context.credential</code> carries <code>authority</code>, the verified credential's
+          <p id="appendix-A-2.24.1">The failure-condition table maps supplied arguments that fail the
+PEP-established action's required input schema to the Refusal
+Record's <code>request_invalid</code> (#1106).<a href="#appendix-A-2.24.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.25">
+          <p id="appendix-A-2.25.1"><code>context.credential</code> carries <code>authority</code>, the verified credential's
 own <code>authorization_details</code>, on every decision; the PDP enforces it
 as the credential authority bound, independently of the matched
 Mission entry, and denies <code>credential_invalid</code> when it is absent or
 not evaluable (#825). An action no credential entry names is
 <code>out_of_authority</code>; one whose parameters violate a constraint on
-every entry that names it is <code>parameter_violation</code>.<a href="#appendix-A-2.24.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.25">
-          <p id="appendix-A-2.25.1">The RAR remediation grain cites the working-group successor
-draft-ietf-oauth-rar-metadata-remediation and defers its routing to
-the issuance profile's remediation routing instead of restating it.
-No requirement changed.<a href="#appendix-A-2.25.1" class="pilcrow">¶</a></p>
+every entry that names it is <code>parameter_violation</code>.<a href="#appendix-A-2.25.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.26">
-          <p id="appendix-A-2.26.1">Mission-to-Policy Materialization describes the materialized policy
+          <p id="appendix-A-2.26.1">The RAR remediation grain cites the working-group successor
+draft-ietf-oauth-rar-metadata-remediation and defers its routing to
+the issuance profile's remediation routing instead of restating it.
+No requirement changed.<a href="#appendix-A-2.26.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.27">
+          <p id="appendix-A-2.27.1">Mission-to-Policy Materialization describes the materialized policy
 view as one evaluation path: a PDP that evaluates the Mission's
 recorded authority directly meets the runtime profile's authority
 input without a view and omits <code>policy_view_id</code>. The PDP-side
 consistency checks compare the request against the loaded view or
 the directly evaluated Mission record, and the <code>policy_view_id</code>
-check applies only where a view is used.<a href="#appendix-A-2.26.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.27">
-          <p id="appendix-A-2.27.1">Defined the input to <code>evaluation_request_digest</code>: the complete
-request body as submitted, extension members included, before any
-default or enrichment, with header fields and transport framing
-excluded; a batch carries the one digest of its body (#971).<a href="#appendix-A-2.27.1" class="pilcrow">¶</a></p>
+check applies only where a view is used.<a href="#appendix-A-2.27.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.28">
-          <p id="appendix-A-2.28.1">The state observation's <code>mission_status_issued_at</code> is the RFC 3339
+          <p id="appendix-A-2.28.1">Defined the input to <code>evaluation_request_digest</code>: the complete
+request body as submitted, extension members included, before any
+default or enrichment, with header fields and transport framing
+excluded; a batch carries the one digest of its body (#971).<a href="#appendix-A-2.28.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.29">
+          <p id="appendix-A-2.29.1">The state observation's <code>mission_status_issued_at</code> is the RFC 3339
 form of a Mission Status Response's <code>iat</code>, which <code>freshness_at</code>
 precedes by no more than the published maximum clock skew, and
 <code>mission_status_expires_at</code> and the state valid-through are its
-<code>mission.fresh_until</code>, not its <code>exp</code>, or a lease's end.<a href="#appendix-A-2.28.1" class="pilcrow">¶</a></p>
+<code>mission.fresh_until</code>, not its <code>exp</code>, or a lease's end.<a href="#appendix-A-2.29.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
