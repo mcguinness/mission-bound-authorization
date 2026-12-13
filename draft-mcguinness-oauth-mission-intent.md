@@ -473,10 +473,7 @@ discloses each anchor only to a caller authorized for it
 This document requests registration of:
 
 - `mission_intent` in the "OAuth Parameters" registry, usage location
-  authorization request, Reference {{request}}.
-  {{I-D.draft-mcguinness-oauth-mission}} requests the same
-  registration with the same meaning, and the documents are expected
-  to converge on one registration;
+  authorization request, Reference {{request}};
 - `mission_intent_hash` in the "OAuth Parameters" registry, usage
   location token response, Reference {{confirming}}; and
 - `mission_intent_supported` in the "OAuth Authorization Server
@@ -484,17 +481,17 @@ This document requests registration of:
 
 This document also requests registration of
 `invalid_mission_intent_evidence` in the "OAuth Extensions Error"
-registry {{RFC6749}}, with usage locations authorization code grant
-error response and token error response, and Reference {{envelope}}.
-{{I-D.draft-mcguinness-oauth-mission}} requests the same registration
-with the same meaning, and the documents are expected to converge on
-one registration.
+registry ({{Section 11.4 of RFC6749}}), with usage locations
+authorization code grant error response and token error response,
+related protocol extension OAuth 2.0 Mission Intent, change controller
+IETF, and Reference {{envelope}}.
 
 This document requests registration of `intent`, `intent_hash`, and
 `submission_evidence` in the "OAuth Mission Members" registry
-({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record members, `intent_hash` also in
-the introspection `mission` member and the endpoint's response,
-Reference {{record}}.
+({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record
+members, `intent_hash` also in the introspection `mission` member, and
+`intent` and `intent_hash` also in the Mission Record endpoint's
+response, Reference {{record}}.
 
 --- back
 

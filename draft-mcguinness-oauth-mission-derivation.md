@@ -261,9 +261,10 @@ This document requests registration of `mission_derivation_supported`
 in the "OAuth Authorization Server Metadata" registry, Reference
 {{metadata}}, and of `proposed_authority`, `proposal_hash`, and
 `policy_version` in the "OAuth Mission Members" registry
-({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record members, `proposal_hash` also in
-the introspection `mission` member, Reference {{proposal}} and
-{{mapping}}.
+({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record
+members that also appear in the Mission Record endpoint's response,
+`proposal_hash` also in the introspection `mission` member, Reference
+{{proposal}} and {{mapping}}.
 
 --- back
 
