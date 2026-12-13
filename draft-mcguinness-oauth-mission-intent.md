@@ -132,13 +132,14 @@ What this document records reaches a resource server only through
 introspection, to a caller the authorization server authorizes
 ({{disclosure}}).
 
-This document defines the Mission Intent and the Submission envelope
-with the members and meaning they have in Mission-Bound Authorization
-for OAuth 2.0 {{I-D.draft-mcguinness-oauth-mission}}, and computes
-`intent_hash` with the construction of OAuth 2.0 Mission Anchors
-{{I-D.draft-mcguinness-oauth-mission-anchors}} ({{intent-hash}}). A Mission created under this
-document has its base's record, lifecycle, and tokens, and the names
-it shares with that document have the same meaning.
+This document defines the Mission Intent and the Submission envelope,
+and computes `intent_hash` with the construction of OAuth 2.0 Mission
+Anchors {{I-D.draft-mcguinness-oauth-mission-anchors}}
+({{intent-hash}}). Their members and names are intended to match those
+of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}}; this document's definitions
+govern. A Mission created under this document has its base's record,
+lifecycle, and tokens.
 
 ## Conventions and Terminology {#terminology}
 
@@ -224,8 +225,7 @@ The Submission envelope is a JSON object with exactly these members:
 : OPTIONAL. A non-empty array of evidence entries, each a JSON object
   whose `type` member names its evidence type.
 
-The Mission Intent has these members, with the meaning
-{{I-D.draft-mcguinness-oauth-mission}} gives them:
+The Mission Intent has these members:
 
 `goal`:
 : REQUIRED. A string of at most 4096 characters: the task, for
@@ -610,6 +610,6 @@ the access token and receives, among other members:
 -00
 
 - Initial version: a Mission Intent layered on a Mission base,
-  narrowing only, with the Intent restated with the meaning
-  Mission-Bound Authorization for OAuth 2.0 gives it, and an intent
-  anchor computed with OAuth 2.0 Mission Anchors.
+  narrowing only, with the Intent defined here to match
+  Mission-Bound Authorization for OAuth 2.0, and an intent anchor
+  computed with OAuth 2.0 Mission Anchors.

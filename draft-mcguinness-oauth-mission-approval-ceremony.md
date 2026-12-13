@@ -128,14 +128,14 @@ base:
   token response names the Subject ({{confirming}}).
 
 This document grants no authority, and adds requirements to its base
-without relaxing any. Its terms
-Approver, Subject, and authority source, and the record members
-`subject` and `authority_source`, have the meaning they have in
-Mission-Bound Authorization for OAuth 2.0
-{{I-D.draft-mcguinness-oauth-mission}}. A Mission created under this
-document is not a Mission of that document. Facts another layer adds
-to the approval, such as the description of the work that OAuth 2.0
-Mission Intent {{I-D.draft-mcguinness-oauth-mission-intent}} adds, fall under the same
+without relaxing any. Its terms Approver, Subject, and authority source,
+and the record members `subject` and `authority_source`, are intended to
+match those of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}}; this document's definitions
+govern. A Mission created under this document is not a Mission of that
+document. Facts another layer adds to the approval, such as the
+description of the work that OAuth 2.0 Mission Intent
+{{I-D.draft-mcguinness-oauth-mission-intent}} adds, fall under the same
 presentation and change rules ({{presentation}}, {{changes}}).
 
 ## Conventions and Terminology {#terminology}

@@ -109,12 +109,12 @@ This document adds those as a layer on the base:
   ({{other-commitments}}).
 
 The commitments are provenance and grant no authority. This document
-adds requirements to its base and relaxes none. The construction, its `typ` values, and the members
-`authority_hash` and `approval_event_id` have the meaning they have in
-Mission-Bound Authorization for OAuth 2.0
-{{I-D.draft-mcguinness-oauth-mission}}, and produce the same bytes for
-the same inputs. A Mission created under this document is not a Mission
-of that document.
+adds requirements to its base and relaxes none. The construction, its
+`typ` values, and the members `authority_hash` and `approval_event_id`
+are intended to match those of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}} and to produce the same bytes for
+the same inputs; this document's definitions govern. A Mission created
+under this document is not a Mission of that document.
 
 ## Conventions and Terminology {#terminology}
 
