@@ -46,6 +46,7 @@ normative:
   RFC9728:
 
 informative:
+  RFC8705:
   I-D.draft-liu-mcguinness-oauth-bounded-work:
     title: "OAuth 2.0 Bounded Work Authorization"
     target: https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00
@@ -962,9 +963,12 @@ The endpoint acts as a protected resource. Where it accepts access
 tokens that another authorization server issues, its protected
 resource metadata {{RFC9728}} names that authorization server. The
 endpoint validates issuer, audience, expiration, any sender binding
-and the permissions below. It MUST reject a request combining token
-presentation and direct client authentication. Responses carry
-`Cache-Control: no-store`.
+and the permissions below. It MUST refuse with HTTP 400 and
+`invalid_request` ({{Section 3.1 of RFC6750}}) a request that carries
+both an access token and client authentication. A TLS client
+certificate presented with an access token is not client
+authentication; at most it binds a certificate-bound access token
+{{RFC8705}}. Responses carry `Cache-Control: no-store`.
 
 A request for an access token for the endpoint is not a Mission
 request. The token's audience is the endpoint URL, which the request
@@ -978,18 +982,26 @@ A caller authorized only to read cannot revoke.
 
 Every request to the endpoint carries an access token issued for the
 endpoint, except a `DELETE` that carries client authentication
-instead (below). The access token is presented as {{RFC6750}} or, for a DPoP-bound token,
-{{RFC9449}} describes. With no credentials it returns HTTP 401 with a challenge and no
-error code. With an invalid token or a token for another audience it
-returns HTTP 401 with `invalid_token` ({{Section 3.1 of RFC6750}}). A `DELETE` can
-instead carry direct client authentication
+instead (below). The access token is presented as {{RFC6750}} or, for
+a DPoP-bound token, {{RFC9449}} describes. With no credentials the
+endpoint returns HTTP 401 with a challenge and no error code. With an
+invalid token or a token for another audience it returns HTTP 401
+with `invalid_token` ({{Section 3.1 of RFC6750}}).
+
+A `DELETE` can instead carry client authentication
 ({{Section 2.3 of RFC6749}}) and no access token, so that an
 authorized operator can stop a Mission when token issuance is
-unavailable; a `GET` always carries an access token. A failed client
-authentication receives HTTP 400 with `invalid_client`, as
-{{Section 5.2 of RFC6749}} answers one, unless its method defines
-another error. Client authentication grants no authority by itself. The authorization
-server MUST authorize each operation separately, reading a Mission
+unavailable. The client authenticates by a method that uses no
+request content, such as mutual TLS {{RFC8705}} or HTTP Basic
+authentication in the `Authorization` header
+({{Section 2.3.1 of RFC6749}}); a `GET` always carries an access
+token. A failed client authentication receives the `invalid_client`
+error response of {{Section 5.2 of RFC6749}}, with HTTP 401 when the
+client authenticated through the `Authorization` header, unless its
+method defines another error. Client authentication grants no
+authority by itself.
+
+The authorization server MUST authorize each operation separately, reading a Mission
 (`GET`) and ending it (`DELETE`); authorization to read never implies
 authorization to end. It MUST NOT authorize an operation on a Mission
 unless:
@@ -1005,22 +1017,22 @@ unless:
   token's subject, such as the Mission's resource owner or an
   administrator, for that operation on that particular Mission. A
   token issued to the client for one user authorizes nothing on
-  another user's Missions.
+  another user's Missions unless its policy authorizes that user for
+  that Mission.
 - **Operator.** For a `DELETE` carrying client authentication, the
   authorization server has explicitly granted the authenticated client
-  the ending of that particular Mission. Authorization to read never
-  carries it.
+  the ending of that Mission, individually or by a policy that covers
+  it. Authorization to read never carries it.
 
 Under an accepted access token or client authentication, an unknown
 Mission Identifier and one the caller is not authorized for both
-return HTTP 404, so the endpoint
-does not reveal which identifiers exist.
+return HTTP 404, so the endpoint does not reveal which identifiers
+exist.
 
 `GET` returns HTTP 200 and a JSON object with the Mission's `id`,
 `issuer`, `state`, `expires_at`, and, for a terminated Mission,
-`termination`. It
-also returns `authority_set` to a caller the authorization server
-authorizes to read the Approved Authority.
+`termination`. It also returns `authority_set` to a caller the
+authorization server authorizes to read the Approved Authority.
 
 `DELETE` moves a Mission that has not ended to `terminated` with
 reason `revoked` and returns HTTP 204. A `DELETE` for a Mission that
@@ -1031,9 +1043,9 @@ which request ended it. Revocation never depends on a read.
 This endpoint is the one operation that reads, and the one that
 revokes, a Mission by its identifier that this document requires; a
 specification that extends Missions reads and revokes through it
-rather than through a route of its own. Further operations, such as suspension, resumption, completion, or richer
-status reporting, belong to the specifications that define them
-({{extension-points}}).
+rather than through a route of its own. Further operations, such as
+suspension, resumption, completion, or richer status reporting,
+belong to the specifications that define them ({{extension-points}}).
 
 # Disclosure of Mission Facts {#disclosure}
 
