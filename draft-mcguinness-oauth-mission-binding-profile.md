@@ -433,3 +433,6 @@ Metadata" registry, Reference {{conformance}}.
 - Initial version: Mission-Bound Authorization composed from OAuth 2.0
   Mission and the Intent, Approval Ceremony, and Commitments
   layers, with profile choices and a citation map.
+- The client verifies an expected account or attaches the one chosen
+  in the ceremony; the not-composed list names the binding rules keyed
+  to the profile's metadata member.

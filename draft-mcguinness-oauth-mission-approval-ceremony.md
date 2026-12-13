@@ -655,3 +655,6 @@ The recorded approval keeps the home pair:
   with the Approver and Subject distinct, the authentication floor and
   requested strength, authority sources, presentation, and the recorded
   approval.
+- Activation under a standing approval: the checks, what `approver`
+  records for an instance, and an `access_denied` refusal before any
+  Mission exists.

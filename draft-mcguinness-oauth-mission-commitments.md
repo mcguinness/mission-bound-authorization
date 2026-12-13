@@ -420,3 +420,5 @@ entry_commitment =
 - Initial version: the authority and entry commitments, computed with
   OAuth 2.0 Mission Anchors, and the approval event identifier,
   layered on a Mission base.
+- A client confirms the commitments for each Mission through
+  `approval_event_id`; the metadata member shows implementation only.

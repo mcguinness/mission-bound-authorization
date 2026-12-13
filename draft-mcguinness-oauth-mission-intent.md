@@ -639,3 +639,6 @@ the access token and receives, among other members:
   narrowing only, with the Intent defined here to match
   Mission-Bound Authorization for OAuth 2.0, and an intent anchor
   computed with OAuth 2.0 Mission Anchors.
+- The audience bound has a fixed position on each issuance path, and
+  a distinct recipient only through an approved entry; Intent is the
+  one registration of its parameters and error code.
