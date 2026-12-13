@@ -118855,16 +118855,64 @@
     "normative": "The first reply confirms the submitted Intent anchor."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "the code exchange confirms the Intent and the Subject, and a refresh does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the code exchange, and neither on a refresh, rotating or not",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "the first device delivery confirms the Intent and the Subject (@spec device-authorization#issuance, mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the first delivery, and neither on a refresh",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > the resolving poll of a deferred Mission approval carries mission_intent_hash over the submitted Intent and the workload Subject as mission_subject",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > a Dispatch's token response carries mission_intent_hash over the dispatched Intent and the instance's Subject, and its lost-response retry carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the child-creation response confirms the child's Intent and Subject, and its recovery repeats them (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a lost-response retry under the same creation_request_id carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement retrieval confirms the replacement's own Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > the completion confirms the widening Intent and the successor's Subject, never the predecessor's, and the opted-in recovery of the completed operation carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture and the reference AS on every path that first issues under a new Mission: code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown, with their lost-response recovery. A child's or a Dispatch Handoff's later jwt-bearer redemption is not the first issuance, #2095."
   },
   {
    "id": "intent.request.par-carriage",
@@ -119709,16 +119757,64 @@
     "normative": "The first reply identifies the mapped subject."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "the code exchange confirms the Intent and the Subject, and a refresh does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the code exchange, and neither on a refresh, rotating or not",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "the first device delivery confirms the Intent and the Subject (@spec device-authorization#issuance, mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the first delivery, and neither on a refresh",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > the resolving poll of a deferred Mission approval carries mission_intent_hash over the submitted Intent and the workload Subject as mission_subject",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > a Dispatch's token response carries mission_intent_hash over the dispatched Intent and the instance's Subject, and its lost-response retry carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the child-creation response confirms the child's Intent and Subject, and its recovery repeats them (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a lost-response retry under the same creation_request_id carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement retrieval confirms the replacement's own Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > the completion confirms the widening Intent and the successor's Subject, never the predecessor's, and the opted-in recovery of the completed operation carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture and the reference AS on every path that first issues under a new Mission: code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown, with their lost-response recovery. A child's or a Dispatch Handoff's later jwt-bearer redemption is not the first issuance, #2095."
   },
   {
    "id": "approval-ceremony.reading.approver-ends",

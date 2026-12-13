@@ -48,6 +48,7 @@ import {
   capabilitySourceDigest,
   computeAnchor,
   extractMcpToolDefinition,
+  intentHash,
   type JsonValue,
   ResourceContractDeclarations,
 } from "@mission/core";
@@ -1002,6 +1003,21 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(successor.subject).toEqual(predecessor.subject);
     expect(successor.authority_source).toEqual(predecessor.authority_source);
     expect(successor.client_id).toBe(predecessor.client_id);
+  });
+
+  it("the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)", async () => {
+    const pred = await issueMission(READ, ceilingOf());
+    const predecessor = as.kernel.get(pred.missionId) as MissionRecord;
+    const crid = crypto.randomUUID();
+    const body = (await drawdown(pred.accessToken, crid, READ_LIST)) as Record<string, unknown>;
+    const successor = as.kernel.get(body.mission_id as string) as MissionRecord;
+    expect(body.mission_intent_hash).toBe(intentHash(ISSUER, successor.intent as unknown as JsonValue));
+    expect(body.mission_intent_hash).not.toBe(intentHash(ISSUER, predecessor.intent as unknown as JsonValue));
+    expect(body.mission_subject).toEqual({ iss: ISSUER, sub: successor.subject.sub });
+    const retried = (await drawdown(pred.accessToken, crid, READ_LIST)) as Record<string, unknown>;
+    expect(retried.mission_id).toBe(body.mission_id);
+    expect(retried.mission_intent_hash).toBe(body.mission_intent_hash);
+    expect(retried.mission_subject).toEqual(body.mission_subject);
   });
 
   it("a source narrowed since the predecessor's approval refuses the drawdown at its commit: no successor, nothing superseded, nothing reserved", async () => {
