@@ -287,7 +287,12 @@ import {
   type TerminalWhenCondition,
   type Termination,
 } from "./types.js";
-import { normalizeStoredLifecycle, observeExpiry, parentTerminatedTermination } from "./termination.js";
+import {
+  normalizeStoredLifecycle,
+  observeExpiry,
+  parentTerminatedTermination,
+  UNKNOWN_TERMINATION_REASON,
+} from "./termination.js";
 
 /**
  * @spec status#as-metadata, discharge#discharge-receipt — the JWS algorithm
@@ -3274,6 +3279,10 @@ export class MissionKernel {
     // whose own termination is only observed) the one its observation gives.
     const terminated = parent.state === "terminated" ? parent : this.observe(parent);
     if (terminated.state !== "terminated") return;
+    // @spec mission-base#gating (#2095, D1378 ruling 5): a parent whose stored
+    // lifecycle cannot be read gives no termination to cascade. Each child
+    // reads as unreadable until the parent reads again, then follows it.
+    if (terminated.termination?.reason === UNKNOWN_TERMINATION_REASON) return;
     for (const child of children) {
       const own = observeExpiry(child, nowMs);
       this.setState(child, "terminated", {
@@ -4915,6 +4924,13 @@ export class MissionKernel {
    * `terminated` is returned unchanged, so neither expiry nor an ancestor
    * ever replaces a recorded cause or its references, and a child's own
    * expiry takes precedence over its parent's termination.
+   *
+   * @spec mission-base#gating (#2095, D1378 ruling 5): an ancestor whose
+   * stored lifecycle cannot be read (the {@link UNKNOWN_TERMINATION_REASON}
+   * sentinel) establishes no state, so its descendant reads as that sentinel
+   * too, never as `parent_terminated`: every gate answers it as an unreadable
+   * lifecycle, and the descendant's own termination or expiry still comes
+   * first. Once the ancestor reads again, the descendant follows its state.
    */
   observe(record: MissionRecord): MissionRecord {
     return this.observeAt(record, this.now().getTime(), 0, false);
@@ -4928,6 +4944,9 @@ export class MissionKernel {
     if (!stored) return own;
     const parent = this.observeAt(stored, nowMs, depth + 1, dueRevoke);
     if (parent.state !== "terminated") return own;
+    if (parent.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      return { ...own, state: "terminated", termination: { reason: UNKNOWN_TERMINATION_REASON } };
+    }
     return { ...own, state: "terminated", termination: parentTerminatedTermination(parent) };
   }
 
@@ -4964,6 +4983,11 @@ export class MissionKernel {
    * the observed termination, re-observed from the current row when that can
    * be read.
    *
+   * @spec mission-base#gating (#2095, D1378 ruling 5): an observation that
+   * reads as unreadable because an ancestor's stored lifecycle cannot be
+   * read is never persisted: the record keeps its stored state, no version
+   * advances and nothing is emitted.
+   *
    * @spec status#state-machine, status#legal-transitions: the same clock
    * applies a due suspension schedule, AFTER expiry, so a Mission past its
    * `expires_at` is `expired` and never resumed, and a deadline at or after
@@ -4977,6 +5001,7 @@ export class MissionKernel {
     const observed = this.observe(record);
     if (observed.state !== "terminated") return this.applyDueSchedule(record, observed);
     if (record.state === "terminated" || !observed.termination) return observed;
+    if (observed.termination.reason === UNKNOWN_TERMINATION_REASON) return observed;
     try {
       return this.setState(record, "terminated", { termination: observed.termination });
     } catch {
