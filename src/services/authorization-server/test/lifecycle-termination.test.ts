@@ -291,7 +291,9 @@ describe("legacy rows read fail closed and normalized (#705 witness 3)", () => {
     raw(reasonless.id, "state = 'terminated', termination_json = ?", JSON.stringify({ terminated_at: T0 }));
     raw(stray.id, "termination_json = ?", JSON.stringify({ reason: "revoked", terminated_at: T0, version: 2 }));
 
-    expect(kernel.get(unknown.id)).toMatchObject({ state: "terminated", termination: { reason: "quantum_supervened" } });
+    // A state value this issuer never writes is not a reason (#2095): it reads as the unreadable sentinel.
+    expect(kernel.get(unknown.id)?.state).toBe("terminated");
+    expect(kernel.get(unknown.id)?.termination).toEqual({ reason: "unknown" });
     expect(kernel.get(malformed.id)?.termination).toEqual({ reason: "unknown" });
     expect(kernel.get(reasonless.id)?.termination).toEqual({ reason: "unknown" });
     // A termination stored beside a non-terminal state is inconsistent: terminated.
@@ -300,9 +302,12 @@ describe("legacy rows read fail closed and normalized (#705 witness 3)", () => {
       expect(gateReason(() => kernel.gateActive(record.id))).toBe("mission_not_active");
       expect(kernel.observedRecord(record.id)?.state).toBe("terminated");
     }
-    // Preserve an unrecognized terminal reason and fail closed on unreadable evidence.
-    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(unknown.id))).toBe("quantum_supervened");
-    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(malformed.id))).toBe("unknown");
+    // Fail closed on unreadable evidence without inventing a reason (#2095):
+    // neither an unrecognized state nor an unreadable termination is sent as
+    // mission_error.
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(unknown.id))).toBeUndefined();
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(malformed.id))).toBeUndefined();
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(reasonless.id))).toBeUndefined();
   });
 
   it("reads a legacy tombstone's terminal state as terminated with that reason", () => {

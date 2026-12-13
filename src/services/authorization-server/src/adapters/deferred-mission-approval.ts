@@ -64,6 +64,7 @@ import {
   type AdapterOptions,
   audienceCarriedEntries,
   clientProposalParam,
+  firstIssuanceConfirmations,
   lifecycleMissionError,
   MissionGrantError,
   newResourceServer,
@@ -555,10 +556,10 @@ export async function pollMissionApprovalDeferral(
  * bound on first delivery (compare-and-set, so one grant however many polls
  * race). The token carries the Mission's effective Authority Set, is bound to
  * the poll's DPoP key, and never outlives the Mission; the response carries
- * `mission_id` and `mission_expires_at` from the committed record. Its
- * audience is the resource the submission selected, as the authorization
- * code of a synchronous approval would carry it; with none, the first entry's
- * resource, as on the direct path.
+ * `mission_id` and `mission_expires_at` from the committed record, and the
+ * first-issuance confirmations. Its audience is the resource the submission
+ * selected, as the authorization code of a synchronous approval would carry
+ * it; with none, the first entry's resource, as on the direct path.
  */
 async function mintMissionToken(
   opts: AdapterOptions,
@@ -608,6 +609,9 @@ async function mintMissionToken(
     authorization_details: carried,
     mission_id: record.id,
     mission_expires_at: record.expires_at,
+    // @spec mission-intent#confirming, mission-approval-ceremony#confirming:
+    // the resolving poll first issues tokens under the Mission.
+    ...firstIssuanceConfirmations(record),
   };
 }
 

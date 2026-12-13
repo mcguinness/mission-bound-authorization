@@ -249,7 +249,12 @@ export function lifecycleMissionError(
   observed: { state: string; termination?: { reason: string } } | undefined,
 ): MissionErrorValue | undefined {
   if (observed?.state === "suspended") return "suspended";
-  return observed?.state === "terminated" ? observed.termination?.reason : undefined;
+  if (observed?.state !== "terminated") return undefined;
+  // @spec mission-base#gating (#2095): `mission_error` is the reason the
+  // record holds. The kernel's sentinel for an unreadable stored lifecycle is
+  // none, so that refusal carries neither Mission member.
+  const reason = observed.termination?.reason;
+  return reason === UNKNOWN_TERMINATION_REASON ? undefined : reason;
 }
 
 /** Apply only after validation of the grant and the presenting party. */
@@ -316,7 +321,9 @@ export function noteReservedDerivation(
  * fresh reservation is settled as not accepted, which returns its count once.
  * A 200 that completed releases each fresh reservation as accepted and
  * settles nothing else, a 200 the release fence then refuses included: that
- * Mission has ended, and the fence refunds nothing (D771).
+ * Mission has ended, and the fence refunds nothing (D771). Its counts stay
+ * reachable for the release: a refresh rotation lost after the 200 delivers
+ * no token, and the fence returns them ({@link refundUndelivered}, #2095).
  */
 function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }, threw: boolean): void {
   const counted = derivationsCountedBy.get(ctx);
@@ -326,12 +333,53 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
   reservationsMadeBy.delete(ctx);
   if (ctx.status === 200 && !threw) {
     for (const r of reserved ?? []) kernel.releaseDerivation(r.reservationId, { artifactId: r.artifactId });
+    if (counted) countedForRelease.set(ctx, counted);
     return;
   }
   for (const missionId of counted ?? []) kernel.refundDerivation(missionId);
   for (const r of reserved ?? []) {
     kernel.reconcileDerivation(r.reservationId, { accepted: false, authority: IN_PROCESS_NON_ACCEPTANCE });
   }
+}
+
+/**
+ * @spec mission-intent#confirming, mission-approval-ceremony#confirming
+ * (#2095): the members the token response that first issues tokens under a
+ * Mission carries, on every creation path and never on a refresh: the
+ * Mission's `intent_hash`, and its Subject as this AS identifies it.
+ */
+export function firstIssuanceConfirmations(record: MissionRecord): {
+  mission_intent_hash: string;
+  mission_subject: { iss: string; sub: string };
+} {
+  return {
+    mission_intent_hash: resolvedAnchors(record).intent_hash,
+    mission_subject: { iss: record.issuer, sub: record.subject.sub },
+  };
+}
+
+/** The derivations a 200 counted without a reservation, by request, until the release decides (#2095). */
+const countedForRelease = new WeakMap<object, string[]>();
+
+/**
+ * @spec derivation-limits#counted-operations (#2095): return the derivations
+ * a 200 counted when the refresh rotation it answered is lost before release:
+ * the token never left, an in-process non-acceptance (D772).
+ */
+function refundUndelivered(kernel: MissionKernel, ctx: object): void {
+  const counted = countedForRelease.get(ctx);
+  countedForRelease.delete(ctx);
+  for (const missionId of counted ?? []) kernel.refundDerivation(missionId);
+}
+
+/**
+ * @spec mission-base#gating (#2095): whether a token response is a refusal
+ * that leaves the presented grant usable: a continuing Mission refusal, or a
+ * transient one, since an unavailable check establishes no state.
+ */
+function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
+  const error = (ctx.body as { error?: unknown } | undefined)?.error;
+  return (ctx.status === 400 && error === "mission_refused") || (ctx.status === 503 && error === "temporarily_unavailable");
 }
 
 /** A request that reads no Mission state: discovery metadata or the key set (#250 step 3). */
@@ -556,6 +604,7 @@ import {
   type StatusObservation,
 } from "../kernel/kernel.js";
 import { resolvedAnchors } from "../kernel/anchors.js";
+import { UNKNOWN_TERMINATION_REASON } from "../kernel/termination.js";
 import {
   STATUS_LIST_ID,
   STATUS_LIST_MEDIA_TYPE,
@@ -662,6 +711,7 @@ import {
   deviceClientView,
   deviceDecisionPage,
   deviceFlowFeature,
+  DeviceRedemption,
   DeviceVerificationThrottle,
   type DeviceVerificationState,
   type DeviceVerificationThrottleOptions,
@@ -3106,25 +3156,41 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // a Mission this AS issues: every grant on the token route and the
   // transaction endpoint, a stored result served again included.
   provider.use(async (ctx, next) => {
-    const settled = await rotations.run(next, () => {
-      // A termination can destroy the family during the request drain.
-      // Give it precedence over a missing refresh row, then check again
-      // after the adapter finishes and before the response leaves.
+    // @spec device-authorization#issuance (#2095): the device code a request
+    // presents is consumed only once its response is decided.
+    const redemption = new DeviceRedemption();
+    try {
+      const settled = await rotations.run(() => redemption.run(next), () => {
+        // A termination can destroy the family during the request drain.
+        // Give it precedence over a missing refresh row, then check again
+        // after the adapter finishes and before the response leaves.
+        fenceRelease(ctx);
+        if (refuseWhileUncertain(ctx)) return false;
+        const body = ctx.body as { access_token?: unknown; refresh_token?: unknown } | undefined;
+        return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
+      });
+      if (!settled) {
+        // @spec mission-base#gating (#2095): a rotation lost after the 200
+        // delivers nothing. The fence decides on current state first, so a
+        // Mission that ended meanwhile is refused with its mission_error and
+        // keeps its count (D771); otherwise the count is returned.
+        fenceRelease(ctx);
+        if (ctx.status === 200) {
+          refundUndelivered(kernel, ctx);
+          ctx.status = 400;
+          ctx.body = { error: "invalid_grant" };
+          ctx.set("cache-control", "no-store");
+        }
+      }
+      await redemption.settle(leavesGrantUsable(ctx));
       fenceRelease(ctx);
-      if (refuseWhileUncertain(ctx)) return false;
-      const body = ctx.body as { access_token?: unknown; refresh_token?: unknown } | undefined;
-      return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
-    });
-    if (!settled) {
-      ctx.status = 400;
-      ctx.body = { error: "invalid_grant" };
-      ctx.set("cache-control", "no-store");
+      // @spec control-plane#rollback (#250 step 3): uncertainty that began while
+      // this request was in flight (a write elsewhere, the request-path drain)
+      // still refuses its response, here where nothing awaits after.
+      refuseWhileUncertain(ctx);
+    } finally {
+      redemption.release();
     }
-    fenceRelease(ctx);
-    // @spec control-plane#rollback (#250 step 3): uncertainty that began while
-    // this request was in flight (a write elsewhere, the request-path drain)
-    // still refuses its response, here where nothing awaits after.
-    refuseWhileUncertain(ctx);
   });
   // RFC 8628 Section 5.1 (#1202, D1121): the verification page refuses a user
   // agent's entries, before any code lookup, once its codes that matched no
@@ -3443,8 +3509,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // rendering, so a replayed or recovered completion returns the same string.
     body.mission_expires_at = record.expires_at;
     // @spec mission-intent#confirming, mission-approval-ceremony#confirming
-    body.mission_intent_hash = resolvedAnchors(record).intent_hash;
-    body.mission_subject = { iss: record.issuer, sub: record.subject.sub };
+    Object.assign(body, firstIssuanceConfirmations(record));
   });
 
   // @spec control-plane#fanout — the request-path drain. Durable subscriber
@@ -7712,6 +7777,7 @@ async function handleMissionDispatchGrant(
     // effective expiry, verbatim from the record, never recomputed here.
     mission_expires_at: record.expires_at,
     authorization_details: carried,
+    ...firstIssuanceConfirmations(record),
   };
   ctx.set("cache-control", "no-store");
 }
@@ -7749,6 +7815,8 @@ function replayDispatchDelivery(
     // @spec mission#grant-binding: the committed effective expiry, verbatim.
     mission_expires_at: record.expires_at,
     authorization_details: carriedNow,
+    // The first delivery's confirmations, as that response carried them.
+    ...firstIssuanceConfirmations(record),
   };
   ctx.set("cache-control", "no-store");
   return true;

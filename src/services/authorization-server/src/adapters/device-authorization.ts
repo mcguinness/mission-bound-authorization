@@ -24,9 +24,10 @@
  *   consumption (L75), and mints from the code's `grantId`.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { IncomingMessage } from "node:http";
 import { parse as parseForm } from "node:querystring";
-import { type Adapter, type AdapterPayload, type KoaContextWithOIDC, type Provider } from "oidc-provider";
+import { type Adapter, type AdapterPayload, errors, type KoaContextWithOIDC, type Provider } from "oidc-provider";
 
 /** The RFC 8628 grant type. */
 export const DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
@@ -205,10 +206,58 @@ function keepDenial(id: string, payload: AdapterPayload): AdapterPayload {
   return { ...payload, error: "access_denied", errorDescription: ended.description };
 }
 
+/** Device codes a token request holds unconsumed until its response is decided. In-process, like the memory adapter. */
+const redeeming = new Set<string>();
+
+const redemptions = new AsyncLocalStorage<DeviceRedemption>();
+
+/**
+ * @spec device-authorization#issuance, mission-base#gating (#2095): one
+ * device access token request's hold on the `device_code` it presents.
+ * oidc-provider 9.10.0 consumes the code (lib/actions/grants/device_code.js
+ * L80) after its client, expiry, pending and consumption checks (L56-78) and
+ * before the save-time gate (L108). Inside {@link run}, that consumption is
+ * provisional: the code is reserved against concurrent presentations, and
+ * {@link settle} consumes it only when the response does not leave it
+ * usable. A refusal at the gate that leaves the Mission continuing therefore
+ * spends nothing, and the code keeps its original expiry; a suspension that
+ * lands after the gate leaves its decision standing. A concurrent
+ * presentation is refused `invalid_grant`, as a later one is.
+ */
+export class DeviceRedemption {
+  private held?: { id: string; consume: () => Promise<void> };
+
+  /** Run the token request with this hold in scope. */
+  run<T>(next: () => Promise<T>): Promise<T> {
+    return redemptions.run(this, next);
+  }
+
+  /** The consumption oidc-provider requested, made provisional. */
+  async hold(inner: Adapter, id: string): Promise<void> {
+    if (this.held || redeeming.has(id)) throw new errors.InvalidGrant("device code already in use");
+    redeeming.add(id);
+    this.held = { id, consume: async () => inner.consume(id) };
+    // A request that found the code before another consumed it.
+    const current = await inner.find(id);
+    if (!current || current.consumed) throw new errors.InvalidGrant("device code already consumed");
+  }
+
+  /** Consume the held code, unless the response leaves it usable. */
+  async settle(leavesUsable: boolean): Promise<void> {
+    if (this.held && !leavesUsable) await this.held.consume();
+  }
+
+  /** Release the reservation, whatever the request's outcome. */
+  release(): void {
+    if (this.held) redeeming.delete(this.held.id);
+  }
+}
+
 /**
  * @spec device-authorization#outcomes (#1202, D1181): the device-code store,
  * every write and read of a session the AS ended keeping its denial, so no
  * later save, whatever copy it writes, makes the session pending again.
+ * Inside a {@link DeviceRedemption}, consumption is held until the response.
  */
 export function terminalDeviceCodes(inner: Adapter): Adapter {
   return {
@@ -222,7 +271,10 @@ export function terminalDeviceCodes(inner: Adapter): Adapter {
       return stored && typeof stored.jti === "string" ? keepDenial(stored.jti, stored) : stored;
     },
     findByUid: (uid) => inner.findByUid(uid),
-    consume: (id) => inner.consume(id),
+    consume: (id) => {
+      const redemption = redemptions.getStore();
+      return redemption ? redemption.hold(inner, id) : inner.consume(id);
+    },
     destroy: async (id) => {
       endedSessions.delete(id);
       await inner.destroy(id);
