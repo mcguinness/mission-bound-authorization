@@ -231,10 +231,18 @@ Where a composed document leaves a choice, this profile fixes it:
 
 The client that receives the first token response verifies both
 confirmations, including when a different party submitted the request.
-Such a creation path binds the request to the receiving client and
-defines how that client obtains the expected Intent and account
-through an authenticated channel. A client that cannot establish
-the required values MUST NOT attach or use the result.
+It compares `mission_intent_hash` with the Intent it expects. For the
+account, it either compares `mission_subject` with the account it
+expects, or, where its flow lets the Approver choose the Subject during
+approval, attaches the Mission to the returned pair
+({{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}, Section
+"Confirming the Subject"). A creation path on which a different party
+submits the request binds the request to the receiving client and
+defines how that client obtains, through an authenticated channel, the
+Intent it expects and any account it expects. A client MUST NOT attach
+the Mission to an account or use its tokens for the work when either
+confirmation is absent, when it cannot obtain the Intent it expects, or
+when a returned value differs from the value it expects.
 
 A direct approval uses the ceremony for that instance. A standing
 activation applies the activation requirements of
