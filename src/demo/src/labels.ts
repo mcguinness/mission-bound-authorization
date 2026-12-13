@@ -59,7 +59,7 @@ export const REASON_LABELS: Record<string, string> = {
   derivation_cap_exhausted: "Mission's derivation limit reached",
   authorization_pending: "Awaiting approval",
   access_denied: "Approval was denied",
-  action_approval_required: "Requires just-in-time approval",
+  approval_required: "Requires just-in-time approval",
   stale_state: "Mission status is too stale to rely on (freshness bound exceeded)",
   actor_invalid: "Invalid delegation chain (actor)",
   instance_revoked: "Agent instance has been revoked",

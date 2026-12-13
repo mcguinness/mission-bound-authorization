@@ -159,7 +159,7 @@ describe("an action several class predicates apply to takes every applicable cla
       options([REMIT], { requiresActionApproval: approvalFor("irreversible_action") }),
     );
     expect(further.decision).toBe(false);
-    expect(further.context.denial_reason).toBe("action_approval_required");
+    expect(further.context.denial_reason).toBe("approval_required");
     const unrelated = await evaluate(
       request(REMIT, "external_commitment", 0, AMOUNT),
       options([REMIT], { requiresActionApproval: approvalFor("privileged_administration") }),
@@ -379,7 +379,7 @@ describe("a payment to an outside party and its reversal also satisfy External c
     ] as const) {
       const gated = await evaluate(request(action, "irreversible_action", 0, extra), options([action], approval));
       expect(gated.decision, action).toBe(false);
-      expect(gated.context.denial_reason, action).toBe("action_approval_required");
+      expect(gated.context.denial_reason, action).toBe("approval_required");
       const alone = await evaluate(request(action, "irreversible_action", 0, extra), options([action], { ...approval, operationDeclarations: [] }));
       expect(alone.decision, action).toBe(true);
     }

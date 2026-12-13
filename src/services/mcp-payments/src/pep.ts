@@ -1270,7 +1270,7 @@ export interface PepDeps {
    * @spec txn-authorization#resource-challenge — this resource's txn-challenge
    * signing key (the key published at its `txn_challenge_jwks_uri`). When
    * configured AND the client signalled `Accept-Txn-Challenge`, an
-   * `action_approval_required` denial returns a signed challenge. `asIssuer` is
+   * `approval_required` denial returns a signed challenge. `asIssuer` is
    * the Transaction Authorization Server, used as the challenge `aud`; the
    * client discovers its endpoint from Authorization Server metadata
    * (`transaction_authorization_endpoint`), never from the challenge.
@@ -3395,7 +3395,7 @@ export class Pep {
         // of the committed effect this compensate crossing offsets, as this
         // PEP established it above from verified evidence; never an argument.
         ...(compensates ? { compensates_evaluation_id: compensates.evaluationId } : {}),
-        ...(actionApproval ? { action_approval: actionApproval } : {}),
+        ...(actionApproval ? { approval: actionApproval } : {}),
         // @spec authority-server#mission-join (#557 review point 1) —
         // present exactly on the baseline-Join path: tells the PDP to
         // resolve rules 3-6 itself against this envelope's already-
@@ -3554,7 +3554,7 @@ export class Pep {
         ...(!retention.retained ? { evidence_gap: "decision_evidence_unverifiable" as const } : {}),
       };
       // @spec txn-authorization#resource-challenge — on an
-      // action_approval_required denial the resource normalizes the operation,
+      // approval_required denial the resource normalizes the operation,
       // computes the runtime parameter_digest, and returns a signed challenge.
       // The client's Accept-Txn-Challenge signal GATES it: without the signal a
       // client that cannot redeem a challenge just sees the denial. `mission`,
@@ -3563,7 +3563,7 @@ export class Pep {
       if (
         this.deps.challengeSigner &&
         signals?.acceptTxnChallenge &&
-        decision.context.denial_reason === "action_approval_required" &&
+        decision.context.denial_reason === "approval_required" &&
         effective &&
         token.missionClaim &&
         view
@@ -3592,7 +3592,7 @@ export class Pep {
             cnf: { jkt: token.cnfJkt },
             iss: CANONICAL_RESOURCE,
             aud: signer.asIssuer,
-            reason: "action_approval_required",
+            reason: "approval_required",
             ...(signer.lifetimeSeconds !== undefined ? { lifetimeSeconds: signer.lifetimeSeconds } : {}),
             ...(token.act !== undefined ? { act: token.act as unknown as JsonValue } : {}),
           },

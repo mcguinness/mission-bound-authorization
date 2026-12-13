@@ -115,7 +115,7 @@ describe("a valid action-bound approval does not expand authority (@spec runtime
         context: {
           mission: { id: "msn_test_1", issuer: "https://as.test", authority_hash: "sha-256:testhash" },
           parameter_digest: "sha-256:pd",
-          action_approval: approval,
+          approval: approval,
         },
       }),
       opts,
@@ -134,7 +134,7 @@ describe("a valid action-bound approval does not expand authority (@spec runtime
     expect(withApproval.context.entry_digest).toBeUndefined();
   });
 
-  it("a valid approval permits once but is not a standing grant: the identical action, decided fresh without it, denies action_approval_required again", async () => {
+  it("a valid approval permits once but is not a standing grant: the identical action, decided fresh without it, denies approval_required again", async () => {
     const gatedView: MissionView = {
       ...view(),
       authority_set: [
@@ -172,7 +172,7 @@ describe("a valid action-bound approval does not expand authority (@spec runtime
         context: {
           mission: { id: "msn_test_1", issuer: "https://as.test", authority_hash: "sha-256:testhash" },
           parameter_digest: "sha-256:pd",
-          action_approval: approval,
+          approval: approval,
         },
       }),
       opts,
@@ -195,7 +195,7 @@ describe("a valid action-bound approval does not expand authority (@spec runtime
       opts,
     );
     expect(withoutApproval.decision).toBe(false);
-    expect(withoutApproval.context.denial_reason).toBe("action_approval_required");
+    expect(withoutApproval.context.denial_reason).toBe("approval_required");
   });
 });
 

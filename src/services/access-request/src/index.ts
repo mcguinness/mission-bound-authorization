@@ -5,7 +5,7 @@
  * The Access Request Service: a distinct trusted-base component (not the PDP)
  * that adjudicates requestable denials. It verifies the PDP-signed
  * binding_token, runs the task lifecycle, and on approval issues an
- * action-bound approval object the PEP carries back as context.action_approval.
+ * action-bound approval object the PEP carries back as context.approval.
  * Approval is input context, never a bearer grant (reevaluate mode).
  *
  * @spec authzen#context-approval (#2067, D1313): the approval binds to the
@@ -75,8 +75,7 @@ export interface DenialBinding {
   resource_contract?: unknown;
   /**
    * @spec authzen#requestable-denials (#2067, D1328): the denial reason the
-   * request answers (`action_approval_required`, this implementation's
-   * spelling of `approval_required`, or a re-evaluation's `out_of_scope` or
+   * request answers (`approval_required`, or a re-evaluation's `out_of_scope` or
    * `approval_expired`) and the action classes that applied, from the
    * PDP-signed binding. Absent or malformed, auto-approval treats the request
    * as one that needs an independent approver.

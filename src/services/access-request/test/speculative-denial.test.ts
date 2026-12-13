@@ -124,7 +124,7 @@ describe("a requestable speculative deny and the approval workflow (@spec authze
     const { items } = await speculate(speculation(), options());
     const [denied] = items;
     expect(denied?.decision).toBe(false);
-    expect(denied?.context.reason).toBe("action_approval_required");
+    expect(denied?.context.reason).toBe("approval_required");
     // A preview, never an evaluation: no identifier to redeem or reference.
     expect(denied?.context.evaluation_id).toBeUndefined();
     const ar = denied?.context.access_request as { binding_token: string; denial_binding: string } | undefined;

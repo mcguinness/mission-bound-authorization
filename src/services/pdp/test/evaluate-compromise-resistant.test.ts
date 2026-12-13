@@ -67,7 +67,7 @@ const reqFor = (actionClass: string, approval?: ActionApproval): EvaluationReque
     // keeps exercising the gate it names (step 8's action-bound approval),
     // never the freshness gate (@spec runtime#state-freshness).
     mission_state_observation: { state: "active", mode: "fresh", freshness_at: NOW.toISOString() },
-    ...(approval ? { action_approval: approval } : {}),
+    ...(approval ? { approval } : {}),
   },
 });
 
@@ -90,11 +90,11 @@ const optsFor = (actionClass: string) => ({
 });
 
 describe("action-bound approval gate, one high-consequence class at a time (@spec runtime#compromise-resistant)", () => {
-  it("each of the three high-consequence classes is denied action_approval_required with no approval presented", async () => {
+  it("each of the three high-consequence classes is denied approval_required with no approval presented", async () => {
     for (const actionClass of HIGH_CONSEQUENCE_CLASSES) {
       const dec = await evaluate(reqFor(actionClass), optsFor(actionClass));
       expect(dec.decision, actionClass).toBe(false);
-      expect(dec.context.denial_reason, actionClass).toBe("action_approval_required");
+      expect(dec.context.denial_reason, actionClass).toBe("approval_required");
     }
   });
 

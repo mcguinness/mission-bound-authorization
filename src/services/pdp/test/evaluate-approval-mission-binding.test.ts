@@ -6,7 +6,7 @@
  * never from the request's `context.mission`. An approval bound to another
  * Mission, the predecessor of an expanded one included, is denied
  * `out_of_scope`; one whose binding cannot be established is denied
- * `approval_unverifiable`; neither is ever `action_approval_required`. After
+ * `approval_unverifiable`; neither is ever `approval_required`. After
  * an expansion the re-evaluation runs under the successor, and the expansion
  * supplies no action approval. A `parameter_violation` is never requestable.
  *
@@ -85,7 +85,7 @@ const request = (mission: { id: string; issuer: string }, amount = "125.00", app
     mission: { id: mission.id, issuer: mission.issuer, authority_hash: "sha-256:testhash" },
     amount: { amount, currency: "USD" },
     parameter_digest: DIGEST,
-    ...(approval ? { action_approval: approval } : {}),
+    ...(approval ? { approval } : {}),
   },
 });
 
@@ -224,6 +224,31 @@ describe("an action approval binds the qualified Mission identity (@spec authzen
     }
   });
 
+  it("resolves a missing signed state by approval ID and never falls back from invalid material", async () => {
+    const approval = await ars.approve(unsignedApproval(), bound);
+    const resolveState = vi.fn(async (id: string) => id === approval.id ? approval.state : undefined);
+    const options = gated(view, { approvalVerification: { ...ars.verification, resolveState } });
+    const fromRecord = request(bound, "125.00", unsignedApproval());
+    delete fromRecord.context.approval?.approved_at;
+    expect((await evaluate(fromRecord, options)).decision).toBe(true);
+    expect(resolveState).toHaveBeenCalledWith(approval.id);
+    const malformed = await evaluate(request(bound, "125.00", { ...approval, state: "invalid" }), options);
+    expect(malformed.context.denial_reason).toBe("approval_unverifiable");
+    expect(resolveState).toHaveBeenCalledTimes(1);
+    const wrong = await evaluate(request(bound, "125.00", { ...unsignedApproval(), id: "other" }), options);
+    expect(wrong.context.denial_reason).toBe("approval_unverifiable");
+    const missingTime = unsignedApproval();
+    delete missingTime.approved_at;
+    resolveState.mockResolvedValueOnce((await ars.approve(missingTime, bound)).state);
+    const incomplete = await evaluate(fromRecord, options);
+    expect(incomplete.context.denial_reason).toBe("approval_unverifiable");
+    expect(incomplete.context.access_request).toBeUndefined();
+    resolveState.mockRejectedValueOnce(new Error("store offline"));
+    const unavailable = await evaluate(fromRecord, options);
+    expect(unavailable.context.denial_reason).toBe("approval_unverifiable");
+    expect(unavailable.context.access_request).toBeUndefined();
+  });
+
   it("an approval presented with no state at all does not satisfy the gate: approval_unverifiable", async () => {
     const d = await evaluate(request(bound, "125.00", unsignedApproval()), gated(view));
     expect(d.decision).toBe(false);
@@ -322,15 +347,15 @@ describe("re-evaluation after a Mission expansion runs under the successor (@spe
     const d = await evaluate(after, gated(loadView(after)));
     expect(d.decision).toBe(false);
     expect(d.context.denial_reason).toBe("out_of_scope");
-    expect(d.context.denial_reason).not.toBe("action_approval_required");
+    expect(d.context.denial_reason).not.toBe("approval_required");
     expect(d.context.conditions).toBeUndefined();
   });
 
-  it("the expansion supplies no action approval: under the successor the gated action is denied action_approval_required, requestable for the successor, until a successor-bound approval is presented", async () => {
+  it("the expansion supplies no action approval: under the successor the gated action is denied approval_required, requestable for the successor, until a successor-bound approval is presented", async () => {
     const after = request(ref(successor));
     const d = await evaluate(after, gated(loadView(after)));
     expect(d.decision).toBe(false);
-    expect(d.context.denial_reason).toBe("action_approval_required");
+    expect(d.context.denial_reason).toBe("approval_required");
     const token = (d.context.access_request as { binding_token: string }).binding_token;
     expect(decodeJwt(token)).toMatchObject({ mission_id: successor.id, mission_issuer: successor.issuer });
     const approval = await ars.approve(unsignedApproval(), ref(successor));
@@ -347,7 +372,9 @@ describe("parameter_violation is never requestable (@spec authzen#requestable-de
     // Control: within the cap, the same gated action with no approval is
     // denied requestable, so the requestable path is wired.
     const within = await evaluate(request(bound, "125.00"), gated(view));
-    expect(within.context.denial_reason).toBe("action_approval_required");
+    expect(within.context.denial_reason).toBe("approval_required");
+    expect(within.context.reason).toBe("approval_required");
+    expect(within.context.next_action).toBe("request");
     expect(within.context.access_request).toBeDefined();
     // Over the cap: a constraint the PDP evaluated and found violated.
     const over = await evaluate(request(bound, "900.00"), gated(view));

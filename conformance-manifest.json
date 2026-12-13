@@ -33713,7 +33713,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1693 (D889): for a challenged compensate crossing (reverse_wire_transfer) the recomputed parameter_digest is the reversal form, rebuilt from the compensation link the PEP establishes again from its retained, verified evidence for the challenged Mission and from the committed wire's ledger record; it never reads the invoice's current vendor and never takes the token's or the pending operation's digest. The retry of an approved, challenged reversal releases one reversal of the committed wire; a ledger record that changed, or a link that no longer establishes, between the challenge and the retry is refused txn_parameter_mismatch with no decision request and no reversal. Mutations: A1 (the invoice form recomputed for the reversal, the pre-fix behavior) refuses every reversal retry txn_parameter_mismatch and fails the retry witness; A2 (the pending operation's digest substituted for the recomputed one) passes both drifted retries through the token check (one is then denied action_approval_required at the PDP, the other refused compensation_link_unavailable) and fails both drift witnesses. Coverage stays partial for the rest of the row."
+   "notes": "#1693 (D889): for a challenged compensate crossing (reverse_wire_transfer) the recomputed parameter_digest is the reversal form, rebuilt from the compensation link the PEP establishes again from its retained, verified evidence for the challenged Mission and from the committed wire's ledger record; it never reads the invoice's current vendor and never takes the token's or the pending operation's digest. The retry of an approved, challenged reversal releases one reversal of the committed wire; a ledger record that changed, or a link that no longer establishes, between the challenge and the retry is refused txn_parameter_mismatch with no decision request and no reversal. Mutations: A1 (the invoice form recomputed for the reversal, the pre-fix behavior) refuses every reversal retry txn_parameter_mismatch and fails the retry witness; A2 (the pending operation's digest substituted for the recomputed one) passes both drifted retries through the token check (one is then denied approval_required at the PDP, the other refused compensation_link_unavailable) and fails both drift witnesses. Coverage stays partial for the rest of the row."
   },
   {
    "id": "txn-authorization.verification.current-effective-authority-set",
@@ -35684,7 +35684,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/evaluate.test.ts",
-     "name": "PDP decisions against OpenFGA (@spec authzen) > an approval past approved_until -> deny approval_expired, never action_approval_required (ARAP)",
+     "name": "PDP decisions against OpenFGA (@spec authzen) > an approval past approved_until -> deny approval_expired, never approval_required (ARAP)",
      "level": "endpoint",
      "surface": "decision-request"
     }
@@ -35741,7 +35741,7 @@
      "surface": "resource-operation"
     }
    ],
-   "notes": "Asserted: the re-decide arm. An entry-constrained approval permits schedule_payment against the invoice's current parameters (via pep.enforce()); the invoice is then mutated (reparameterization); presenting the identical, unchanged approval object to a FRESH pep.enforce() call denies action_approval_required, because evaluate()'s action-approval check recomputes parameter_digest fresh and compares it to the approval's stored digest -- and nothing executes on either call. NOT asserted: the anchor's TOCTOU-at-time-of-use clause -- reverifying the SAME single permitted attempt via Pep.reverify() immediately before execution, the way parameter-binding.must-bind-and-reverify does for an ordinary permit. That path is not reachable through any public server API for an approval-gated action: callWriteTool/callTransactionTool take no actionApproval parameter (only Pep.enforce() does, and it has no execution step of its own), and Pep.reverify() itself has no approval parameter at all -- it only re-checks the generic parameter_digest, with no notion of the approval object. Two calls to enforce() is the only approval-specific reverification this codebase's public surface offers."
+   "notes": "Asserted: the re-decide arm. An entry-constrained approval permits schedule_payment against the invoice's current parameters (via pep.enforce()); the invoice is then mutated (reparameterization); presenting the identical, unchanged approval object to a FRESH pep.enforce() call denies approval_required, because evaluate()'s action-approval check recomputes parameter_digest fresh and compares it to the approval's stored digest -- and nothing executes on either call. NOT asserted: the anchor's TOCTOU-at-time-of-use clause -- reverifying the SAME single permitted attempt via Pep.reverify() immediately before execution, the way parameter-binding.must-bind-and-reverify does for an ordinary permit. That path is not reachable through any public server API for an approval-gated action: callWriteTool/callTransactionTool take no actionApproval parameter (only Pep.enforce() does, and it has no execution step of its own), and Pep.reverify() itself has no approval parameter at all -- it only re-checks the generic parameter_digest, with no notion of the approval object. Two calls to enforce() is the only approval-specific reverification this codebase's public surface offers."
   },
   {
    "id": "runtime.action-approval.approval-not-bearer-grant",
@@ -35772,7 +35772,7 @@
     },
     {
      "file": "src/services/pdp/test/evaluate-decision.test.ts",
-     "name": "a valid action-bound approval does not expand authority (@spec runtime#action-approval, runtime#decision) > a valid approval permits once but is not a standing grant: the identical action, decided fresh without it, denies action_approval_required again",
+     "name": "a valid action-bound approval does not expand authority (@spec runtime#action-approval, runtime#decision) > a valid approval permits once but is not a standing grant: the identical action, decided fresh without it, denies approval_required again",
      "level": "endpoint",
      "surface": "decision-request"
     }
@@ -42039,7 +42039,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/evaluate-compromise-resistant.test.ts",
-     "name": "action-bound approval gate, one high-consequence class at a time (@spec runtime#compromise-resistant) > each of the three high-consequence classes is denied action_approval_required with no approval presented",
+     "name": "action-bound approval gate, one high-consequence class at a time (@spec runtime#compromise-resistant) > each of the three high-consequence classes is denied approval_required with no approval presented",
      "level": "endpoint",
      "surface": "decision-request"
     },
@@ -42050,7 +42050,7 @@
      "surface": "decision-request"
     }
    ],
-   "notes": "Tested the PDP's enforcement mechanism for exactly the three high-consequence class labels, one at a time: denied action_approval_required with no approval, permitted with a valid fresh one, for irreversible_action, external_commitment, and privileged_administration. NOT tested: whether a real deployment's requiresActionApproval predicate is in fact wired to cover every action it actually assigns to these three classes (deployment-wide policy completeness is a configuration-audit matter, outside evaluate()'s pure-function boundary)."
+   "notes": "Tested the PDP's enforcement mechanism for exactly the three high-consequence class labels, one at a time: denied approval_required with no approval, permitted with a valid fresh one, for irreversible_action, external_commitment, and privileged_administration. NOT tested: whether a real deployment's requiresActionApproval predicate is in fact wired to cover every action it actually assigns to these three classes (deployment-wide policy completeness is a configuration-audit matter, outside evaluate()'s pure-function boundary)."
   },
   {
    "id": "runtime.compromise-resistant.independent-rendering-condition",
@@ -46343,8 +46343,16 @@
     "normative": "when approved_at is absent, the PDP establishes the approval's grant time from the resolved approval record or verified signed state; an approval whose completion time cannot be established this way is unverifiable"
    },
    "level": "unit",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
+     "name": "an action approval binds the qualified Mission identity (@spec authzen#context-approval, #2067) > resolves a missing signed state by approval ID and never falls back from invalid material",
+     "level": "unit",
+     "surface": "decision-request"
+    }
+   ],
+   "notes": "Verifies resolution of the grant time from a trusted record when approved_at is absent on the request, including refusal on a missing completion time, an unavailable record or a lookup failure."
   },
   {
    "id": "authzen.context-approval.record-approval-id-in-evidence",
@@ -46490,7 +46498,7 @@
    "surface": "decision-request",
    "assertion": "refusal",
    "observation": {
-    "normative": "a presented approval satisfies the approval gate only when its Mission binding is established from integrity-protected material the PDP verifies under its own trust anchors; state that fails signature verification, names another issuer or audience, or states no Mission (even where context.mission names the evaluated Mission), or no state at all, is denied approval_unverifiable (next_action none), never action_approval_required; trust anchors a caller supplies are never applied; a correctly bound approval satisfies the gate"
+    "normative": "a presented approval satisfies the approval gate only when its Mission binding is established from integrity-protected material the PDP verifies under its own trust anchors; state that fails signature verification, names another issuer or audience, or states no Mission (even where context.mission names the evaluated Mission), or no state and no resolvable record, is denied approval_unverifiable (next_action none), never approval_required; trust anchors a caller supplies are never applied; a correctly bound approval satisfies the gate"
    },
    "level": "unit",
    "coverage": "tested",
@@ -46562,7 +46570,7 @@
    "surface": "decision-request",
    "assertion": "refusal",
    "observation": {
-    "normative": "an approval whose established Mission binding names the same Mission id under another issuer, or names the predecessor of the Mission evaluated, is denied out_of_scope (next_action request) with no permit, never action_approval_required"
+    "normative": "an approval whose established Mission binding names the same Mission id under another issuer, or names the predecessor of the Mission evaluated, is denied out_of_scope (next_action request) with no permit, never approval_required"
    },
    "level": "unit",
    "coverage": "tested",
@@ -47856,7 +47864,7 @@
      "surface": "decision-request"
     }
    ],
-   "notes": "#2067 (D1328). The reference Access Request Service takes an optional synchronous auto-approval policy and never applies it to a request in the three classes (or one naming no classes) unless it answers an out_of_authority denial, whatever the reason. Exercised: the MUST NOT clause for approval_required (spelled action_approval_required here), out_of_scope and approval_expired requests. Proved by mutation: exempting out_of_scope and approval_expired, approval_expired alone, or action_approval_required alone each fails the first test on that reason's pending assertion; treating an unnamed class set as low-consequence fails the second. Not witnessed: the SHOULD to rate-limit and anomaly-check auto-approval, which the reference does not implement, so the row stays partial."
+   "notes": "#2067 (D1328). The reference Access Request Service takes an optional synchronous auto-approval policy and never applies it to a request in the three classes (or one naming no classes) unless it answers an out_of_authority denial, whatever the reason. Exercised: the MUST NOT clause for approval_required, out_of_scope and approval_expired requests. Proved by mutation: exempting out_of_scope and approval_expired, approval_expired alone, or approval_required alone each fails the first test on that reason's pending assertion; treating an unnamed class set as low-consequence fails the second. Not witnessed: the SHOULD to rate-limit and anomaly-check auto-approval, which the reference does not implement, so the row stays partial."
   },
   {
    "id": "authzen.requestable-denials.fresh-decision-required-not-bearer",
@@ -47903,7 +47911,7 @@
    "surface": "decision-request",
    "assertion": "refusal",
    "observation": {
-    "normative": "where deployment policy gates the action on an approval and the PDP marks approval denials requestable, a parameter_violation denial carries no context.access_request and no next_action request; the same action within the constraint is denied action_approval_required with an access_request"
+    "normative": "where deployment policy gates the action on an approval and the PDP marks approval denials requestable, a parameter_violation denial carries no context.access_request and no next_action request; the same action within the constraint is denied approval_required with an access_request"
    },
    "level": "unit",
    "coverage": "tested",
@@ -47946,7 +47954,7 @@
     },
     {
      "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
-     "name": "re-evaluation after a Mission expansion runs under the successor (@spec authzen#requestable-denials, #2067) > the expansion supplies no action approval: under the successor the gated action is denied action_approval_required, requestable for the successor, until a successor-bound approval is presented",
+     "name": "re-evaluation after a Mission expansion runs under the successor (@spec authzen#requestable-denials, #2067) > the expansion supplies no action approval: under the successor the gated action is denied approval_required, requestable for the successor, until a successor-bound approval is presented",
      "level": "unit",
      "surface": "decision-request"
     },
@@ -47957,7 +47965,7 @@
      "surface": "decision-request"
     }
    ],
-   "notes": "#2067 (D1313). The reference implementation spells the reason `action_approval_required` (and the member `context.action_approval`), the drift from the profile's `approval_required` the other approval rows carry. Proved by mutation: comparing the Mission issuer only fails the predecessor assertions; opening the gate when no approval is presented fails the action_approval_required assertions, in the PDP test and the PEP-level test; and signing the denial binding without the Mission issuer fails the PDP test's binding assertion."
+   "notes": "#2067 (D1313). Proved by mutation: comparing the Mission issuer only fails the predecessor assertions; opening the gate when no approval is presented fails the approval_required assertions, in the PDP test and the PEP-level test; and signing the denial binding without the Mission issuer fails the PDP test's binding assertion."
   },
   {
    "id": "authzen.requestable-denials.expansion-runs-under-successor",
@@ -48439,7 +48447,7 @@
      "surface": "decision-request"
     }
    ],
-   "notes": "#2067 (D1328). The out_of_scope and approval_expired tests assert next_action request with a fresh access_request bound to the denied evaluation; the parameter_violation test's control asserts the requestable action_approval_required denial carries one. Proved by mutation: dropping the access_request on the out_of_scope or approval_expired path fails that test's access_request assertion. The reference's requestable action_approval_required denial carries no next_action member, a drift from Runtime Denial Classification's `next_action: request` that this row does not cover."
+   "notes": "#2067 (D1328). The out_of_scope and approval_expired tests assert next_action request with a fresh access_request bound to the denied evaluation; the parameter_violation test's control asserts the requestable approval_required denial carries one. Proved by mutation: dropping the access_request on the out_of_scope or approval_expired path fails that test's access_request assertion."
   },
   {
    "id": "authzen.response-context.request-without-access-request-no-submission",
@@ -65680,7 +65688,7 @@
      "surface": "decision-request"
     }
    ],
-   "notes": "#813, D830. The capability is enabled only in the shared demo composition with the AS (D1122, D1143); the issuance-only deployment, the as-native target, the MAS pilot and the standalone AS do not claim it. Re-quoted against 9f8e8aca. Slice 3b (impl/813-binding at 33a88d93): each payment of a dispatched instance is decided afresh by the PDP, which denies parameter_violation, reserving and claiming nothing, a metered payment whose disclosed parameters do not recompute to its parameter_digest or name another vendor, amount or currency than the request; through the composed stack an admitted instance's payment to a changed account is denied by its own Decision Evidence and nothing is wired. Not recomputing the digest, or not comparing vendor, amount or currency (P3, P4, P5, P5b), fails the decision-point witness; removing the destination check (P1) or the payee comparison (P2) lets the composed payment execute. The end-to-end test was renamed by the owner review (the suppressed permit's reservation stays charged); the mutants named above ran against earlier forms of it whose asserted lines are unchanged. Slice 4 (#816, D877; impl/816-pdp-slice4 at 793d2e85, mutation on impl/816-pdp-track at eeb034e5, the same commits): an admitted instance's payment requiring an action-bound approval is refused action_approval_required without it, and one with no parameter_digest is refused parameter_violation, each reserving and claiming nothing; ignoring the approval requirement (W16a) or removing the committed-destination check (W16b) fails it. D961 (impl/813-proof-runtime at 5a44a14e), the transaction-assurance case: the PDP-side duty of the tier for the payment's class (irreversible_action) is the Exact idempotency claim (runtime#idempotency); single-use consumption, Execution Evidence and outcome reconciliation are PEP-side duties homed on their own rows. An admitted instance's payment presented with no idempotency_key, its parameters and parameter_digest intact, is refused with no permit conditions and nothing claimed, reserved or counted, while the same payment with its key is claimed and charged. Minting a key for an unkeyed request (T7: the refusal `if (!isIdempotencyKey(key)) return deny(\"parameter_violation\")` replaced by a key generated as idem_ plus randomUUID() whenever the presented one is not a key) permits it and fails the refusal assertion, and with the refusal assertions removed fails the zero-counter assertion alone. The denial reason is not pinned: the decision profile names none for a missing key. Every clause of the observation now has a killed assertion. Tested."
+   "notes": "#813, D830. The capability is enabled only in the shared demo composition with the AS (D1122, D1143); the issuance-only deployment, the as-native target, the MAS pilot and the standalone AS do not claim it. Re-quoted against 9f8e8aca. Slice 3b (impl/813-binding at 33a88d93): each payment of a dispatched instance is decided afresh by the PDP, which denies parameter_violation, reserving and claiming nothing, a metered payment whose disclosed parameters do not recompute to its parameter_digest or name another vendor, amount or currency than the request; through the composed stack an admitted instance's payment to a changed account is denied by its own Decision Evidence and nothing is wired. Not recomputing the digest, or not comparing vendor, amount or currency (P3, P4, P5, P5b), fails the decision-point witness; removing the destination check (P1) or the payee comparison (P2) lets the composed payment execute. The end-to-end test was renamed by the owner review (the suppressed permit's reservation stays charged); the mutants named above ran against earlier forms of it whose asserted lines are unchanged. Slice 4 (#816, D877; impl/816-pdp-slice4 at 793d2e85, mutation on impl/816-pdp-track at eeb034e5, the same commits): an admitted instance's payment requiring an action-bound approval is refused approval_required without it, and one with no parameter_digest is refused parameter_violation, each reserving and claiming nothing; ignoring the approval requirement (W16a) or removing the committed-destination check (W16b) fails it. D961 (impl/813-proof-runtime at 5a44a14e), the transaction-assurance case: the PDP-side duty of the tier for the payment's class (irreversible_action) is the Exact idempotency claim (runtime#idempotency); single-use consumption, Execution Evidence and outcome reconciliation are PEP-side duties homed on their own rows. An admitted instance's payment presented with no idempotency_key, its parameters and parameter_digest intact, is refused with no permit conditions and nothing claimed, reserved or counted, while the same payment with its key is claimed and charged. Minting a key for an unkeyed request (T7: the refusal `if (!isIdempotencyKey(key)) return deny(\"parameter_violation\")` replaced by a key generated as idem_ plus randomUUID() whenever the presented one is not a key) permits it and fails the refusal assertion, and with the refusal assertions removed fails the zero-counter assertion alone. The denial reason is not pinned: the decision profile names none for a missing key. Every clause of the observation now has a killed assertion. Tested."
   },
   {
    "id": "template.standing-payment.payee-compared-with-destination",
@@ -73615,7 +73623,7 @@
     },
     {
      "file": "src/services/pdp/test/evaluate.test.ts",
-     "name": "PDP decisions against OpenFGA (@spec authzen) > an approval past approved_until -> deny approval_expired, never action_approval_required (ARAP)",
+     "name": "PDP decisions against OpenFGA (@spec authzen) > an approval past approved_until -> deny approval_expired, never approval_required (ARAP)",
      "level": "endpoint",
      "surface": "decision-request"
     }
@@ -73720,7 +73728,7 @@
     },
     {
      "file": "src/services/pdp/test/evaluate-decision.test.ts",
-     "name": "a valid action-bound approval does not expand authority (@spec runtime#action-approval, runtime#decision) > a valid approval permits once but is not a standing grant: the identical action, decided fresh without it, denies action_approval_required again",
+     "name": "a valid action-bound approval does not expand authority (@spec runtime#action-approval, runtime#decision) > a valid approval permits once but is not a standing grant: the identical action, decided fresh without it, denies approval_required again",
      "level": "endpoint",
      "surface": "decision-request"
     }

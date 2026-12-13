@@ -555,7 +555,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     try {
       const challenged = await agent.client.callTool("send_remittance_email", args);
       expect(challenged.ok).toBe(false);
-      expect(challenged.denial_reason).toBe("action_approval_required");
+      expect(challenged.denial_reason).toBe("approval_required");
       expect(challenged.error).toBe("transaction_authorization_required");
       challenge = challenged.transaction_challenge as string;
       expect(challenge).toBeTruthy();

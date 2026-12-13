@@ -923,7 +923,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     observed: humanAttempt.ok
       ? `${gloss("tool", "send_remittance_email")}(inv-1) executed under the human-approved mission`
       : `${gloss("tool", "send_remittance_email")}(inv-1) pending the per-action approval (Act II shows it through to execution)`,
-    ok: humanAttempt.ok || (humanAttempt.denial_reason ?? humanAttempt.refusal_reason) === "action_approval_required",
+    ok: humanAttempt.ok || (humanAttempt.denial_reason ?? humanAttempt.refusal_reason) === "approval_required",
   });
 
   // ---- 18. Protected event -> containment (AAM Trust Ratchet) ----------------
@@ -1388,7 +1388,7 @@ async function main() {
     decision: "DENY",
     reason: gloss("reason", challengeAttempt.denial_reason ?? challengeAttempt.refusal_reason ?? ""),
     observed: `${gloss("tool", "send_remittance_email")}(inv-1) denied ${challengeAttempt.denial_reason ?? challengeAttempt.refusal_reason ?? ""}; the RS returns a transaction_challenge to present`,
-    ok: !challengeAttempt.ok && (challengeAttempt.denial_reason ?? challengeAttempt.refusal_reason) === "action_approval_required",
+    ok: !challengeAttempt.ok && (challengeAttempt.denial_reason ?? challengeAttempt.refusal_reason) === "approval_required",
   });
   const transactionChallenge = challengeAttempt.transaction_challenge;
   if (!transactionChallenge) throw new Error("expected a transaction_challenge (RS challengeSigner wired)");
