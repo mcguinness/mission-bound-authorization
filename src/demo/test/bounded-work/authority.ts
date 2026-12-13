@@ -1,0 +1,425 @@
+// Local protocol witness. The trusted approver and operator use different
+// credentials. Test-only clock and credentials never enter the shipped AS.
+import { createHash, randomBytes } from 'node:crypto';
+import { type Context, Hono } from 'hono';
+import { generateKeyPair, SignJWT } from 'jose';
+import { listen } from './transport.js';
+
+const random = () => randomBytes(20).toString('base64url');
+const iso = (n: number) => new Date(n * 1000).toISOString();
+const digest = (s: string) => createHash('sha256').update(s).digest('base64url');
+type Entry = {
+  type: string;
+  merchant: string;
+  currency: string;
+  max_minor: number;
+  actions: string[];
+  locations: string[];
+};
+type Intent = {
+  goal: string;
+  target_resources: string[];
+  task_bounds: string[];
+  expires_at: string;
+};
+function canonical(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canonical).join(',')}]`;
+  if (x && typeof x === 'object')
+    return (
+      '{' +
+      Object.keys(x)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${canonical(Reflect.get(x, k))}`)
+        .join(',') +
+      '}'
+    );
+  return JSON.stringify(x);
+}
+type Proposal = {
+  intent?: Intent;
+  until: number;
+  entry: Entry;
+  lifetime: number;
+  challenge: string;
+  description: string;
+  completion: string;
+};
+type RecordData = {
+  intent_hash?: string;
+  id: string;
+  issuer: string;
+  created_at: string;
+  expires_at: string;
+  sub: string;
+  client_id: string;
+  authority_set: Entry[];
+  work_id?: string;
+};
+type Mission = {
+  record: RecordData;
+  deadline: number;
+  decision: { approver: string; work: string; completion: string };
+  end?: { reason: string; terminated_at: string; cause: string; reporter: string };
+};
+type Credential = {
+  mission: Mission;
+  grant: string;
+  entry: Entry;
+  deadline: number;
+  challenge?: string;
+};
+function entry(v: unknown, resource: string): v is Entry {
+  if (!v || typeof v !== 'object') return false;
+  const e = v as Entry;
+  return (
+    Object.keys(e).sort().join(',') === 'actions,currency,locations,max_minor,merchant,type' &&
+    e.type === 'https://pay.example/types/fixed' &&
+    e.merchant === 'shop' &&
+    e.currency === 'USD' &&
+    Number.isSafeInteger(e.max_minor) &&
+    e.max_minor > 0 &&
+    Array.isArray(e.actions) &&
+    e.actions.length === 1 &&
+    e.actions[0] === 'pay' &&
+    Array.isArray(e.locations) &&
+    e.locations.length === 1 &&
+    e.locations[0] === resource
+  );
+}
+function parse(raw: string) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+async function parameters(c: Context) {
+  const form = new URLSearchParams(await c.req.text());
+  if ([...form.keys()].some((k) => form.getAll(k).length !== 1)) return null;
+  return Object.fromEntries(form);
+}
+const auth = (c: Context, name: string) =>
+  c.req.header('authorization') === `Basic ${Buffer.from(`${name}:test`).toString('base64')}`;
+export async function authority(clock: () => number, schema: boolean, profile = false) {
+  const app = new Hono();
+  const { privateKey, publicKey } = await generateKeyPair('EdDSA');
+  const missions = new Map<string, Mission>(),
+    pending = new Map<string, Proposal>(),
+    tokens = new Map<string, Credential>();
+  const audit = new Map<string, string>();
+  const control = { resource: '', mint: true, online: true, opaque: false };
+  const endpoint = await listen(app);
+  const iss = endpoint.url;
+  const anchor = (typ: string, value: unknown) =>
+    `sha-256:${digest(canonical({ typ, iss, value }))}`;
+  function end(m: Mission, cause: string, reporter: string) {
+    if (m.end) return;
+    const expired = clock() >= m.deadline;
+    m.end = {
+      reason: expired ? 'expired' : 'revoked',
+      terminated_at: iso(expired ? m.deadline : clock()),
+      cause: expired ? 'expired' : cause,
+      reporter: expired ? 'clock' : reporter,
+    };
+  }
+  function state(m: Mission) {
+    if (clock() >= m.deadline) end(m, 'expired', 'clock');
+    return m.end ? 'terminated' : 'active';
+  }
+  app.get('/.well-known/oauth-authorization-server', (c) =>
+    c.json({
+      issuer: iss,
+      mission_supported: true,
+      ...(profile
+        ? {
+            mission_binding_profile_supported: true,
+            mission_intent_supported: true,
+            mission_approval_ceremony_supported: true,
+            mission_commitments_supported: true,
+          }
+        : {}),
+      mission_record_endpoint: `${iss}/missions`,
+      pushed_authorization_request_endpoint: `${iss}/par`,
+      authorization_endpoint: `${iss}/authorize`,
+      token_endpoint: `${iss}/token`,
+      introspection_endpoint: `${iss}/introspect`,
+      authorization_details_types_supported: ['https://pay.example/types/fixed'],
+    }),
+  );
+  app.post('/par', async (c) => {
+    if (!auth(c, 'agent')) return c.json({ error: 'invalid_client' }, 401);
+    const p = await parameters(c);
+    if (
+      p?.client_id !== 'agent' ||
+      p.response_type !== 'code' ||
+      p.code_challenge_method !== 'S256' ||
+      !p.code_challenge ||
+      p.resource !== control.resource ||
+      p.intent_token !== undefined ||
+      profile !== (p.mission_intent !== undefined) ||
+      !/^[1-9][0-9]*$/.test(p.mission_expires_in ?? '') ||
+      Number(p.mission_expires_in) > 86400
+    )
+      return c.json({ error: 'invalid_request' }, 400);
+    const a = parse(p.authorization_details ?? '');
+    if (!Array.isArray(a) || a.length !== 1 || !entry(a[0], control.resource))
+      return c.json({ error: 'invalid_authorization_details' }, 400);
+    if (schema && (!p.description || !p.completion || p.work_id !== undefined))
+      return c.json({ error: 'invalid_request' }, 400);
+    const intent = profile ? parse(p.mission_intent)?.intent : undefined;
+    if (
+      profile &&
+      (!intent?.goal ||
+        !Array.isArray(intent.task_bounds) ||
+        !Array.isArray(intent.target_resources) ||
+        !intent.target_resources.includes(control.resource) ||
+        !Number.isFinite(Date.parse(intent.expires_at)) ||
+        Date.parse(intent.expires_at) / 1000 <= clock())
+    )
+      return c.json({ error: 'invalid_request' }, 400);
+    const uri = `urn:ietf:params:oauth:request_uri:${random()}`;
+    pending.set(uri, {
+      ...(profile ? { intent } : {}),
+      until: clock() + 60,
+      entry: a[0],
+      lifetime: Number(p.mission_expires_in),
+      challenge: p.code_challenge,
+      description: schema ? p.description : '',
+      completion: schema ? p.completion : '',
+    });
+    return c.json({ request_uri: uri, expires_in: 60 }, 201);
+  });
+  app.post('/ordinary', async (c) => {
+    if (!auth(c, 'agent')) return c.body(null, 401);
+    const access_token = await new SignJWT({ client_id: 'agent', sub: 'alice' })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
+      .setIssuer(iss)
+      .setAudience(control.resource)
+      .setIssuedAt(clock())
+      .setJti(random())
+      .setExpirationTime(clock() + 60)
+      .sign(privateKey);
+    return c.json({ access_token });
+  });
+  const decisions = new Map<string, { id: string; code: string }>();
+  // Trusted decision surface. The test principal reads the stored disclosure
+  // before approving. Only this principal can resolve a pending request.
+  app.get('/authorize', (c) => {
+    const p = pending.get(c.req.query('request_uri') ?? '');
+    if (!auth(c, schema ? 'manager' : 'alice') || !p) return c.body(null, 403);
+    return c.json({
+      entry: p.entry,
+      lifetime: p.lifetime,
+      intent: p.intent,
+      work: p.description,
+      completion: p.completion,
+    });
+  });
+  app.post('/authorize', async (c) => {
+    const who = schema ? 'manager' : 'alice';
+    if (!auth(c, who)) return c.body(null, 403);
+    const p = await parameters(c),
+      uri = p?.request_uri ?? '',
+      req = pending.get(uri);
+    if (!req || clock() >= req.until || p?.decision !== 'approve')
+      return c.json({ error: 'access_denied' }, 403);
+    const prior = decisions.get(uri);
+    if (prior) return c.json(prior);
+    const id = random(),
+      code = random(),
+      deadline = Math.min(
+        clock() + req.lifetime,
+        req.intent ? Math.floor(Date.parse(req.intent.expires_at) / 1000) : Infinity,
+      );
+    if (deadline <= clock()) return c.json({ error: 'access_denied' }, 403);
+    const subject = { iss, sub: 'alice' };
+    const facts = req.intent
+      ? {
+          intent: req.intent,
+          intent_hash: anchor('mission-intent', req.intent),
+          authority_hash: anchor('mission-authority-set', [req.entry]),
+          approval_event_id: random(),
+          approver: subject,
+          subject,
+          authority_source: { type: 'user_delegated' },
+          approver_authentication: { auth_time: clock(), acr: 'urn:example:interactive' },
+        }
+      : {};
+    const record = {
+      ...facts,
+      id,
+      issuer: iss,
+      client_id: 'agent',
+      sub: 'alice',
+      authority_set: [req.entry],
+      created_at: iso(clock()),
+      expires_at: iso(deadline),
+      ...(schema ? { work_id: random() } : {}),
+    };
+    const mission = {
+      record,
+      deadline,
+      decision: { approver: who, work: req.description, completion: req.completion },
+    };
+    missions.set(id, mission);
+    tokens.set(code, {
+      mission,
+      entry: req.entry,
+      challenge: req.challenge,
+      deadline: Math.min(clock() + 60, deadline),
+      grant: 'authorization_code',
+    });
+    decisions.set(uri, { id, code });
+    return c.json({ id, code });
+  });
+  app.post('/token', async (c) => {
+    if (!auth(c, 'agent')) return c.json({ error: 'invalid_client' }, 401);
+    const p = await parameters(c);
+    if (!p) return c.json({ error: 'invalid_request' }, 400);
+    const exchange = p.grant_type === 'urn:ietf:params:oauth:grant-type:token-exchange';
+    const first = p.grant_type === 'authorization_code';
+    const access = 'urn:ietf:params:oauth:token-type:access_token';
+    if (
+      exchange &&
+      (p.subject_token_type !== access ||
+        (p.requested_token_type && p.requested_token_type !== access) ||
+        p.child_actor ||
+        p.mission_intent)
+    )
+      return c.json({ error: 'invalid_request' }, 400);
+    const k = exchange ? p.subject_token : first ? p.code : p.refresh_token;
+    const src = tokens.get(k ?? '');
+    const invalid = exchange ? 'invalid_request' : 'invalid_grant';
+    if (
+      !src ||
+      src.grant !== (exchange ? access : p.grant_type) ||
+      (first && src.challenge !== digest(p.code_verifier ?? ''))
+    )
+      return c.json({ error: invalid }, 400);
+    if (p.resource !== control.resource) return c.json({ error: 'invalid_target' }, 400);
+    const m = src.mission;
+    if (state(m) !== 'active') {
+      if (first) tokens.delete(k);
+      return c.json({ error: invalid, mission_error: m.end?.reason }, 400);
+    }
+    if (clock() >= src.deadline) return c.json({ error: invalid }, 400);
+    const requested =
+      p.authorization_details === undefined ? [src.entry] : parse(p.authorization_details);
+    if (
+      !Array.isArray(requested) ||
+      requested.length !== 1 ||
+      !entry(requested[0], control.resource) ||
+      requested[0].max_minor > src.entry.max_minor
+    )
+      return c.json({ error: 'invalid_authorization_details' }, 400);
+    const e = requested[0];
+    const ref = { issuer: iss, id: m.record.id };
+    const exp = Math.min(m.deadline, clock() + 60, exchange ? src.deadline : Infinity);
+    const claims = {
+      mission: ref,
+      client_id: 'agent',
+      sub: 'alice',
+      authorization_details: [e],
+      ...(schema ? { work_id: m.record.work_id } : {}),
+    };
+    const jwt = control.opaque
+      ? random()
+      : await new SignJWT(claims)
+          .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
+          .setIssuer(iss)
+          .setAudience(control.resource)
+          .setIssuedAt(clock())
+          .setJti(random())
+          .setExpirationTime(exp)
+          .sign(privateKey);
+    // Nothing asynchronous between the final state check and consumption.
+    if (tokens.get(k) !== src) return c.json({ error: invalid }, 400);
+    if (state(m) !== 'active') return c.json({ error: invalid, mission_error: m.end?.reason }, 400);
+    if (!control.mint || clock() >= Math.min(src.deadline, exp))
+      return c.json({ error: 'temporarily_unavailable' }, 503);
+    const refresh = first ? random() : undefined;
+    if (first) {
+      tokens.delete(k);
+      tokens.set(refresh!, {
+        mission: m,
+        entry: src.entry,
+        deadline: m.deadline,
+        grant: 'refresh_token',
+      });
+    }
+    tokens.set(jwt, { mission: m, entry: e, deadline: exp, grant: access });
+    audit.set(digest(jwt), m.record.id);
+    return c.json({
+      access_token: jwt,
+      token_type: 'Bearer',
+      ...(first && profile
+        ? { mission_intent_hash: m.record.intent_hash, mission_subject: { iss, sub: m.record.sub } }
+        : {}),
+      expires_in: exp - clock(),
+      refresh_token: refresh,
+      issued_token_type: exchange ? access : undefined,
+      mission_id: ref.id,
+      mission_expires_at: m.record.expires_at,
+      authorization_details: [e],
+      work_id: m.record.work_id,
+    });
+  });
+  app.post('/introspect', async (c) => {
+    if (!auth(c, 'rs')) return c.body(null, 401);
+    if (!control.online) return c.body(null, 503);
+    const src = tokens.get((await parameters(c))?.token ?? '');
+    if (
+      src?.grant !== 'urn:ietf:params:oauth:token-type:access_token' ||
+      clock() >= src.deadline ||
+      state(src.mission) !== 'active'
+    )
+      return c.json({ active: false });
+    return c.json({
+      active: true,
+      iss,
+      aud: control.resource,
+      exp: src.deadline,
+      client_id: 'agent',
+      mission: { issuer: iss, id: src.mission.record.id },
+      authorization_details: [src.entry],
+      work_id: src.mission.record.work_id,
+    });
+  });
+  app.get('/audit/:digest', (c) => {
+    if (!auth(c, 'auditor')) return c.body(null, 403);
+    const id = audit.get(c.req.param('digest'));
+    return id ? c.json({ issuer: iss, id }) : c.body(null, 404);
+  });
+  app.get('/missions/:id', (c) => {
+    c.header('Cache-Control', 'no-store');
+    if (c.req.header('authorization') !== 'Bearer record-reader') return c.body(null, 401);
+    const m = missions.get(c.req.param('id'));
+    if (!m) return c.body(null, 404);
+    return c.json({ ...m.record, state: state(m), termination: m.end, decision: m.decision });
+  });
+  app.delete('/missions/:id', (c) => {
+    if (c.req.header('authorization') === 'Bearer record-reader')
+      return c.json({ error: 'insufficient_scope' }, 403);
+    if (!auth(c, 'operator')) return c.body(null, 401);
+    const m = missions.get(c.req.param('id'));
+    if (!m) return c.body(null, 404);
+    end(m, 'terminated', 'operator');
+    return c.body(null, 204);
+  });
+  app.post('/missions/:id/report', async (c) => {
+    const cause = (await parameters(c))?.cause;
+    const reporter = cause === 'withdrawn' ? 'manager' : 'agent';
+    if (
+      !schema ||
+      !cause ||
+      !['withdrawn', 'completed', 'abandoned'].includes(cause) ||
+      !auth(c, reporter)
+    )
+      return c.body(null, 403);
+    const m = missions.get(c.req.param('id'));
+    if (!m) return c.body(null, 404);
+    end(m, cause, reporter);
+    return c.body(null, 204);
+  });
+  return { ...endpoint, publicKey, control };
+}
