@@ -3043,6 +3043,34 @@ export function buildProvider(opts: AdapterOptions): Provider {
     },
   );
 
+  // @spec mission-base#gating, mission-base#lifecycle (#2095): revoking the
+  // lineage ends the Mission `revoked`. oidc-provider emits `grant.revoked`
+  // once it has destroyed a Grant: on the token route when it detects a
+  // replayed code or a presented replaced refresh token, and on the
+  // revocation route when the client revokes a refresh token (RFC 7009).
+  // Only the Mission's own approval grant ends it: a delegation family's
+  // grant is that family's alone, so the grant resolves by `grant_id` and
+  // never as the save-time gate resolves a family grant. A Mission already
+  // terminated keeps its recorded reason. The replay refusal stays the
+  // provider's own `invalid_grant`, which carries no Mission member. Logout
+  // (end_session) also revokes grants and is not a lineage revocation here.
+  (provider as unknown as { on(event: string, listener: (...args: unknown[]) => void): void }).on(
+    "grant.revoked",
+    (ctx: unknown, grantId: unknown) => {
+      const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
+      if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
+      const record = kernel.findByGrant(grantId);
+      if (!record) return;
+      try {
+        if (kernel.observedRecord(record.id)?.state === "terminated") return;
+        kernel.transition(record.id, "revoke");
+      } catch {
+        // A transition that cannot commit leaves the refusal as it is: the
+        // destroyed Grant already refuses every credential of the lineage.
+      }
+    },
+  );
+
   /**
    * @spec mission#issuance-gating (#250): the Missions a response releases a
    * token for. The released `access_token`'s own `mission` claim names one

@@ -86,7 +86,7 @@ async function token(params: Record<string, string>, keys: Keys): Promise<{ stat
 }
 
 /** PAR, approval and the code exchange: an active Mission's code exchange response and its tokens. */
-async function issue(): Promise<{ missionId: string; refreshToken: string; keys: Keys; exchanged: Json }> {
+async function issue(): Promise<{ missionId: string; refreshToken: string; keys: Keys; exchanged: Json; code: string }> {
   const challenge = Buffer.from(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER)),
   ).toString("base64url");
@@ -151,11 +151,35 @@ async function issue(): Promise<{ missionId: string; refreshToken: string; keys:
     refreshToken: exchanged.body.refresh_token as string,
     keys,
     exchanged: exchanged.body,
+    code,
   };
 }
 
 const refresh = (refreshToken: string, keys: Keys) =>
   token({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
+
+const redeemCode = (code: string, keys: Keys) =>
+  token(
+    { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: RESOURCE },
+    keys,
+  );
+
+/** RFC 7009 revocation of a refresh token at the revocation endpoint the AS advertises. */
+async function revokeAtAdvertisedEndpoint(refreshToken: string): Promise<number> {
+  const meta = (await (await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)).json()) as Json;
+  expect(meta.revocation_endpoint).toBe(`${ISSUER}/token/revocation`);
+  const res = await fetch(meta.revocation_endpoint as string, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      token: refreshToken,
+      token_type_hint: "refresh_token",
+      client_assertion: await clientAssertion(),
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    }).toString(),
+  });
+  return res.status;
+}
 
 /**
  * An approval grant's refresh token rotates once 70% of its lifetime has
@@ -345,5 +369,65 @@ describe("a stored lifecycle the AS cannot read is refused without an invented r
       expect(refused.body).not.toHaveProperty("mission_refusal");
       expect(refused.body.access_token).toBeUndefined();
     }
+  });
+});
+
+describe("revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095)", () => {
+  it("a replayed authorization code is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked", async () => {
+    const m = await issue();
+    const replay = await redeemCode(m.code, await newKeys());
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(replay.body.mission_error).toBeUndefined();
+    expect(replay.body.mission_refusal).toBeUndefined();
+    expect(replay.body.access_token).toBeUndefined();
+    expect(as.kernel.get(m.missionId)?.state).toBe("terminated");
+    expect(as.kernel.get(m.missionId)?.termination?.reason).toBe("revoked");
+  });
+
+  it("a replaced refresh token presented again is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked", async () => {
+    const m = await issue();
+    pastSeventyPercent();
+    const rotated = await refresh(m.refreshToken, m.keys);
+    expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+    expect(as.kernel.get(m.missionId)?.state).toBe("active");
+    const replay = await refresh(m.refreshToken, m.keys);
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(replay.body.mission_error).toBeUndefined();
+    expect(replay.body.mission_refusal).toBeUndefined();
+    expect(replay.body.access_token).toBeUndefined();
+    expect(as.kernel.get(m.missionId)?.state).toBe("terminated");
+    expect(as.kernel.get(m.missionId)?.termination?.reason).toBe("revoked");
+  });
+
+  it("a Mission another path already terminated keeps its own reason when its code is replayed or its replaced refresh token is presented again", async () => {
+    const completedByCode = await issue();
+    as.kernel.transition(completedByCode.missionId, "complete");
+    const code = await redeemCode(completedByCode.code, await newKeys());
+    expect(code.status).toBe(400);
+    expect(code.body.error).toBe("invalid_grant");
+    expect(as.kernel.get(completedByCode.missionId)?.termination?.reason).toBe("completed");
+
+    const completedByRefresh = await issue();
+    pastSeventyPercent();
+    const rotated = await refresh(completedByRefresh.refreshToken, completedByRefresh.keys);
+    expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+    as.kernel.transition(completedByRefresh.missionId, "complete");
+    const replay = await refresh(completedByRefresh.refreshToken, completedByRefresh.keys);
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(as.kernel.get(completedByRefresh.missionId)?.termination?.reason).toBe("completed");
+  });
+
+  it("RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked", async () => {
+    const m = await issue();
+    expect(await revokeAtAdvertisedEndpoint(m.refreshToken)).toBe(200);
+    expect(as.kernel.get(m.missionId)?.state).toBe("terminated");
+    expect(as.kernel.get(m.missionId)?.termination?.reason).toBe("revoked");
+    const after = await refresh(m.refreshToken, m.keys);
+    expect(after.status).toBe(400);
+    expect(after.body.error).toBe("invalid_grant");
+    expect(after.body.access_token).toBeUndefined();
   });
 });
