@@ -506,6 +506,7 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
     expect(untyped.status, JSON.stringify(untyped.body)).toBe(200);
     expect(claimsOf(untyped.body.access_token as string).act).toMatchObject({ sub: SUBAGENT });
     const before = derivations(main, missionId);
+    const missions = main.as.kernel.allMissions().length;
     for (const [param, value] of [
       ["mission_intent", JSON.stringify({ intent: { goal: "More", target_resources: [RESOURCE] } })],
       ["creation_request_id", crypto.randomUUID()],
@@ -517,11 +518,13 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
       expect(both.body.error_description, param).toBe("the request selects more than one operation");
     }
     expect(derivations(main, missionId)).toBe(before);
+    expect(main.as.kernel.allMissions().length).toBe(missions);
   });
 
   it("an operation this deployment recognizes but does not serve is refused invalid_request before anything is read or counted", async () => {
     const { missionId, accessToken } = await baseMission(delegationOnly);
     const before = derivations(delegationOnly, missionId);
+    const missions = delegationOnly.as.kernel.allMissions().length;
     const expansion = await narrow(delegationOnly, accessToken, {
       extra: {
         mission_intent: JSON.stringify({ intent: { goal: "More", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
@@ -532,6 +535,7 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
     expectBareRefusal(expansion, 400, "invalid_request", "expansion off");
     expect(expansion.body.error_description).toMatch(/\(expansion\) is not enabled/);
     expect(derivations(delegationOnly, missionId)).toBe(before);
+    expect(delegationOnly.as.kernel.allMissions().length).toBe(missions);
     expect(delegationOnly.as.kernel.get(missionId)?.state).toBe("active");
   });
 

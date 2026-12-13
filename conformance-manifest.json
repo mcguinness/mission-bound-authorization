@@ -118278,8 +118278,22 @@
     "normative": "An exchange selecting several recognized operations, or a recognized one the server does not support, is refused with `invalid_request` and consumes or issues nothing."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > a subject token that verifies as a designation selects the delegated exchange, with or without requested_token_type; with an Expansion parameter too, the request selects more than one operation and is refused invalid_request, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > an operation this deployment recognizes but does not serve is refused invalid_request before anything is read or counted",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. Several operations: a designation subject with an Expansion parameter; a recognized operation not served: Expansion where only delegation is enabled. Each is refused invalid_request with no token, no Mission created and no derivation counted."
   },
   {
    "id": "base.exchange.subject-key-proof",
@@ -118338,8 +118352,16 @@
     "normative": "An exchange requesting a token type other than an access token, or the type an issuer relationship names, is refused with `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > an access-token subject with requested_token_type omitted is a narrowing exchange; one requesting another token type is refused invalid_request",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. An access-token subject requesting an ID Token or a SAML 2.0 assertion is refused invalid_request with no token and nothing counted."
   },
   {
    "id": "base.exchange.no-refresh-token",
@@ -118365,9 +118387,21 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > an access-token subject with requested_token_type omitted is a narrowing exchange; one requesting another token type is refused invalid_request",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: one narrowing exchange response is checked."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; the async-delegation transport's exchange still returns a family refresh token."
   },
   {
    "id": "base.exchange.check-order",
@@ -118393,9 +118427,21 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > issuance gating precedes the token's own validity: an expired token under an ended Mission gets mission_error, the same expired token under an active Mission gets no Mission member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095) > a disabled Subject is refused invalid_grant with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`) and the subset rule's own code; steps 1 to 3 and 5, and the precedence of step 4 over step 5, are not exercised."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_grant` for a request the subset rule refuses); the order of steps 1 to 3 is not exercised."
   },
   {
    "id": "base.exchange.issued-token-bounds",
@@ -118414,8 +118460,22 @@
     "normative": "A token issued by exchange carries the same Mission, meets the subset rule, expires no later than its subject token and is bound to the request's proof-of-possession key."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues a token that expires no later than the presented token, for the Mission the presented token names",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. The issued token carries the subject's mission claim, exactly the requested subset of the subject's entries, cnf.jkt of the request's DPoP proof, and an exp no later than the subject token's."
   },
   {
    "id": "base.carrying-token.recheck",
