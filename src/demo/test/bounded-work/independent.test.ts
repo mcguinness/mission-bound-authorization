@@ -62,8 +62,8 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     target_resources: [rs.url],
     task_bounds: ['One merchant'],
   };
-  const par = (extra = {}) =>
-    wire(meta.pushed_authorization_request_endpoint, basic('agent'), {
+  const par = (extra: Record<string, string> = {}, omit: string[] = []) => {
+    const fields: Record<string, string> = {
       response_type: 'code',
       client_id: 'agent',
       resource: rs.url,
@@ -78,7 +78,10 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
           }
         : {}),
       ...extra,
-    });
+    };
+    for (const name of omit) delete fields[name];
+    return wire(meta.pushed_authorization_request_endpoint, basic('agent'), fields);
+  };
   async function approve(lifetime = 600, limit = 50000) {
     const verifier = randomBytes(32).toString('base64url');
     const { request_uri } = await par({
@@ -127,6 +130,7 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
   return {
     as,
     rs,
+    meta,
     par,
     approve,
     start,
@@ -406,6 +410,44 @@ it('refuses a signed read on a base-only server without falling back to JSON', a
     });
     expect(res.status).toBe(406);
     expect((await f.get(id)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a Mission request without authorization_details with invalid_request', async () => {
+  const f = await setup('local', false);
+  try {
+    const challenge = { code_challenge: digest('verifier') };
+    expect(await f.par(challenge)).toMatchObject({ status: 201 });
+    expect(await f.par(challenge, ['authorization_details'])).toMatchObject({
+      status: 400,
+      error: 'invalid_request',
+    });
+    expect(await f.par({ ...challenge, authorization_details: '[]' })).toMatchObject({
+      status: 400,
+      error: 'invalid_authorization_details',
+    });
+  } finally {
+    await f.close();
+  }
+});
+it('returns the first outcome to a retried approval decision after the request expires', async () => {
+  const f = await setup('local', false);
+  try {
+    const decide = (request_uri: string, decision: string) =>
+      wire(f.meta.authorization_endpoint, basic('alice'), { request_uri, decision });
+    const approved = (await f.par({ code_challenge: digest('one') })).request_uri;
+    const first = await decide(approved, 'approve');
+    expect(first).toMatchObject({ status: 200 });
+    expect(first.code).toBeTruthy();
+    f.advance(61);
+    expect(await decide(approved, 'approve')).toEqual(first);
+    expect((await f.get(first.id)).state).toBe('active');
+    const declined = (await f.par({ code_challenge: digest('two') })).request_uri;
+    const refusal = await decide(declined, 'deny');
+    expect(refusal).toEqual({ status: 403, error: 'access_denied' });
+    expect(await decide(declined, 'deny')).toEqual(refusal);
+    expect(await decide(declined, 'approve')).toEqual(refusal);
   } finally {
     await f.close();
   }

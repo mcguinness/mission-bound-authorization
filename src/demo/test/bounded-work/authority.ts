@@ -160,7 +160,9 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       p.intent_token !== undefined ||
       profile !== (p.mission_intent !== undefined) ||
       !/^[1-9][0-9]*$/.test(p.mission_expires_in ?? '') ||
-      Number(p.mission_expires_in) > 86400
+      Number(p.mission_expires_in) > 86400 ||
+      // No derivation specification: a Mission request needs entries.
+      p.authorization_details === undefined
     )
       return c.json({ error: 'invalid_request' }, 400);
     const a = parse(p.authorization_details ?? '');
@@ -203,7 +205,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       .sign(privateKey);
     return c.json({ access_token });
   });
-  const decisions = new Map<string, { id: string; code: string }>();
+  // The first outcome of each request: a retried delivery receives it again.
+  const decisions = new Map<string, { id: string; code: string } | { error: string }>();
   // Trusted decision surface. The test principal reads the stored disclosure
   // before approving. Only this principal can resolve a pending request.
   app.get('/authorize', (c) => {
@@ -223,17 +226,22 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     const p = await parameters(c),
       uri = p?.request_uri ?? '',
       req = pending.get(uri);
-    if (!req || clock() >= req.until || p?.decision !== 'approve')
-      return c.json({ error: 'access_denied' }, 403);
     const prior = decisions.get(uri);
-    if (prior) return c.json(prior);
+    if (prior) return 'error' in prior ? c.json(prior, 403) : c.json(prior);
+    if (!req || clock() >= req.until) return c.json({ error: 'access_denied' }, 403);
+    const refuse = () => {
+      decisions.set(uri, { error: 'access_denied' });
+      return c.json({ error: 'access_denied' }, 403);
+    };
+    if (p?.decision === 'deny') return refuse();
+    if (p?.decision !== 'approve') return c.json({ error: 'access_denied' }, 403);
     const id = random(),
       code = random(),
       deadline = Math.min(
         clock() + req.lifetime,
         req.intent ? Math.floor(Date.parse(req.intent.expires_at) / 1000) : Infinity,
       );
-    if (deadline <= clock()) return c.json({ error: 'access_denied' }, 403);
+    if (deadline <= clock()) return refuse();
     const subject = { iss, sub: 'alice' };
     const facts = req.intent
       ? {
