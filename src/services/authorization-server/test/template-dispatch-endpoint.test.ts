@@ -28,6 +28,7 @@ import {
   DEV_SERVICE_TOKEN,
   DISPATCH_PROHIBITED_ACTIONS,
   PROGRESSIVE_PROFILE,
+  TOPOLOGY,
 } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
@@ -551,7 +552,7 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
       intent: {
         goal: "reconcile Acme invoices",
         target_resources: [RESOURCE],
-        expires_at: new Date(Date.now() + 60_000).toISOString(), // inside the 300 s lifetime
+        expires_at: new Date(Date.now() + 60_000).toISOString(), // inside the access token lifetime
       },
     });
     const res = await dispatch({ templateId: template_id, intent, dispatchEventId: "evt-exp-clamp" });
@@ -560,7 +561,7 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
     const missionExp = Math.floor(Date.parse(as.kernel.get(body.mission_id as string)?.expires_at as string) / 1000);
     const at = decodeJwt(body.access_token as string) as { iat: number; exp: number };
     expect(at.exp).toBeLessThanOrEqual(missionExp);
-    expect(at.exp - at.iat).toBeLessThan(300);
+    expect(at.exp - at.iat).toBeLessThan(TOPOLOGY.ttls.accessTokenSeconds);
   });
 
   it("param-stripping regression: template_id/mission_intent/dispatch_event_id survive to the handler", async () => {

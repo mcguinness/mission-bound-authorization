@@ -7,14 +7,15 @@
  * returned. A replaced refresh token presented again is reuse, refused
  * `invalid_grant` with neither Mission member. The authorization code
  * exchange that first issues tokens confirms the Intent and the Subject; a
- * refresh carries neither confirmation.
+ * refresh carries neither confirmation. Every JWT access token issued under a
+ * Mission lives less than the 300 s acceptance window.
  *
  * The file runs on a controlled clock (D1091).
  */
 import { type Server } from "node:http";
 import { intentHash, type JsonValue } from "@mission/core";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
-import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
@@ -278,5 +279,24 @@ describe("the code exchange confirms the Intent and the Subject, and a refresh d
     expect(rotated.body.refresh_token).toBeDefined();
     expect(rotated.body).not.toHaveProperty("mission_intent_hash");
     expect(rotated.body).not.toHaveProperty("mission_subject");
+  });
+});
+
+/** The base's acceptance window, in seconds. */
+const ACCEPTANCE_WINDOW_S = 300;
+
+describe("a Mission-bound JWT access token lives less than the acceptance window (@spec mission-base#mission-claim, mission-base#window, #2095)", () => {
+  it("the code exchange's access token and a refresh's each have exp minus iat under 300 s", async () => {
+    const m = await issue();
+    const first = decodeJwt(m.exchanged.access_token as string) as { iat: number; exp: number; mission?: unknown };
+    expect(first.mission).toBeDefined();
+    expect(first.exp - first.iat).toBeGreaterThan(0);
+    expect(first.exp - first.iat).toBeLessThan(ACCEPTANCE_WINDOW_S);
+
+    const refreshed = await refresh(m.refreshToken, m.keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    const next = decodeJwt(refreshed.body.access_token as string) as { iat: number; exp: number; mission?: unknown };
+    expect(next.mission).toBeDefined();
+    expect(next.exp - next.iat).toBeLessThan(ACCEPTANCE_WINDOW_S);
   });
 });
