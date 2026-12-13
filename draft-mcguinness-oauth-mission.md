@@ -6431,16 +6431,36 @@ resolve before interoperating.
 
 \[\[ To be removed from the final specification ]]
 
-- Changes requirements (#2094). Exclude purpose from mapping keys.
-  Show the requested lifetime and both first-response confirmations.
-
-- Changes requirements (#2094). Adopt the Binding Profile, base lifecycle,
-  discovery and first-response confirmations.
-
 -03
 
 **Behavior changes**
 
+- Composition: the binding applies OAuth 2.0 Mission and the Binding
+  Profile's layers, and a rule it restates yields to its source. The
+  base holds the lifecycle, termination reasons, `mission` claim and
+  shared parameters. `mission_bound_authorization_supported` and
+  `mission_bound_authorization_required` become
+  `mission_binding_profile_supported` and `mission_required`. The
+  binding's registrations of these, and of
+  `invalid_mission_intent_evidence`, move to the base, Intent and the
+  Binding Profile (#2094).
+- Refusals: `mission_error` is required for a terminated Mission (was
+  SHOULD) and, even with an unknown value, means stop. A refusal that
+  leaves the Mission running carries `mission_refusal`, with
+  `mission_refused` at refresh and `invalid_request` at Token Exchange.
+  Errors follow the base's precedence first (#2094).
+- Ending: a Mission-gate refusal of a validated authorization code
+  consumes the code and terminates the Mission; revoking the refresh
+  lineage ends the Mission (#2094).
+- Submission: `purpose` is no mapping key; a governed client's
+  `authorization_details` without `mission_expires_in` is refused;
+  Intent's ceiling bounds proposed and derived entries; the first
+  delivery returns `mission_intent_hash` and `mission_subject` (#2094).
+- Projection and resources: Cross-Domain projection omits
+  `authority_hash`. A token without `mission` at a governed operation
+  gets `resource_metadata` and `mission_denial="mission_required"`, and
+  an unknown `mission_denial` value gives no remedy beyond the error
+  code (#2094).
 - Approval: an implied-authority statement the AS holds for an entry
   is rendered with that entry as a disclosure of risk, apart from the
   derived Authority Set (#2046).
