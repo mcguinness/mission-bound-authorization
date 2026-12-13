@@ -406,6 +406,35 @@ describe("a mixed ceiling: each entry is held to its own type's rules, so a vali
     };
   }
 
+  it("explicit refresh preserves the exact approved entry in the response and signed token", async () => {
+    for (const entry of [ENTRY, TENANT_ENTRY]) {
+      const approved = await approveProposal([entry]);
+      expect(approved.record?.authority_set).toEqual([entry]);
+      const keys = await generateKeyPair("ES256", { extractable: true });
+      const initial = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+        grant_type: "authorization_code",
+        code: String(approved.code),
+        redirect_uri: REDIRECT_URI,
+        code_verifier: VERIFIER,
+        resource: SAAS_RESOURCE,
+      });
+      expect(initial.status).toBe(200);
+      const refresh = (requested: unknown[]) => tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+        grant_type: "refresh_token",
+        refresh_token: String(initial.body.refresh_token),
+        authorization_details: JSON.stringify(requested),
+      });
+      const other = { ...entry, tenant_id: "other" };
+      const refused = await refresh([entry, other]);
+      expect(refused.body.error).toBe("invalid_authorization_details");
+      expect(refused.body.access_token).toBeUndefined();
+      const result = await refresh([entry]);
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      expect(result.body.authorization_details).toEqual(approved.record?.authority_set);
+      expect(decodeJwt(String(result.body.access_token)).authorization_details).toEqual(approved.record?.authority_set);
+    }
+  });
+
   it("an ordinary mission_resource_access read is approved and committed as proposed, beside the type's ceiling entry carrying tenant_id (@spec mission#proposal-derivation, mission#other-types)", async () => {
     const approved = await approveProposal([VENDOR_READ]);
     expect(approved.refusal).toBeUndefined();

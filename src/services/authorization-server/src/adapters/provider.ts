@@ -62,7 +62,6 @@ import {
   delegatedRoutingRefusal,
   earlyScopeRefusal,
   entryOverlapsResource,
-  isSubsetSetUnderIgnoringCapabilitySources,
   type MissionAccessProfile,
   projectScope,
   readMissionAccessProfile,
@@ -554,10 +553,9 @@ import {
 import {
   type EffectiveAuthoritySource,
   isSubsetSet,
-  issuedWhole,
   type OriginProjection,
   projectRarThroughMission,
-  projectThroughEffective,
+  requestedGrantEntries,
   SourceUnavailableError,
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
@@ -2109,13 +2107,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // @spec resource-access#qualified-narrowing (#1377, D1025): within the
     // grant under the declared `narrowing`, and only by equality where it is
     // not permitted for the pair.
-    if (
-      !isSubsetSetUnderIgnoringCapabilitySources(opts.kernel.narrowingDeclaration(), requested, granted) ||
-      !issuedWhole(requested, granted)
-    ) {
+    const issued = requestedGrantEntries(opts.kernel.narrowingDeclaration(), requested, granted);
+    if (!issued) {
       throw new InvalidAuthorizationDetails("requested authorization_details are not within the authority of the grant");
     }
-    return projectThroughEffective(requested, granted);
+    return issued;
   }
 
   /**

@@ -10,6 +10,8 @@
  * Pure, in-memory, no network.
  */
 
+import { NARROWING_UNDECLARED } from "@mission/core";
+import { requestedGrantEntries } from "../src/kernel/derive.js";
 import { generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
 import { assertWithinSourceCeiling } from "../src/kernel/authority-source.js";
@@ -71,6 +73,22 @@ function refusal(run: () => unknown): string | undefined {
 }
 
 describe("derivation holds each ceiling and proposal entry to its own type's rules (#2019 review; @spec mission#other-types, mission#proposal-derivation)", () => {
+  it("an equality-only refresh preserves issuer bindings and rejects conflicting bindings", () => {
+    const candidate: AuthorityEntry = { ...READ, resource_match: "exact" };
+    const binding = {
+      action: "res.read",
+      tool_id: "ledger",
+      operation_ref: "read",
+      source_uri: "https://r.example/catalog",
+      source_digest: "sha-256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    };
+    const grant = { ...candidate, capability_sources: [binding] };
+    expect(requestedGrantEntries(NARROWING_UNDECLARED, [candidate], [grant])).toEqual([grant]);
+    const changed = { ...candidate, capability_sources: [{ ...binding, tool_id: "other" }] };
+    expect(requestedGrantEntries(NARROWING_UNDECLARED, [changed], [grant])).toBeUndefined();
+    expect(requestedGrantEntries(NARROWING_UNDECLARED, [READ], [grant])).toBeUndefined();
+  });
+
   it("a mission_resource_access proposal derives under the built-in rules beside a deployment-defined ceiling entry carrying a member of its own", () => {
     const narrower: AuthorityEntry = { ...READ, actions: ["res.read"] };
     expect(derive([READ, TENANT], [narrower])).toEqual([narrower]);

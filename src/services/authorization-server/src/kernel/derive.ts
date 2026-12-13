@@ -1267,6 +1267,38 @@ export function issuedWhole(
 }
 
 /**
+ * @spec mission#subset, mission#refresh-tokens (#2019, D1341): an
+ * equality-only request selects the effective entry intact. Rebuilding it
+ * through the built-in intersection would normalize explicit defaults or
+ * lose fields of another type. Only the issuer can supply missing bindings.
+ */
+export function requestedGrantEntries(
+  declaration: NarrowingDeclaration,
+  requested: readonly AuthorityEntry[],
+  granted: readonly AuthorityEntry[],
+): AuthorityEntry[] | undefined {
+  const result = new Map<string, AuthorityEntry>();
+  for (const entry of requested) {
+    if (!narrowingPermits(declaration, entry, entry)) {
+      const matches = granted.filter((grant) => {
+        if (entry.capability_sources !== undefined) return entriesEqual(entry, grant);
+        const { capability_sources: _bindings, ...authority } = grant;
+        return entriesEqual(entry, authority);
+      });
+      if (!matches.length) return undefined;
+      for (const grant of matches) result.set(JSON.stringify(grant), grant);
+      continue;
+    }
+    const allowed = granted.filter((grant) => narrowingPermits(declaration, entry, grant));
+    const fragments = projectThroughEffective([entry], allowed);
+    if (!isSubsetSetIgnoringCapabilitySources([entry], allowed) ||
+        !isSubsetSetIgnoringCapabilitySources([entry], fragments)) return undefined;
+    for (const fragment of fragments) result.set(JSON.stringify(fragment), fragment);
+  }
+  return [...result.values()];
+}
+
+/**
  * One projected fragment and the ORIGINS it was derived from: the origin of
  * every effective entry whose intersection with a candidate produced these
  * exact fragment bytes (de-duplication folds such pairings into one fragment,
