@@ -39,8 +39,8 @@
     "content_sha256": "d7965c2ede61672d610ded5498b6afe3c57a6d9230a903e51713d765e79975cf"
    },
    "draft-mcguinness-oauth-mission-cross-domain.md": {
-    "revision": "0a79288a38271801599e9d9966acd6f353d9e44d",
-    "content_sha256": "f2e7cfd7f5e7d58e398dd145e8d5170a20c023609d5dd04c11c9d7928b616809"
+    "revision": "772f8894e391354c6ecc84a1cb7e4820cf9919a5",
+    "content_sha256": "27d0c344e60bb876962b11b1761da1954fd14d3e96769fc9b3df357cb6f810d6"
    },
    "draft-mcguinness-oauth-mission-continuation.md": {
     "revision": "0a79288a38271801599e9d9966acd6f353d9e44d",
@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "2c3aebdc32a04b8e6c21b0e02711f801e95facf0",
-    "content_sha256": "5ee7f00d046239e10dc5590a85d1e895afc999d0d06aa7ef58da553a961d5ff0"
+    "revision": "772f8894e391354c6ecc84a1cb7e4820cf9919a5",
+    "content_sha256": "5bb9c923a73763608a0bade04ba9dc57bfd5bc241ab454cc0e02678adbcabd0a"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -111,8 +111,8 @@
     "content_sha256": "deac6430d37a6f3d0bf6b8f565ef12ac7af1df6113c2a0bfa1593fde0a4f43f3"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "2c3aebdc32a04b8e6c21b0e02711f801e95facf0",
-    "content_sha256": "7c34db4149f47280af48649513b01f4087945640395454279ff41b3ded0f855a"
+    "revision": "772f8894e391354c6ecc84a1cb7e4820cf9919a5",
+    "content_sha256": "f6163dc0eb7f77f062ab5a3f0fd2a56731dbbabe79d6c775f820d429dc6ac177"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "2c3aebdc32a04b8e6c21b0e02711f801e95facf0",
@@ -143,12 +143,12 @@
     "content_sha256": "179ad40762c04961fecb4ca26e1128d6a17e9ee870abb3984f97342936246418"
    },
    "draft-mcguinness-oauth-mission-approval.md": {
-    "revision": "2c3aebdc32a04b8e6c21b0e02711f801e95facf0",
-    "content_sha256": "171fd8dcff8f80e6f22d8550b0ea0bfd0abc1bdfa33c94e99f6ed5bf7ba2e1a8"
+    "revision": "772f8894e391354c6ecc84a1cb7e4820cf9919a5",
+    "content_sha256": "c16bafef018fd031fead1f04712c490e16c9bb75f6970b8237b3774e205b4036"
    },
    "draft-mcguinness-oauth-mission-device-authorization.md": {
-    "revision": "2c3aebdc32a04b8e6c21b0e02711f801e95facf0",
-    "content_sha256": "22010780106eed33153fbd7c5ef249276368efcbed9b6345debf56a74a5b4735"
+    "revision": "772f8894e391354c6ecc84a1cb7e4820cf9919a5",
+    "content_sha256": "9178d1a11aeeb96ed152e85d90fcd60548e41ac26720eaaf3694c7cd3bfa1730"
    },
    "draft-mcguinness-mission-discovery.md": {
     "revision": "1c6c3a3af40acf3df68c68969ab72c7134b8aee9",

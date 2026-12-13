@@ -28,6 +28,11 @@ this matrix and the `@spec` tags to the affected code and tests.
 
 | Spec | Pinned version | Component | Surfaces (`@spec` doc key) | Tests |
 |---|---|---|---|---|
+| `draft-mcguinness-oauth-mission-approval` | `772f8894e` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-approval`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
+| `draft-mcguinness-oauth-mission-child-delegation` | `772f8894e` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-child-delegation`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
+| `draft-mcguinness-oauth-mission-cross-domain` | `772f8894e` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-cross-domain`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
+| `draft-mcguinness-oauth-mission-device-authorization` | `772f8894e` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-device-authorization`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
+| `draft-mcguinness-oauth-mission` | `772f8894e` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
 | `draft-mcguinness-mission-authority-server` | `444644c81` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-authority-server`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
 | `draft-mcguinness-oauth-mission-status` | `444644c81` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-status`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
 | `draft-mcguinness-oauth-mission-continuation` | `0a79288a3` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-continuation`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
