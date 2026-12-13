@@ -749,7 +749,9 @@ because the Mission is in a state another specification registers or
 because of a condition of the Mission as a whole that another
 specification defines, such as an exhausted budget, it refuses at
 refresh with the error code `mission_refused` and at Token Exchange
-with `invalid_request` ({{Section 2.2.2 of RFC8693}}). Except for a
+with `invalid_request` ({{Section 2.2.2 of RFC8693}}). A specification
+that defines an issuer relationship ({{other-issuers}}) can name
+another error code for such a refusal at its own exchange. Except for a
 first issuance through an authorization code, the authorization
 server MUST add this member in place of `mission_error`:
 
