@@ -191,6 +191,39 @@ describe("an action approval binds the qualified Mission identity (@spec authzen
     expect(d.context.next_action).toBe("none");
   });
 
+  it("a signed approval whose completion is still in the future cannot satisfy the gate", async () => {
+    const approval = await ars.approve({
+      ...unsignedApproval(),
+      approved_at: new Date(CLOCK_MS + 86_400_000).toISOString(),
+      approved_until: new Date(CLOCK_MS + 86_500_000).toISOString(),
+    }, bound);
+    const d = await evaluate(request(bound, "125.00", approval), gated(view));
+    expect(d.decision).toBe(false);
+    expect(d.context.denial_reason).toBe("approval_unverifiable");
+    expect(d.context.next_action).toBe("none");
+    expect(d.context.access_request).toBeUndefined();
+  });
+
+  it("expired signed state requires a verifiable binding before offering a replacement approval", async () => {
+    const claims = { ...unsignedApproval(), exp: Math.floor(CLOCK_MS / 1000) - 1 };
+    const expired = await ars.approve(claims, bound);
+    const validBinding = await evaluate(request(bound, "125.00", expired), gated(view));
+    expect(validBinding.decision).toBe(false);
+    expect(validBinding.context.denial_reason).toBe("approval_expired");
+    expect(validBinding.context.next_action).toBe("request");
+    for (const approval of [
+      await ars.approve(claims, undefined),
+      { ...expired, id: "another-approval" },
+      await ars.approve({ ...claims, approved_at: "invalid" }, bound),
+    ]) {
+      const d = await evaluate(request(bound, "125.00", approval), gated(view));
+      expect(d.decision).toBe(false);
+      expect(d.context.denial_reason).toBe("approval_unverifiable");
+      expect(d.context.next_action).toBe("none");
+      expect(d.context.access_request).toBeUndefined();
+    }
+  });
+
   it("an approval presented with no state at all does not satisfy the gate: approval_unverifiable", async () => {
     const d = await evaluate(request(bound, "125.00", unsignedApproval()), gated(view));
     expect(d.decision).toBe(false);

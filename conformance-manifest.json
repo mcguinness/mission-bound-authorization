@@ -46311,6 +46311,12 @@
    "coverage": "tested",
    "tests": [
     {
+     "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
+     "name": "an action approval binds the qualified Mission identity (@spec authzen#context-approval, #2067) > a signed approval whose completion is still in the future cannot satisfy the gate",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
      "file": "src/services/access-request/test/reevaluate.test.ts",
      "name": "M6 ARAP reevaluate (scenario 5) > rejects an approval bound to a different parameter_digest",
      "level": "endpoint",
@@ -46489,6 +46495,12 @@
    "level": "unit",
    "coverage": "tested",
    "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
+     "name": "an action approval binds the qualified Mission identity (@spec authzen#context-approval, #2067) > expired signed state requires a verifiable binding before offering a replacement approval",
+     "level": "unit",
+     "surface": "decision-request"
+    },
     {
      "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
      "name": "an action approval binds the qualified Mission identity (@spec authzen#context-approval, #2067) > a correctly bound approval satisfies the approval gate (positive control)",
@@ -48076,6 +48088,18 @@
    "level": "unit",
    "coverage": "tested",
    "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
+     "name": "an action approval binds the qualified Mission identity (@spec authzen#context-approval, #2067) > a signed approval whose completion is still in the future cannot satisfy the gate",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
+     "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
+     "name": "an action approval binds the qualified Mission identity (@spec authzen#context-approval, #2067) > expired signed state requires a verifiable binding before offering a replacement approval",
+     "level": "unit",
+     "surface": "decision-request"
+    },
     {
      "file": "src/services/pdp/test/evaluate-approval-mission-binding.test.ts",
      "name": "a replacement approval request on an out_of_scope or approval_expired denial (@spec authzen#requestable-denials, #2067, D1328) > an approval_unverifiable denial is never requestable: no access_request and next_action none, where approval policy is requestable",
