@@ -246,8 +246,10 @@ when a returned value differs from the value it expects.
 
 A direct approval uses the ceremony for that instance. A standing
 activation applies the activation requirements of
-{{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}. The exact Intent must fit the disclosed
-class. The instance carries its own approval event and commitments.
+{{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}. Under this profile the disclosed class
+includes the Intent, so the activation check that the instance fits
+the class also covers its exact Intent. The instance carries its own
+approval event and commitments.
 An uncovered template, device or deferred path precludes the profile
 declaration even when the authorization-code path conforms. Each composed document's
 error responses, security considerations, and privacy considerations
@@ -303,7 +305,7 @@ citations each received.
 |---|---|
 | Resource Server Enforcement (16) | Base, "Resource Server Enforcement" and "Challenge Attributes", in part: `mission_denial` defines only `mission_required` here, and Mission-Bound Authorization's values, `insufficient_user_authentication`, and the rule against inferring the approved agent from `client_id` are not composed |
 | Integrity Anchors (15) | Anchors, "Anchors"; Commitments, "The Authority Commitment"; Intent, "The Intent Anchor" |
-| Mission Approval (13) | Base, "Approval and Creation"; Approval Ceremony. Activation requires a verified earlier ceremony |
+| Mission Approval (13) | Base, "Approval and Creation"; Approval Ceremony, in part: the Ceremony states the checks an activation under a standing approval makes, and standing consent management, including the record of an activated instance, is not composed |
 | Mission Authority (13) | Base, "Approval and Creation"; Intent, "The Intent Ceiling" |
 | Mission Termination (13) | Base, "Lifecycle" and "The Mission Record", in part: termination when the Subject is deprovisioned is not composed |
 | Principals and Approval Basis (12) | Approval Ceremony, "Principals" and "The Recorded Approval", in part: the Ceremony records a lighter `approver`, and `approval_basis` with its `consent_principal` is not composed |
