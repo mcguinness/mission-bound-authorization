@@ -17,7 +17,7 @@ Rules:
 - The AS stores the ARS task handle and the validated terminal approval;
   only the AS issues credentials. Approval completion never directly
   executes an action.
-- An AROP approval never satisfies `action_approval_required` implicitly:
+- An AROP approval never satisfies `approval_required` implicitly:
   the parameter-bound approval is passed explicitly as `context.approval`
   and the PDP validates it.
 - Governance: a mission whose authority contains writes or irreversible

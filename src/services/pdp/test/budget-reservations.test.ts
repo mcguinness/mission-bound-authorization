@@ -2863,7 +2863,7 @@ describe("PDP exact budget reservations, slice 4 (@spec metering#settlement-cont
       const v = view("msn_a", binding("msn_a"));
       expectDenied(
         await evaluate(request(c, { amount: "100.00" }), options(claims, c, v, { requiresActionApproval: () => true })),
-        "action_approval_required",
+        "approval_required",
       );
       expectDenied(await evaluate(request(c, { amount: "100.00", digest: null }), options(claims, c, v)), "parameter_violation");
       claims.close();
