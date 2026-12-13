@@ -20,7 +20,13 @@ import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJW
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
-import { asTokenSigningKeyPair, resignWith } from "./subject-possession.helper.js";
+import {
+  asTokenSigningKeyPair,
+  BARE_REFUSAL_MEMBERS,
+  INVALID_SUBJECT_TOKENS,
+  resignWith,
+  type SubjectTokenCase,
+} from "./subject-possession.helper.js";
 
 /**
  * The controlled clock every component here reads, installed before any
@@ -571,6 +577,243 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
     }
     expect(derivations(main, missionId)).toBe(before);
     expect(main.as.kernel.allMissions().length).toBe(missions);
+  });
+});
+
+/** Remove `actions` of RESOURCE from the Mission's effective set (a containment event). */
+const contain = (h: Harness, missionId: string, actions: string[]) =>
+  h.as.kernel.contain(missionId, {
+    event: { type: "tainted_read", source: "https://siem.example/detections", observed_at: new Date().toISOString(), event_id: crypto.randomUUID() },
+    remove: [{ resource: RESOURCE, actions }],
+  });
+
+/** The presented token's entries that carry `action`. */
+const entriesWith = (jwt: string, action: string) =>
+  (claimsOf(jwt).authorization_details as Body[]).filter((e) => (e.actions as string[]).includes(action));
+
+/** Every action the token carries, sorted. */
+const actionsOf = (jwt: string) =>
+  (claimsOf(jwt).authorization_details as Body[]).flatMap((e) => e.actions as string[]).sort();
+
+/**
+ * @spec mission-base#subset, mission#self-exchange rule 2 (#2095): the bound is
+ * the subject token's own authority, as the Mission's current effective set
+ * narrows it, so a chain of exchanges only narrows.
+ */
+describe("the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095)", () => {
+  /** A Mission access token and a narrower token issued from it: invoice.read only. */
+  async function narrower(): Promise<{ missionId: string; accessToken: string; narrowerToken: string }> {
+    const { missionId, accessToken } = await baseMission(main);
+    const reply = await narrow(main, accessToken, { details: entriesWith(accessToken, "payments:invoice.read") });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    const narrowerToken = reply.body.access_token as string;
+    expect(actionsOf(narrowerToken)).toEqual(["payments:invoice.read"]);
+    return { missionId, accessToken, narrowerToken };
+  }
+
+  it("confines an absent request to the presented token's authority, never the Mission's", async () => {
+    const { narrowerToken } = await narrower();
+    const reply = await narrow(main, narrowerToken);
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    expect(actionsOf(reply.body.access_token as string)).toEqual(["payments:invoice.read"]);
+    expect(reply.body.authorization_details).toEqual(claimsOf(narrowerToken).authorization_details);
+  });
+
+  it("refuses a request beyond the presented token's authority, though the Mission allows it, counting nothing", async () => {
+    const { missionId, accessToken, narrowerToken } = await narrower();
+    const before = derivations(main, missionId);
+    const full = claimsOf(accessToken).authorization_details as Body[];
+    const reply = await narrow(main, narrowerToken, { details: full });
+    expectBareRefusal(reply, 400, "invalid_authorization_details", "beyond the presented token");
+    expect(reply.body.error_description).toMatch(/exceed the presented token's authority/);
+    expect(derivations(main, missionId)).toBe(before);
+  });
+
+  it("permits a request within the presented token's authority", async () => {
+    const { narrowerToken } = await narrower();
+    const reply = await narrow(main, narrowerToken, { details: claimsOf(narrowerToken).authorization_details as Body[] });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    expect(actionsOf(reply.body.access_token as string)).toEqual(["payments:invoice.read"]);
+  });
+
+  it("narrows an absent request by the Mission's current effective set: a partly contained authority issues the rest, a wholly contained one is refused invalid_grant with neither Mission member and no Retry-After", async () => {
+    const { missionId, accessToken, narrowerToken } = await narrower();
+    contain(main, missionId, ["payments:invoice.read"]);
+    // The Mission's effective set is not empty: remittance.send remains.
+    const partly = await narrow(main, accessToken);
+    expect(partly.status, JSON.stringify(partly.body)).toBe(200);
+    expect(actionsOf(partly.body.access_token as string)).toEqual(["payments:remittance.send"]);
+
+    const before = derivations(main, missionId);
+    const wholly = await narrow(main, narrowerToken);
+    expectBareRefusal(wholly, 400, "invalid_grant", "wholly contained");
+    expect(wholly.body.error_description).toMatch(/no longer within the Mission's effective authority/);
+    expect(wholly.headers.get("retry-after")).toBeNull();
+    expect(derivations(main, missionId)).toBe(before);
+  });
+
+  it("refuses a request naming a contained capability the presented token still carries: invalid_authorization_details as exceeding the Mission authority, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    contain(main, missionId, ["payments:remittance.send"]);
+    const before = derivations(main, missionId);
+    const reply = await narrow(main, accessToken, { details: entriesWith(accessToken, "payments:remittance.send") });
+    expectBareRefusal(reply, 400, "invalid_authorization_details", "contained capability");
+    expect(reply.body.error_description).toMatch(/exceed the Mission authority/);
+    expect(derivations(main, missionId)).toBe(before);
+  });
+});
+
+/** The narrowing exchange's own subject_token cases beyond the shared possession check's. */
+const NARROWING_SUBJECT_TOKENS: readonly SubjectTokenCase[] = [
+  ...INVALID_SUBJECT_TOKENS,
+  [
+    "a subject_token issued to another client",
+    (token, key) => resignWith(token, key, (c) => { c.client_id = SUBAGENT; }),
+    "not issued to the requesting client",
+  ],
+  [
+    "a subject_token without readable authorization_details",
+    (token, key) => resignWith(token, key, (c) => delete c.authorization_details),
+    "no readable authorization_details",
+  ],
+];
+
+/**
+ * @spec mission-base#exchange steps 1 to 3 (#2095, RFC 8693 Section 2.2.2): an
+ * unverifiable or unacceptable subject token, or one the client does not
+ * hold, is refused invalid_request with no Mission member, before any Mission
+ * state is read or counted.
+ */
+describe("invalid or unacceptable subject tokens at the narrowing exchange (@spec mission-base#exchange, RFC 8693 Section 2.2.2, #2095)", () => {
+  it.each(NARROWING_SUBJECT_TOKENS)(
+    "refuses %s with invalid_request, no Mission diagnostic and no count",
+    async (_name, make, description) => {
+      const { missionId, accessToken } = await baseMission(main);
+      const before = derivations(main, missionId);
+      const reply = await narrow(main, await make(accessToken, asTokenKey));
+      expect(reply.status, JSON.stringify(reply.body)).toBe(400);
+      expect(reply.body.error).toBe("invalid_request");
+      expect(reply.body.error_description).toContain(description);
+      expect(Object.keys(reply.body).sort()).toEqual([...BARE_REFUSAL_MEMBERS]);
+      expect(derivations(main, missionId)).toBe(before);
+    },
+  );
+
+  it("refuses a proof of possession under a key other than the subject token's: invalid_request, no token, no count; under the token's own key the same request is issued", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    const other = await generateKeyPair("ES256", { extractable: true });
+    const reply = await narrow(main, accessToken, { keys: other });
+    expectBareRefusal(reply, 400, "invalid_request", "another key");
+    expect(reply.body.error_description).toMatch(/does not match the subject_token confirmation key/);
+    expect(derivations(main, missionId)).toBe(before);
+    expect((await narrow(main, accessToken)).status).toBe(200);
+  });
+
+  it("refuses an invalid DPoP proof invalid_dpop_proof before the subject token is read, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    const keys = dpop.get("ap-agent") as Keys;
+    const send = async (subjectToken: string, extra: Record<string, unknown>) =>
+      fetch(`${main.issuer}/token`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          dpop: await proof(main, keys, { htu: `${main.issuer}/not-the-token-endpoint`, ...extra }),
+        },
+        body: new URLSearchParams({
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: subjectToken,
+          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+          client_assertion: await assertion(main, "ap-agent"),
+          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        }).toString(),
+      });
+    // The Mission access token, and a subject token that is no token at all:
+    // the proof answers first either way.
+    for (const subjectToken of [accessToken, "not-a-token"]) {
+      let res = await send(subjectToken, {});
+      const nonce = res.headers.get("dpop-nonce");
+      if (res.status === 400 && nonce) res = await send(subjectToken, { nonce });
+      const body = (await res.json()) as Body;
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(body.error).toBe("invalid_dpop_proof");
+      expect(body).not.toHaveProperty("mission_error");
+      expect(body).not.toHaveProperty("mission_refusal");
+      expect(body).not.toHaveProperty("access_token");
+    }
+    expect(derivations(main, missionId)).toBe(before);
+  });
+
+  it("is open only to the Mission's approved agent: a token naming a Mission whose record names another client is refused invalid_request", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    main.as.kernel.db.prepare("UPDATE missions SET client_id = ? WHERE id = ?").run("another-approved-agent", missionId);
+    const before = derivations(main, missionId);
+    const reply = await narrow(main, accessToken);
+    expectBareRefusal(reply, 400, "invalid_request", "approved agent");
+    expect(reply.body.error_description).toContain("approved agent");
+    expect(derivations(main, missionId)).toBe(before);
+  });
+});
+
+/**
+ * @spec mission-base#exchange step 4, mission#issuance-gating (#2095, #1179):
+ * issuance gating after possession, with the Mission member its refusal carries.
+ */
+describe("the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095)", () => {
+  it.each([
+    ["suspend", "mission_refusal", "suspended", /is suspended/],
+    ["revoke", "mission_error", "revoked", /is terminated/],
+  ] as const)(
+    "a Mission after %s is refused invalid_request with its Mission member, no token and no count; a proof under another key is refused at possession first, with no member",
+    async (operation, member, value, description) => {
+      const { missionId, accessToken } = await baseMission(main);
+      main.as.kernel.transition(missionId, operation);
+      const before = derivations(main, missionId);
+      const reply = await narrow(main, accessToken);
+      expect(reply.status, JSON.stringify(reply.body)).toBe(400);
+      expect(reply.body.error).toBe("invalid_request");
+      expect(reply.body[member]).toBe(value);
+      // A suspended Mission continues: no mission_error. A revoked one has ended: no mission_refusal.
+      expect(reply.body).not.toHaveProperty(member === "mission_error" ? "mission_refusal" : "mission_error");
+      expect(reply.body.error_description).toMatch(description);
+      expect(reply.body).not.toHaveProperty("access_token");
+      const otherKey = await narrow(main, accessToken, { keys: await generateKeyPair("ES256", { extractable: true }) });
+      expectBareRefusal(otherKey, 400, "invalid_request", `${operation}, another key`);
+      expect(otherKey.body.error_description).toMatch(/does not match the subject_token confirmation key/);
+      expect(derivations(main, missionId)).toBe(before);
+    },
+  );
+
+  it("a Mission at its derivation limit is refused invalid_request with mission_refusal derivations_exhausted, a limit and not a lifecycle refusal, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const count = derivations(main, missionId) as number;
+    main.as.kernel.db.prepare("UPDATE missions SET derivation_limit = ? WHERE id = ?").run(count, missionId);
+    const reply = await narrow(main, accessToken);
+    expect(reply.status, JSON.stringify(reply.body)).toBe(400);
+    expect(reply.body.error).toBe("invalid_request");
+    expect(reply.body.mission_refusal).toBe("derivations_exhausted");
+    expect(reply.body).not.toHaveProperty("mission_error");
+    expect(reply.body).not.toHaveProperty("access_token");
+    expect(main.as.kernel.get(missionId)?.state).toBe("active");
+    expect(derivations(main, missionId)).toBe(count);
+  });
+
+  it("issues a token that expires no later than the Mission: on a 60 s Mission, exp is at most floor(expires_at) and in the future", async () => {
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    const { missionId, accessToken } = await baseMission(main, expiresAt);
+    // The Mission's expiry moves 30 s earlier than the presented token's, so
+    // the Mission, not the token, is the binding bound.
+    const earlier = new Date(Date.now() + 30_000).toISOString();
+    main.as.kernel.db.prepare("UPDATE missions SET expires_at = ? WHERE id = ?").run(earlier, missionId);
+    expect(claimsOf(accessToken).exp as number).toBeGreaterThan(Math.floor(Date.parse(earlier) / 1000));
+    const reply = await narrow(main, accessToken);
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    const exp = claimsOf(reply.body.access_token as string).exp as number;
+    expect(exp).toBeLessThanOrEqual(Math.floor(Date.parse(main.as.kernel.get(missionId)?.expires_at as string) / 1000));
+    expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
 });
 
