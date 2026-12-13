@@ -607,7 +607,7 @@ it('ends a Mission when its client revokes the refresh token and not when it rev
     await f.close();
   }
 });
-it('challenges each resource refusal with the error code and metadata location the base assigns', async () => {
+it('challenges each resource refusal with the error code the base assigns and the metadata location', async () => {
   for (const mode of ['local', 'introspect'] as const) {
     const f = await setup(mode, false);
     try {
