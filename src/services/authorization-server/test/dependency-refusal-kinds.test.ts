@@ -426,4 +426,14 @@ describe("a dependency refusal at the token endpoint is answered by its kind, ke
     expect(again.status, JSON.stringify(again.body)).toBe(200);
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
+
+  it("keeps the code only for the dependency refusal: a device code refused invalid_grant with neither Mission member for another cause, its provider grant gone, is spent", async () => {
+    await observe(SHIPPED);
+    const s = await approvedDeviceSession();
+    const grantId = as.kernel.get(s.missionId)?.grant_id as string;
+    await as.provider.Grant.adapter.destroy(grantId);
+    const refused = await poll(s.deviceCode, await newKeys());
+    expectBare(refused, 400, "invalid_grant", "grant gone");
+    expect((await storedDeviceCode(s.deviceCode)).consumed).toEqual(expect.any(Number));
+  });
 });
