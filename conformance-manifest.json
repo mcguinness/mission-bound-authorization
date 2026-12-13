@@ -25247,7 +25247,7 @@
    "id": "status.conformance.suspend-with-resume",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "lifecycle-operations",
-   "text": "An AS that offers `suspend` MUST also offer `resume`.",
+   "text": "An AS that offers `suspend` MUST also offer `resume`. Authorize them independently.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -25258,12 +25258,25 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "An AS that offers `suspend` MUST also offer `resume`."
+    "normative": "an AS whose Lifecycle endpoint serves `suspend` also serves `resume`, and authorizes each separately: a client authorized for one alone is refused the other as an unknown Mission is refused"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-suspend-resume-class.test.ts",
+     "name": "a Lifecycle deployment that serves suspend serves resume, without widening who may perform either (@spec status#conformance, #1724 C8) > in every assembly, suspend is served only together with resume",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-suspend-resume-class.test.ts",
+     "name": "a Lifecycle deployment that serves suspend serves resume, without widening who may perform either (@spec status#conformance, #1724 C8) > where both are served, a client authorized for suspend alone is refused resume, and one authorized for resume alone is refused suspend, as an unknown Mission is refused",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "#1724 C8. #2095 fix round: re-quoted with its authorization sentence; both witnesses assert the clause, so the row is tested again."
   },
   {
    "id": "status.lifecycle.endpoint-advertised",
@@ -25374,18 +25387,25 @@
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.rfc7009-mission-coupling"
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "No separate request or additional scope is needed."
+    "normative": "an RFC 7009 revocation of a Mission's refresh token ends the Mission by itself, with no record DELETE or Lifecycle request and no scope beyond what the revocation request needs"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "ends a Mission when its client revokes the refresh token and not when it revokes an access token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. The ending is unconditional, so the row applies with the Lifecycle extension rather than a coupling capability."
   },
   {
    "id": "status.lifecycle.rfc7009-termination-as-delete",
@@ -25513,12 +25533,19 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "Private-key JWT requires `client_assertion_type` and `client_assertion`."
+    "normative": "a Lifecycle request authenticating by private-key JWT carries `client_assertion_type` with the jwt-bearer value and `client_assertion` in its form body; an assertion sent without the type or under another type, and a type sent without an assertion, are refused `invalid_client` (HTTP 400), leaving the Mission unchanged"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses an assertion sent without client_assertion_type or under another type, and a client_assertion_type sent without an assertion, invalid_client (HTTP 400)",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause restates the Lifecycle request's private-key JWT parameters; the witness asserts it, so the row is tested again."
   },
   {
    "id": "status.lifecycle.client-id-mtls",
@@ -25536,12 +25563,12 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "Mutual TLS requires `client_id`."
+    "normative": "a Lifecycle request authenticating by mTLS client authentication (`tls_client_auth`) carries `client_id` in its form body, and one that omits it is not authenticated and is refused `invalid_client`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: the clause restates the Lifecycle request's mutual TLS `client_id`. No witness."
   },
   {
    "id": "status.lifecycle.unserved-operation-refused",
@@ -25818,12 +25845,25 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "for example `suspend` against a terminated Mission) is a conflict: the AS MUST refuse it with HTTP 409 and a JSON body whose error code is `conflict`, leaving the Mission state unchanged."
+    "normative": "a lifecycle operation that is not legal from the Mission's current state and is not idempotent success (the same resulting state and termination reason) is refused HTTP 409 with error `conflict`, and the Mission's state is unchanged"
    },
    "level": "unit",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "idempotency compares the termination reason (#705 witness 8) > same state and reason is idempotent success; revoke on a completed termination and complete on a revoked one are conflicts",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/control-plane-responses.test.ts",
+     "name": "control-plane lifecycle response boundary > compares the termination reason: revoke replays byte for byte, a revoke retry with a fresh nonce is idempotent, and complete on the revoked Mission is a conflict (@spec status#idempotency, #705)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round: the witnesses assert `complete` on a revoked Mission as a conflict and a repeat of the same state and reason as idempotent; they reach the revoked state through the reference Lifecycle `revoke` operation, which this draft refuses, and do not assert `suspend` against a terminated Mission."
   },
   {
    "id": "status.request.served-audience-authorization",
@@ -25929,24 +25969,24 @@
   {
    "id": "status.request.header-credentials-stay",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-request",
-   "text": "Never place these values or credentials in the query string.",
+   "anchor": "lifecycle-operations",
+   "text": "Credentials defined in HTTP headers remain there.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.mission-status"
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Never place these values or credentials in the query string."
+    "normative": "a Lifecycle request authenticating by a method whose credentials travel in HTTP header fields is authenticated from those header fields, and its credentials are not carried as form parameters"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: the duty remains for the Lifecycle request only, so the row follows it there; the signed GET's query-string rule is status.request.no-query-string. No witness."
   },
   {
    "id": "status.request.no-query-string",
@@ -26512,7 +26552,7 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "The AS authorizes access to each Mission and each requested projection independently. Return the same HTTP 404 for an unknown identifier and an unauthorized Mission or projection."
+    "normative": "the AS authorizes each Mission and each requested audience projection separately for the caller, and answers an unknown Mission identifier and an unauthorized Mission or projection with the same HTTP 404 response"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -26522,9 +26562,15 @@
      "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint."
   },
   {
    "id": "status.auth.token-audience-rejected",
@@ -26541,12 +26587,19 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "For GET the AS MUST reject a token for another audience with HTTP 401 `invalid_token`."
+    "normative": "a signed GET presenting an access token issued for another audience is refused HTTP 401 `invalid_token`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses a signed read without an endpoint token carrying mission:read",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint."
   },
   {
    "id": "status.response.effective-set-entries",
@@ -26923,7 +26976,7 @@
    "anchor": "as-metadata",
    "text": "REQUIRED when the Lifecycle endpoint accepts client authentication.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -26932,12 +26985,19 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "REQUIRED when the Lifecycle endpoint accepts client authentication."
+    "normative": "an AS whose Lifecycle endpoint accepts client authentication advertises `mission_lifecycle_endpoint_auth_methods_supported`, naming exactly the client authentication methods that endpoint accepts"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint discovery (@spec status#as-metadata, #1191) > advertises the endpoint, its private_key_jwt method and assertion algorithms, and the response-signing algorithms",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#1191 (D416). #2095 fix round: the clause is unchanged in meaning; the discovery witness asserts it, so the row is tested again."
   },
   {
    "id": "status.metadata.lifecycle-auth-methods-no-shared-secret",
@@ -26945,7 +27005,7 @@
    "anchor": "as-metadata",
    "text": "It MUST NOT list a method that authenticates with a shared client secret, or `none`.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "MUST NOT",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -26957,9 +27017,16 @@
     "normative": "`mission_lifecycle_endpoint_auth_methods_supported` lists no method that authenticates with a shared client secret, and not `none`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > advertises only registry client authentication methods that use no shared secret: no shared-secret method, no none, and no access_token pseudo-method",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause states directly the constraint it inherited from the removed Status member; the witness asserts it, so the row is tested again."
   },
   {
    "id": "status.metadata.lifecycle-assertion-algs",
@@ -27018,12 +27085,25 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The AS advertises accepted methods in `mission_lifecycle_endpoint_auth_methods_supported` and, for `private_key_jwt`, its accepted algorithms in `mission_lifecycle_endpoint_auth_signing_alg_values_supported`."
+    "normative": "an AS serving the Lifecycle endpoint advertises the client authentication methods it accepts there in `mission_lifecycle_endpoint_auth_methods_supported` and, where it accepts `private_key_jwt`, the assertion algorithms it accepts in `mission_lifecycle_endpoint_auth_signing_alg_values_supported`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint discovery (@spec status#as-metadata, #1191) > advertises the endpoint, its private_key_jwt method and assertion algorithms, and the response-signing algorithms",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint client-assertion algorithms (@spec status#mission-status-authentication, status#as-metadata, #1191) > refuses an assertion signed with an algorithm the endpoint does not advertise, none included, from a client registered for it",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause is unchanged in meaning; the discovery witness asserts both members, so the row is tested again."
   },
   {
    "id": "status.lifecycle.token-audience",
