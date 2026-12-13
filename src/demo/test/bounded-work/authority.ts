@@ -135,6 +135,9 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     // A test clears it only to mint a credential issued before the
     // classification, which the resource must still refuse.
     governed: true,
+    // Failure injection: rewrites the first token response, as a server that
+    // ignores the Mission request or an extension would answer.
+    tamper: undefined as undefined | ((r: Record<string, unknown>) => Record<string, unknown>),
     // Per-Mission policy for the Mission Record endpoint: the subjects or
     // operator clients that may read or end each Mission ('*' for all).
     policy: {
@@ -464,7 +467,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     }
     tokens.set(jwt, { mission: m, entry: e, deadline: exp, grant: access });
     audit.set(digest(jwt), m.record.id);
-    return c.json({
+    const response = {
       access_token: jwt,
       token_type: 'Bearer',
       ...(first && profile
@@ -477,7 +480,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       mission_expires_at: m.record.expires_at,
       authorization_details: [e],
       work_id: m.record.work_id,
-    });
+    };
+    return c.json(first && control.tamper ? control.tamper(response) : response);
   });
   app.post('/introspect', async (c) => {
     if (!auth(c, 'rs')) return c.body(null, 401);

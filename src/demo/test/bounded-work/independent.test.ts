@@ -104,6 +104,19 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
       send({ grant_type: 'authorization_code', code: approved.code, code_verifier });
     return { id: approved.id, redeem };
   }
+  const intentHash = `sha-256:${digest(JSON.stringify({ iss: as.url, typ: 'mission-intent', value: intent }))}`;
+  // The client's check before it uses a first token response for the work:
+  // the Mission it requested, and under the profile the Intent and Subject.
+  function accept(t: Record<string, unknown>) {
+    if (typeof t.mission_id !== 'string' || !t.mission_id) throw Error('no Mission');
+    const subject = t.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
+    if (
+      profile &&
+      (t.mission_intent_hash !== intentHash || subject?.iss !== as.url || subject?.sub !== 'alice')
+    )
+      throw Error('unconfirmed');
+    return t;
+  }
   async function start(lifetime = 600, limit = 50000) {
     const { id, redeem } = await approve(lifetime, limit);
     expect(await redeem('wrong')).toMatchObject({ error: 'invalid_grant' });
@@ -117,6 +130,7 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     } else expect(t.mission_intent_hash).toBeUndefined();
     expect(t.authority_hash).toBeUndefined();
     expect(await redeem()).toMatchObject({ error: 'invalid_grant' });
+    accept(t);
     return t;
   }
   const call = (token: string, amount: number, work_id?: string, extra = {}) =>
@@ -142,6 +156,7 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     rs,
     meta,
     par,
+    accept,
     approve,
     start,
     send,
@@ -628,5 +643,236 @@ it('challenges each resource refusal with the error code and metadata location t
     } finally {
       await f.close();
     }
+  }
+});
+it('refuses only the Mission an ending notification names', async () => {
+  const f = await setup('local', false);
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    expect((await f.end(one.mission_id)).status).toBe(204);
+    f.rs.notify(f.as.url, one.mission_id, 'revoked');
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    expect((await f.call(two.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('introspects a token past its own exp as inactive while its Mission is active', async () => {
+  const f = await setup('introspect', false);
+  try {
+    const introspect = (token: string) =>
+      wire(f.meta.introspection_endpoint, basic('rs'), { token });
+    const w = await f.start();
+    expect(w.expires_in).toBe(60);
+    expect(await introspect(w.access_token)).toMatchObject({
+      status: 200,
+      active: true,
+      exp: f.now() + 60,
+      mission: { issuer: f.as.url, id: w.mission_id },
+    });
+    f.advance(60);
+    expect(await introspect(w.access_token)).toEqual({ status: 200, active: false });
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    expect((await f.get(w.mission_id)).state).toBe('active');
+    const renewed = await f.refresh(w.refresh_token);
+    expect(await introspect(renewed.access_token)).toMatchObject({ active: true });
+    expect((await f.call(renewed.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('starts the Mission lifetime at approval rather than at the request or redemption', async () => {
+  const f = await setup('local', false);
+  try {
+    const iso = (n: number) => new Date(n * 1000).toISOString();
+    const verifier = randomBytes(32).toString('base64url');
+    const { request_uri } = await f.par({ code_challenge: digest(verifier) });
+    f.advance(7);
+    const approvedAt = f.now();
+    const approved = await wire(f.meta.authorization_endpoint, basic('alice'), {
+      request_uri,
+      decision: 'approve',
+    });
+    f.advance(11);
+    const t = await f.send({
+      grant_type: 'authorization_code',
+      code: approved.code,
+      code_verifier: verifier,
+    });
+    expect(t).toMatchObject({ status: 200, mission_expires_at: iso(approvedAt + 600) });
+    expect(await f.get(t.mission_id)).toMatchObject({
+      created_at: iso(approvedAt),
+      expires_at: iso(approvedAt + 600),
+    });
+  } finally {
+    await f.close();
+  }
+});
+it('carries the mission claim, the granted entries and an exp within the Mission in each JWT', async () => {
+  const f = await setup('local', false);
+  try {
+    const claims = async (token: string) =>
+      (
+        await jwtVerify(token, f.as.publicKey, {
+          algorithms: ['EdDSA'],
+          typ: 'at+jwt',
+          issuer: f.as.url,
+          audience: f.rs.url,
+          currentDate: new Date(f.now() * 1000),
+        })
+      ).payload;
+    const t = await f.start(30);
+    const deadline = Date.parse(t.mission_expires_at) / 1000;
+    expect(deadline).toBe(f.now() + 30);
+    const reference = { issuer: f.as.url, id: t.mission_id };
+    const first = await claims(t.access_token);
+    expect(first.mission).toEqual(reference);
+    expect(first.authorization_details).toEqual(JSON.parse(f.detail(50000)));
+    expect(first.authorization_details).toEqual(t.authorization_details);
+    expect(first.exp).toBeLessThanOrEqual(deadline);
+    const narrowed = await f.narrow(t.access_token, 25000);
+    const exchanged = await claims(narrowed.access_token);
+    expect(exchanged.mission).toEqual(reference);
+    expect(exchanged.authorization_details).toEqual(JSON.parse(f.detail(25000)));
+    expect(exchanged.exp).toBeLessThanOrEqual(deadline);
+    f.advance(20);
+    const refreshed = await claims((await f.refresh(t.refresh_token)).access_token);
+    expect(refreshed.mission).toEqual(reference);
+    expect(refreshed.exp).toBeLessThanOrEqual(deadline);
+  } finally {
+    await f.close();
+  }
+});
+it('answers a repeated DELETE with 204 and keeps the first termination', async () => {
+  const f = await setup('local', false);
+  try {
+    const w = await f.start(30);
+    expect((await f.get(w.mission_id)).state).toBe('active');
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    const ended = await f.get(w.mission_id);
+    expect(ended).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked', terminated_at: new Date(f.now() * 1000).toISOString() },
+    });
+    f.advance(31);
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    expect(await f.get(w.mission_id)).toEqual(ended);
+    const ender = await f.credential('operator', 'mission:end');
+    expect((await f.end(w.mission_id, ender)).status).toBe(204);
+    expect(await f.get(w.mission_id)).toEqual(ended);
+  } finally {
+    await f.close();
+  }
+});
+it('refuses to use a first token response without mission_id or without a consistent confirmation', async () => {
+  for (const profile of [false, true]) {
+    const f = await setup('local', false, profile);
+    try {
+      type Response = Record<string, unknown>;
+      const cases: [(r: Response) => Response, string][] = [
+        [(r) => ({ ...r, mission_id: undefined }), 'no Mission'],
+      ];
+      if (profile)
+        cases.push(
+          [(r) => ({ ...r, mission_intent_hash: undefined }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_intent_hash: `sha-256:${digest('other')}` }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_subject: undefined }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_subject: { iss: f.as.url, sub: 'mallory' } }), 'unconfirmed'],
+        );
+      for (const [tamper, refusal] of cases) {
+        f.as.control.tamper = tamper;
+        const t = await (await f.approve()).redeem();
+        expect(t).toMatchObject({ status: 200 });
+        expect(() => f.accept(t)).toThrow(refusal);
+        // The client does not use the tokens and revokes them.
+        for (const token of [t.access_token, t.refresh_token])
+          expect(await wire(f.meta.revocation_endpoint, basic('agent'), { token })).toEqual({
+            status: 200,
+          });
+      }
+      f.as.control.tamper = undefined;
+      expect(f.accept(await f.start()).mission_id).toBeTruthy();
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('applies the profile to every Mission by refusing a request without mission_intent', async () => {
+  for (const profile of [false, true]) {
+    const f = await setup('local', false, profile);
+    try {
+      expect(f.meta.mission_binding_profile_supported).toBe(profile || undefined);
+      const challenge = { code_challenge: digest('verifier') };
+      expect(await f.par(challenge)).toMatchObject({ status: 201 });
+      expect(await f.par(challenge, ['mission_intent'])).toMatchObject(
+        profile ? { status: 400, error: 'invalid_request' } : { status: 201 },
+      );
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('refuses a signed read whose nonce is not 16 to 128 ASCII letters, digits, hyphens or underscores', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  try {
+    const id = (await f.start()).mission_id;
+    const read = (nonce: string) =>
+      fetch(f.path(id), {
+        headers: { authorization: f.reader, accept: mime, 'Mission-Nonce': nonce },
+      });
+    for (const nonce of ['a'.repeat(15), 'a'.repeat(129), `${'a'.repeat(15)}é`, `${'a'.repeat(15)}.`]) {
+      const res = await read(nonce);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_request' });
+    }
+    for (const nonce of ['aZ09-_aZ09-_aZ09', 'x'.repeat(128)]) {
+      const res = await read(nonce);
+      expect(res.status).toBe(200);
+      const { payload } = await jwtVerify(await res.text(), f.as.publicKey, {
+        algorithms: ['EdDSA'],
+        typ: 'mission-status-response+jwt',
+        issuer: f.as.url,
+        currentDate: new Date(f.now() * 1000),
+      });
+      expect(payload.nonce).toBe(nonce);
+    }
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a signed read without an endpoint token carrying mission:read', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  try {
+    const w = await f.start();
+    const read = (authorization?: string, key = w.mission_id) =>
+      fetch(f.path(key), {
+        headers: {
+          ...(authorization ? { authorization } : {}),
+          accept: mime,
+          'Mission-Nonce': randomBytes(20).toString('base64url'),
+        },
+      });
+    const ender = await f.credential('operator', 'mission:end');
+    for (const key of [w.mission_id, 'absent']) {
+      const res = await read(ender, key);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'insufficient_scope' });
+      expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+    }
+    const anonymous = await read();
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get('www-authenticate')).not.toContain('error=');
+    const payment = await read(`Bearer ${w.access_token}`);
+    expect(payment.status).toBe(401);
+    expect(payment.headers.get('www-authenticate')).toContain('error="invalid_token"');
+    expect((await read(basic('record-reader'))).status).toBe(401);
+    const res = await read(f.reader);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe(mime);
+  } finally {
+    await f.close();
   }
 });
