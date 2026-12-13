@@ -466,6 +466,11 @@ it('refuses a Mission request without authorization_details with invalid_request
       status: 400,
       error: 'invalid_authorization_details',
     });
+    for (const mission_expires_in of ['0', '-60', '1.5', '60s'])
+      expect(await f.par({ ...challenge, mission_expires_in })).toMatchObject({
+        status: 400,
+        error: 'invalid_request',
+      });
   } finally {
     await f.close();
   }
@@ -670,6 +675,7 @@ it('introspects a token past its own exp as inactive while its Mission is active
       active: true,
       exp: f.now() + 60,
       mission: { issuer: f.as.url, id: w.mission_id },
+      authorization_details: JSON.parse(f.detail(50000)),
     });
     f.advance(60);
     expect(await introspect(w.access_token)).toEqual({ status: 200, active: false });
