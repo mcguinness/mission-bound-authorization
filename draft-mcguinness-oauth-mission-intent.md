@@ -309,21 +309,37 @@ The Intent bounds the authority a Mission can approve:
   authorization server refuses it with `access_denied`
   ({{Section 4.1.2.1 of RFC6749}}).
 - **Audiences.** The authorization server MUST NOT issue a resource
-  token for an Intent-bound Mission unless its audience is among the
-  recorded `target_resources` or is the bound recipient below, at code redemption, refresh, or Token
-  Exchange, wherever its base issues a resource token, and refuses such
-  a request with `invalid_target` ({{Section 2 of RFC8707}},
-  {{Section 2.2.2 of RFC8693}}), before the base's subset rule, so a
-  request that fails both is refused with `invalid_target`. A type can explicitly bind a distinct service recipient to an
-  approved target. Only that recipient can represent that exact
-  target, and only when the relationship is disclosed, recorded in
-  the approved entry, committed wherever that entry is committed,
-  and enforced at issuance and use. A service root grants no access
-  to sibling targets. An issuer handoff is not a resource audience.
+  token for an Intent-bound Mission, at code redemption, refresh, or
+  Token Exchange, wherever its base issues a resource token, unless
+  each of its audiences is among the recorded `target_resources` or
+  is a recipient that an entry of the Approved Authority names. An
+  entry names a recipient only through a member its type defines as
+  naming the service that receives tokens for the entry's resources.
+  That member is part of the entry, so the resource owner is shown it
+  with the authority and it is committed wherever the entry is
+  committed. A service root grants no access to sibling targets, and
+  an issuer handoff is not a resource audience. The authorization
+  server refuses a request that fails this bound with `invalid_target`
+  ({{Section 2 of RFC8707}}, {{Section 2.2.2 of RFC8693}}).
 
 The resource and lifetime bounds apply at approval. The audience bound
 applies at every issuance, alongside the base's subset rule against the
-Approved Authority.
+Approved Authority, and the authorization server checks it at this
+point on each path:
+
+- at code redemption, with the audience checks its base makes before
+  issuance gating, so a refusal leaves the code usable and the Mission
+  unchanged;
+- at refresh, after it authenticates the client and confirms the
+  refresh token's lineage, and before issuance gating, so a refusal
+  leaves the Mission unchanged; and
+- at Token Exchange, in its base's subset step, the last of the
+  ordered exchange checks, before the subset rule's own conditions,
+  so an exchange under an ended Mission is refused by issuance gating
+  first.
+
+A request that fails both the audience bound and the subset rule is
+refused with `invalid_target`.
 
 # Approval {#approval}
 
