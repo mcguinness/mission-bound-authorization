@@ -53,6 +53,22 @@ work reference and cause history. It illustrates the nine evaluation
 rows of [Bounded Work -00](https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00#section-5.3).
 It exercises this type, not every feature of the external draft.
 
+## What each role can verify
+
+| Role | Base case | Schema or profile case |
+|---|---|---|
+| Client | Distinct approvals, expiry, downscope, refresh and end | Profile first delivery confirms the submitted Intent and local subject |
+| Issuer | Frozen approved entries and refusal after ending | Schema binds the manager, work, completion and first cause |
+| Resource | JWT and introspection checks enforce audience, amount, deadline and earlier knowledge | Schema rejects the wrong task even if the charge would fit |
+| Reader and operator | Read and end are separate grants. Ending W1 preserves W2 | Signed GET after DELETE proves current state and first reason. It cannot attribute the ending to that DELETE |
+| Auditor | A protected lookup links a credential digest to one issuer and approval | Retention and cross-organization verification remain deployment choices |
+
+The signed-read fixture authenticates test principals over loopback.
+It checks exact media type, signature, issuer, Mission, audience,
+nonce and freshness. It uses a pinned test key, an in-memory record
+and a simulated operator credential. It does not exercise mutual TLS,
+remote key discovery or a production policy decision point.
+
 ## Intent Token mapping
 
 For [Pattern B](https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-intent-token-05#section-4.2),

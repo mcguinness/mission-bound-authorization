@@ -11,27 +11,44 @@ across many resources, and the moment it bites is always the same
 one: something looks wrong, and there is no object to ask what this
 task is still allowed to do, or how to wind it down.
 
-A **Mission** is that object: a durable record of the approved task
-(the intent and the derived Authority Set, both integrity-anchored,
-plus the Approver and a lifecycle), recorded and retained by the
-Mission control point. Identity answers who is acting. Entitlements answer
-what a principal may hold. A Mission answers the remaining question:
-what work was approved, and is it still in force. It replaces
-neither of the first two, and it sits above grants and tokens rather
-than replacing them.
+A **Mission** records one approval, its authority ceiling, an end
+condition and its current state. Two approvals can involve the same
+person and client. An operator can stop one while the other continues.
 
-The model is four objects, with lifecycle cutting vertically through
-the last three:
+## Building another OAuth specification
 
-- **Intent**: the proposed work, submitted by a client and inert
-  until approved.
-- **Mission**: the approved, governed work, the record everything
-  below derives from.
-- **Authority**: the approved, bounded Authority Set for the work;
-  tokens, grants, projections, and delegations carry or derive
-  subsets of it.
-- **Action**: one concrete use of that authority at a resource or
-  through a decision point.
+Start with [OAuth 2.0 Mission](draft-mcguinness-oauth-mission-base.md).
+It has no normative dependency on another draft in this repository.
+The client requests a lifetime with `mission_expires_in` and supplies
+`authorization_details`. The issuer records the decision. Access tokens
+and active introspection responses identify that decision by
+`mission.issuer` and `mission.id`. Each exchange is bounded by its
+immediate source. Ending the Mission stops new issuance and limits
+how long already issued credentials can be accepted.
+
+An extension can supply its own work description, approval process and
+permission types. Define how the client confirms which input was approved,
+how a resource compares entries, who can verify the decision and how
+completion and withdrawal are recorded. The base's *Writing an Extension*
+section and mapping to [Bounded Work -00](https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00#section-5.1)
+identify the choices left to the author. In particular, the approved
+entries alone give only part of the decision evidence required by R2.
+
+The [independent payment exercise](src/demo/test/bounded-work/README.md)
+runs this contract for JWT and opaque access tokens. It adds a work
+schema without the family vocabulary and separately illustrates how an
+Intent Token submission could be confirmed. The latter is a proposed
+mapping and negative tests. It establishes no interoperability claim
+for an external issuer.
+
+## Using the Mission family
+
+The [Binding Profile](draft-mcguinness-oauth-mission-binding-profile.md)
+selects additional specifications for applications that need a common
+Intent, approval ceremony and reproducible commitments. The
+[OAuth binding](draft-mcguinness-oauth-mission.md) applies those choices
+to the substrate. Its package below describes that conformance claim.
+An author using only the base can skip it.
 
 ## Find your path
 
@@ -108,7 +125,7 @@ and claim their capabilities through a Mission Substrate Statement.
 
 ### 3. See the minimum package
 
-Each binding's minimum package is its adoption closure: itself plus
+Each binding's minimum package consists of the binding itself plus
 every document the manifest's `adoption_requires` edges say it
 cannot be deployed without, generated here so the count can never
 drift from the manifest.
@@ -256,12 +273,12 @@ and lifecycle context a Mission-aware decision consumes.
 
 ## The standards proposal
 
-The proposed standardization surface is three layers: the
+The family proposal combines the
 informative **Architecture** (the model), the normative **Mission
 Substrate Requirements** (the binding-neutral kernel contract, which
 publishes before or with any binding claiming conformance to it),
-and one complete binding for the substrate with the most deployed
-infrastructure: the **OAuth issuance binding**. The choice of first
+and the **OAuth issuance binding**. The independent OAuth base has a
+smaller contract for draft authors outside that family. The choice of first
 binding is infrastructure, never maturity; no production Mission
 deployment is known today on any binding. The remaining
 documents are design exploration and independently selectable

@@ -1046,3 +1046,34 @@ test("assessment pin: the real repository's Mapping Assessment is pinned and its
   });
   assert.deepEqual(findings, []);
 });
+
+test("the minimum OAuth contract can be adopted independently", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "family-manifest.json"), "utf8"));
+  const base = manifest.drafts.find(d => d.slug === "draft-mcguinness-oauth-mission-base");
+  assert.ok(base);
+  assert.deepEqual(base.normative_references, []);
+  assert.deepEqual(base.adoption_requires, []);
+  const draft = fs.readFileSync(path.join(REPO_ROOT, base.file), "utf8");
+  const normative = draft.split("\nnormative:\n")[1].split("\ninformative:\n")[0];
+  assert.doesNotMatch(normative, /draft-mcguinness-/);
+  const body = draft.split("--- middle")[1].split("--- back")[0];
+  // A reader can follow an example or the registration history without
+  // adopting that companion. Every such reference must be informative.
+  const informative = draft.split("\ninformative:\n")[1].split("--- abstract")[0];
+  for (const [, ref] of body.matchAll(/\{\{(I-D\.draft-mcguinness-[a-z0-9-]+)\}\}/g)) {
+    assert.ok(informative.includes("  " + ref + ":"), ref);
+  }
+  for (const row of Array.from({ length: 9 }, (_, i) => "| R" + (i + 1) + " |")) {
+    assert.ok(draft.includes(row), "Missing bounded work mapping for " + row);
+  }
+});
+
+test("the payment resource and approval authority share transport only", () => {
+  for (const file of ["resource.ts", "authority.ts", "transport.ts"]) {
+    const source = fs.readFileSync(path.join(REPO_ROOT, "src/demo/test/bounded-work", file), "utf8");
+    for (const [, specifier] of source.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']([^"']+)["']/g)) {
+      assert.ok(specifier.startsWith("node:") || ["jose", "hono", "@hono/node-server", "./transport.js"].includes(specifier),
+        file + " imports " + specifier);
+    }
+  }
+});
