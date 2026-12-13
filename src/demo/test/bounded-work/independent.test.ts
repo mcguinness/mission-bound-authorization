@@ -129,7 +129,6 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
       expect(t.mission_subject).toEqual({ iss: as.url, sub: 'alice' });
     } else expect(t.mission_intent_hash).toBeUndefined();
     expect(t.authority_hash).toBeUndefined();
-    expect(await redeem()).toMatchObject({ error: 'invalid_grant' });
     accept(t);
     return t;
   }
@@ -603,6 +602,78 @@ it('ends a Mission when its client revokes the refresh token and not when it rev
     expect(await revoke('unknown')).toEqual({ status: 200 });
     expect((await f.get(two.mission_id)).state).toBe('active');
     expect((await f.call(renewed.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+const neither = (r: Record<string, unknown>) => {
+  expect(r).toMatchObject({ status: 400, error: 'invalid_grant' });
+  expect(r).not.toHaveProperty('mission_error');
+  expect(r).not.toHaveProperty('mission_refusal');
+};
+it('revokes the lineage on a replayed authorization code and refuses it with neither Mission member', async () => {
+  const f = await setup('introspect', false);
+  try {
+    const other = await f.start();
+    const { id, redeem } = await f.approve();
+    const t = await redeem();
+    expect(t).toMatchObject({ status: 200, mission_id: id });
+    expect((await f.call(t.access_token, 1)).status).toBe(200);
+    neither(await redeem());
+    expect(await f.get(id)).toMatchObject({ state: 'terminated', termination: { reason: 'revoked' } });
+    expect(await f.refresh(t.refresh_token)).toMatchObject({
+      status: 400,
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect((await f.call(t.access_token, 1)).status).toBe(401);
+    expect((await f.get(other.mission_id)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('revokes the lineage on a presented replaced refresh token and refuses it with neither Mission member', async () => {
+  const f = await setup('introspect', false);
+  try {
+    f.as.control.rotate = true;
+    const t = await f.start();
+    const next = await f.refresh(t.refresh_token);
+    expect(next).toMatchObject({ status: 200, mission_id: t.mission_id });
+    expect(next.refresh_token).not.toBe(t.refresh_token);
+    expect((await f.call(next.access_token, 1)).status).toBe(200);
+    neither(await f.refresh(t.refresh_token));
+    expect(await f.get(t.mission_id)).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked' },
+    });
+    expect(await f.refresh(next.refresh_token)).toMatchObject({
+      status: 400,
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect((await f.call(next.access_token, 1)).status).toBe(401);
+  } finally {
+    await f.close();
+  }
+});
+it('keeps the recorded reason of an ended Mission when its code or replaced refresh token is replayed', async () => {
+  const f = await setup('introspect', false);
+  try {
+    f.as.control.rotate = true;
+    const one = await f.start();
+    const first = await f.refresh(one.refresh_token);
+    expect(await f.end(one.mission_id)).toEqual({ status: 204 });
+    const ended = await f.get(one.mission_id);
+    expect(ended).toMatchObject({ termination: { reason: 'revoked', cause: 'terminated' } });
+    neither(await f.refresh(one.refresh_token));
+    expect(await f.get(one.mission_id)).toEqual(ended);
+    expect(first.refresh_token).toBeTruthy();
+    // A Mission that expired keeps `expired` when its code is replayed.
+    const { id, redeem } = await f.approve(60);
+    expect(await redeem()).toMatchObject({ status: 200 });
+    f.advance(61);
+    neither(await redeem());
+    expect(await f.get(id)).toMatchObject({ termination: { reason: 'expired' } });
   } finally {
     await f.close();
   }

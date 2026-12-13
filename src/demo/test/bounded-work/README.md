@@ -58,10 +58,18 @@ The client fetches issuer and protected resource metadata before PAR.
 | POST /pay for 25001 using the narrower token | 403. A payment of 25000 succeeds. |
 | DELETE /missions/W1 with the operator while issuance is unavailable | 204. Retrying, even after the deadline, returns 204 and preserves the original end. The read token alone gets 403. |
 | POST /revoke with W1's refresh token, then with W2's access token | W1 ends `revoked` and its refresh gets `mission_error`. W2 stays active and refreshes. |
+| Redeem a code twice, or present a replaced refresh token (rotation on) | The lineage is revoked and the Mission ends `revoked`, or keeps an earlier reason. The replaying request gets `invalid_grant` with neither `mission_error` nor `mission_refusal`. Every credential of the lineage is then refused. |
 | Refresh or exchange W1 after ending | No token. The authenticated caller gets the terminal reason. A separate run ends before code redemption. |
 | POST /pay immediately after ending and at the cutoff | Introspection refuses immediately. Local acceptance stops on notification or at expiration. A notification for W1 leaves W2 accepted. Introspection reports a token past its own `exp` inactive while its Mission is active. W2 can still refresh and pay. |
 | POST /pay with no token, a bad token, an excess amount, or after a reported ending | A challenge without an error code, `invalid_token`, 403 `insufficient_scope`, and `invalid_token` with `mission_error`, which outranks the amount check. |
 | Request an ordinary token, then present one issued before classification | The AS refuses it with `invalid_target`. The RS answers 401 `invalid_token` with the resource metadata location and `mission_required`. |
+
+The AS revokes the lineage on replay of a redeemed authorization code
+and on presentation of a replaced refresh token (rotation is a test
+switch, off by default). Replay ends the Mission `revoked` unless it
+has already ended, whose recorded reason stays. The replaying request
+carries neither Mission member. A wrong verifier is no replay and
+leaves the code usable.
 
 The base case deliberately has no task language. The external schema
 case adds a work reference that task requests carry

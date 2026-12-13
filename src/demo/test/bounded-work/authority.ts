@@ -125,11 +125,16 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     pending = new Map<string, Proposal>(),
     tokens = new Map<string, Credential>();
   const audit = new Map<string, string>();
+  // Authorization codes redeemed and refresh tokens replaced, each with the
+  // Mission whose lineage it belonged to. A later presentation is replay.
+  const spent = new Map<string, Mission>();
   const control = {
     resource: '',
     mint: true,
     online: true,
     opaque: false,
+    // Refresh-token rotation: each refresh replaces the presented token.
+    rotate: false,
     // The deployment's classification of the payment resource. While it is
     // Mission-governed the server issues no token for it outside a Mission.
     // A test clears it only to mint a credential issued before the
@@ -396,6 +401,18 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     if (who !== 'agent') return c.json({ error: 'unauthorized_client' }, 400);
     const exchange = p.grant_type === 'urn:ietf:params:oauth:grant-type:token-exchange';
     const first = p.grant_type === 'authorization_code';
+    // RFC 6749 Section 4.1.2: replay of a redeemed code, or presentation of a
+    // replaced refresh token, revokes the lineage. A Mission that already ended
+    // keeps its reason. The refusal carries neither Mission member.
+    const replayed = first
+      ? spent.get(p.code ?? '')
+      : p.grant_type === 'refresh_token'
+        ? spent.get(p.refresh_token ?? '')
+        : undefined;
+    if (replayed) {
+      end(replayed, 'lineage_replay', who);
+      return c.json({ error: 'invalid_grant' }, 400);
+    }
     const access = 'urn:ietf:params:oauth:token-type:access_token';
     if (
       exchange &&
@@ -455,9 +472,11 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     if (state(m) !== 'active') return c.json({ error: invalid, mission_error: m.end?.reason }, 400);
     if (!control.mint || clock() >= Math.min(src.deadline, exp))
       return c.json({ error: 'temporarily_unavailable' }, 503);
-    const refresh = first ? random() : undefined;
-    if (first) {
+    const rotating = p.grant_type === 'refresh_token' && control.rotate;
+    const refresh = first || rotating ? random() : undefined;
+    if (refresh) {
       tokens.delete(k);
+      spent.set(k, m);
       tokens.set(refresh!, {
         mission: m,
         entry: src.entry,
