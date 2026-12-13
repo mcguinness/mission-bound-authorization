@@ -389,6 +389,17 @@ These facts are members of the Mission Record ({{I-D.draft-mcguinness-oauth-miss
 Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} can commit the authority
 separately from the task.
 
+The recorded `intent` is the description of the work disclosed at
+approval, which the base requires the authorization server to preserve
+with the decision ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "What the Decision
+Fixes"). The authorization server keeps it unchanged for as long as it
+keeps the Mission Record: at least until the Mission ends, and then
+for a period after the ending that the deployment documents. A caller
+it authorizes to read `intent` ({{disclosure}}) verifies the decision
+by recomputing `intent_hash` over it and comparing the result with an
+`intent_hash` it obtained from the authorization server, such as the
+client's `mission_intent_hash` ({{confirming}}).
+
 ## The Intent Anchor {#intent-hash}
 
 `intent_hash` is the anchor that OAuth 2.0 Mission Anchors defines
