@@ -791,7 +791,7 @@ with a stated cache bound satisfies it, and token lifetime alone
 does not.
 
 An authorization server that serves these surfaces publishes the
-corresponding members (`mission_status_endpoint`,
+corresponding members (`mission_record_endpoint`, `mission_status_supported`,
 `mission_status_signing_alg_values_supported`,
 `mission_lifecycle_endpoint`, `mission_event_stream_endpoint`,
 `mission_max_stale_seconds`) in its UMA discovery document, with the
@@ -1346,6 +1346,8 @@ document's control.
 --- back
 
 # Document History {#document-history}
+
+- Discover the Mission Record endpoint and its signed GET representation.
 
 \[\[ To be removed from the final specification ]]
 

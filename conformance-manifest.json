@@ -266,7 +266,6 @@
    "core.introspection",
    "core.introspected-consumption",
    "status.lifecycle",
-   "status.lifecycle-revoke",
    "status.lifecycle-revocation-means",
    "status.discharge",
    "status.mission-status",
@@ -2772,8 +2771,7 @@
     "any_of": [
      "status.mission-status",
      "status.introspection-projection",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -3407,7 +3405,7 @@
    "id": "status.read.mission-status-scope",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-authentication",
-   "text": "An authenticated caller MUST additionally carry an explicit read authorization: a `mission_status` scope on the presented access token, or a deployment-defined equivalent grant bound to the authenticated client.",
+   "text": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -3418,26 +3416,19 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "an authenticated Mission Status caller without the mission_status read authorization (or a deployment-defined equivalent grant) is refused with the endpoint's not-found response, indistinguishable from an unknown Mission; a caller carrying it is served",
-    "local": "this deployment's direct-client equivalent grant is the mission_status grant bound to the authenticated client at the Mission Status endpoint (lifecycleClientGrants, #1407), or the mission_status scope on a service principal at the development route; the shipped dev principal carries it"
+    "normative": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-read-authorization.test.ts",
-     "name": "the Mission Status read authorization (@spec status#mission-status-authentication) > refuses an authenticated caller without mission_status with the indistinguishable not-found body, and serves one that holds it",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > answers a client without the mission_status grant and an unknown Mission with one not-found body, echoing the nonce",
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "GET /missions/:id/status requires mayReadStatus (the status capability enabled and MISSION_STATUS_SCOPE on the authenticated service principal), the same predicate that decides a forwarded discharge's response shape (status.discharge.receipt-aud-nonce). The test shows a principal holding the lifecycle and discharge grants but not mission_status gets exactly the not-found body an unknown Mission gets (nonce echoed), while a principal holding only mission_status, and the shipped dev principal, get the signed Status response. Capability and surface follow the neighbouring Mission Status operation row status.caching.freshness-cap: the model has no dedicated Status-operation capability or surface. #1407: the advertised endpoint answers a client without the grant with the unknown Mission's not-found body. Gated on status.mission-status (was status.revocation-propagation): the read authorization belongs to the Mission Status operation."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.read.processing-order",
@@ -3484,8 +3475,8 @@
   {
    "id": "status.read.unparseable-body-refused",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-processing",
-   "text": "A body that cannot be parsed is refused `invalid_request`, whatever credential the request presents",
+   "anchor": "mission-status-request",
+   "text": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -3496,32 +3487,18 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission Status request whose body cannot be parsed is refused invalid_request before authentication, with no credential, an invalid one or a valid one alike, and before any Mission is read",
-    "local": "the reference reads both endpoints' bodies through readLifecycleForm (services/authorization-server/src/adapters/lifecycle-endpoint.ts): a non-form media type, a body over 64 KiB, invalid UTF-8 and a malformed percent-escape cannot be parsed; a repeated parameter is not one of them"
+    "normative": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status parsing, repeated parameters and authentication precedence (@spec status#mission-status-processing, #1535 Item C, D704, D708) > refuses a body that cannot be parsed invalid_request, with a valid credential or none: another media type, a malformed escape, invalid UTF-8, an oversized body",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a malformed request invalid_request, echoing a well-formed nonce and never a malformed one",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1535 Item C (D704, D708). Proved by defects that answer a parse failure as an authentication failure, accept another media type, skip the size cap, decode invalid UTF-8 or malformed escapes leniently, keep a repeated value, pick the first occurrence, drop the authentication-parameter check, refuse repeats before authentication, and drop the post-authentication repeat check; each fails the cited tests at this endpoint."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.read.repeated-auth-parameter",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-processing",
-   "text": "a client authentication parameter included more than once fails authentication, and no occurrence of it is used",
+   "anchor": "mission-status-authentication",
+   "text": "Reject duplicate authentication fields with `invalid_request`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -3532,32 +3509,18 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission Status request repeating a client authentication parameter fails authentication and receives the outcome assigned by Authentication Failures, whatever its other members, never authenticated by either occurrence",
-    "local": "the authentication parameters the reference reads are client_assertion, client_assertion_type, client_id and client_secret (authenticateLifecycleForm); a repeated one has no value kept, so no occurrence can authenticate The reference's Mission Status endpoint accepts private-key-JWT client authentication only, so there every authentication failure, a repeated client authentication parameter included, is HTTP 400 invalid_client with no challenge."
+    "normative": "Reject duplicate authentication fields with `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status parsing, repeated parameters and authentication precedence (@spec status#mission-status-processing, #1535 Item C, D704, D708) > refuses a repeated client authentication parameter invalid_client, using no occurrence, though each would authenticate",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status parsing, repeated parameters and authentication precedence (@spec status#mission-status-processing, #1535 Item C, D704, D708) > authenticates before validating repeated request parameters: invalid_client for a bad or absent credential, invalid_request for a good one, and invalid_client when an authentication parameter repeats too",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1535 Item C (D704, D708). Proved by defects that answer a parse failure as an authentication failure, accept another media type, skip the size cap, decode invalid UTF-8 or malformed escapes leniently, keep a repeated value, pick the first occurrence, drop the authentication-parameter check, refuse repeats before authentication, and drop the post-authentication repeat check; each fails the cited tests at this endpoint. #1611 review: the normative observation names the outcome Authentication Failures assigns by mechanism; the reference's invalid_client is local. The cited repeated-authentication test also sends the first repeated assertion once afterwards and is served, so the assertion's single-use jti was never consumed (ported from #1613): verifying the first occurrence before refusing fails it with \"client_assertion jti was already used\"."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.read.repeated-parameter-malformed",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-processing",
-   "text": "a request that includes a parameter more than once is malformed",
+   "anchor": "mission-status-request",
+   "text": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -3568,26 +3531,12 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "an authenticated Mission Status request repeating any other parameter, an optional one included, is refused invalid_request; one that does not authenticate is refused as its authentication failure assigns",
-    "local": "after successful authentication any repeated parameter is refused invalid_request with the request's nonce echoed when a single well-formed one was sent; a repeated nonce is never echoed"
+    "normative": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status parsing, repeated parameters and authentication precedence (@spec status#mission-status-processing, #1535 Item C, D704, D708) > authenticates before validating repeated request parameters: invalid_client for a bad or absent credential, invalid_request for a good one, and invalid_client when an authentication parameter repeats too",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a malformed request invalid_request, echoing a well-formed nonce and never a malformed one",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1535 Item C (D704, D708). Proved by defects that answer a parse failure as an authentication failure, accept another media type, skip the size cap, decode invalid UTF-8 or malformed escapes leniently, keep a repeated value, pick the first occurrence, drop the authentication-parameter check, refuse repeats before authentication, and drop the post-authentication repeat check; each fails the cited tests at this endpoint."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.read.no-state-before-authorization",
@@ -23134,11 +23083,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -23435,11 +23381,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -25169,7 +25112,6 @@
      "status.mission-status",
      "status.introspection-projection",
      "status.lifecycle",
-     "status.lifecycle-revoke",
      "status.revocation-propagation"
     ]
    },
@@ -25189,149 +25131,46 @@
   {
    "id": "status.conformance.revoke-only-class",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "conformance",
-   "text": "serve the Mission Lifecycle endpoint ({{mission-lifecycle-endpoint}}) with the `revoke` operation, under its authentication, its explicit lifecycle authorization ({{lifecycle-authorization}}), the idempotency and conflict rules of {{idempotency}}, and the not-found refusal of an unauthorized request",
+   "anchor": "lifecycle-operations",
+   "text": "A POST with `operation=revoke` MUST fail with `invalid_request`.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle-revoke"
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a deployment serving `revoke` revokes for an authorized caller holding none of the Mission's tokens, after which every derivation refuses and a racing refresh either commits first or is refused; refuses every operation it has not adopted `invalid_request`; replays a same-nonce retry and refuses a nonce mismatch; answers a fresh `revoke` of a revoked Mission with no transition and a `revoke` of a completed or expired Mission with `conflict`; answers an unauthorized caller as an unknown Mission; and answers each `revoke` with the signed, state-only Mission Status Response whose `aud` is the requesting client's `client_id` and whose `nonce` is the request's. The class requires no other operation and not the Mission Status operation, without forbidding either; the witness deployment adopts neither",
-    "local": "witnessed on the reference configured revoke-only (lifecycle-revoke alone, the Status operation, discharge and every other Lifecycle operation off), at the advertised mission_lifecycle_endpoint: a form body carrying mission_id, private_key_jwt client authentication (the one method it accepts, of the three Status allows, ruled sufficient), a deployment-defined lifecycle grant bound to the client, and the signed state-only response with aud and sub the client_id and the request's nonce; discovery advertises mission_lifecycle_endpoint, its auth methods and assertion algorithms, and mission_status_signing_alg_values_supported. The shipped launchers bind the grant to one dedicated lifecycle console. The capability is not claimed while status.lifecycle.tls is unwitnessed (#1240 review)"
+    "normative": "A POST with `operation=revoke` MUST fail with `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh, the family refresh and a new exchange then refuse, issuing nothing",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a racing refresh either commits before the revoke or is refused: a revoke landing after the refresh pre-check is still refused at the save-time gate",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses every operation the deployment has not adopted invalid_request before looking up the Mission, leaving it unchanged",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses an unrecognized or absent operation invalid_request before looking up the Mission",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > does not serve the Mission Status operation",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > replays a same-nonce retry byte for byte, and refuses the same nonce with a different request invalid_request",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > a fresh revoke of a revoked Mission succeeds with no new transition",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > refuses a revoke of a completed or an expired Mission with conflict, keeping its cause",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > answers a caller without lifecycle authorization exactly as it answers an unknown Mission",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/control-plane-responses.test.ts",
-     "name": "control-plane lifecycle response boundary > compares the termination reason: revoke replays byte for byte, a revoke retry with a fresh nonce is idempotent, and complete on the revoked Mission is a conflict (@spec status#idempotency, #705)",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
-     "name": "idempotency compares the termination reason (#705 witness 8) > same state and reason is idempotent success; revoke on a completed termination and complete on a revoked one are conflicts",
-     "level": "unit",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
-     "name": "idempotency compares the termination reason (#705 witness 8) > revoke on an expired Mission is a conflict, whether or not the expiry was persisted",
-     "level": "unit",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > advertises the endpoint, its private_key_jwt method and the response-signing algorithms with the Status operation and discharge both off",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    }
-   ],
-   "notes": "#1182 (D378, D383). #1191 (D416) closed the three reference gaps the class row recorded: the request shape, the signed response and the signing-algorithm discovery. status.lifecycle-revoke remains unclaimed until the owner claims it."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.conformance.suspend-with-resume",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "conformance",
-   "text": "one that serves `suspend` serves `resume`, without widening who may perform either ({{lifecycle-authorization}})",
+   "anchor": "lifecycle-operations",
+   "text": "An AS that offers `suspend` MUST also offer `resume`.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an implementation that serves suspend also serves resume, and the authorization for each stays as Authorization assigns it",
-    "local": "suspend, resume and complete share one capability (adapters/capabilities.ts, lifecycle-extended), so the reference cannot serve suspend without resume; a lifecycle client's deployment policy names the operations it may request, checked per operation, so serving both grants neither to a client authorized for the other"
+    "normative": "An AS that offers `suspend` MUST also offer `resume`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-suspend-resume-class.test.ts",
-     "name": "a Lifecycle deployment that serves suspend serves resume, without widening who may perform either (@spec status#conformance, #1724 C8) > in every assembly, suspend is served only together with resume",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-suspend-resume-class.test.ts",
-     "name": "a Lifecycle deployment that serves suspend serves resume, without widening who may perform either (@spec status#conformance, #1724 C8) > where both are served, a client authorized for suspend alone is refused resume, and one authorized for resume alone is refused suspend, as an unknown Mission is refused",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    }
-   ],
-   "notes": "#1724 C8 (D847), normative. Witnessed over three assemblies (revoke only, revoke with lifecycle-extended, the full provider). Proved by three defects: resume served under another capability than suspend; a client authorized for suspend allowed to resume; a client authorized for resume allowed to suspend."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.endpoint-advertised",
@@ -25379,61 +25218,29 @@
    "id": "status.lifecycle.rfc7009-not-by-itself",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "An {{RFC7009}} revocation does not by itself revoke a Mission: Mission state changes only by a lifecycle transition ({{legal-transitions}}), such as a request to this endpoint, a deadline, expiry, or the coupling below.",
+   "text": "An {{RFC7009}} revocation of an access token alone leaves a Mission intact.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "where no revocation policy couples them, an RFC 7009 revocation of a Mission's refresh token causes no Mission lifecycle transition"
+    "normative": "An {{RFC7009}} revocation of an access token alone leaves a Mission intact."
    },
    "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > RFC 7009 revocation of the family's refresh token refuses new designations and pending redemptions and inactivates the delegated token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "#1535 finding 15 (D649, -01). The reference does not couple token revocation to Mission revocation: its RFC 7009 route never reaches kernel.transition. Existing witness; no new mutation was run. Requoted (#1724 C10, D847): the authoritative-change clause names every lifecycle transition, not only the endpoint. #1893 review: the observation states no lifecycle transition rather than an active Mission, since a suspended or terminated Mission keeps its state; the witness asserts it for an active Mission. Fresh review of #1893: partial, as for core.revocation.token-revocation-not-mission: the witness asserts no transition for an active Mission's delegation-family refresh token; no test revokes a refresh token of a suspended or terminated Mission and checks that its state is unchanged."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.rfc7009-coupled-revoke-transition",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "Where a deployment's revocation policy treats revoking a Mission's refresh token as revoking the Mission ({{I-D.draft-mcguinness-oauth-mission}}, Section \"Revocation\"), the AS MUST commit that revocation as the same `revoke` transition this endpoint applies: decided by that policy for the revoking party and the Mission, recorded with a new state version, and emitting the same transition event.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "status.rfc7009-mission-coupling"
-   },
-   "profiles": [],
-   "surface": "lifecycle-endpoint",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "a coupled RFC 7009 revocation terminates the Mission revoked through the same transition the lifecycle endpoint commits, with a new state version and the same transition event"
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1535 finding 15 (D649, -01). todo (D405): the reference does not couple RFC 7009 revocation to the Mission; the capability gates the row to deployments whose revocation policy does."
-  },
-  {
-   "id": "status.lifecycle.rfc7009-coupling-no-endpoint-or-scope",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-lifecycle-endpoint",
-   "text": "The coupling requires neither a request to this endpoint nor an additional scope.",
+   "text": "Revoking its refresh lineage ends it. No separate request or additional scope is needed. The AS commits one termination with the same version and event rules as a record DELETE.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -25444,12 +25251,34 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a coupled revocation takes effect from the RFC 7009 request alone, without a lifecycle endpoint request and without a scope beyond what the revocation policy requires"
+    "normative": "Revoking its refresh lineage ends it. No separate request or additional scope is needed. The AS commits one termination with the same version and event rules as a record DELETE."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#1535 finding 15 (D649, -01). todo (D405), as status.lifecycle.rfc7009-coupled-revoke-transition."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+  },
+  {
+   "id": "status.lifecycle.rfc7009-coupling-no-endpoint-or-scope",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-lifecycle-endpoint",
+   "text": "No separate request or additional scope is needed.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.rfc7009-mission-coupling"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "No separate request or additional scope is needed."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.tls",
@@ -25542,59 +25371,48 @@
   {
    "id": "status.lifecycle.private-key-jwt-params",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-lifecycle-endpoint",
-   "text": "The request also carries the client authentication parameters of the method it uses, as at the Mission Status endpoint ({{mission-status-request}}).",
+   "anchor": "lifecycle-operations",
+   "text": "Private-key JWT requires `client_assertion_type` and `client_assertion`.",
    "facet": "private-key-jwt",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Lifecycle request authenticating by private-key JWT carries `client_assertion_type` with the jwt-bearer value and `client_assertion` in its form body; an assertion sent without the type or under another type, and a type sent without an assertion, are refused `invalid_client` (HTTP 400), leaving the Mission unchanged",
-    "local": "private_key_jwt is the only method the reference Lifecycle endpoint accepts. A type sent without an assertion is refused structurally (there is nothing to verify), so only the type comparison is separately witnessable"
+    "normative": "Private-key JWT requires `client_assertion_type` and `client_assertion`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses an assertion sent without client_assertion_type or under another type, and a client_assertion_type sent without an assertion, invalid_client (HTTP 400)",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1535 finding 12 (D649). Witness: dropping the client_assertion_type comparison from authenticateLifecycleClient fails the cited test (an untyped assertion is answered 200). Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.client-id-mtls",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-lifecycle-endpoint",
-   "text": "The request also carries the client authentication parameters of the method it uses, as at the Mission Status endpoint ({{mission-status-request}}).",
+   "anchor": "lifecycle-operations",
+   "text": "Mutual TLS requires `client_id`.",
    "facet": "mtls-client-id",
    "role": "AS",
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle-mtls-client-auth"
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Lifecycle request authenticating by mTLS client authentication (`tls_client_auth`) carries `client_id` in its form body, and one that omits it is not authenticated and is refused `invalid_client`"
+    "normative": "Mutual TLS requires `client_id`."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#1535 finding 12 (D649). todo: the reference Lifecycle endpoint accepts private_key_jwt only, and mTLS client authentication (tls_client_auth) is implemented nowhere in src. Applies only where the endpoint accepts mTLS; the model has no capability for that mode. D405: specified, not implemented. #1563 review: the authentication capability is scoped to the endpoint using it, so supporting a mode at one endpoint does not activate the other endpoint's rows. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.unserved-operation-refused",
@@ -25806,8 +25624,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -25838,7 +25655,7 @@
    "id": "status.idempotency.reason-aware-conflict",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "idempotency",
-   "text": "or `revoke` against one terminated with reason `completed`) is a conflict: the AS MUST refuse it with HTTP 409 and a JSON body whose error code is `conflict`, leaving the Mission state unchanged.",
+   "text": "for example `suspend` against a terminated Mission) is a conflict: the AS MUST refuse it with HTTP 409 and a JSON body whose error code is `conflict`, leaving the Mission state unchanged.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -25849,36 +25666,12 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a repeated lifecycle operation is idempotent success only when its resulting state and termination reason both match the Mission's; `revoke` on a Mission terminated as `completed`, `complete` on one terminated as `revoked`, and `revoke` on an expired Mission are refused as a conflict with the Mission unchanged, while a byte-identical nonce replay still returns the stored response"
+    "normative": "for example `suspend` against a terminated Mission) is a conflict: the AS MUST refuse it with HTTP 409 and a JSON body whose error code is `conflict`, leaving the Mission state unchanged."
    },
    "level": "unit",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
-     "name": "idempotency compares the termination reason (#705 witness 8) > same state and reason is idempotent success; revoke on a completed termination and complete on a revoked one are conflicts",
-     "level": "unit",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
-     "name": "idempotency compares the termination reason (#705 witness 8) > revoke on an expired Mission is a conflict, whether or not the expiry was persisted",
-     "level": "unit",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/control-plane-responses.test.ts",
-     "name": "control-plane lifecycle response boundary > compares the termination reason: revoke replays byte for byte, a revoke retry with a fresh nonce is idempotent, and complete on the revoked Mission is a conflict (@spec status#idempotency, #705)",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > refuses a revoke of a completed or an expired Mission with conflict, keeping its cause",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    }
-   ]
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.request.served-audience-authorization",
@@ -25927,32 +25720,10 @@
   {
    "id": "status.request.client-id-mtls",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-request",
-   "text": "`client_id`, REQUIRED with mTLS client authentication ({{Section 2 of RFC8705}})",
+   "anchor": "mission-status-authentication",
+   "text": "Direct client authentication is not a read credential.",
    "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "status.mission-status-mtls-client-auth"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "a Mission Status request authenticating by mTLS carries `client_id` in its form body, and one that omits it is not authenticated and is refused `invalid_client`"
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1535 finding 12 (D649). todo: the advertised Mission Status endpoint (#1407) accepts private_key_jwt only, and mTLS client authentication (tls_client_auth) is implemented nowhere in src. Applies only where the endpoint accepts mTLS; the model has no capability for that mode. D405: specified, not implemented. #1563 review: the authentication capability is scoped to the endpoint using it, so supporting a mode at one endpoint does not activate the other endpoint's rows."
-  },
-  {
-   "id": "status.request.private-key-jwt-params",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-request",
-   "text": "`client_assertion_type` and `client_assertion`, REQUIRED with private-key-JWT client authentication {{RFC7523}}",
-   "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "status.mission-status"
@@ -25961,53 +25732,47 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission Status request authenticating by private-key JWT carries `client_assertion_type` (the jwt-bearer value) and `client_assertion`; one missing either, or under another type, is not authenticated and is refused `invalid_client`",
-    "local": "private_key_jwt is the only method the Mission Status endpoint accepts (#1407). A type sent without an assertion is refused structurally (there is nothing to verify), so only the type comparison is separately witnessable"
+    "normative": "Direct client authentication is not a read credential."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses an assertion sent without client_assertion_type or under another type, and a client_assertion_type sent without an assertion, invalid_client (HTTP 400)",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a failed or absent client authentication invalid_client (HTTP 400) with no challenge, before any Mission is read",
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1535 finding 12 (D649); #1407: the advertised Mission Status endpoint shares the Lifecycle endpoint's authenticator (status.lifecycle.private-key-jwt-params)."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+  },
+  {
+   "id": "status.request.private-key-jwt-params",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-authentication",
+   "text": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.request.header-credentials-stay",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-request",
-   "text": "A method that carries its credentials in HTTP header fields keeps them there.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "unconditional"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "a client authentication method whose credentials travel in HTTP header fields is authenticated from those header fields at the Mission Status endpoint, and at the Mission Lifecycle endpoint, whose request carries the parameters \"as at the Mission Status endpoint\"; its credentials are not carried as form parameters"
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1780 N4 (D914): the twin of `mas.submission.header-credentials-stay`. Todo: the reference Mission Status and Lifecycle endpoints accept only private_key_jwt, whose parameters are form parameters; no header-carried method is served."
-  },
-  {
-   "id": "status.request.form-post",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-request",
-   "text": "The request is an HTTPS POST with an `application/x-www-form-urlencoded` body containing:",
+   "text": "Never place these values or credentials in the query string.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -26018,38 +25783,47 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the Mission Status operation is served as a POST whose form body carries `mission_id`, `audience` and `nonce`",
-    "local": "POST /mission/status; TLS is the deployment's (as status.lifecycle.tls). The development GET /missions/{id}/status is not advertised; its callers in src are tests. The reference consumer (MissionStatusResolver) sends the form POST"
+    "normative": "Never place these values or credentials in the query string."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+  },
+  {
+   "id": "status.request.form-post",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "The consumer sends HTTPS GET to the Mission URL defined by the base, with no body.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The consumer sends HTTPS GET to the Mission URL defined by the base, with no body."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > answers the profile's form POST with a signed Mission Status Response: the requested Mission and audience, the request's nonce, and sub the authenticated client",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a malformed request invalid_request, echoing a well-formed nonce and never a malformed one",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a verified answer (@spec authority-server#mission-join rule 2) > reads the Mission at the issuer's Status endpoint as the profile's form POST, authenticated by private-key JWT, audience-scoped and nonce-bound, and builds the view",
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1407 (as #1191 did for the Lifecycle endpoint). Proved by defects that drop the form members the route reads. #1535 Item C (D708): the repeated-parameter and unparseable-body outcomes are the processing-order rows status.read.unparseable-body-refused, status.read.repeated-auth-parameter and status.read.repeated-parameter-malformed, not this row."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.request.nonce-syntax",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-request",
-   "text": "REQUIRED. A string of 1 to 255 Unicode code points. A client-generated nonce binding the response to this request.",
+   "text": "The `nonce` value is 16 to 128 ASCII characters from letters, digits, hyphen and underscore.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -26060,20 +25834,19 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission Status request whose nonce is empty or longer than 255 Unicode code points is refused invalid_request with no nonce echoed, a nonce of 1 or 255 code points is answered and echoed exactly, whether its code points lie inside or outside the Basic Multilingual Plane, and an unauthenticated request is refused as its authentication failure whatever its nonce",
-    "local": "wellFormedNonce (adapters/lifecycle-endpoint.ts) bounds the nonce at 1 to 255 code points at both endpoints, counting by iteration, not UTF-16 length; authentication precedes it"
+    "normative": "The `nonce` value is 16 to 128 ASCII characters from letters, digits, hyphen and underscore."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > accepts a nonce of 1 and of 255 code points, inside or outside the Basic Multilingual Plane, echoing it exactly, and refuses an empty one and one of 256 invalid_request with none echoed, after authentication (@spec status#mission-status-request, #1535 finding 17, D805, #1689 review)",
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1535 finding 17, item 4 (D805): a normative constraint on the Mission Status request; Error Responses already refused a malformed nonce at both endpoints, and the only syntax was Lifecycle's idempotency rule. Boundary witnesses at 0, 1, 255 and 256 code points, ASCII and outside the Basic Multilingual Plane (#1689 review: the bound counts code points, not UTF-16 units). Mutations of the shared bound (adapters/lifecycle-endpoint.ts wellFormedNonce): counting UTF-16 units instead of code points, an upper bound of 256 or 254 code points, and a lower bound admitting the empty string or refusing one code point, each fail the cited test at both endpoints."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.response.authority-hash-disclosure",
@@ -26086,8 +25859,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26172,8 +25944,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26219,8 +25990,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26251,288 +26021,162 @@
   {
    "id": "status.auth.client-assertion-issuer-aud",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
+   "anchor": "lifecycle-authentication",
    "text": "The assertion's `aud` MUST be the AS's issuer identifier {{RFC8414}} as its sole value, the client authentication audience of {{I-D.draft-ietf-oauth-rfc7523bis}}; the AS MUST reject an assertion with any other `aud`.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a private-key-JWT request to the Status or Lifecycle endpoint whose assertion `aud` is anything but the AS's issuer identifier as its sole value (the endpoint URL, the token endpoint, or an array adding either) is refused as an authentication failure",
-    "local": "the Lifecycle endpoint, the reference's one private-key-JWT surface, refuses the endpoint URL, the token endpoint, the issuer with a trailing slash, and an array adding either to the issuer, and accepts the issuer identifier as a string or as a one-element array; the Mission Status endpoint, which shares that authentication, refuses an assertion audienced to its own URL (#1407)"
+    "normative": "The assertion's `aud` MUST be the AS's issuer identifier {{RFC8414}} as its sole value, the client authentication audience of {{I-D.draft-ietf-oauth-rfc7523bis}}; the AS MUST reject an assertion with any other `aud`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses a client assertion whose aud is anything but the issuer identifier as its sole value",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a failed or absent client authentication invalid_client (HTTP 400) with no challenge, before any Mission is read",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "Status interface audit (#705); #1191 (D416). #1407: the advertised Mission Status endpoint."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
   },
   {
    "id": "status.auth.client-assertion-typ",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
+   "anchor": "lifecycle-authentication",
    "text": "The client SHOULD set the JWS `typ` header to `client-authentication+jwt`.",
    "role": "client",
    "strength": "SHOULD",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a client authenticating to the Status or Lifecycle endpoint by private-key JWT types its assertion `client-authentication+jwt`",
-    "local": "the reference lifecycle console (demo/src/lifecycle-client.ts), the reference's one private-key-JWT client of these endpoints, types every assertion client-authentication+jwt; the witness captures the assertion it sends. The AS also accepts an absent typ and the generic JWT, and refuses an assertion explicitly typed as another kind of JWT"
+    "normative": "The client SHOULD set the JWS `typ` header to `client-authentication+jwt`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > the reference console types its client assertion client-authentication+jwt, names the issuer as its sole aud, and revokes a Mission whose tokens it does not hold",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "Status interface audit (#705); #1191 (D416); #1240 review: the launchers' dedicated lifecycle console."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
   },
   {
    "id": "status.auth.mechanism-supported",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
+   "anchor": "lifecycle-authentication",
    "text": "The AS MUST support at least one of the following paths.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the Status and Lifecycle endpoints each authenticate a request on at least one of the two paths: client authentication with a method of the OAuth Token Endpoint Authentication Methods registry that the AS advertises for that endpoint and that uses no shared client secret (for example `tls_client_auth` or `private_key_jwt`), or a sender-constrained access token",
-    "local": "the Lifecycle endpoint and the advertised Mission Status endpoint each accept client authentication by `private_key_jwt` (#1407), the one method they advertise; neither accepts the access-token path; the Status operation's development GET route keeps the service-token stand-in and is not advertised"
+    "normative": "The AS MUST support at least one of the following paths."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses a client assertion whose aud is anything but the issuer identifier as its sole value",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > accepts an assertion typed client-authentication+jwt, an untyped one and a generic JWT, and refuses one explicitly typed as another kind of JWT",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > answers the profile's form POST with a signed Mission Status Response: the requested Mission and audience, the request's nonce, and sub the authenticated client",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1407: the advertised Mission Status endpoint. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
   },
   {
    "id": "status.auth.unauthenticated-refused",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
+   "anchor": "lifecycle-authentication",
    "text": "The AS MUST refuse a request not authenticated on one of the two paths, with the outcome {{mission-status-auth-failures}} assigns.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a request carrying no credential, one whose selected client authentication method the endpoint does not advertise (a shared-secret method such as `client_secret_basic`, `client_secret_post` or `client_secret_jwt`, or `none`, included), or a path the endpoint does not accept, is refused with the auth-failure outcome and nothing is executed",
-    "local": "witnessed on the Lifecycle endpoint and the Mission Status endpoint (#1407): each accepts `private_key_jwt` and no access-token scheme, so a request with no credential, `client_secret_basic`, `client_secret_post`, `client_secret_jwt`, `none` (a bare `client_id`), or an access token is 400 invalid_client, the shared-secret methods and `none` exactly as no credential; the Status operation's development GET route, not advertised, authenticates the service-token stand-in"
+    "normative": "The AS MUST refuse a request not authenticated on one of the two paths, with the outcome {{mission-status-auth-failures}} assigns."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses a request with no credential, a client secret, Basic or an access token invalid_client (HTTP 400) with no challenge",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a failed or absent client authentication invalid_client (HTTP 400) with no challenge, before any Mission is read",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > answers a shared-secret method (client_secret_basic, client_secret_post, client_secret_jwt) and none exactly as a request that presented no credential",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > answers a shared-secret method (client_secret_basic, client_secret_post, client_secret_jwt) and none exactly as a request that presented no credential, leaving the Mission unchanged",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1407: the advertised Mission Status endpoint. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text. A shared-secret method or none answered other than as no credential (client_secret_post, Basic, client_secret_jwt and none each made retryable) failed the new witnesses. #1763 review: the refusal clause no longer fixes the two error codes; the outcome is the auth-failures section's, which preserves a method's own error response and defaults to 400 invalid_client."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
   },
   {
    "id": "status.auth.client-no-shared-secret",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
+   "anchor": "lifecycle-authentication",
    "text": "A method that authenticates with a shared client secret, such as `client_secret_basic`, `client_secret_post`, or `client_secret_jwt`, MUST NOT be used, and `none` is not client authentication.",
    "role": "client",
    "strength": "MUST NOT",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a client of the Status or Lifecycle endpoint never authenticates with a shared client secret (`client_secret_basic`, `client_secret_post`, `client_secret_jwt`) and never relies on `none`",
-    "local": "the PDP's Mission Status resolver (services/pdp/src/mission-status-resolver.ts), the reference's Status client, presents private_key_jwt alone: an ES256 client assertion with no Authorization header, no client_secret and no bare client_id; the witness captures the request it sends. The AS side, a shared-secret request answered as one with no credential, is status.auth.unadvertised-method-as-no-credential"
+    "normative": "A method that authenticates with a shared client secret, such as `client_secret_basic`, `client_secret_post`, or `client_secret_jwt`, MUST NOT be used, and `none` is not client authentication."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver authenticates without a shared client secret (@spec status#mission-status-authentication) > presents private_key_jwt alone: an asymmetrically signed client assertion, with no Authorization header, no client_secret and no bare client_id",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "Status registry client authentication (spec/status-registry-client-auth). Mutation-proved: the resolver sending a Basic Authorization header failed the witness."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
   },
   {
    "id": "status.auth.unadvertised-method-as-no-credential",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
+   "anchor": "lifecycle-authentication",
    "text": "A request whose selected method the endpoint does not advertise, including a shared-secret method such as HTTP Basic, is answered as one that presented no credential",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a request whose selected client authentication method the endpoint does not advertise (a shared-secret method such as `client_secret_basic`, `client_secret_post` or `client_secret_jwt`, or `none`) receives exactly the outcome a request with no credential receives",
-    "local": "at both endpoints, which accept no access-token scheme, the outcome is 400 invalid_client with no challenge and the request's nonce echoed, for no credential and for each of client_secret_basic, client_secret_post, client_secret_jwt (an HS256 assertion) and none (a bare client_id)"
+    "normative": "A request whose selected method the endpoint does not advertise, including a shared-secret method such as HTTP Basic, is answered as one that presented no credential"
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > answers a shared-secret method (client_secret_basic, client_secret_post, client_secret_jwt) and none exactly as a request that presented no credential",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > answers a shared-secret method (client_secret_basic, client_secret_post, client_secret_jwt) and none exactly as a request that presented no credential, leaving the Mission unchanged",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "Status registry client authentication (spec/status-registry-client-auth); the AS side of status.auth.client-no-shared-secret. Mutation-proved: answering client_secret_post, Basic, client_secret_jwt or none as retryable instead of as no credential each failed a witness."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
   },
   {
    "id": "status.auth.advertised-assertion-algs",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
+   "anchor": "lifecycle-authentication",
    "text": "The AS accepts only the JWS {{RFC7515}} algorithms it advertises for that endpoint ({{as-metadata}}); `none` MUST NOT be used.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a client assertion signed with an algorithm the endpoint does not advertise, or unsecured, is refused, even from a client whose registered key uses that algorithm",
-    "local": "the Lifecycle endpoint, the reference's one private-key-JWT surface, verifies ES256 only"
+    "normative": "The AS accepts only the JWS {{RFC7515}} algorithms it advertises for that endpoint ({{as-metadata}}); `none` MUST NOT be used."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint client-assertion algorithms (@spec status#mission-status-authentication, status#as-metadata, #1191) > refuses an assertion signed with an algorithm the endpoint does not advertise, none included, from a client registered for it",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
   },
   {
    "id": "status.read.coverage-by-policy",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-authentication",
-   "text": "Read authorization identifies the Missions the caller may inspect under deployment policy: all Missions at the issuer, those of a tenant, or a narrower set.",
+   "text": "The AS authorizes access to each Mission and each requested projection independently. Return the same HTTP 404 for an unknown identifier and an unauthorized Mission or projection.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -26543,42 +26187,41 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission inside the reader's read authorization is answered, and one outside it receives the not-found response an unknown Mission receives, identical in status and body",
-    "local": "readCovers (adapters/provider.ts) applies the reader's client policy `missions` to both Status routes; a policy with no `missions` covers every Mission at this AS"
+    "normative": "The AS authorizes access to each Mission and each requested projection independently. Return the same HTTP 404 for an unknown identifier and an unauthorized Mission or projection."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
-     "surface": "verification",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > reads a Mission only within the read authorization's coverage, and answers one outside it with the not-found response an unknown Mission gets (@spec status#mission-status-authentication, status#mission-status-anti-oracle, #1724 D1, D847)"
+     "surface": "verification"
     }
    ],
-   "notes": "#1724 D1 (D847), normative. Mutation: ignoring the coverage answers the uncovered Mission 200 and fails the test."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.auth.token-audience-rejected",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-authentication",
-   "text": "The AS MUST reject a token whose audience does not name that identifier.",
+   "text": "For GET the AS MUST reject a token for another audience with HTTP 401 `invalid_token`.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
     "kind": "capability",
-    "capability": "status.mission-status-access-token-auth"
+    "capability": "status.mission-status"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "an access token at Mission Status whose audience is not the endpoint's published protected-resource identifier, the issuer identifier included, is rejected"
+    "normative": "For GET the AS MUST reject a token for another audience with HTTP 401 `invalid_token`."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#972 (D1088): no row quoted this clause. The reference does not claim the access-token path, which the draft permits: both endpoints accept `private_key_jwt` client authentication only. Todo with #1946."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.response.effective-set-entries",
@@ -26656,8 +26299,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26708,8 +26350,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26760,8 +26401,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26812,8 +26452,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26864,8 +26503,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26904,8 +26542,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -26937,7 +26574,7 @@
    "id": "status.metadata.status-endpoint",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "as-metadata",
-   "text": "The URL of the dedicated Mission Status operation ({{mission-status}}). Present when the AS supports it.",
+   "text": "True advertises signed GET on the Mission Record endpoint. Absent means false.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -26948,92 +26585,56 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an AS serving the Mission Status operation advertises its URL as `mission_status_endpoint`, and one not serving it does not",
-    "local": "`${issuer}/mission/status`, advertised exactly where the status capability is enabled"
+    "normative": "True advertises signed GET on the Mission Record endpoint. Absent means false."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint discovery (@spec status#as-metadata, #1407) > advertises the endpoint, its private_key_jwt method and assertion algorithms where the Status operation is served, and none of them where it is not",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1407. Proved by a defect that advertises it unconditionally."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.metadata.lifecycle-auth-methods",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "as-metadata",
-   "text": "REQUIRED when the Mission Lifecycle endpoint accepts client authentication.",
+   "text": "REQUIRED when the Lifecycle endpoint accepts client authentication.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a deployment whose Lifecycle endpoint, in either Lifecycle conformance class, accepts client authentication advertises `mission_lifecycle_endpoint_auth_methods_supported` naming exactly the client authentication methods it accepts, as values of the OAuth Token Endpoint Authentication Methods registry",
-    "local": "[\"private_key_jwt\"]; the reference Lifecycle endpoint accepts client authentication only (private_key_jwt, no access-token path), so the condition holds wherever the endpoint is served and the member is advertised there"
+    "normative": "REQUIRED when the Lifecycle endpoint accepts client authentication."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint discovery (@spec status#as-metadata, #1191) > advertises the endpoint, its private_key_jwt method and assertion algorithms, and the response-signing algorithms",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > advertises the endpoint, its private_key_jwt method and the response-signing algorithms with the Status operation and discharge both off",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1535 finding 5 (D649): REQUIRED for a served endpoint, no longer a SHOULD; gated on either Lifecycle class, since both conformance classes advertise it. Witness: dropping the member from the discovery builder fails both cited tests. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text. Re-proved: dropping the member from the discovery builder fails the Lifecycle discovery witness."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.metadata.lifecycle-auth-methods-no-shared-secret",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "as-metadata",
-   "text": "with the value space and constraints of `mission_status_endpoint_auth_methods_supported`",
+   "text": "Do not list shared-secret methods or `none`.",
    "role": "AS",
-   "strength": "MUST NOT",
+   "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "`mission_lifecycle_endpoint_auth_methods_supported` takes the Status member's value space and constraints: it lists only registry values that use no shared client secret, never `client_secret_basic`, `client_secret_post`, `client_secret_jwt` or `none`, and never an `access_token` pseudo-method",
-    "local": "[\"private_key_jwt\"] (LIFECYCLE_ENDPOINT_AUTH_METHODS), a constant"
+    "normative": "Do not list shared-secret methods or `none`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > advertises only registry client authentication methods that use no shared secret: no shared-secret method, no none, and no access_token pseudo-method",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "Twin of status.metadata.status-auth-methods-no-shared-secret for the Lifecycle member, whose MUST NOT arrives through \"the value space and constraints of\" the Status member. Mutation-proved: listing client_secret_basic, and listing none, each failed the witness."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.metadata.lifecycle-assertion-algs",
@@ -27043,11 +26644,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "verification",
@@ -27083,8 +26681,8 @@
   {
    "id": "status.metadata.status-auth-methods",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "as-metadata",
-   "text": "REQUIRED when the Mission Status endpoint accepts client authentication.",
+   "anchor": "mission-status-authentication",
+   "text": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -27095,26 +26693,18 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an AS whose Mission Status endpoint accepts client authentication advertises `mission_status_endpoint_auth_methods_supported` naming exactly the client authentication methods that endpoint accepts, as values of the OAuth Token Endpoint Authentication Methods registry",
-    "local": "[\"private_key_jwt\"], advertised exactly where the status capability is enabled (#1407); the reference Mission Status endpoint accepts client authentication only (private_key_jwt, no access-token path), so the condition holds wherever it is served"
+    "normative": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint discovery (@spec status#as-metadata, #1407) > advertises the endpoint, its private_key_jwt method and assertion algorithms where the Status operation is served, and none of them where it is not",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1535 finding 5 (D649); #1407: the advertised Mission Status endpoint advertises it. Proved by a defect that advertises the endpoint's metadata without the status capability. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text. Re-proved: dropping the member from the discovery builder fails the Status discovery witness."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.metadata.status-auth-methods-no-shared-secret",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "as-metadata",
-   "text": "It MUST NOT list a method that authenticates with a shared client secret, or `none`",
+   "anchor": "mission-status-authentication",
+   "text": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -27125,28 +26715,20 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "`mission_status_endpoint_auth_methods_supported` lists only OAuth Token Endpoint Authentication Methods registry values that use no shared client secret: never `client_secret_basic`, `client_secret_post`, `client_secret_jwt` or `none`, and never an `access_token` pseudo-method (the access-token path is described by Protected Resource Metadata)",
-    "local": "[\"private_key_jwt\"] (STATUS_ENDPOINT_AUTH_METHODS in services/authorization-server/src/adapters/lifecycle-endpoint.ts), a constant: no deployment configuration can add a method, so no load-time guard is needed"
+    "normative": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > advertises only registry client authentication methods that use no shared secret: no shared-secret method, no none, and no access_token pseudo-method",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "Status registry client authentication (spec/status-registry-client-auth). Mutation-proved: listing client_secret_basic, and listing access_token, each failed the witness."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.metadata.status-assertion-algs",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "as-metadata",
-   "text": "REQUIRED when `mission_status_endpoint_auth_methods_supported` lists `private_key_jwt`.",
+   "anchor": "mission-status-authentication",
+   "text": "Direct client authentication is not a read credential.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "status.mission-status"
@@ -27155,26 +26737,18 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an AS whose Mission Status endpoint lists `private_key_jwt` advertises `mission_status_endpoint_auth_signing_alg_values_supported`, naming the algorithms it accepts for that client assertion and never `none`",
-    "local": "[\"ES256\"], the Lifecycle endpoint's verification set (LIFECYCLE_CLIENT_ASSERTION_ALGS), whose refusal of an unadvertised algorithm is witnessed there (#1407)"
+    "normative": "Direct client authentication is not a read credential."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint discovery (@spec status#as-metadata, #1407) > advertises the endpoint, its private_key_jwt method and assertion algorithms where the Status operation is served, and none of them where it is not",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1535 finding 5 (D649); #1407: the advertised Mission Status endpoint advertises it. Proved by a defect that advertises the endpoint's metadata without the status capability."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.auth-discovery",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-lifecycle-endpoint",
-   "text": "Its discovery mirrors that endpoint: the accepted methods in `mission_lifecycle_endpoint_auth_methods_supported` and, for `private_key_jwt`, the accepted client-assertion algorithms in `mission_lifecycle_endpoint_auth_signing_alg_values_supported` ({{as-metadata}}).",
+   "anchor": "lifecycle-authentication",
+   "text": "The AS advertises accepted methods in `mission_lifecycle_endpoint_auth_methods_supported` and, for `private_key_jwt`, its accepted algorithms in `mission_lifecycle_endpoint_auth_signing_alg_values_supported`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -27185,31 +26759,12 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the Lifecycle endpoint's accepted methods and assertion algorithms are discoverable from its own metadata members, and only what they name authenticates"
+    "normative": "The AS advertises accepted methods in `mission_lifecycle_endpoint_auth_methods_supported` and, for `private_key_jwt`, its accepted algorithms in `mission_lifecycle_endpoint_auth_signing_alg_values_supported`."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint discovery (@spec status#as-metadata, #1191) > advertises the endpoint, its private_key_jwt method and assertion algorithms, and the response-signing algorithms",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint client-assertion algorithms (@spec status#mission-status-authentication, status#as-metadata, #1191) > refuses an assertion signed with an algorithm the endpoint does not advertise, none included, from a client registered for it",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses a request with no credential, a client secret, Basic or an access token invalid_client (HTTP 400) with no challenge",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.token-audience",
@@ -27244,8 +26799,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -27411,18 +26965,18 @@
    "surface": "verification",
    "level": "endpoint",
    "anchor": "mission-status-authentication",
-   "text": "the AS publishes, in its Protected Resource Metadata for this resource {{RFC9728}}, the `resource` identifier the token's audience MUST name, the `mission_status` scope it requires (`scopes_supported`), and the presentation and sender constraints it accepts",
+   "text": "The resource identifier is the endpoint URL in its Protected Resource Metadata {{RFC9728}}.",
    "applicability": {
     "kind": "capability",
-    "capability": "status.mission-status-access-token-auth"
+    "capability": "status.mission-status"
    },
    "assertion": "output-bound",
    "observation": {
-    "normative": "where the Mission Status endpoint accepts the access-token path, its Protected Resource Metadata lists the endpoint's `resource` identifier, `mission_status` in `scopes_supported`, and the bearer methods and sender constraints it accepts"
+    "normative": "The resource identifier is the endpoint URL in its Protected Resource Metadata {{RFC9728}}."
    },
    "coverage": "todo",
    "tests": [],
-   "notes": "#972 (D1088): no row quoted this clause before. The reference does not claim the access-token path, which the draft permits, and publishes no Protected Resource Metadata for the Status or Lifecycle endpoint (see `status.auth.challenge-resource-metadata`); todo with #1946. The quote's MUST belongs to the token-audience rule, which `status.auth.token-audience-rejected` covers; this row's obligation is the present-tense publication, so its strength is stated. #1948 (#1864 item 6) defines the same row."
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.protected-resource-metadata",
@@ -27450,37 +27004,23 @@
    "id": "status.lifecycle.revocation-means-client-auth",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "the AS MUST accept `revoke` through client authentication, without requiring an access token or any token issued under the Mission. Client authentication grants no revocation authority by itself: the AS still authorizes the caller for `revoke` on that Mission ({{lifecycle-authorization}})",
+   "text": "An authorized operator can send DELETE with direct mutual TLS client authentication under the base even when issuance is down.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle-revocation-means"
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "where the Lifecycle endpoint is the deployment's token-independent revocation means, a caller that authenticates only by client authentication, presenting no access token and holding no token issued under the Mission, revokes a Mission it is authorized to revoke; a caller so authenticated without lifecycle authorization for that Mission is refused with the not-found response and the Mission stays active",
-    "local": "the reference's revoke-only Lifecycle deployment is the binding's revocation means (`core.revocation.revoke-by-mission-id`) and accepts `private_key_jwt` alone; the witnesses use clients registered with no grant types, under a fresh assertion and no Authorization header"
+    "normative": "An authorized operator can send DELETE with direct mutual TLS client authentication under the base even when issuance is down."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the binding's token-independent revocation means (@spec status#mission-lifecycle-endpoint, mission#revocation, #1895) > revokes for an authorized client that presents a fresh private_key_jwt assertion and no access token, and has no grant under which it could hold a token issued under the Mission",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the binding's token-independent revocation means (@spec status#mission-lifecycle-endpoint, mission#revocation, #1895) > refuses a client authenticated the same way but not authorized for revoke with the not-found response, leaving the Mission active",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    }
-   ],
-   "notes": "#1895 (D1114): option A, the Status side of the binding's token-independent revocation requirement. Both witnesses are mutation-proved: refusing a revoke that carries no Authorization header fails the first, and granting the lifecycle scope on client authentication alone fails the second."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.auth.invalid-client",
@@ -27493,8 +27033,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -27545,8 +27084,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -27891,7 +27429,7 @@
    "id": "status.lifecycle.direct-client-grant",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "lifecycle-authorization",
-   "text": "When the caller authenticates directly as a client ({{mission-status-authentication}}), the authenticated client is the acting party. The AS MUST check the deployment-defined lifecycle grant bound to that client.",
+   "text": "When the caller authenticates directly as a client ({{lifecycle-authentication}}), the authenticated client is the acting party. The AS MUST check the deployment-defined lifecycle grant bound to that client.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -28539,11 +28077,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -28572,11 +28107,8 @@
    "role": "client",
    "strength": "MAY",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -28650,8 +28182,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -28767,8 +28298,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -28807,8 +28337,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -28975,8 +28504,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -29050,8 +28578,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -29090,8 +28617,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -29123,8 +28649,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -29252,8 +28777,7 @@
     "kind": "capabilities",
     "any_of": [
      "status.mission-status",
-     "status.lifecycle",
-     "status.lifecycle-revoke"
+     "status.lifecycle"
     ]
    },
    "profiles": [],
@@ -96325,7 +95849,7 @@
    "id": "mas.metadata.submission-auth-methods-no-shared-secret",
    "spec": "draft-mcguinness-mission-authority-server.md",
    "anchor": "discovery",
-   "text": "with the value space and constraints of `mission_status_endpoint_auth_methods_supported`",
+   "text": "with the value space and constraints of `mission_lifecycle_endpoint_auth_methods_supported`",
    "role": "Controller",
    "strength": "MUST NOT",
    "applicability": {
@@ -116460,11 +115984,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -116493,11 +116014,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -116525,11 +116043,8 @@
    "role": "client",
    "strength": "MUST",
    "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "status.lifecycle",
-     "status.lifecycle-revoke"
-    ]
+    "kind": "capability",
+    "capability": "status.lifecycle"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",

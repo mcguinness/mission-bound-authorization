@@ -27,6 +27,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-client-instance-id:
   RFC3339:
   RFC6838:
@@ -464,7 +472,7 @@ MAS's mission submission endpoint, published as
 `mission_submission_endpoint` ({{discovery}}). The endpoint MUST be
 served over TLS 1.2 or later (TLS 1.3 RECOMMENDED), following the
 recommendations of {{RFC9325}}. The endpoint MUST authenticate the
-client on one of the two paths of the Mission Status endpoint
+client on one of the two paths of the Mission Lifecycle endpoint
 ({{I-D.draft-mcguinness-oauth-mission-status}}, Section
 "Authentication"): client authentication with a method the MAS
 advertises that uses no shared client secret, or a DPoP- or
@@ -908,11 +916,21 @@ introspection reports Mission state. The Mission Status profile's
 surfaces are how a consumer observes or changes Mission state. A MAS
 implements them as its state surface, by reference:
 
-- The MAS MUST serve the Mission Status operation of
-  {{I-D.draft-mcguinness-oauth-mission-status}}, including its signed
-  responses, authentication, anti-oracle property, and caching rules.
+- The MAS MUST serve the Mission Record endpoint of
+  {{I-D.draft-mcguinness-oauth-mission-base}}. It publishes its
+  trusted external token issuer in Protected Resource Metadata
+  {{RFC9728}}. Validate issuer, resource, expiration, sender binding,
+  operation scope and caller authorization. GET requires
+  `mission:read`. DELETE requires `mission:end` or direct mutual TLS
+  authentication of an operator authorized to end this Mission.
+  A failure of token issuance cannot disable the operator path.
+- The MAS MUST serve the signed GET representation of
+  {{I-D.draft-mcguinness-oauth-mission-status}}, including its
+  anti-oracle property, audience authorization and caching rules.
+  Revocation uses only record DELETE. Reading a signed state after
+  revocation requires independent authorization.
 - The MAS MUST serve the Mission Lifecycle endpoint of that profile
-  with its full operation set (`revoke`, `suspend`, `resume`, and
+  with its full operation set (`suspend`, `resume`, and
   `complete`), following that profile's state machine unchanged. A MAS
   owns its state store, so partial support is not permitted.
 - The MAS MAY emit Mission Lifecycle Signals
@@ -923,7 +941,7 @@ The OAuth binding's token-introspection projection does not apply:
 there is no token to introspect.
 
 The MAS publishes the corresponding metadata members
-(`mission_status_endpoint`,
+(`mission_record_endpoint`, `mission_status_supported`,
 `mission_status_signing_alg_values_supported`,
 `mission_lifecycle_endpoint`, `mission_max_stale_seconds`, and, when
 signals are supported, `mission_event_stream_endpoint`) in its
@@ -2195,7 +2213,7 @@ resolved from the MAS metadata document instead:
 : REQUIRED when the mission submission endpoint accepts client
   authentication. A JSON array of strings naming the client
   authentication methods that endpoint accepts, with the value space
-  and constraints of `mission_status_endpoint_auth_methods_supported`
+  and constraints of `mission_lifecycle_endpoint_auth_methods_supported`
   ({{I-D.draft-mcguinness-oauth-mission-status}}). Where the endpoint
   accepts a sender-constrained access token, the MAS publishes the
   token's audience, required scope, and sender constraint in this
@@ -2205,21 +2223,16 @@ resolved from the MAS metadata document instead:
 : REQUIRED when `mission_submission_endpoint_auth_methods_supported`
   lists `private_key_jwt`. A JSON array of strings: the client-assertion
   algorithms this endpoint accepts, with the semantics of
-  `mission_status_endpoint_auth_signing_alg_values_supported`
+  `mission_lifecycle_endpoint_auth_signing_alg_values_supported`
   ({{I-D.draft-mcguinness-oauth-mission-status}}).
 
-`mission_status_endpoint`:
-: REQUIRED. A string containing a URL. Semantics per
-  {{I-D.draft-mcguinness-oauth-mission-status}}.
+`mission_record_endpoint`:
+: REQUIRED. The protected Mission Record endpoint URL of
+  {{I-D.draft-mcguinness-oauth-mission-base}}.
 
-`mission_status_endpoint_auth_methods_supported`:
-: Presence and semantics per
-  {{I-D.draft-mcguinness-oauth-mission-status}}.
-
-`mission_status_endpoint_auth_signing_alg_values_supported`:
-: REQUIRED when `mission_status_endpoint_auth_methods_supported` lists
-  `private_key_jwt`. Semantics per
-  {{I-D.draft-mcguinness-oauth-mission-status}}.
+`mission_status_supported`:
+: REQUIRED. The boolean `true`, declaring the signed GET
+  representation of {{I-D.draft-mcguinness-oauth-mission-status}}.
 
 `mission_status_signing_alg_values_supported`:
 : REQUIRED. A JSON array of strings. Semantics per
@@ -2277,12 +2290,8 @@ The following is an example of a MAS metadata document:
     ["private_key_jwt"],
   "mission_submission_endpoint_auth_signing_alg_values_supported":
     ["ES256"],
-  "mission_status_endpoint":
-    "https://mas.example.com/mas/mission/status",
-  "mission_status_endpoint_auth_methods_supported":
-    ["private_key_jwt"],
-  "mission_status_endpoint_auth_signing_alg_values_supported":
-    ["ES256"],
+  "mission_record_endpoint": "https://mas.example.com/missions",
+  "mission_status_supported": true,
   "mission_status_signing_alg_values_supported": ["ES256"],
   "mission_lifecycle_endpoint":
     "https://mas.example.com/mas/mission/lifecycle",
@@ -2660,7 +2669,7 @@ A **Mission Authority Server**:
 - records Missions per the OAuth binding's Mission Record section
   and retains each record for the audit horizon;
 - serves the Mission Status operation and the Mission Lifecycle
-  endpoint with its full operation set (`revoke`, `suspend`, `resume`,
+  endpoint with its full operation set (`suspend`, `resume`,
   `complete`) per {{lifecycle-and-state}};
 - publishes the discovery document of {{discovery}} with every
   REQUIRED member; and
@@ -3221,9 +3230,8 @@ Specification Document is this document:
 - `mission_submission_endpoint`
 - `mission_submission_endpoint_auth_methods_supported`
 - `mission_submission_endpoint_auth_signing_alg_values_supported`
-- `mission_status_endpoint`
-- `mission_status_endpoint_auth_methods_supported`
-- `mission_status_endpoint_auth_signing_alg_values_supported`
+- `mission_record_endpoint`
+- `mission_status_supported`
 - `mission_status_signing_alg_values_supported`
 - `mission_lifecycle_endpoint`
 - `mission_lifecycle_endpoint_auth_methods_supported`
@@ -3512,6 +3520,8 @@ shows the denial:
 ~~~
 
 # Document History {#document-history}
+
+- Discover the Mission Record endpoint and its signed GET representation.
 
 \[\[ To be removed from the final specification ]]
 

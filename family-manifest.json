@@ -478,6 +478,7 @@
     "draft-mcguinness-mission-runtime-evidence",
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-expansion",
     "draft-mcguinness-oauth-mission-status",
@@ -536,6 +537,7 @@
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approval",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-derivation-limits",
@@ -2334,13 +2336,15 @@
    "summary": "A `mission_id`-keyed status surface with signed responses, plus a lifecycle endpoint for explicit `revoke`, `suspend`, `resume`, and `complete` transitions and the `suspended` and `completed` states.",
    "pull_when": "You must observe or change Mission state beyond token expiry (revoke, suspend, complete).",
    "normative_references": [
-    "draft-mcguinness-oauth-mission"
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base"
    ],
    "adoption_requires": [
     "draft-mcguinness-oauth-mission"
    ],
    "references": [
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-resource-access"
    ]
   },

@@ -136,6 +136,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
             mission_intent_supported: true,
             mission_approval_ceremony_supported: true,
             mission_commitments_supported: true,
+            mission_status_supported: true,
+            mission_status_signing_alg_values_supported: ['EdDSA'],
           }
         : {}),
       mission_record_endpoint: `${iss}/missions`,
@@ -390,14 +392,64 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     const id = audit.get(c.req.param('digest'));
     return id ? c.json({ issuer: iss, id }) : c.body(null, 404);
   });
-  app.get('/missions/:id', (c) => {
+  app.get('/missions/:id', async (c) => {
     c.header('Cache-Control', 'no-store');
+    c.header('Vary', 'Accept');
     if (c.req.header('authorization') !== 'Bearer record-reader') return c.body(null, 401);
+    const signed = c.req.header('accept') === 'application/mission-status-response+jwt';
+    if (signed && !profile) return c.json({ error: 'not_acceptable' }, 406);
+    const nonce = c.req.header('mission-nonce');
+    const audience = c.req.header('mission-audience');
+    if (
+      signed &&
+      (!nonce ||
+        !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) ||
+        (audience !== undefined && !/^[!-+\x2d-~]{1,2048}$/.test(audience)))
+    )
+      return c.json({ error: 'invalid_request' }, 400);
+    if (signed && audience && audience !== control.resource) return c.body(null, 404);
     const m = missions.get(c.req.param('id'));
     if (!m) return c.body(null, 404);
+    if (signed) {
+      const observed = state(m);
+      const version = m.end ? 2 : 1;
+      const mission = {
+        issuer: iss,
+        id: m.record.id,
+        expires_at: m.record.expires_at,
+        state: observed,
+        version,
+        fresh_until: iso(clock() + 15),
+        ...(m.end
+          ? { termination: { reason: m.end.reason, terminated_at: m.end.terminated_at, version } }
+          : {}),
+      };
+      const jwt = await new SignJWT({
+        nonce,
+        mission,
+        ...(audience
+          ? {
+              authorization_details:
+                observed === 'active'
+                  ? m.record.authority_set.filter((e) => e.locations.includes(audience))
+                  : [],
+            }
+          : {}),
+      })
+        .setProtectedHeader({ alg: 'EdDSA', typ: 'mission-status-response+jwt', kid: 'fixture' })
+        .setIssuer(iss)
+        .setSubject('record-reader')
+        .setAudience(audience ?? 'record-reader')
+        .setIssuedAt(clock())
+        .setExpirationTime(clock() + 30)
+        .sign(privateKey);
+      c.header('Content-Type', 'application/mission-status-response+jwt');
+      return c.body(jwt);
+    }
     return c.json({ ...m.record, state: state(m), termination: m.end, decision: m.decision });
   });
   app.delete('/missions/:id', (c) => {
+    c.header('Cache-Control', 'no-store');
     if (c.req.header('authorization') === 'Bearer record-reader')
       return c.json({ error: 'insufficient_scope' }, 403);
     if (!auth(c, 'operator')) return c.body(null, 401);

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { jwtVerify } from 'jose';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
 import { payments } from './resource.js';
@@ -130,6 +131,8 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     send,
     detail,
     call,
+    path,
+    now: () => now,
     get: (id: string) => wire(path(id), reader),
     end: (id: string, cred = basic('operator')) => wire(path(id), cred, undefined, 'DELETE'),
     report: (id: string, cause: string, actor: string) =>
@@ -310,6 +313,97 @@ it('rejects Intent Token Pattern A on ordinary exchange and refuses unsupported 
     expect(await f.par({ code_challenge: 'example', intent_token: 'untrusted' })).toMatchObject({
       error: 'invalid_request',
     });
+  } finally {
+    await f.close();
+  }
+});
+
+it('reads signed state after DELETE with a separate credential and a fresh nonce', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  const fresh = () => randomBytes(20).toString('base64url');
+  try {
+    const id = (await f.start()).mission_id;
+    const read = (nonce: string, audience?: string, authorization = reader, key = id) =>
+      fetch(f.path(key), {
+        headers: {
+          authorization,
+          accept: mime,
+          'Mission-Nonce': nonce,
+          ...(audience ? { 'Mission-Audience': audience } : {}),
+        },
+      });
+    const verify = async (
+      res: Response,
+      nonce: string,
+      audience = 'record-reader',
+      expectedId = id,
+    ) => {
+      if (res.headers.get('content-type') !== mime) throw Error('media');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const { payload } = await jwtVerify(await res.text(), f.as.publicKey, {
+        algorithms: ['EdDSA'],
+        typ: 'mission-status-response+jwt',
+        issuer: f.as.url,
+        audience,
+        subject: 'record-reader',
+        currentDate: new Date(f.now() * 1000),
+      });
+      const m = payload.mission as { issuer: string; id: string; fresh_until: string };
+      if (
+        m.issuer !== f.as.url ||
+        m.id !== expectedId ||
+        payload.nonce !== nonce ||
+        !(Date.parse(m.fresh_until) > f.now() * 1000)
+      )
+        throw Error('binding');
+      return payload;
+    };
+    expect((await read('', f.rs.url)).status).toBe(400);
+    expect((await read(fresh(), undefined, basic('operator'))).status).toBe(401);
+    const unauthorized = await read(fresh(), 'https://other.example');
+    const unknown = await read(fresh(), undefined, reader, 'absent');
+    expect([unauthorized.status, unknown.status]).toEqual([404, 404]);
+    expect(await unauthorized.text()).toBe(await unknown.text());
+    const n = fresh();
+    const active = await read(n, f.rs.url);
+    await expect(verify(active.clone(), fresh(), f.rs.url)).rejects.toThrow('binding');
+    await expect(verify(active.clone(), n, f.rs.url, 'other')).rejects.toThrow('binding');
+    await expect(verify(active.clone(), n, 'wrong')).rejects.toThrow();
+    await expect(verify(new Response('{}'), n)).rejects.toThrow('media');
+    expect((await verify(active.clone(), n, f.rs.url)).authorization_details).toHaveLength(1);
+    expect((await f.end(id, reader)).status).toBe(403);
+    f.as.control.mint = false;
+    expect((await f.end(id)).status).toBe(204);
+    const first = fresh(),
+      last = fresh();
+    const receipt = await verify(await read(first), first);
+    expect(receipt.authorization_details).toBeUndefined();
+    expect(receipt.mission).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked', version: 2 },
+    });
+    expect((await f.end(id)).status).toBe(204);
+    expect((await verify(await read(last), last)).mission).toEqual(receipt.mission);
+    f.advance(16);
+    await expect(verify(active, n, f.rs.url)).rejects.toThrow('binding');
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a signed read on a base-only server without falling back to JSON', async () => {
+  const f = await setup('local', false);
+  try {
+    const id = (await f.start()).mission_id;
+    const res = await fetch(f.path(id), {
+      headers: {
+        authorization: reader,
+        accept: 'application/mission-status-response+jwt',
+        'Mission-Nonce': randomBytes(20).toString('base64url'),
+      },
+    });
+    expect(res.status).toBe(406);
+    expect((await f.get(id)).state).toBe('active');
   } finally {
     await f.close();
   }
