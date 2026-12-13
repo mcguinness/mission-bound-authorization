@@ -2722,6 +2722,10 @@ codes). An order that a rule states still applies, including these:
   `actor_token` ({{delegated-exchange}}).
 - The revocation refusal applies at the AS's final decision to release
   the result (check 10).
+- At refresh and Token Exchange, the base's order applies: an ended
+  Mission takes precedence over the presented token's own expiry or
+  revocation ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+  "Issuance Gating").
 - A companion profile that sequences a check within a path keeps that
   sequence.
 
@@ -4500,10 +4504,15 @@ token endpoint. {{Section 2.3 of RFC9126}} permits an
 authorization-request error at PAR, and returning it there does not
 change which row applies.
 
-Where a token request fails more than one check, this document
+Where a token request fails more than one check, the base's order
+applies: it names the checks that precede its issuance gate, and at
+refresh and Token Exchange an ended Mission takes precedence over the
+presented token's own expiry or revocation
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Issuance
+Gating" and "Token Exchange"). Beyond that order this document
 defines no general precedence among the resulting errors; as under
 {{RFC6749}}, which defines none, the AS returns any applicable one.
-The orders this document does state still apply: a submission's
+The orders this document does state also apply: a submission's
 processing order ({{submission-processing}}), and the Mission-governed
 refusal, which applies only to an otherwise processable request
 ({{mission-governed}}). The choice relaxes neither client
