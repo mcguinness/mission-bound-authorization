@@ -1905,7 +1905,7 @@ with a published staleness bound
 with a stated cache bound satisfies it, and token lifetime alone
 does not.<a href="#section-8.2-3" class="pilcrow">¶</a></p>
 <p id="section-8.2-4">An authorization server that serves these surfaces publishes the
-corresponding members (<code>mission_status_endpoint</code>,
+corresponding members (<code>mission_record_endpoint</code>, <code>mission_status_supported</code>,
 <code>mission_status_signing_alg_values_supported</code>,
 <code>mission_lifecycle_endpoint</code>, <code>mission_event_stream_endpoint</code>,
 <code>mission_max_stale_seconds</code>) in its UMA discovery document, with the
@@ -2738,12 +2738,17 @@ document's control.<a href="#section-15-1" class="pilcrow">¶</a></p>
       <h2 id="name-document-history">
 <a href="#appendix-A" class="section-number selfRef">Appendix A. </a><a href="#name-document-history" class="section-name selfRef">Document History</a>
       </h2>
-<p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">A Mission created from a push carrying a proposal records
+<li class="normal" id="appendix-A-1.1">
+          <p id="appendix-A-1.1.1">Discover the Mission Record endpoint and its signed GET representation.<a href="#appendix-A-1.1.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="appendix-A-2">[[ To be removed from the final specification ]]<a href="#appendix-A-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="appendix-A-3.1">
+          <p id="appendix-A-3.1.1">A Mission created from a push carrying a proposal records
 <code>proposed_authority</code>, its <code>proposal_hash</code> recorded or implied
-(#1917).<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+(#1917).<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

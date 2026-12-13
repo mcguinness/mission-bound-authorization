@@ -15,7 +15,7 @@ defines the Mission state-management surfaces it defers: the Mission
 Status operation (keyed by  mission_id ) with signed responses, a
 freshness member and signing for the issuance profile's token
 introspection projection, the Mission Lifecycle
-endpoint with  revoke ,  suspend ,  resume , and  complete 
+endpoint with  suspend ,  resume , and  complete 
 operations, the  suspended  state and the  completed  termination
 reason with the transitions between the lifecycle states, and
 revocation-propagation guidance. Companion profiles can extend the
@@ -1106,7 +1106,7 @@ defines the Mission state-management surfaces it defers: the Mission
 Status operation (keyed by <code>mission_id</code>) with signed responses, a
 freshness member and signing for the issuance profile's token
 introspection projection, the Mission Lifecycle
-endpoint with <code>revoke</code>, <code>suspend</code>, <code>resume</code>, and <code>complete</code>
+endpoint with <code>suspend</code>, <code>resume</code>, and <code>complete</code>
 operations, the <code>suspended</code> state and the <code>completed</code> termination
 reason with the transitions between the lifecycle states, and
 revocation-propagation guidance. Companion profiles can extend the
@@ -1376,7 +1376,7 @@ token introspection, which a deployment can return as a
 </li>
         <li class="normal" id="section-1-3.3">
           <p id="section-1-3.3.1">A <strong>Mission Lifecycle endpoint</strong> (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>)
-for explicit <code>revoke</code>, <code>suspend</code>, <code>resume</code>, and <code>complete</code>
+for explicit <code>suspend</code>, <code>resume</code>, and <code>complete</code>
 operations, distinct from <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> token revocation, with an
 extension point through which a companion profile <span class="bcp14">MAY</span> register a
 further <code>operation</code> value (<a href="#lifecycle-operations" class="auto internal xref">Section 5.1</a>).<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
@@ -1476,18 +1476,14 @@ needs no dedicated status surface
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Sections "Resource Server
 Enforcement" and "Revocation"), and a consumer that does not use this
 operation is unaffected.<a href="#section-3-1" class="pilcrow">¶</a></p>
-<p id="section-3-2">The dedicated Mission Status operation is the canonical status surface
-the issuance profile defers. Unlike token introspection
-(<a href="#introspection-projection" class="auto internal xref">Section 4</a>), which answers "is this
-token's authorization still good," the Mission Status operation answers
-"what is the state of this Mission" keyed by the <code>mission_id</code> alone.
-An authenticated, authorized consumer holding a <code>mission_id</code>
-(including an auditor or an authorization server in another trust
-domain) resolves it without holding a token the authorization server
-(AS) issued.<a href="#section-3-2" class="pilcrow">¶</a></p>
-<p id="section-3-3">The AS serves the operation at its Mission Status
-endpoint, whose URL it publishes in authorization server metadata
-(<a href="#as-metadata" class="auto internal xref">Section 8</a>) as <code>mission_status_endpoint</code>. A consumer resolves
+<p id="section-3-2">The signed Mission Status operation is a representation of the
+Mission Record endpoint of <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>.
+It reports current state by identifier. Introspection answers for a
+particular token (<a href="#introspection-projection" class="auto internal xref">Section 4</a>). Both require
+authorization. An authorized reader can inspect a Mission without
+holding a token issued under that Mission.<a href="#section-3-2" class="pilcrow">¶</a></p>
+<p id="section-3-3">The AS advertises the base's <code>mission_record_endpoint</code> and signed
+read support (<a href="#as-metadata" class="auto internal xref">Section 8</a>). A consumer resolves
 it from the expected issuer, which comes from its own issuer trust
 or configuration, never from the response under verification: for a
 resource server, the <code>mission.issuer</code> of an access token it accepted
@@ -1504,51 +1500,43 @@ The endpoint <span class="bcp14">MUST</span> be served over TLS
         <h3 id="name-request">
 <a href="#section-3.1" class="section-number selfRef">3.1. </a><a href="#name-request" class="section-name selfRef">Request</a>
         </h3>
-<p id="section-3.1-1">The request is an HTTPS POST with an
-<code>application/x-www-form-urlencoded</code> body containing:<a href="#section-3.1-1" class="pilcrow">¶</a></p>
-<span class="break"></span><dl class="dlParallel" id="section-3.1-2">
-          <dt id="section-3.1-2.1">
-<code>mission_id</code>:</dt>
-          <dd style="margin-left: 1.5em" id="section-3.1-2.2">
-            <p id="section-3.1-2.2.1"><span class="bcp14">REQUIRED</span>. A string. The canonical Mission Identifier, named per the
-issuance profile's external-surface convention
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>).<a href="#section-3.1-2.2.1" class="pilcrow">¶</a></p>
+<p id="section-3.1-1">The consumer sends HTTPS GET to the Mission URL defined by the
+base, with no body. With no representation preference the endpoint
+returns the base JSON. A consumer requiring a signed read <span class="bcp14">MUST</span> send
+<code>Accept: application/mission-status-response+jwt</code>. An unsupported
+signed representation returns HTTP 406. Never accept unsigned JSON
+as evidence of a signed response. All responses use
+<code>Cache-Control: no-store</code> and vary by <code>Accept</code>.<a href="#section-3.1-1" class="pilcrow">¶</a></p>
+<p id="section-3.1-2">For a signed read these case-insensitive HTTP field names convey
+the request members below. Reject a body, duplicate fields, combined
+values or invalid syntax with <code>invalid_request</code>. Never place these
+values or credentials in the query string.<a href="#section-3.1-2" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-3.1-3">
+          <dt id="section-3.1-3.1">
+<code>Mission-Nonce</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-3.1-3.2">
+            <p id="section-3.1-3.2.1"><span class="bcp14">REQUIRED</span>. The <code>nonce</code> value is 16 to 128 ASCII characters from
+letters, digits, hyphen and underscore. Generate at least 128
+random bits and encode without padding. The nonce <span class="bcp14">MUST</span> be unique
+per request within the response lifetime.<a href="#section-3.1-3.2.1" class="pilcrow">¶</a></p>
 </dd>
           <dd class="break"></dd>
-<dt id="section-3.1-2.3">
-<code>audience</code>:</dt>
-          <dd style="margin-left: 1.5em" id="section-3.1-2.4">
-            <p id="section-3.1-2.4.1">CONDITIONAL. A string. The audience for which the consumer requests
-authority, one the AS's configuration authorizes that
-consumer to request (below). An authorized consumer that is not a
-resource server (for example an auditor or an authorization server
-in another trust domain) and needs only Mission state, not
-audience-scoped authority, <span class="bcp14">MAY</span> omit <code>audience</code>; the response is then
-state-only and carries no <code>authorization_details</code>
-(<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>). A resource server resolving authority
-for a specific audience <span class="bcp14">MUST</span> send it.<a href="#section-3.1-2.4.1" class="pilcrow">¶</a></p>
-</dd>
-          <dd class="break"></dd>
-<dt id="section-3.1-2.5">
-<code>nonce</code>:</dt>
-          <dd style="margin-left: 1.5em" id="section-3.1-2.6">
-            <p id="section-3.1-2.6.1"><span class="bcp14">REQUIRED</span>. A string of 1 to 255 Unicode code points. A
-client-generated nonce binding the response to this request. It
-<span class="bcp14">MUST</span> be unique per request within the response lifetime. The
-consumer checks the response's <code>nonce</code> against it
-(<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>).<a href="#section-3.1-2.6.1" class="pilcrow">¶</a></p>
+<dt id="section-3.1-3.3">
+<code>Mission-Audience</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-3.1-3.4">
+            <p id="section-3.1-3.4.1"><span class="bcp14">OPTIONAL</span>. The <code>audience</code> value is one configured identifier of
+1 to 2048 visible ASCII characters excluding comma and whitespace.
+Compare exactly without decoding or normalization. If omitted the
+response is state-only and carries no <code>authorization_details</code>.
+A resource server requesting authority <span class="bcp14">MUST</span> name its audience.
+The response reports only current effective entries for that
+audience. This projection cannot replace the approved authority
+in the record.<a href="#section-3.1-3.4.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 </dl>
-<p id="section-3.1-3">The request also carries the client authentication parameters of the
-method it uses (<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>), for example
-<code>client_id</code>, <span class="bcp14">REQUIRED</span> with mTLS client authentication
-(<span><a href="https://rfc-editor.org/rfc/rfc8705#section-2" class="relref">Section 2</a> of [<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>), or <code>client_assertion_type</code> and
-<code>client_assertion</code>, <span class="bcp14">REQUIRED</span> with private-key-JWT client
-authentication <span>[<a href="#RFC7523" class="cite xref">RFC7523</a>]</span>. A method that carries its credentials in
-HTTP header fields keeps them there.<a href="#section-3.1-3" class="pilcrow">¶</a></p>
-<p id="section-3.1-4">The AS's configuration states which audiences each
-authenticated caller may request: a resource server is typically
+<p id="section-3.1-4">The AS's configuration states which audiences each authenticated
+caller may request. A resource server is typically
 configured for its own audience identifiers, and a consuming
 authorization server for each resource it issues tokens for. The AS
 <span class="bcp14">MUST</span> honor a request's <code>audience</code> only where that configuration authorizes the
@@ -1565,125 +1553,25 @@ certificate subject. The response's <code>aud</code> is the requested <code>audi
         <h3 id="name-authentication">
 <a href="#section-3.2" class="section-number selfRef">3.2. </a><a href="#name-authentication" class="section-name selfRef">Authentication</a>
         </h3>
-<p id="section-3.2-1">The request <span class="bcp14">MUST</span> be authenticated. The AS <span class="bcp14">MUST</span> support at least one
-of the following paths. The client <span class="bcp14">MUST</span> use exactly one of them per
-request:<a href="#section-3.2-1" class="pilcrow">¶</a></p>
-<ol start="1" type="1" class="normal type-1" id="section-3.2-2">
-<li id="section-3.2-2.1">
-            <p id="section-3.2-2.1.1"><strong>Client authentication</strong>, with a method from the OAuth Token
-Endpoint Authentication Methods registry <span>[<a href="#RFC7591" class="cite xref">RFC7591</a>]</span> that the AS
-advertises for this endpoint (<a href="#as-metadata" class="auto internal xref">Section 8</a>). A method that
-authenticates with a shared client secret, such as
-<code>client_secret_basic</code>, <code>client_secret_post</code>, or <code>client_secret_jwt</code>,
-<span class="bcp14">MUST NOT</span> be used, and <code>none</code> is not client authentication. Each
-method is processed as its specification defines. With
-<code>tls_client_auth</code> <span>[<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>, the AS validates the client's X.509
-certificate against its configured trust anchors and the client's
-registered <code>tls_client_auth</code> metadata. With <code>private_key_jwt</code>
-              <span>[<a href="#RFC7523" class="cite xref">RFC7523</a>]</span>, the
-client presents <code>client_assertion_type</code> with the exact value
-<code>urn:ietf:params:oauth:client-assertion-type:jwt-bearer</code> and a signed
-JWT as <code>client_assertion</code>. The assertion's <code>aud</code> <span class="bcp14">MUST</span> be the AS's
-issuer identifier <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span> as its sole value, the client
-authentication audience of <span>[<a href="#I-D.draft-ietf-oauth-rfc7523bis" class="cite xref">I-D.draft-ietf-oauth-rfc7523bis</a>]</span>;
-the AS <span class="bcp14">MUST</span> reject an assertion with any other <code>aud</code>. The client
-<span class="bcp14">SHOULD</span> set the JWS <code>typ</code> header to <code>client-authentication+jwt</code>.
-The AS accepts only the JWS
-<span>[<a href="#RFC7515" class="cite xref">RFC7515</a>]</span> algorithms it advertises for that endpoint
-(<a href="#as-metadata" class="auto internal xref">Section 8</a>); <code>none</code> <span class="bcp14">MUST NOT</span> be used.<a href="#section-3.2-2.1.1" class="pilcrow">¶</a></p>
-</li>
-          <li id="section-3.2-2.2">
-            <p id="section-3.2-2.2.1"><strong>Sender-constrained access token</strong>. The client presents a
-<code>mission_status</code>-scoped access token (see the authorization
-requirement below) in the <code>Authorization</code> header, sender-constrained
-either by DPoP <span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> (the <code>DPoP</code> scheme with a <code>DPoP</code> proof
-header, the token's <code>cnf.jkt</code> matching the proof key thumbprint) or
-by mTLS <span>[<a href="#RFC8705" class="cite xref">RFC8705</a>]</span> (a certificate-bound token, the <code>Bearer</code> scheme,
-whose <code>cnf.x5t#S256</code> matches the presented client certificate). The
-token <span class="bcp14">MUST</span> be audience-restricted to this endpoint's
-protected-resource identifier (below).<a href="#section-3.2-2.2.1" class="pilcrow">¶</a></p>
-</li>
-        </ol>
-<p id="section-3.2-3">The AS <span class="bcp14">MUST</span> refuse a request not authenticated on one of the two
-paths, with the outcome <a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a> assigns.
-Wire evidence selects the path and method, in this order:<a href="#section-3.2-3" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="section-3.2-4.1">
-            <p id="section-3.2-4.1.1">A request presenting an access token in <code>Authorization</code> takes the
-access-token path, and any client certificate is evaluated only as
-that token's mTLS sender constraint.<a href="#section-3.2-4.1.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-3.2-4.2">
-            <p id="section-3.2-4.2.1">Otherwise, a request presenting the parameters of a method other
-than mTLS client authentication, such as <code>client_assertion</code> for
-<code>private_key_jwt</code>, uses that method, and any client certificate is
-not treated as client authentication.<a href="#section-3.2-4.2.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-3.2-4.3">
-            <p id="section-3.2-4.3.1">Otherwise, a request presenting only a client certificate uses the
-mTLS client authentication method registered for the client
-(<span>[<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>).<a href="#section-3.2-4.3.1" class="pilcrow">¶</a></p>
-</li>
-        </ul>
-<p id="section-3.2-5">This order keeps "exactly one path" satisfiable when mTLS terminates
-at the edge. The parameters of a path or method the order does not
-select, such as a <code>client_assertion</code> beside an access token, are not
-evaluated as client authentication. A request whose selected method
-the endpoint does not advertise, including a shared-secret method such
-as HTTP Basic, is answered as one that presented no credential
-(<a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a>).<a href="#section-3.2-5" class="pilcrow">¶</a></p>
-<p id="section-3.2-6">An authenticated caller <span class="bcp14">MUST</span> additionally carry an explicit read
-authorization: a <code>mission_status</code> scope on the presented access token,
-or a deployment-defined equivalent grant bound to the authenticated
-client. The <code>mission_status</code> scope authorizes the Mission Status read
-operation and mirrors the <code>mission_lifecycle</code> scope
-(<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>). A consumer that holds only a
-<code>mission_id</code> and authenticates directly as a client carries the
-deployment-defined equivalent grant, not a scope. A caller
-carrying no such authorization is refused with the not-found response
-of <a href="#mission-status-errors" class="auto internal xref">Section 3.10</a> (<a href="#mission-status-anti-oracle" class="auto internal xref">Section 3.8</a>). This
-includes an authenticated caller presenting an otherwise-valid access
-token without the <code>mission_status</code> scope: it receives the not-found
-response, not the <code>insufficient_scope</code> error of
-<span><a href="https://rfc-editor.org/rfc/rfc6750#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>. An expired token, a token for another
-audience, or a failed sender constraint is instead an access-token
-authentication failure (<a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a>).<a href="#section-3.2-6" class="pilcrow">¶</a></p>
-<p id="section-3.2-7">Read authorization identifies the Missions the caller may inspect
-under deployment policy: all Missions at the issuer, those of a
-tenant, or a narrower set. Possession of the <code>mission_status</code> scope
-alone does not establish which Missions it covers. That
-authorization, with the audience entitlement of
-<a href="#mission-status-request" class="auto internal xref">Section 3.1</a> when the request names an <code>audience</code>, is
-the authorization for the <code>mission_id</code> and audience that
-<a href="#mission-status-anti-oracle" class="auto internal xref">Section 3.8</a> requires, and a Mission it does not
-cover receives the not-found response.<a href="#section-3.2-7" class="pilcrow">¶</a></p>
-<p id="section-3.2-8">A presented access token <span class="bcp14">MUST</span> be audience-restricted to this
-endpoint's protected-resource identifier: the <code>resource</code> value the AS
-publishes for this endpoint in its Protected Resource Metadata
-<span>[<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>. For these surfaces that identifier is the endpoint's own
-URL (the <code>mission_status_endpoint</code> or <code>mission_lifecycle_endpoint</code>),
-not the issuer identifier that a private-key-JWT assertion's <code>aud</code>
-names. The AS <span class="bcp14">MUST</span> reject a token whose audience does not name that
-identifier. This token audience is distinct from the request's
-<code>audience</code> parameter (<a href="#mission-status-request" class="auto internal xref">Section 3.1</a>): the token audience
-authorizes the call at this endpoint, whereas the request <code>audience</code>
-carries no authentication weight and only selects the
-resource-server-specific authority projection the response returns
-(<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>).<a href="#section-3.2-8" class="pilcrow">¶</a></p>
-<p id="section-3.2-9">For the sender-constrained access-token path, this endpoint is an
-OAuth protected resource: the AS publishes, in its Protected Resource
-Metadata for this resource <span>[<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>, the <code>resource</code> identifier the
-token's audience <span class="bcp14">MUST</span> name, the <code>mission_status</code> scope it requires
-(<code>scopes_supported</code>), and the presentation and sender constraints it
-accepts (<code>bearer_methods_supported</code>,
-<code>dpop_bound_access_tokens_required</code>,
-<code>tls_client_certificate_bound_access_tokens</code>). For the
-client-authentication path, the AS advertises the accepted methods in
-<code>mission_status_endpoint_auth_methods_supported</code> and, for
-<code>private_key_jwt</code>, the accepted client-assertion signing algorithms
-in <code>mission_status_endpoint_auth_signing_alg_values_supported</code>, not
-read from the token endpoint's <code>token_endpoint_auth_methods_supported</code>
-(<a href="#as-metadata" class="auto internal xref">Section 8</a>).<a href="#section-3.2-9" class="pilcrow">¶</a></p>
+<p id="section-3.2-1">For GET the AS <span class="bcp14">MUST</span> reject a token for another audience with HTTP
+401 <code>invalid_token</code>. A signed GET <span class="bcp14">MUST</span> carry an access token for the Mission Record
+endpoint with <code>mission:read</code>. Direct client authentication is not
+a read credential. A signed GET <span class="bcp14">MUST NOT</span> accept client secrets,
+client assertions or a certificate alone as authorization to read. The AS <span class="bcp14">MUST</span> reject mixed authentication.
+Reject duplicate authentication fields with <code>invalid_request</code>.
+The AS validates issuer, audience, expiry and any token binding
+under <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>. The resource
+identifier is the endpoint URL in its Protected Resource Metadata
+<span>[<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>. A bound token requires its matching DPoP proof
+<span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> or client certificate <span>[<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>. The optional
+<code>Mission-Audience</code> selects entries only. It cannot select a
+credential audience, confer read access or widen disclosure.<a href="#section-3.2-1" class="pilcrow">¶</a></p>
+<p id="section-3.2-2">A valid token without <code>mission:read</code> receives HTTP 403
+<code>insufficient_scope</code> before lookup. The AS authorizes access to
+each Mission and each requested projection independently. Return
+the same HTTP 404 for an unknown identifier and an unauthorized
+Mission or projection. The token's client identifier is the caller
+identity used for state-only <code>aud</code> and for <code>sub</code>.<a href="#section-3.2-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="mission-status-auth-failures">
@@ -1691,8 +1579,9 @@ read from the token endpoint's <code>token_endpoint_auth_methods_supported</code
         <h3 id="name-authentication-failures">
 <a href="#section-3.3" class="section-number selfRef">3.3. </a><a href="#name-authentication-failures" class="section-name selfRef">Authentication Failures</a>
         </h3>
-<p id="section-3.3-1">A request that fails authentication receives the outcome for the
-credential it presented:<a href="#section-3.3-1" class="pilcrow">¶</a></p>
+<p id="section-3.3-1">Signed GET follows the base's HTTP 401 challenges and HTTP 403
+scope check. The following authentication outcomes apply to
+Lifecycle POST and operations that adopt its authentication:<a href="#section-3.3-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-3.3-2.1">
             <p id="section-3.3-2.1.1">A request whose presented access token fails authentication receives
@@ -1745,15 +1634,13 @@ receives <code>not_found</code> (404) with no challenge
         </h3>
 <div class="lang-http-message sourcecode" id="section-3.4-1">
 <pre>
-POST /as/mission/status HTTP/1.1
+GET /missions/msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9- HTTP/1.1
 Host: as.example.com
-Content-Type: application/x-www-form-urlencoded
+Accept: application/mission-status-response+jwt
 Authorization: DPoP eyJhbGciOiJFUzI1NiIsImtpZCI6...
 DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
-
-mission_id=msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9-
-&amp;audience=https%3A%2F%2Ferp.example.com
-&amp;nonce=nonce_K9pV4nT2sR7mB1xQ
+Mission-Audience: https://erp.example.com
+Mission-Nonce: nonce_K9pV4nT2sR7mB1xQ
 </pre><a href="#section-3.4-1" class="pilcrow">¶</a>
 </div>
 </section>
@@ -1976,7 +1863,9 @@ Mission's <code>state</code>; a non-active state permits no reliance on them
 response is state-only and <span class="bcp14">MUST NOT</span> carry <code>authorization_details</code>.<a href="#section-3.5-11.3.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
-<p id="section-3.5-12">A consumer <span class="bcp14">MUST</span> verify, before honoring a response:<a href="#section-3.5-12" class="pilcrow">¶</a></p>
+<p id="section-3.5-12">A consumer <span class="bcp14">MUST</span> verify the exact <code>mission.id</code> from the request
+path and reject a stale response or an unexpected media type.
+A consumer <span class="bcp14">MUST</span> verify, before honoring a response:<a href="#section-3.5-12" class="pilcrow">¶</a></p>
 <ol start="1" type="1" class="normal type-1" id="section-3.5-13">
 <li id="section-3.5-13.1">
             <p id="section-3.5-13.1.1">the JWS header <code>typ</code> is <code>mission-status-response+jwt</code>;<a href="#section-3.5-13.1.1" class="pilcrow">¶</a></p>
@@ -2119,20 +2008,10 @@ lookup path for both.<a href="#section-3.8-2" class="pilcrow">¶</a></p>
 it at the first step that fails:<a href="#section-3.9-1" class="pilcrow">¶</a></p>
 <ol start="1" type="1" class="normal type-1" id="section-3.9-2">
 <li id="section-3.9-2.1">
-            <p id="section-3.9-2.1.1">Authenticate the caller (<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>),
-parsing the request body only as far as authentication and the
-<code>nonce</code> echo of <a href="#mission-status-errors" class="auto internal xref">Section 3.10</a> need. A
-body that cannot be parsed is refused <code>invalid_request</code>, whatever
-credential the request presents; a client authentication parameter
-included more than once fails authentication, and no occurrence of
-it is used. Every authentication failure is answered as
-<a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a> assigns.<a href="#section-3.9-2.1.1" class="pilcrow">¶</a></p>
+            <p id="section-3.9-2.1.1">Validate the token and its scope (<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>).<a href="#section-3.9-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-3.9-2.2">
-            <p id="section-3.9-2.2.1">Validate the request syntax (<a href="#mission-status-request" class="auto internal xref">Section 3.1</a>). A
-malformed request is refused <code>invalid_request</code>; a request that
-includes a parameter more than once is malformed, as at the token
-endpoint (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-3.2" class="relref">Section 3.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>).<a href="#section-3.9-2.2.1" class="pilcrow">¶</a></p>
+            <p id="section-3.9-2.2.1">Validate the request syntax (<a href="#mission-status-request" class="auto internal xref">Section 3.1</a>).<a href="#section-3.9-2.2.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-3.9-2.3">
             <p id="section-3.9-2.3.1">Authorize the request: the caller's read authorization, the Mission
@@ -2230,6 +2109,20 @@ decision never depends on recognizing it.<a href="#section-3.10-4" class="pilcro
 </td>
               <td class="text-left" rowspan="1" colspan="1">401</td>
               <td class="text-left" rowspan="1" colspan="1">Access-token authentication failed, or no credential was presented where an access-token scheme is accepted; the response carries the challenges of <a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a>.</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>insufficient_scope</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">403</td>
+              <td class="text-left" rowspan="1" colspan="1">Valid record token lacks <code>mission:read</code>.</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>not_acceptable</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">406</td>
+              <td class="text-left" rowspan="1" colspan="1">Requested signed representation unavailable.</td>
             </tr>
             <tr>
               <td class="text-left" rowspan="1" colspan="1">
@@ -2397,39 +2290,41 @@ token-holding consumers and is never the sole Mission Status path.<a href="#sect
       <h2 id="name-mission-lifecycle-endpoint">
 <a href="#section-5" class="section-number selfRef">5. </a><a href="#name-mission-lifecycle-endpoint" class="section-name selfRef">Mission Lifecycle Endpoint</a>
       </h2>
-<p id="section-5-1">This section is <span class="bcp14">OPTIONAL</span>. The issuance profile requires an
-authenticated, deployment-defined means to revoke a Mission and defers
-a standardized management API and the richer <code>suspend</code>, <code>resume</code>, and
-<code>complete</code> operations (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
-Sections "Revocation" and "Mission Lifecycle"). This section
-standardizes that management surface; <a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>
-governs who may perform each operation.<a href="#section-5-1" class="pilcrow">¶</a></p>
-<p id="section-5-2">The AS publishes its Mission Lifecycle endpoint URL in authorization
+<p id="section-5-1">This section is <span class="bcp14">OPTIONAL</span>. The base defines the only route for
+explicit revocation by Mission identifier. The Lifecycle endpoint
+adds suspension, resumption and completion. Authorization for a
+scheduled revocation is checked when setting the schedule
+(<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>).<a href="#section-5-1" class="pilcrow">¶</a></p>
+<p id="section-5-2">An authorized operator can send DELETE with direct mutual TLS
+client authentication under the base even when issuance is down.
+This authority confers no right to signed evidence. A signed read
+requires separate authorization and a new nonce.<a href="#section-5-2" class="pilcrow">¶</a></p>
+<p id="section-5-3">The AS publishes its Mission Lifecycle endpoint URL in authorization
 server metadata (<a href="#as-metadata" class="auto internal xref">Section 8</a>) as <code>mission_lifecycle_endpoint</code>,
 distinct from <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> token revocation. The endpoint <span class="bcp14">MUST</span> be
-served over TLS as the Mission Status endpoint is (<a href="#mission-status" class="auto internal xref">Section 3</a>).<a href="#section-5-2" class="pilcrow">¶</a></p>
-<p id="section-5-3">This endpoint's operations extend the issuance profile's lifecycle
+served over TLS as the Mission Status endpoint is (<a href="#mission-status" class="auto internal xref">Section 3</a>).<a href="#section-5-3" class="pilcrow">¶</a></p>
+<p id="section-5-4">This endpoint's operations extend the issuance profile's lifecycle
 state space (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Mission
 Lifecycle"), each value arriving with the operation that introduces
 it (<a href="#conformance" class="auto internal xref">Section 9</a>): <code>suspend</code> adds the state <code>suspended</code> (a paused
 Mission), and <code>complete</code> adds the termination reason <code>completed</code> (the
 Mission completed successfully). Issuance gating treats any state
 other than <code>active</code> as non-deriving, exactly as the issuance profile
-gates on <code>active</code>.<a href="#section-5-3" class="pilcrow">¶</a></p>
-<p id="section-5-4">A transition to <code>suspended</code> stops new issuance. A transition to
+gates on <code>active</code>.<a href="#section-5-4" class="pilcrow">¶</a></p>
+<p id="section-5-5">A transition to <code>suspended</code> stops new issuance. A transition to
 <code>terminated</code> with reason <code>completed</code> ends the Mission. The base
 acceptance window and any tighter bound in
-<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a> govern existing credentials.<a href="#section-5-4" class="pilcrow">¶</a></p>
-<p id="section-5-5">The AS <span class="bcp14">MUST</span> serialize suspension with refresh issuance and rotation.
+<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a> govern existing credentials.<a href="#section-5-5" class="pilcrow">¶</a></p>
+<p id="section-5-6">The AS <span class="bcp14">MUST</span> serialize suspension with refresh issuance and rotation.
 If suspension wins, preserve the otherwise usable token without
 rotation. If refresh wins, preserve its successor. Neither order
 extends the lifetime or bypasses reuse detection. Resume cannot
-revive an independently revoked or expired credential.<a href="#section-5-5" class="pilcrow">¶</a></p>
-<p id="section-5-6">After grant validation, suspension at refresh yields
+revive an independently revoked or expired credential.<a href="#section-5-6" class="pilcrow">¶</a></p>
+<p id="section-5-7">After grant validation, suspension at refresh yields
 <code>mission_refused</code> with <code>mission_refusal</code> set to <code>suspended</code>. At
 exchange use <code>invalid_request</code> with the same member. Completion
 yields the terminal response with <code>mission_error</code> set to <code>completed</code>.
-The OAuth binding's initial code rule applies to first issuance.<a href="#section-5-6" class="pilcrow">¶</a></p>
+The OAuth binding's initial code rule applies to first issuance.<a href="#section-5-7" class="pilcrow">¶</a></p>
 <div id="lifecycle-operations">
 <section id="section-5.1">
         <h3 id="name-operations">
@@ -2448,7 +2343,7 @@ endpoint (<a href="#mission-status-request" class="auto internal xref">Section 3
 <dt id="section-5.1-2.3">
 <code>operation</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-5.1-2.4">
-            <p id="section-5.1-2.4.1"><span class="bcp14">REQUIRED</span>. A string. One of <code>revoke</code>, <code>suspend</code>, <code>resume</code>,
+            <p id="section-5.1-2.4.1"><span class="bcp14">REQUIRED</span>. A string. One of <code>suspend</code>, <code>resume</code>,
 <code>complete</code>, or a further value a companion profile registers as an
 extension operation on this endpoint (below).<a href="#section-5.1-2.4.1" class="pilcrow">¶</a></p>
 </dd>
@@ -2503,13 +2398,17 @@ it only to retransmit that request.<a href="#section-5.1-2.14.1" class="pilcrow"
         <dd class="break"></dd>
 </dl>
 <p id="section-5.1-3">The request also carries the client authentication parameters of the
-method it uses, as at the Mission Status endpoint
-(<a href="#mission-status-request" class="auto internal xref">Section 3.1</a>).<a href="#section-5.1-3" class="pilcrow">¶</a></p>
+method it uses (<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>). Mutual TLS requires
+<code>client_id</code>. Private-key JWT requires <code>client_assertion_type</code> and
+<code>client_assertion</code>. Credentials defined in HTTP headers remain there.<a href="#section-5.1-3" class="pilcrow">¶</a></p>
 <p id="section-5.1-4">A companion-registered extension operation carries additional
 <span class="bcp14">REQUIRED</span> and <span class="bcp14">OPTIONAL</span> members of its own, defined completely by the
 companion that registers it.<a href="#section-5.1-4" class="pilcrow">¶</a></p>
-<p id="section-5.1-5">The base operations are <code>revoke</code>, <code>suspend</code>, <code>resume</code>, and
-<code>complete</code>; <a href="#legal-transitions" class="auto internal xref">Section 5.2</a> gives the transition each applies.<a href="#section-5.1-5" class="pilcrow">¶</a></p>
+<p id="section-5.1-5">An AS that offers <code>suspend</code> <span class="bcp14">MUST</span> also offer <code>resume</code>. Authorize
+them independently. The base operations on this endpoint are <code>suspend</code>, <code>resume</code> and
+<code>complete</code>. A POST with <code>operation=revoke</code> <span class="bcp14">MUST</span> fail with
+<code>invalid_request</code>. A scheduled <code>on_expiry=revoke</code> is a transition
+of an existing schedule, never a second revocation route.<a href="#section-5.1-5" class="pilcrow">¶</a></p>
 <p id="section-5.1-6">The AS <span class="bcp14">MUST</span> refuse an <code>operation</code> value it does not serve, a base
 operation its conformance claim omits (<a href="#conformance" class="auto internal xref">Section 9</a>) or an extension
 operation it has not adopted, with <code>invalid_request</code>
@@ -2625,8 +2524,7 @@ Mission state has no row in it.<a href="#section-5.2-3" class="pilcrow">¶</a></
           </thead>
           <tbody>
             <tr>
-              <td class="text-left" rowspan="1" colspan="1">
-                <code>revoke</code>
+              <td class="text-left" rowspan="1" colspan="1">Record <code>DELETE</code> or scheduled <code>revoke</code>
 </td>
               <td class="text-left" rowspan="1" colspan="1">
                 <code>active</code>, <code>suspended</code>
@@ -2681,8 +2579,7 @@ Mission state has no row in it.<a href="#section-5.2-3" class="pilcrow">¶</a></
 <p id="section-5.2-5">A suspended Mission need not first be resumed to be completed:
 completion is a monotonic narrowing to <code>terminated</code> and needs no
 derivation window.<a href="#section-5.2-5" class="pilcrow">¶</a></p>
-<p id="section-5.2-6">A Mission
-that reaches its <code>expires_at</code> from <code>active</code> or <code>suspended</code> is
+<p id="section-5.2-6">A Mission that reaches its <code>expires_at</code> from <code>active</code> or <code>suspended</code> is
 <code>terminated</code> with reason <code>expired</code> independently of this endpoint, at
 every decision whether or not the transition is persisted. When a
 schedule's <code>suspend_until</code> is at or after the Mission's <code>expires_at</code>,
@@ -2690,45 +2587,96 @@ expiry governs: the Mission is <code>terminated</code> with reason <code>expired
 <code>expires_at</code>, and the AS <span class="bcp14">MUST NOT</span> apply that schedule's <code>on_expiry</code>.<a href="#section-5.2-6" class="pilcrow">¶</a></p>
 </section>
 </div>
-<div id="authentication">
+<div id="lifecycle-authentication">
 <section id="section-5.3">
         <h3 id="name-authentication-2">
 <a href="#section-5.3" class="section-number selfRef">5.3. </a><a href="#name-authentication-2" class="section-name selfRef">Authentication</a>
         </h3>
-<p id="section-5.3-1">The Lifecycle endpoint uses the same authentication as the Mission
-Status endpoint (<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>). Its discovery
-mirrors that endpoint: the accepted methods in
+<p id="section-5.3-1">These authentication methods apply only to the Lifecycle POST
+and operations explicitly adopting them. They cannot authenticate
+a signed GET. The AS advertises accepted methods in
 <code>mission_lifecycle_endpoint_auth_methods_supported</code> and, for
-<code>private_key_jwt</code>, the accepted client-assertion algorithms in
-<code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code>
-(<a href="#as-metadata" class="auto internal xref">Section 8</a>). Its authentication failures follow
-<a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a>.<a href="#section-5.3-1" class="pilcrow">¶</a></p>
-<p id="section-5.3-2">Where this endpoint is the deployment's means of revoking a Mission
-by <code>mission_id</code> independent of possession of any token, which the
-issuance profile requires (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
-Section "Revocation"), the AS <span class="bcp14">MUST</span> accept <code>revoke</code> through client
-authentication, without requiring an access token or any token issued
-under the Mission. Client authentication grants no revocation
-authority by itself: the AS still authorizes the caller for <code>revoke</code>
-on that Mission (<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>). A freshly signed
-<code>private_key_jwt</code> client assertion is authentication proof, not a
-token the caller holds. Where another authenticated surface provides
-that means, this endpoint can accept only access tokens. The
-requirement covers <code>revoke</code> only; the endpoint's other operations keep
-whichever paths the AS supports.<a href="#section-5.3-2" class="pilcrow">¶</a></p>
-<p id="section-5.3-3">For the sender-constrained access-token path, this
+<code>private_key_jwt</code>, its accepted algorithms in
+<code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code>.<a href="#section-5.3-1" class="pilcrow">¶</a></p>
+<p id="section-5.3-2">The request <span class="bcp14">MUST</span> be authenticated. The AS <span class="bcp14">MUST</span> support at least one
+of the following paths. The client <span class="bcp14">MUST</span> use exactly one of them per
+request:<a href="#section-5.3-2" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-5.3-3">
+<li id="section-5.3-3.1">
+            <p id="section-5.3-3.1.1"><strong>Client authentication</strong>, with a method from the OAuth Token
+Endpoint Authentication Methods registry <span>[<a href="#RFC7591" class="cite xref">RFC7591</a>]</span> that the AS
+advertises for this endpoint (<a href="#as-metadata" class="auto internal xref">Section 8</a>). A method that
+authenticates with a shared client secret, such as
+<code>client_secret_basic</code>, <code>client_secret_post</code>, or <code>client_secret_jwt</code>,
+<span class="bcp14">MUST NOT</span> be used, and <code>none</code> is not client authentication. Each
+method is processed as its specification defines. With
+<code>tls_client_auth</code> <span>[<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>, the AS validates the client's X.509
+certificate against its configured trust anchors and the client's
+registered <code>tls_client_auth</code> metadata. With <code>private_key_jwt</code>
+              <span>[<a href="#RFC7523" class="cite xref">RFC7523</a>]</span>, the
+client presents <code>client_assertion_type</code> with the exact value
+<code>urn:ietf:params:oauth:client-assertion-type:jwt-bearer</code> and a signed
+JWT as <code>client_assertion</code>. The assertion's <code>aud</code> <span class="bcp14">MUST</span> be the AS's
+issuer identifier <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span> as its sole value, the client
+authentication audience of <span>[<a href="#I-D.draft-ietf-oauth-rfc7523bis" class="cite xref">I-D.draft-ietf-oauth-rfc7523bis</a>]</span>;
+the AS <span class="bcp14">MUST</span> reject an assertion with any other <code>aud</code>. The client
+<span class="bcp14">SHOULD</span> set the JWS <code>typ</code> header to <code>client-authentication+jwt</code>.
+The AS accepts only the JWS
+<span>[<a href="#RFC7515" class="cite xref">RFC7515</a>]</span> algorithms it advertises for that endpoint
+(<a href="#as-metadata" class="auto internal xref">Section 8</a>); <code>none</code> <span class="bcp14">MUST NOT</span> be used.<a href="#section-5.3-3.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-5.3-3.2">
+            <p id="section-5.3-3.2.1"><strong>Sender-constrained access token</strong>. The client presents a
+<code>mission_lifecycle</code>-scoped access token (see <a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>) in the <code>Authorization</code> header, sender-constrained
+either by DPoP <span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> (the <code>DPoP</code> scheme with a <code>DPoP</code> proof
+header, the token's <code>cnf.jkt</code> matching the proof key thumbprint) or
+by mTLS <span>[<a href="#RFC8705" class="cite xref">RFC8705</a>]</span> (a certificate-bound token, the <code>Bearer</code> scheme,
+whose <code>cnf.x5t#S256</code> matches the presented client certificate). The
+token <span class="bcp14">MUST</span> be audience-restricted to this endpoint's
+protected-resource identifier (below).<a href="#section-5.3-3.2.1" class="pilcrow">¶</a></p>
+</li>
+        </ol>
+<p id="section-5.3-4">The AS <span class="bcp14">MUST</span> refuse a request not authenticated on one of the two
+paths, with the outcome <a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a> assigns.
+Wire evidence selects the path and method, in this order:<a href="#section-5.3-4" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-5.3-5.1">
+            <p id="section-5.3-5.1.1">A request presenting an access token in <code>Authorization</code> takes the
+access-token path, and any client certificate is evaluated only as
+that token's mTLS sender constraint.<a href="#section-5.3-5.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.3-5.2">
+            <p id="section-5.3-5.2.1">Otherwise, a request presenting the parameters of a method other
+than mTLS client authentication, such as <code>client_assertion</code> for
+<code>private_key_jwt</code>, uses that method, and any client certificate is
+not treated as client authentication.<a href="#section-5.3-5.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.3-5.3">
+            <p id="section-5.3-5.3.1">Otherwise, a request presenting only a client certificate uses the
+mTLS client authentication method registered for the client
+(<span>[<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>).<a href="#section-5.3-5.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-5.3-6">This order keeps "exactly one path" satisfiable when mTLS terminates
+at the edge. The parameters of a path or method the order does not
+select, such as a <code>client_assertion</code> beside an access token, are not
+evaluated as client authentication. A request whose selected method
+the endpoint does not advertise, including a shared-secret method such
+as HTTP Basic, is answered as one that presented no credential
+(<a href="#mission-status-auth-failures" class="auto internal xref">Section 3.3</a>).<a href="#section-5.3-6" class="pilcrow">¶</a></p>
+<p id="section-5.3-7">For the sender-constrained access-token path, this
 endpoint is an OAuth protected resource exactly as the Mission Status
 endpoint is: the AS publishes, in its Protected Resource Metadata for
 this resource <span>[<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>, the <code>resource</code> identifier the token's
 audience <span class="bcp14">MUST</span> name and the scopes it requires (<code>scopes_supported</code>):
-<code>mission_lifecycle</code> for <code>revoke</code>, <code>suspend</code>, <code>resume</code>, and <code>complete</code>
+<code>mission_lifecycle</code> for <code>suspend</code>, <code>resume</code>, and <code>complete</code>
 (<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>), and any scope an adopted extension
 operation defines. A private-key JWT
 <code>client_assertion</code> names the AS's issuer identifier in <code>aud</code>, and a
 presented access token <span class="bcp14">MUST</span> be audience-restricted to this endpoint's
 protected-resource identifier, exactly as at the Mission Status
 endpoint. A caller that authenticates directly as a client carries
-the deployment-defined equivalent grant, never a scope.<a href="#section-5.3-3" class="pilcrow">¶</a></p>
+the deployment-defined equivalent grant, never a scope.<a href="#section-5.3-7" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="lifecycle-authorization">
@@ -2736,13 +2684,13 @@ the deployment-defined equivalent grant, never a scope.<a href="#section-5.3-3" 
         <h3 id="name-authorization">
 <a href="#section-5.4" class="section-number selfRef">5.4. </a><a href="#name-authorization" class="section-name selfRef">Authorization</a>
         </h3>
-<p id="section-5.4-1">This section governs <code>revoke</code>, <code>suspend</code>, <code>resume</code>, and <code>complete</code>. An
+<p id="section-5.4-1">This section governs <code>suspend</code>, <code>resume</code>, and <code>complete</code>. An
 extension operation has the authority model its companion defines,
 which a <code>mission_lifecycle</code> grant under this section <span class="bcp14">MUST NOT</span> imply.<a href="#section-5.4-1" class="pilcrow">¶</a></p>
 <p id="section-5.4-2">The AS authorizes lifecycle operations against deployment policy: this
 section sets the minimum authorization semantics, and finer policy is
 deployment-defined. Every authenticated caller, whatever its
-authentication mechanism (<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>), <span class="bcp14">MUST</span> be
+authentication mechanism (<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>), <span class="bcp14">MUST</span> be
 governed by an explicit lifecycle authorization: a <code>mission_lifecycle</code>
 scope or a deployment-defined equivalent grant that names who may
 perform the transition. The AS <span class="bcp14">MUST</span> refuse a caller that carries no
@@ -2775,7 +2723,7 @@ it.<a href="#section-5.4-5.1.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-5.4-5.2">
             <p id="section-5.4-5.2.1">When the caller authenticates directly as a client
-(<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>), the authenticated client is the
+(<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>), the authenticated client is the
 acting party. The AS <span class="bcp14">MUST</span> check the
 deployment-defined lifecycle grant bound to that client.<a href="#section-5.4-5.2.1" class="pilcrow">¶</a></p>
 </li>
@@ -2816,39 +2764,39 @@ does not act as a Mission enumeration oracle.<a href="#section-5.4-11" class="pi
         <h3 id="name-lifecycle-examples">
 <a href="#section-5.5" class="section-number selfRef">5.5. </a><a href="#name-lifecycle-examples" class="section-name selfRef">Lifecycle Examples</a>
         </h3>
-<p id="section-5.5-1">Revoke request:<a href="#section-5.5-1" class="pilcrow">¶</a></p>
+<p id="section-5.5-1">An authorized operator revokes through the base record endpoint.
+The following request uses a token with <code>mission:end</code>.<a href="#section-5.5-1" class="pilcrow">¶</a></p>
 <div class="lang-http-message sourcecode" id="section-5.5-2">
 <pre>
-POST /as/mission/lifecycle HTTP/1.1
+DELETE /missions/msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9- HTTP/1.1
 Host: as.example.com
-Content-Type: application/x-www-form-urlencoded
-Authorization: DPoP eyJhbGciOiJFUzI1NiIsImtpZCI6...
-DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
-
-mission_id=msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9-
-&amp;operation=revoke
-&amp;reason=Quarterly+reconcile+cancelled
-&amp;nonce=nonce_8Y3vN0sM6tP1xR9bQ5
+Authorization: Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6...
 </pre><a href="#section-5.5-2" class="pilcrow">¶</a>
 </div>
-<p id="section-5.5-3">Revoke success response: the signed, state-only Mission Status
-Response of <a href="#lifecycle-operations" class="auto internal xref">Section 5.1</a>, with no <code>authorization_details</code>
-(a lifecycle confirmation reports <code>state</code>, not audience-scoped
-authority). Here <code>sub</code> carries the acting party
-(<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>), the calling client identified by
-<code>client_id</code>; the AS records that party in its audit log with the
-operation, time, and any <code>reason</code>.<a href="#section-5.5-3" class="pilcrow">¶</a></p>
+<p id="section-5.5-3">The HTTP 204 response confirms that the Mission ended. To obtain
+signed evidence a separately authorized reader sends a new request.<a href="#section-5.5-3" class="pilcrow">¶</a></p>
 <div class="lang-http-message sourcecode" id="section-5.5-4">
+<pre>
+GET /missions/msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9- HTTP/1.1
+Host: as.example.com
+Authorization: Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6...
+Accept: application/mission-status-response+jwt
+Mission-Nonce: nonce_8Y3vN0sM6tP1xR9bQ5
+</pre><a href="#section-5.5-4" class="pilcrow">¶</a>
+</div>
+<p id="section-5.5-5">The signed answer attests to the observed state and original cause.
+It does not attribute termination to the preceding DELETE.<a href="#section-5.5-5" class="pilcrow">¶</a></p>
+<div class="lang-http-message sourcecode" id="section-5.5-6">
 <pre>
 HTTP/1.1 200 OK
 Content-Type: application/mission-status-response+jwt
 Cache-Control: no-store
 
 eyJhbGciOiJFUzI1NiIsImtpZCI6ImFzLWtleS0yMDI2LXEzIi...
-</pre><a href="#section-5.5-4" class="pilcrow">¶</a>
+</pre><a href="#section-5.5-6" class="pilcrow">¶</a>
 </div>
-<p id="section-5.5-5">Decoded JWS payload:<a href="#section-5.5-5" class="pilcrow">¶</a></p>
-<div class="lang-json sourcecode" id="section-5.5-6">
+<p id="section-5.5-7">Decoded JWS payload:<a href="#section-5.5-7" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="section-5.5-8">
 <pre>
 {
   "iss": "https://as.example.com",
@@ -2871,19 +2819,19 @@ eyJhbGciOiJFUzI1NiIsImtpZCI6ImFzLWtleS0yMDI2LXEzIi...
     "fresh_until": "2026-11-02T08:54:05Z"
   }
 }
-</pre><a href="#section-5.5-6" class="pilcrow">¶</a>
+</pre><a href="#section-5.5-8" class="pilcrow">¶</a>
 </div>
-<p id="section-5.5-7">The Mission's Status version is 4: a suspension and a resumption
+<p id="section-5.5-9">The Mission's Status version is 4: a suspension and a resumption
 between the Mission Status example (<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>) and
-this revocation each advanced it.<a href="#section-5.5-7" class="pilcrow">¶</a></p>
-<p id="section-5.5-8">The next two examples use another Mission.<a href="#section-5.5-8" class="pilcrow">¶</a></p>
-<p id="section-5.5-9">Suspend request with a deadline from <code>admin-console</code>, an
+this revocation each advanced it.<a href="#section-5.5-9" class="pilcrow">¶</a></p>
+<p id="section-5.5-10">The next two examples use another Mission.<a href="#section-5.5-10" class="pilcrow">¶</a></p>
+<p id="section-5.5-11">Suspend request with a deadline from <code>admin-console</code>, an
 administrator client the deployment authorizes for <code>suspend</code> and
 the scheduled <code>revoke</code> (<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>), here also
 carrying the <span class="bcp14">OPTIONAL</span>
           <code>expected_version</code> guard against deciding over stale state
-(<a href="#idempotency" class="auto internal xref">Section 5.6</a>):<a href="#section-5.5-9" class="pilcrow">¶</a></p>
-<div class="lang-http-message sourcecode" id="section-5.5-10">
+(<a href="#idempotency" class="auto internal xref">Section 5.6</a>):<a href="#section-5.5-11" class="pilcrow">¶</a></p>
+<div class="lang-http-message sourcecode" id="section-5.5-12">
 <pre>
 POST /as/mission/lifecycle HTTP/1.1
 Host: as.example.com
@@ -2898,12 +2846,12 @@ mission_id=msn_TaLyTFRdyHq4zLDxwrwkEbj062oXcTX5
 &amp;expected_version=1
 &amp;reason=Pending+quarterly+access+review
 &amp;nonce=nonce_4Dq2mV8kX1sB7nR3tW
-</pre><a href="#section-5.5-10" class="pilcrow">¶</a>
+</pre><a href="#section-5.5-12" class="pilcrow">¶</a>
 </div>
-<p id="section-5.5-11">Suspend success response: the signed Mission Status Response reports
+<p id="section-5.5-13">Suspend success response: the signed Mission Status Response reports
 <code>suspended</code> with the pending outcome, <code>suspend_until</code> and <code>on_expiry</code>,
-in <code>mission</code>. Decoded JWS payload:<a href="#section-5.5-11" class="pilcrow">¶</a></p>
-<div class="lang-json sourcecode" id="section-5.5-12">
+in <code>mission</code>. Decoded JWS payload:<a href="#section-5.5-13" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="section-5.5-14">
 <pre>
 {
   "iss": "https://as.example.com",
@@ -2923,10 +2871,10 @@ in <code>mission</code>. Decoded JWS payload:<a href="#section-5.5-11" class="pi
     "fresh_until": "2026-11-02T08:20:45Z"
   }
 }
-</pre><a href="#section-5.5-12" class="pilcrow">¶</a>
+</pre><a href="#section-5.5-14" class="pilcrow">¶</a>
 </div>
-<p id="section-5.5-13">When <code>suspend_until</code> passes without a <code>resume</code>, the AS applies
-<code>on_expiry</code>, terminating the Mission with reason <code>revoked</code>.<a href="#section-5.5-13" class="pilcrow">¶</a></p>
+<p id="section-5.5-15">When <code>suspend_until</code> passes without a <code>resume</code>, the AS applies
+<code>on_expiry</code>, terminating the Mission with reason <code>revoked</code>.<a href="#section-5.5-15" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="idempotency">
@@ -3011,8 +2959,8 @@ idempotent success: the AS returns the current Mission Status
 Response, with no state change and, except for the schedule
 replacement below, no transition event emitted. Any other
 operation not legal
-from the current state (for example <code>suspend</code> against a <code>terminated</code>
-Mission, or <code>revoke</code> against one terminated with reason <code>completed</code>)
+from the current state (for example <code>suspend</code> against a terminated
+Mission)
 is a conflict: the AS <span class="bcp14">MUST</span> refuse it with HTTP 409 and a JSON body
 whose error code is <code>conflict</code>, leaving the Mission state
 unchanged. Deduplication applies independently of this rule.
@@ -3046,7 +2994,7 @@ and changes nothing.<a href="#section-5.6-10" class="pilcrow">¶</a></p>
 the first step that fails:<a href="#section-5.7-1" class="pilcrow">¶</a></p>
 <ol start="1" type="1" class="normal type-1" id="section-5.7-2">
 <li id="section-5.7-2.1">
-            <p id="section-5.7-2.1.1">Authenticate the caller (<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>),
+            <p id="section-5.7-2.1.1">Authenticate the caller (<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>),
 parsing the request body only as far as authentication and the
 <code>nonce</code> echo of <a href="#mission-status-errors" class="auto internal xref">Section 3.10</a> need. A
 body that cannot be parsed is refused <code>invalid_request</code>, whatever
@@ -3105,24 +3053,16 @@ when the suspension commits can complete.<a href="#section-5.7-4" class="pilcrow
         <h3 id="name-relationship-to-rfc-7009">
 <a href="#section-5.8" class="section-number selfRef">5.8. </a><a href="#name-relationship-to-rfc-7009" class="section-name selfRef">Relationship to RFC 7009</a>
         </h3>
-<p id="section-5.8-1">A Mission revocation through this endpoint reaches credentials
+<p id="section-5.8-1">A Mission revocation through the record endpoint reaches credentials
 already derived from the Mission through the AS's advertised
 revocation propagation (<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a>);
 otherwise they remain valid until their own <code>exp</code>. The AS <span class="bcp14">MAY</span>
 additionally revoke specific outstanding tokens it knows by <code>jti</code>,
 with the same effect as <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> revocation of each token. An
-<span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> revocation does not by itself revoke a Mission: Mission
-state changes only by a lifecycle transition (<a href="#legal-transitions" class="auto internal xref">Section 5.2</a>),
-such as a request to this endpoint, a deadline, expiry, or the
-coupling below.<a href="#section-5.8-1" class="pilcrow">¶</a></p>
-<p id="section-5.8-2">Where a deployment's revocation policy treats revoking a Mission's
-refresh token as revoking the Mission
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Revocation"), the
-AS <span class="bcp14">MUST</span> commit that revocation as the same <code>revoke</code> transition this
-endpoint applies: decided by that policy for the revoking party and
-the Mission, recorded with a new state version, and emitting the same
-transition event. The coupling requires neither a
-request to this endpoint nor an additional scope.<a href="#section-5.8-2" class="pilcrow">¶</a></p>
+<span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> revocation of an access token alone leaves a Mission
+intact. Revoking its refresh lineage ends it. No separate request or additional scope is needed.
+The AS commits one termination with the same version and event rules as a record
+DELETE. Repetition preserves the first committed termination.<a href="#section-5.8-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="deferred-lifecycle">
@@ -3170,7 +3110,7 @@ and <code>introspection_signing_alg_values_supported</code>;<a href="#section-6-
         <li class="normal" id="section-6-3.3">
           <p id="section-6-3.3.1">the Mission Status operation (<a href="#mission-status" class="auto internal xref">Section 3</a>) for per-request
 state checks by high-assurance resource servers, discovered from
-<code>mission_status_endpoint</code>; and<a href="#section-6-3.3.1" class="pilcrow">¶</a></p>
+<code>mission_record_endpoint</code> and <code>mission_status_supported</code>; and<a href="#section-6-3.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-6-3.4">
           <p id="section-6-3.4.1">any further mechanism a companion profile defines, such as
@@ -3251,45 +3191,17 @@ supports through the following authorization server metadata members
 Metadata").<a href="#section-8-1" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlNewline" id="section-8-2">
         <dt id="section-8-2.1">
-<code>mission_status_endpoint</code>:</dt>
+<code>mission_status_supported</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-8-2.2">
-          <p id="section-8-2.2.1"><span class="bcp14">OPTIONAL</span>. A string containing a URL. The URL of the
-dedicated Mission Status operation (<a href="#mission-status" class="auto internal xref">Section 3</a>). Present
-when the AS supports it.<a href="#section-8-2.2.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.2.1"><span class="bcp14">OPTIONAL</span>. Boolean. True advertises signed GET on the Mission
+Record endpoint. Absent means false. Support requires the
+endpoint and response signing algorithms below.<a href="#section-8-2.2.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-8-2.3">
-<code>mission_status_endpoint_auth_methods_supported</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-8-2.4">
-          <p id="section-8-2.4.1">CONDITIONAL. A JSON array of strings naming the client authentication
-methods the Mission Status endpoint (<a href="#mission-status" class="auto internal xref">Section 3</a>) accepts,
-values of the OAuth Token Endpoint Authentication Methods registry
-<span>[<a href="#RFC7591" class="cite xref">RFC7591</a>]</span> alone, not the OAuth Access Token Types values that
-<code>introspection_endpoint_auth_methods_supported</code> also admits
-<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>. It <span class="bcp14">MUST NOT</span> list a
-method that authenticates with a shared client secret, or <code>none</code>
-(<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>). The sender-constrained
-access-token path is not a client authentication method: this
-endpoint's Protected Resource Metadata <span>[<a href="#RFC9728" class="cite xref">RFC9728</a>]</span> describes it.
-<span class="bcp14">REQUIRED</span> when the Mission Status endpoint accepts client
-authentication.<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
-</dd>
-        <dd class="break"></dd>
-<dt id="section-8-2.5">
-<code>mission_status_endpoint_auth_signing_alg_values_supported</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-8-2.6">
-          <p id="section-8-2.6.1">CONDITIONAL. A JSON array of strings, the JWS <span>[<a href="#RFC7515" class="cite xref">RFC7515</a>]</span> algorithm
-values the AS accepts for the <code>private_key_jwt</code> client-assertion JWT
-(<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>) at the Mission Status endpoint.
-<code>none</code> <span class="bcp14">MUST NOT</span> be used. <span class="bcp14">REQUIRED</span> when
-<code>mission_status_endpoint_auth_methods_supported</code> lists
-<code>private_key_jwt</code>.<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
-</dd>
-        <dd class="break"></dd>
-<dt id="section-8-2.7">
 <code>mission_status_signing_alg_values_supported</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-8-2.8">
-          <p id="section-8-2.8.1">CONDITIONAL. A JSON array of strings. The JWS <span>[<a href="#RFC7515" class="cite xref">RFC7515</a>]</span> algorithm
+        <dd style="margin-left: 1.5em" id="section-8-2.4">
+          <p id="section-8-2.4.1">CONDITIONAL. A JSON array of strings. The JWS <span>[<a href="#RFC7515" class="cite xref">RFC7515</a>]</span> algorithm
 values the AS uses to sign the Mission Status Response shape
 (<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>), on every surface that returns it
 (the dedicated Mission Status operation, the Lifecycle endpoint, and
@@ -3299,53 +3211,54 @@ response-signing algorithms, not the <code>private_key_jwt</code>
 client-assertion algorithms of the endpoint auth-signing members.
 <span class="bcp14">REQUIRED</span> when the AS serves any such surface, since a
 consumer rejects a response signed with an algorithm not listed
-(<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>).<a href="#section-8-2.8.1" class="pilcrow">¶</a></p>
+(<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>).<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-8-2.5">
+<code>mission_lifecycle_endpoint</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-8-2.6">
+          <p id="section-8-2.6.1"><span class="bcp14">OPTIONAL</span>. A string containing a URL. The URL of the
+Mission Lifecycle endpoint (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>). Present
+when the AS supports it.<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-8-2.7">
+<code>mission_lifecycle_endpoint_auth_methods_supported</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-8-2.8">
+          <p id="section-8-2.8.1">CONDITIONAL. A JSON array of strings naming the client authentication
+methods the Mission Lifecycle endpoint (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>)
+accepts. Use only OAuth Token Endpoint Authentication Methods
+<span>[<a href="#RFC7591" class="cite xref">RFC7591</a>]</span> that meet this endpoint's authentication rules.
+Do not list shared-secret methods or <code>none</code>.
+<span class="bcp14">REQUIRED</span> when the Lifecycle endpoint accepts client authentication.<a href="#section-8-2.8.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-8-2.9">
-<code>mission_lifecycle_endpoint</code>:</dt>
+<code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-8-2.10">
-          <p id="section-8-2.10.1"><span class="bcp14">OPTIONAL</span>. A string containing a URL. The URL of the
-Mission Lifecycle endpoint (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>). Present
-when the AS supports it.<a href="#section-8-2.10.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.10.1">CONDITIONAL. A JSON array of strings, the JWS <span>[<a href="#RFC7515" class="cite xref">RFC7515</a>]</span> algorithm
+values the AS accepts for the <code>private_key_jwt</code> client-assertion JWT
+(<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>) at the Mission Lifecycle endpoint.
+<code>none</code> <span class="bcp14">MUST NOT</span> be used. <span class="bcp14">REQUIRED</span> when
+<code>mission_lifecycle_endpoint_auth_methods_supported</code> lists
+<code>private_key_jwt</code>.<a href="#section-8-2.10.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-8-2.11">
-<code>mission_lifecycle_endpoint_auth_methods_supported</code>:</dt>
+<code>mission_max_stale_seconds</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-8-2.12">
-          <p id="section-8-2.12.1">CONDITIONAL. A JSON array of strings naming the client authentication
-methods the Mission Lifecycle endpoint (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>)
-accepts, with the value space and constraints of
-<code>mission_status_endpoint_auth_methods_supported</code>. <span class="bcp14">REQUIRED</span> when the
-Mission Lifecycle endpoint accepts client authentication.<a href="#section-8-2.12.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.12.1"><span class="bcp14">OPTIONAL</span>. An integer. The ceiling, in seconds, on reliance on an
+observation of Mission state (<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a>).
+A deployment claiming revocation propagation (<a href="#conformance" class="auto internal xref">Section 9</a>)
+advertises it. When absent, no such ceiling is declared.<a href="#section-8-2.12.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-8-2.13">
-<code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-8-2.14">
-          <p id="section-8-2.14.1">CONDITIONAL. A JSON array of strings, the JWS <span>[<a href="#RFC7515" class="cite xref">RFC7515</a>]</span> algorithm
-values the AS accepts for the <code>private_key_jwt</code> client-assertion JWT
-(<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>) at the Mission Lifecycle endpoint.
-<code>none</code> <span class="bcp14">MUST NOT</span> be used. <span class="bcp14">REQUIRED</span> when
-<code>mission_lifecycle_endpoint_auth_methods_supported</code> lists
-<code>private_key_jwt</code>.<a href="#section-8-2.14.1" class="pilcrow">¶</a></p>
-</dd>
-        <dd class="break"></dd>
-<dt id="section-8-2.15">
-<code>mission_max_stale_seconds</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-8-2.16">
-          <p id="section-8-2.16.1"><span class="bcp14">OPTIONAL</span>. An integer. The ceiling, in seconds, on reliance on an
-observation of Mission state (<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a>).
-A deployment claiming revocation propagation (<a href="#conformance" class="auto internal xref">Section 9</a>)
-advertises it. When absent, no such ceiling is declared.<a href="#section-8-2.16.1" class="pilcrow">¶</a></p>
-</dd>
-        <dd class="break"></dd>
-<dt id="section-8-2.17">
 <code>mission_historical_jwks_uri</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-8-2.18">
-          <p id="section-8-2.18.1">CONDITIONAL. A string containing an <code>https</code> URL. The URL of the AS's
+        <dd style="margin-left: 1.5em" id="section-8-2.14">
+          <p id="section-8-2.14.1">CONDITIONAL. A string containing an <code>https</code> URL. The URL of the AS's
 historical key set (<a href="#historical-key-set" class="auto internal xref">Section 8.1</a>). <span class="bcp14">REQUIRED</span> while that set
-lists a key.<a href="#section-8-2.18.1" class="pilcrow">¶</a></p>
+lists a key.<a href="#section-8-2.14.1" class="pilcrow">¶</a></p>
 </dd>
       <dd class="break"></dd>
 </dl>
@@ -3375,12 +3288,8 @@ Cache-Control: max-age=3600
   "introspection_signing_alg_values_supported": ["ES256"],
   "mission_binding_profile_supported": true,
 
-  "mission_status_endpoint":
-    "https://as.example.com/as/mission/status",
-  "mission_status_endpoint_auth_methods_supported":
-    ["tls_client_auth", "private_key_jwt"],
-  "mission_status_endpoint_auth_signing_alg_values_supported":
-    ["ES256"],
+  "mission_record_endpoint": "https://as.example.com/missions",
+  "mission_status_supported": true,
   "mission_status_signing_alg_values_supported": ["ES256"],
   "mission_lifecycle_endpoint":
     "https://as.example.com/as/mission/lifecycle",
@@ -3470,15 +3379,9 @@ is still a conforming issuance profile.<a href="#section-9-1" class="pilcrow">¶
 read authorization of <a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>, the
 anti-oracle property
 (<a href="#mission-status-anti-oracle" class="auto internal xref">Section 3.8</a>), and the error shape of
-<a href="#mission-status-errors" class="auto internal xref">Section 3.10</a>; and advertise <code>mission_status_endpoint</code>,
-<code>mission_status_signing_alg_values_supported</code>, and the endpoint's
-authentication metadata (<a href="#as-metadata" class="auto internal xref">Section 8</a>):
-<code>mission_status_endpoint_auth_methods_supported</code> when the endpoint
-accepts client authentication,
-<code>mission_status_endpoint_auth_signing_alg_values_supported</code>
-when that member lists <code>private_key_jwt</code>, and, when the endpoint
-accepts the access-token path, its Protected Resource Metadata
-(<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>).<a href="#section-9-3.1.1" class="pilcrow">¶</a></p>
+<a href="#mission-status-errors" class="auto internal xref">Section 3.10</a>. Advertise <code>mission_status_supported</code>,
+<code>mission_record_endpoint</code> and <code>mission_status_signing_alg_values_supported</code>
+(<a href="#as-metadata" class="auto internal xref">Section 8</a>).<a href="#section-9-3.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-9-3.2">
           <p id="section-9-3.2.1"><strong>Introspection projection</strong>: carry the Mission projection on the
@@ -3488,7 +3391,7 @@ including when it carries <code>fresh_until</code> and when it is signed with
 </li>
         <li class="normal" id="section-9-3.3">
           <p id="section-9-3.3.1"><strong>Mission Lifecycle</strong>: serve the Mission Lifecycle endpoint
-(<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>) with its four base operations,
+(<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>) with its three base operations,
 gate the <code>suspended</code> state and the
 <code>completed</code> termination it introduces exactly as the issuance profile
 gates on non-<code>active</code> state, and advertise <code>mission_lifecycle_endpoint</code>,
@@ -3499,40 +3402,12 @@ accepts client authentication,
 <code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code>
 when that member lists <code>private_key_jwt</code>, and, when the endpoint
 accepts the access-token path, its Protected Resource Metadata
-(<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>).<a href="#section-9-3.3.1" class="pilcrow">¶</a></p>
+(<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>).<a href="#section-9-3.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-9-3.4">
-          <p id="section-9-3.4.1"><strong>Mission Lifecycle, revoke only</strong>: serve the Mission Lifecycle endpoint
-(<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>) with the <code>revoke</code> operation, under
-its authentication, its explicit lifecycle authorization
-(<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>), the idempotency and conflict rules of
-<a href="#idempotency" class="auto internal xref">Section 5.6</a>, and the not-found refusal of an unauthorized
-request; answer each <code>revoke</code> with the signed, state-only Mission
-Status Response of <a href="#lifecycle-operations" class="auto internal xref">Section 5.1</a>; refuse any
-operation the implementation has not adopted
-(<a href="#lifecycle-operations" class="auto internal xref">Section 5.1</a>); and advertise
-<code>mission_lifecycle_endpoint</code>,
-<code>mission_status_signing_alg_values_supported</code>, and the endpoint's
-authentication metadata (<a href="#as-metadata" class="auto internal xref">Section 8</a>):
-<code>mission_lifecycle_endpoint_auth_methods_supported</code> when the endpoint
-accepts client authentication,
-<code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code>
-when that member lists <code>private_key_jwt</code>, and, when the endpoint
-accepts the access-token path, its Protected Resource Metadata
-(<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>). The class requires
-neither another operation nor the Mission Status operation. An
-implementation that also serves another base operation or the
-Mission Status operation meets that operation's requirements, and
-one that serves <code>suspend</code> serves <code>resume</code>, without widening who
-may perform either (<a href="#lifecycle-authorization" class="auto internal xref">Section 5.4</a>). The <code>suspended</code>
-state and <code>completed</code> termination arrive only with the operations
-that introduce them. An implementation claiming Mission Lifecycle
-meets this class.<a href="#section-9-3.4.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-9-3.5">
-          <p id="section-9-3.5.1"><strong>Revocation propagation</strong>: advertise <code>mission_max_stale_seconds</code>
+          <p id="section-9-3.4.1"><strong>Revocation propagation</strong>: advertise <code>mission_max_stale_seconds</code>
 and size Mission-bound access-token TTLs as
-<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a> provides.<a href="#section-9-3.5.1" class="pilcrow">¶</a></p>
+<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a> provides.<a href="#section-9-3.4.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-9-4">A Mission Issuer that claims any extension above meets the following
@@ -3655,7 +3530,7 @@ key classifies it by the published compromise information,
 <p id="section-10.6-1">This document inherits OAuth 2.0 Best Current Practice <span>[<a href="#RFC9700" class="cite xref">RFC9700</a>]</span> for
 the OAuth surfaces it composes with, and implementers <span class="bcp14">MUST</span> follow it.<a href="#section-10.6-1" class="pilcrow">¶</a></p>
 <p id="section-10.6-2">A private-key JWT client assertion names the AS's issuer identifier
-as its audience (<a href="#mission-status-authentication" class="auto internal xref">Section 3.2</a>), so it is
+as its audience (<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>), so it is
 acceptable at every AS endpoint that accepts that method.
 <span><a href="https://rfc-editor.org/rfc/rfc7523#section-3" class="relref">Section 3</a> of [<a href="#RFC7523" class="cite xref">RFC7523</a>]</span> makes <code>jti</code> replay protection optional; an
 AS that applies it across those endpoints, with short assertion
@@ -3710,7 +3585,10 @@ profile's privacy considerations.<a href="#section-11.2-1" class="pilcrow">¶</a
       <h2 id="name-iana-considerations">
 <a href="#section-12" class="section-number selfRef">12. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
       </h2>
-<p id="section-12-1">This document requests IANA actions for OAuth AS metadata members,
+<p id="section-12-1">This document requests permanent HTTP Field Name registrations
+for <code>Mission-Nonce</code> and <code>Mission-Audience</code>. Both fields are defined
+in <a href="#mission-status-request" class="auto internal xref">Section 3.1</a>. The change controller is the IETF.<a href="#section-12-1" class="pilcrow">¶</a></p>
+<p id="section-12-2">This document requests IANA actions for OAuth AS metadata members,
 OAuth extensions error codes, a media type, and one entry in each of
 two issuance-profile registries. It defines no registry of its own:
 endpoint authentication methods are values of the existing OAuth Token
@@ -3722,10 +3600,10 @@ The lifecycle values
 <code>suspended</code> and <code>completed</code> (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>) need no
 registration, because the issuance profile's <code>mission_error</code> member
 has no registry of values; <a href="#iana-lifecycle-registrations" class="auto internal xref">Section 12.4</a> requests
-their registration as a lifecycle state and a termination reason.<a href="#section-12-1" class="pilcrow">¶</a></p>
-<p id="section-12-2">This document registers no Well-Known URI: its metadata members
+their registration as a lifecycle state and a termination reason.<a href="#section-12-2" class="pilcrow">¶</a></p>
+<p id="section-12-3">This document registers no Well-Known URI: its metadata members
 (<a href="#as-metadata" class="auto internal xref">Section 8</a>) are published at
-<code>/.well-known/oauth-authorization-server</code> <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>.<a href="#section-12-2" class="pilcrow">¶</a></p>
+<code>/.well-known/oauth-authorization-server</code> <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>.<a href="#section-12-3" class="pilcrow">¶</a></p>
 <div id="oauth-authorization-server-metadata-registration">
 <section id="section-12.1">
         <h3 id="name-oauth-authorization-server-">
@@ -3735,11 +3613,10 @@ their registration as a lifecycle state and a termination reason.<a href="#secti
 Authorization Server Metadata" registry <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>:<a href="#section-12.1-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-12.1-2.1">
-            <p id="section-12.1-2.1.1">Metadata Name: <code>mission_status_endpoint</code><a href="#section-12.1-2.1.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.1.1">Metadata Name: <code>mission_status_supported</code><a href="#section-12.1-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.2">
-            <p id="section-12.1-2.2.1">Metadata Description: URL of the authorization server's Mission Status
-endpoint.<a href="#section-12.1-2.2.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.2.1">Metadata Description: Support for signed GET on the Mission Record endpoint.<a href="#section-12.1-2.2.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.3">
             <p id="section-12.1-2.3.1">Change Controller: IESG<a href="#section-12.1-2.3.1" class="pilcrow">¶</a></p>
@@ -3748,11 +3625,11 @@ endpoint.<a href="#section-12.1-2.2.1" class="pilcrow">¶</a></p>
             <p id="section-12.1-2.4.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.4.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.5">
-            <p id="section-12.1-2.5.1">Metadata Name: <code>mission_status_endpoint_auth_methods_supported</code><a href="#section-12.1-2.5.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.5.1">Metadata Name: <code>mission_status_signing_alg_values_supported</code><a href="#section-12.1-2.5.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.6">
-            <p id="section-12.1-2.6.1">Metadata Description: JSON array of the client authentication methods
-the Mission Status endpoint accepts.<a href="#section-12.1-2.6.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.6.1">Metadata Description: JSON array of the JWS algorithms the
+authorization server uses to sign Mission Status Responses.<a href="#section-12.1-2.6.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.7">
             <p id="section-12.1-2.7.1">Change Controller: IESG<a href="#section-12.1-2.7.1" class="pilcrow">¶</a></p>
@@ -3761,11 +3638,11 @@ the Mission Status endpoint accepts.<a href="#section-12.1-2.6.1" class="pilcrow
             <p id="section-12.1-2.8.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.8.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.9">
-            <p id="section-12.1-2.9.1">Metadata Name: <code>mission_status_endpoint_auth_signing_alg_values_supported</code><a href="#section-12.1-2.9.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.9.1">Metadata Name: <code>mission_lifecycle_endpoint</code><a href="#section-12.1-2.9.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.10">
-            <p id="section-12.1-2.10.1">Metadata Description: JSON array of the JWS algorithms the Mission
-Status endpoint accepts for private-key-JWT client authentication.<a href="#section-12.1-2.10.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.10.1">Metadata Description: URL of the authorization server's Mission
+Lifecycle endpoint.<a href="#section-12.1-2.10.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.11">
             <p id="section-12.1-2.11.1">Change Controller: IESG<a href="#section-12.1-2.11.1" class="pilcrow">¶</a></p>
@@ -3774,11 +3651,11 @@ Status endpoint accepts for private-key-JWT client authentication.<a href="#sect
             <p id="section-12.1-2.12.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.12.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.13">
-            <p id="section-12.1-2.13.1">Metadata Name: <code>mission_status_signing_alg_values_supported</code><a href="#section-12.1-2.13.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.13.1">Metadata Name: <code>mission_lifecycle_endpoint_auth_methods_supported</code><a href="#section-12.1-2.13.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.14">
-            <p id="section-12.1-2.14.1">Metadata Description: JSON array of the JWS algorithms the
-authorization server uses to sign Mission Status Responses.<a href="#section-12.1-2.14.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.14.1">Metadata Description: JSON array of the client authentication methods
+the Mission Lifecycle endpoint accepts.<a href="#section-12.1-2.14.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.15">
             <p id="section-12.1-2.15.1">Change Controller: IESG<a href="#section-12.1-2.15.1" class="pilcrow">¶</a></p>
@@ -3787,11 +3664,11 @@ authorization server uses to sign Mission Status Responses.<a href="#section-12.
             <p id="section-12.1-2.16.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.16.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.17">
-            <p id="section-12.1-2.17.1">Metadata Name: <code>mission_lifecycle_endpoint</code><a href="#section-12.1-2.17.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.17.1">Metadata Name: <code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code><a href="#section-12.1-2.17.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.18">
-            <p id="section-12.1-2.18.1">Metadata Description: URL of the authorization server's Mission
-Lifecycle endpoint.<a href="#section-12.1-2.18.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.18.1">Metadata Description: JSON array of the JWS algorithms the Mission
+Lifecycle endpoint accepts for private-key-JWT client authentication.<a href="#section-12.1-2.18.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.19">
             <p id="section-12.1-2.19.1">Change Controller: IESG<a href="#section-12.1-2.19.1" class="pilcrow">¶</a></p>
@@ -3800,11 +3677,11 @@ Lifecycle endpoint.<a href="#section-12.1-2.18.1" class="pilcrow">¶</a></p>
             <p id="section-12.1-2.20.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.20.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.21">
-            <p id="section-12.1-2.21.1">Metadata Name: <code>mission_lifecycle_endpoint_auth_methods_supported</code><a href="#section-12.1-2.21.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.21.1">Metadata Name: <code>mission_max_stale_seconds</code><a href="#section-12.1-2.21.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.22">
-            <p id="section-12.1-2.22.1">Metadata Description: JSON array of the client authentication methods
-the Mission Lifecycle endpoint accepts.<a href="#section-12.1-2.22.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.22.1">Metadata Description: Maximum interval, in seconds, a consumer may
+rely on an observation of Mission state.<a href="#section-12.1-2.22.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.23">
             <p id="section-12.1-2.23.1">Change Controller: IESG<a href="#section-12.1-2.23.1" class="pilcrow">¶</a></p>
@@ -3813,44 +3690,18 @@ the Mission Lifecycle endpoint accepts.<a href="#section-12.1-2.22.1" class="pil
             <p id="section-12.1-2.24.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.24.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.25">
-            <p id="section-12.1-2.25.1">Metadata Name: <code>mission_lifecycle_endpoint_auth_signing_alg_values_supported</code><a href="#section-12.1-2.25.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.25.1">Metadata Name: <code>mission_historical_jwks_uri</code><a href="#section-12.1-2.25.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.26">
-            <p id="section-12.1-2.26.1">Metadata Description: JSON array of the JWS algorithms the Mission
-Lifecycle endpoint accepts for private-key-JWT client authentication.<a href="#section-12.1-2.26.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.26.1">Metadata Description: URL of the authorization server's historical
+key set, the signed set of public keys it has withdrawn as
+compromised.<a href="#section-12.1-2.26.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.27">
             <p id="section-12.1-2.27.1">Change Controller: IESG<a href="#section-12.1-2.27.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-12.1-2.28">
-            <p id="section-12.1-2.28.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.28.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.29">
-            <p id="section-12.1-2.29.1">Metadata Name: <code>mission_max_stale_seconds</code><a href="#section-12.1-2.29.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.30">
-            <p id="section-12.1-2.30.1">Metadata Description: Maximum interval, in seconds, a consumer may
-rely on an observation of Mission state.<a href="#section-12.1-2.30.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.31">
-            <p id="section-12.1-2.31.1">Change Controller: IESG<a href="#section-12.1-2.31.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.32">
-            <p id="section-12.1-2.32.1">Specification Document(s): this document, <a href="#as-metadata" class="auto internal xref">Section 8</a><a href="#section-12.1-2.32.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.33">
-            <p id="section-12.1-2.33.1">Metadata Name: <code>mission_historical_jwks_uri</code><a href="#section-12.1-2.33.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.34">
-            <p id="section-12.1-2.34.1">Metadata Description: URL of the authorization server's historical
-key set, the signed set of public keys it has withdrawn as
-compromised.<a href="#section-12.1-2.34.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.35">
-            <p id="section-12.1-2.35.1">Change Controller: IESG<a href="#section-12.1-2.35.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-12.1-2.36">
-            <p id="section-12.1-2.36.1">Specification Document(s): this document, <a href="#historical-key-set" class="auto internal xref">Section 8.1</a><a href="#section-12.1-2.36.1" class="pilcrow">¶</a></p>
+            <p id="section-12.1-2.28.1">Specification Document(s): this document, <a href="#historical-key-set" class="auto internal xref">Section 8.1</a><a href="#section-12.1-2.28.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 </section>
@@ -4159,6 +4010,10 @@ Mission Termination Reasons registry
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-mcguinness-oauth-mission-01</span>, <time datetime="2026-10-21" class="refDate">21 October 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-mcguinness-oauth-mission-01">https://datatracker.ietf.org/doc/html/draft-mcguinness-oauth-mission-01</a>&gt;</span>. </dd>
 <dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
 <dt id="OpenID.Federation">[OpenID.Federation]</dt>
         <dd>
 <span class="refAuthor">OpenID Foundation</span>, <span class="refTitle">"OpenID Federation 1.0"</span>, <time datetime="2026-02-17" class="refDate">17 February 2026</time>, <span>&lt;<a href="https://openid.net/specs/openid-federation-1_0.html">https://openid.net/specs/openid-federation-1_0.html</a>&gt;</span>. </dd>
@@ -4306,74 +4161,81 @@ Mission Termination Reasons registry
       <h2 id="name-document-history">
 <a href="#appendix-A" class="section-number selfRef">Appendix A. </a><a href="#name-document-history" class="section-name selfRef">Document History</a>
       </h2>
-<p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">Changes requirements (#2094). Serialize suspension with refresh and distinguish
-continuing refusals from terminal reasons.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="appendix-A-1.1">
+          <p id="appendix-A-1.1.1">Move signed reporting to authenticated GET on the Mission Record.
+Use DELETE for revocation, preserve scheduled transitions, and
+serialize suspension with refresh rotation.<a href="#appendix-A-1.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-A-3">-01<a href="#appendix-A-3" class="pilcrow">¶</a></p>
+<p id="appendix-A-2">[[ To be removed from the final specification ]]<a href="#appendix-A-2" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-A-4.1">
-          <p id="appendix-A-4.1.1">Mission Status Operation and Revocation Propagation cite the OAuth
+<li class="normal" id="appendix-A-3.1">
+          <p id="appendix-A-3.1.1">Changes requirements (#2094). Serialize suspension with refresh and distinguish
+continuing refusals from terminal reasons.<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="appendix-A-4">-01<a href="#appendix-A-4" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="appendix-A-5.1">
+          <p id="appendix-A-5.1.1">Mission Status Operation and Revocation Propagation cite the OAuth
 binding's Resource Server Enforcement, Issuance Gating, and Mission
 State via Token Introspection sections, where the stateless baseline
 and the token-lifetime bound are stated, together with or instead of
-its Revocation section. No requirement changed (#1892).<a href="#appendix-A-4.1.1" class="pilcrow">¶</a></p>
+its Revocation section. No requirement changed (#1892).<a href="#appendix-A-5.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.2">
-          <p id="appendix-A-4.2.1">The Mission Status Request gives the client authentication
+        <li class="normal" id="appendix-A-5.2">
+          <p id="appendix-A-5.2.1">The Mission Status Request gives the client authentication
 parameters of mTLS and private-key JWT as examples; a method that
-carries its credentials in HTTP header fields keeps them there.<a href="#appendix-A-4.2.1" class="pilcrow">¶</a></p>
+carries its credentials in HTTP header fields keeps them there.<a href="#appendix-A-5.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.3">
-          <p id="appendix-A-4.3.1">IANA Considerations adds the Mission Status and Mission Lifecycle
+        <li class="normal" id="appendix-A-5.3">
+          <p id="appendix-A-5.3.1">IANA Considerations adds the Mission Status and Mission Lifecycle
 endpoints as usage locations for <code>invalid_request</code> and
-<code>invalid_client</code>.<a href="#appendix-A-4.3.1" class="pilcrow">¶</a></p>
+<code>invalid_client</code>.<a href="#appendix-A-5.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.4">
-          <p id="appendix-A-4.4.1">A metadata-only change and a schedule are issuer-held state
+        <li class="normal" id="appendix-A-5.4">
+          <p id="appendix-A-5.4.1">A metadata-only change and a schedule are issuer-held state
 associated with the Mission, outside its Mission Record; an AS may
 store them with the record, and a signed or exchanged Mission
 Record does not carry them. Authorization, atomicity, versioning
-and scheduling rules are unchanged (#1879).<a href="#appendix-A-4.4.1" class="pilcrow">¶</a></p>
+and scheduling rules are unchanged (#1879).<a href="#appendix-A-5.4.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.5">
-          <p id="appendix-A-4.5.1">Each rule that was stated twice has one normative home, and the
+        <li class="normal" id="appendix-A-5.5">
+          <p id="appendix-A-5.5.1">Each rule that was stated twice has one normative home, and the
 other statement points to it: the freshness cap and reliance bound
 (Caching), the response checks, the <code>nonce</code> check and the RFC 9701
 and unsigned-response prohibitions (Response), and the TLS rule
 (Mission Status Operation). The Anti-Oracle timing rule is one
-sentence. No requirement changed.<a href="#appendix-A-4.5.1" class="pilcrow">¶</a></p>
+sentence. No requirement changed.<a href="#appendix-A-5.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.6">
-          <p id="appendix-A-4.6.1">The conformance classes name the Protected Resource Metadata of the
+        <li class="normal" id="appendix-A-5.6">
+          <p id="appendix-A-5.6.1">The conformance classes name the Protected Resource Metadata of the
 access-token path, and the Introspection projection class follows
-that section on <code>fresh_until</code> and RFC 9701 signing.<a href="#appendix-A-4.6.1" class="pilcrow">¶</a></p>
+that section on <code>fresh_until</code> and RFC 9701 signing.<a href="#appendix-A-5.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.7">
-          <p id="appendix-A-4.7.1">Terminology: "transition event" and "error code" throughout, "the
+        <li class="normal" id="appendix-A-5.7">
+          <p id="appendix-A-5.7.1">Terminology: "transition event" and "error code" throughout, "the
 AS" for the body uses of "Mission Issuer", a <code>jwks_uri</code> response in
 Signing-Key Retention, and endpoint-neutral error-table
 descriptions. The Privacy Considerations disclosure heading names
-the Mission Status operation and introspection.<a href="#appendix-A-4.7.1" class="pilcrow">¶</a></p>
+the Mission Status operation and introspection.<a href="#appendix-A-5.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.8">
-          <p id="appendix-A-4.8.1">The Lifecycle <code>mission_id</code> member and base-operations list point to
-the Mission Status request and the Legal Transitions table.<a href="#appendix-A-4.8.1" class="pilcrow">¶</a></p>
+        <li class="normal" id="appendix-A-5.8">
+          <p id="appendix-A-5.8.1">The Lifecycle <code>mission_id</code> member and base-operations list point to
+the Mission Status request and the Legal Transitions table.<a href="#appendix-A-5.8.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-4.9">
-          <p id="appendix-A-4.9.1">Where the Lifecycle endpoint is the issuance profile's
+        <li class="normal" id="appendix-A-5.9">
+          <p id="appendix-A-5.9.1">Where the Lifecycle endpoint is the issuance profile's
 token-independent revocation means, the AS accepts <code>revoke</code> through
 client authentication without requiring any token, and still
-authorizes the caller (#1895, D1114).<a href="#appendix-A-4.9.1" class="pilcrow">¶</a></p>
+authorizes the caller (#1895, D1114).<a href="#appendix-A-5.9.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-A-5">-00<a href="#appendix-A-5" class="pilcrow">¶</a></p>
+<p id="appendix-A-6">-00<a href="#appendix-A-6" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-A-6.1">
-          <p id="appendix-A-6.1.1">Initial individual draft.<a href="#appendix-A-6.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="appendix-A-7.1">
+          <p id="appendix-A-7.1.1">Initial individual draft.<a href="#appendix-A-7.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
