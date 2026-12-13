@@ -1248,12 +1248,11 @@ refusal values ({{gating}}), comparisons for types of authorization
 details ({{subset}}), and a bound on `scope` by the Approved Authority
 so that a Mission-bound token can carry it. This document names where
 several attach: a description of the work or a completion criterion,
-carried in authorization request parameters and preserved in record
-members with the decision ({{decision}}), approval by another party
-or with no person at the decision ({{approval}}), other creation
-paths ({{creation-paths}}),
-derived authority ({{derivation}}), delegation
-({{delegation-exchange}}), and other issuers ({{other-issuers}}).
+as request parameters and record members ({{decision}}); approval by
+another party or with no person at the decision ({{approval}}); other
+creation paths ({{creation-paths}}); derived authority
+({{derivation}}); delegation ({{delegation-exchange}}); and other
+issuers ({{other-issuers}}).
 
 An extension using the exchange envelope to create a different
 Mission MUST authenticate the source holder and independently
