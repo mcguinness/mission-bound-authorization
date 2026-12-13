@@ -1507,16 +1507,11 @@ lineage (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">
 Mission to the Grant"). A Resource Authorization Server's association
 of a continuation handle with the authorization state it establishes is
 not by itself a Mission grant binding; a redeemable grant lineage that
-server establishes and maps to the Mission is one. That draft records
-that the base ID-JAG profile recommends against a Resource
-Authorization Server issuing a refresh token
-(<span><a href="https://datatracker.ietf.org/doc/html/draft-mcguinness-oauth-id-continuation-assertion-02#section-6" class="relref">Section 6</a> of [<a href="#I-D.draft-mcguinness-oauth-id-continuation-assertion" class="cite xref">I-D.draft-mcguinness-oauth-id-continuation-assertion</a>]</span>); a
-refresh-token family such a server creates by exception is a
-destination-side
-Mission grant binding, under the Mission's authority, state, expiry and
-termination rules (<a href="#authorization-continuity" class="auto internal xref">Section 4</a>). The ID-JAG's own
-expiry bounds only its redemption, not that family's lifetime, which the
-Mission's <code>expires_at</code> bounds.<a href="#section-6.1-3" class="pilcrow">¶</a></p>
+server establishes and maps to the Mission is one. For this transport the receiving issuer issues no refresh token.
+Each local issuance rechecks the active Mission with the origin
+and expires no later than the grant. A renewed continuation needs
+a fresh grant and proof. The separate cross-domain projection
+transport uses its own carrying token.<a href="#section-6.1-3" class="pilcrow">¶</a></p>
 <p id="section-6.1-4">The root exchange can coincide with a cross-domain projection exchange
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>) where both
 profiles' conditions hold. The two are not the same exchange in
@@ -1685,8 +1680,9 @@ cross-boundary transport: a single-hop grant that carries a Mission into a
 partner trust domain, where a Resource Authorization Server mints a local
 token bounded by the projected authority. This profile adds nothing to
 projection's wire. Its reference (<a href="#transports" class="auto internal xref">Section 6</a>) is the Mission's
-refresh token, which the projection exchange presents as its
-<code>subject_token</code> and which resolves to exactly one Mission. The
+access token, which the projection exchange presents as its
+<code>subject_token</code>. Its entries and expiry bound every result. The
+exchange uses only the dedicated Mission carrying-token selector. The
 cross-domain grant it yields is the continued grant, and carries the
 <code>mission</code> claim naming that Mission
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>). It requires that
@@ -1929,20 +1925,26 @@ constrains their use and introduces none of its own.<a href="#section-11-1" clas
       <h2 id="name-document-history">
 <a href="#appendix-A" class="section-number selfRef">Appendix A. </a><a href="#name-document-history" class="section-name selfRef">Document History</a>
       </h2>
-<p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">The Identity Continuation Transport requires the root and onward
+<li class="normal" id="appendix-A-1.1">
+          <p id="appendix-A-1.1.1">Require an access token for cross-domain projection and prohibit
+renewal authority at the receiving issuer.<a href="#appendix-A-1.1.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="appendix-A-2">[[ To be removed from the final specification ]]<a href="#appendix-A-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="appendix-A-3.1">
+          <p id="appendix-A-3.1.1">The Identity Continuation Transport requires the root and onward
 ID-JAGs to identify the originating Mission through the <code>mission</code>
 claim, <code>expires_at</code> included, refuses a redemption without it, and
 requires a Resource Authorization Server's local access token to
 preserve it. It also places the hop record, a Resource Authorization
 Server's handle association and any refresh family against grant
 bindings, and says when the root exchange coincides with cross-domain
-projection (#1589, D726).<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+projection (#1589, D726).<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">Continuation Transports requires each transport to identify the
+        <li class="normal" id="appendix-A-3.2">
+          <p id="appendix-A-3.2.1">Continuation Transports requires each transport to identify the
 accepted hop through a reference that resolves to the Mission's
 rooting anchor, and forbids treating possession of that reference
 alone as evidence that the work remains authorized. The reference no
@@ -1950,66 +1952,66 @@ longer has to be a non-credential: the async delegation and
 cross-domain transports' references are refresh tokens. This is a
 normative applicability correction; the Grants-Nothing Invariant is
 unchanged (#1588). Execution-Time Evidence names the continuation
-hop's identifiers, so the term does not read as that reference.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+hop's identifiers, so the term does not read as that reference.<a href="#appendix-A-3.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">The async transport's handle is called a delegation handle, an
+        <li class="normal" id="appendix-A-3.3">
+          <p id="appendix-A-3.3.1">The async transport's handle is called a delegation handle, an
 access token carrying authority, distinct from a continuation
 handle; the Rooting and Termination requirements name the
 continuation handle; and the document calls itself a profile, not a
-binding. No requirement changed.<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
+binding. No requirement changed.<a href="#appendix-A-3.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">The Identity Continuation Transport's onward ID-JAG conveys
+        <li class="normal" id="appendix-A-3.4">
+          <p id="appendix-A-3.4.1">The Identity Continuation Transport's onward ID-JAG conveys
 <code>delegation</code> under the cross-domain projection rule, so a requested
 authorization detail that keeps an omitted member exceeds the
 grant's authority; the transport's depth count and <code>act</code> attribution
-are unchanged, with no depth reset (#1374).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+are unchanged, with no depth reset (#1374).<a href="#appendix-A-3.4.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">The Identity Continuation Transport's codes replace the issuance
+        <li class="normal" id="appendix-A-3.5">
+          <p id="appendix-A-3.5.1">The Identity Continuation Transport's codes replace the issuance
 profile's Token Exchange code, now <code>invalid_request</code>; the codes
-themselves are unchanged (#1154).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+themselves are unchanged (#1154).<a href="#appendix-A-3.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.6">
-          <p id="appendix-A-2.6.1">Aligned with the published Identity Continuation Assertion (-02): the
+        <li class="normal" id="appendix-A-3.6">
+          <p id="appendix-A-3.6.1">Aligned with the published Identity Continuation Assertion (-02): the
 transport runs among Resource Authorization Servers that trust a
 common IdP, its assertion issuer is the Continuation Assertion
 Issuer, the Mission binds the chain authorization, lifecycle anchor,
 and chain ending, single use is keyed on <code>(iss, jti)</code>, and Privacy
-Considerations notes that a chain remains correlatable (#906).<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+Considerations notes that a chain remains correlatable (#906).<a href="#appendix-A-3.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.7">
-          <p id="appendix-A-2.7.1">The Identity Continuation Transport states the refusal codes at that
+        <li class="normal" id="appendix-A-3.7">
+          <p id="appendix-A-3.7.1">The Identity Continuation Transport states the refusal codes at that
 exchange, those of the Identity Continuation Assertion in place of
 the issuance profile's <code>invalid_grant</code>, as the issuance profile
 permits for a Token Exchange profile that assigns its own code. The
-<code>mission_error</code> diagnostic requirements are unchanged (#921).<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
+<code>mission_error</code> diagnostic requirements are unchanged (#921).<a href="#appendix-A-3.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.8">
-          <p id="appendix-A-2.8.1">The Identity Continuation Transport states how Mission delegation
+        <li class="normal" id="appendix-A-3.8">
+          <p id="appendix-A-3.8.1">The Identity Continuation Transport states how Mission delegation
 depth is counted there: over the hop's IdP-held ancestry plus the
 current actor, merging only consecutive equal actors, from the
 approved client at depth 0, with no reset, and with nothing issued
-when the ancestry is incomplete (#960).<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
+when the ancestry is incomplete (#960).<a href="#appendix-A-3.8.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.9">
-          <p id="appendix-A-2.9.1">A dispatched Mission enters the async delegation transport through
+        <li class="normal" id="appendix-A-3.9">
+          <p id="appendix-A-3.9.1">A dispatched Mission enters the async delegation transport through
 its selected Agent, which redeems the Template profile's Dispatch
-Handoff for a delegation handle of its own (#1158).<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
+Handoff for a delegation handle of its own (#1158).<a href="#appendix-A-3.9.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.10">
-          <p id="appendix-A-2.10.1">The async delegation transport's <code>subject_token</code> is a delegation
+        <li class="normal" id="appendix-A-3.10">
+          <p id="appendix-A-3.10.1">The async delegation transport's <code>subject_token</code> is a delegation
 handle: its audience is the acting client and possession of its own
 key is proved at the exchange, as Section 4.3 of the async delegation
 draft requires, replacing the re-binding to the acting key. An agent
 obtains its handle with a no-actor self-exchange naming its own
-<code>client_id</code> as <code>audience</code> (#1157).<a href="#appendix-A-2.10.1" class="pilcrow">¶</a></p>
+<code>client_id</code> as <code>audience</code> (#1157).<a href="#appendix-A-3.10.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.11">
-          <p id="appendix-A-2.11.1">A dispatched Mission's selected Agent that is also its Dispatcher
+        <li class="normal" id="appendix-A-3.11">
+          <p id="appendix-A-3.11.1">A dispatched Mission's selected Agent that is also its Dispatcher
 obtains its delegation handle through that self-exchange, from the
-instance's access token, instead of the Dispatch Handoff (#1195).<a href="#appendix-A-2.11.1" class="pilcrow">¶</a></p>
+instance's access token, instead of the Dispatch Handoff (#1195).<a href="#appendix-A-3.11.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

@@ -15,11 +15,9 @@ for an active Mission: a short-lived, single-use JWT for one client
 and one authorization server. The client presents it at that
 authorization server's token endpoint and receives Mission-bound
 tokens, which carry the Mission, are bounded by the authority the
-grant conveys, and expire no later than the Mission. An authorization
-server that checks Mission state at redemption and at every refresh
-stops issuing and renewing those tokens once the Mission is no longer
-active, and narrows them when its authority is narrowed; one that
-does not issues no refresh tokens. Approval, the Mission record, and
+grant conveys, and expire no later than the grant. The consuming
+server checks current authority at redemption and issues exactly
+one sender-constrained access token. Approval, the Mission record, and
 its lifecycle stay at the Mission Authority Server. 
     " name="description">
 <meta content="xml2rfc 3.35.0" name="generator">
@@ -1102,11 +1100,9 @@ for an active Mission: a short-lived, single-use JWT for one client
 and one authorization server. The client presents it at that
 authorization server's token endpoint and receives Mission-bound
 tokens, which carry the Mission, are bounded by the authority the
-grant conveys, and expire no later than the Mission. An authorization
-server that checks Mission state at redemption and at every refresh
-stops issuing and renewing those tokens once the Mission is no longer
-active, and narrows them when its authority is narrowed; one that
-does not issues no refresh tokens. Approval, the Mission record, and
+grant conveys, and expire no later than the grant. The consuming
+server checks current authority at redemption and issues exactly
+one sender-constrained access token. Approval, the Mission record, and
 its lifecycle stay at the Mission Authority Server.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
 </section>
 <section class="note rfcEditorRemove" id="section-note.1">
@@ -1235,12 +1231,12 @@ its lifecycle stay at the Mission Authority Server.<a href="#section-abstract-1"
                     <p id="section-toc.1-1.6.2.3.2.3.1"><a href="#section-6.3.3" class="auto internal xref">6.3.3</a>.  <a href="#name-transient-source-failure" class="internal xref">Transient Source Failure</a></p>
 </li>
                   <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.3.2.4">
-                    <p id="section-toc.1-1.6.2.3.2.4.1"><a href="#section-6.3.4" class="auto internal xref">6.3.4</a>.  <a href="#name-refresh" class="internal xref">Refresh</a></p>
+                    <p id="section-toc.1-1.6.2.3.2.4.1"><a href="#section-6.3.4" class="auto internal xref">6.3.4</a>.  <a href="#name-renewal" class="internal xref">Renewal</a></p>
 </li>
                 </ul>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.4">
-                <p id="section-toc.1-1.6.2.4.1"><a href="#section-6.4" class="auto internal xref">6.4</a>.  <a href="#name-without-a-mission-state-int" class="internal xref">Without a Mission-State Integration</a></p>
+                <p id="section-toc.1-1.6.2.4.1"><a href="#section-6.4" class="auto internal xref">6.4</a>.  <a href="#name-unavailable-mission-state" class="internal xref">Unavailable Mission State</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5">
                 <p id="section-toc.1-1.6.2.5.1"><a href="#section-6.5" class="auto internal xref">6.5</a>.  <a href="#name-mission-binding-profile" class="internal xref">Mission-Binding Profile</a></p>
@@ -1346,22 +1342,17 @@ issues for an active Mission and the client presents to the AS as a
 JWT authorization grant <span>[<a href="#RFC7523" class="cite xref">RFC7523</a>]</span>. RFC 7523 defines how a client
 presents a JWT as an authorization grant and how the AS validates it.
 This profile defines what the grant contains, how the MAS issues it,
-what the AS issues in return, and how the AS keeps issuance and
-refresh bounded by the Mission's current state and authority.<a href="#section-1-2" class="pilcrow">¶</a></p>
-<p id="section-1-3">Every grant is minted against current Mission state, so a Mission
-that is not active receives no new grants. An AS with a Mission-state
-integration (<a href="#conventions" class="auto internal xref">Section 2</a>) also checks the Mission at redemption
-and at every refresh; one without issues no refresh tokens. Either
-way, every path to new tokens passes a Mission-state check, an
-issuance gate a MAS alone does not provide
-(<span>[<a href="#I-D.draft-mcguinness-mission-authority-server" class="cite xref">I-D.draft-mcguinness-mission-authority-server</a>]</span>). Where that check
-is the grant's minting, the grant's remaining lifetime adds to the
-issued token's (<a href="#security-considerations" class="auto internal xref">Section 12</a>).<a href="#section-1-3" class="pilcrow">¶</a></p>
-<p id="section-1-4">The AS implements none of the issuance profile's intake, approval
+what the AS issues in return, and how both issuers apply the direct
+grant rules of <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
+"Redemption and Issuance". The MAS mints from its active record.
+It need not issue an access token or accept a token exchange.
+The consuming AS commits one result with the MAS at redemption.
+A separate grant is required for renewal.<a href="#section-1-2" class="pilcrow">¶</a></p>
+<p id="section-1-3">The AS implements none of the issuance profile's intake, approval
 ceremony, authority derivation, record, or lifecycle surfaces; those
 stay at the MAS. A deployment can adopt the issuance join at some
 authorization servers and keep the Mission Join at others
-(<a href="#relationships" class="auto internal xref">Section 10</a>).<a href="#section-1-4" class="pilcrow">¶</a></p>
+(<a href="#relationships" class="auto internal xref">Section 10</a>).<a href="#section-1-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="conventions">
@@ -1374,8 +1365,8 @@ authorization servers and keep the Mission Join at others
 described in BCP 14 <span>[<a href="#RFC2119" class="cite xref">RFC2119</a>]</span> <span>[<a href="#RFC8174" class="cite xref">RFC8174</a>]</span> when, and only when, they
 appear in all capitals, as shown here.<a href="#section-2-1" class="pilcrow">¶</a></p>
 <p id="section-2-2">This document uses Mission, Mission Intent, Authority Set, Mission
-Issuer, the <code>mission</code> claim, the subset rule, and the integrity
-anchor <code>authority_hash</code> as the issuance profile defines them; Mission
+Issuer, the <code>mission</code> claim and the subset rule as the issuance
+profile defines them. It uses Mission
 Authority Server (MAS), Mission Join, and the Enterprise Mapping
 Contract as <span>[<a href="#I-D.draft-mcguinness-mission-authority-server" class="cite xref">I-D.draft-mcguinness-mission-authority-server</a>]</span> defines
 them; and Effective Authority Set as
@@ -1405,27 +1396,9 @@ Issuance Grants at its token endpoint; conformance role of
 <dt id="section-2-3.7">Mission-state integration:</dt>
         <dd style="margin-left: 1.5em" id="section-2-3.8">
           <p id="section-2-3.8.1">A consuming AS's means of resolving the Mission's current state and
-Effective Authority Set at redemption and at every refresh
-(<a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a>). A consuming AS either has one and
-applies <a href="#effective-set-projection" class="auto internal xref">Section 6.3</a>, or has none and issues no
-refresh tokens under a grant (<a href="#no-state-integration" class="auto internal xref">Section 6.4</a>).<a href="#section-2-3.8.1" class="pilcrow">¶</a></p>
-</dd>
-        <dd class="break"></dd>
-<dt id="section-2-3.9">Refresh family:</dt>
-        <dd style="margin-left: 1.5em" id="section-2-3.10">
-          <p id="section-2-3.10.1">The refresh tokens descended from one redemption of a grant (under
-the authorization code flow carriage, one code exchange), including
-every rotation, and the authorization they carry.<a href="#section-2-3.10.1" class="pilcrow">¶</a></p>
-</dd>
-        <dd class="break"></dd>
-<dt id="section-2-3.11">Family ceiling:</dt>
-        <dd style="margin-left: 1.5em" id="section-2-3.12">
-          <p id="section-2-3.12.1">The remaining authority a consuming AS persists for a refresh
-family (<a href="#refresh" class="auto internal xref">Section 6.3.4</a>): after each successful issuance, the surviving
-authority of that issuance (items 1 to 3 of <a href="#issued-authority" class="auto internal xref">Section 6.3.2</a>). A
-narrowing the client requests at the token endpoint does not reduce
-it, and it is not the contents of the last access token issued for
-one audience.<a href="#section-2-3.12.1" class="pilcrow">¶</a></p>
+Effective Authority Set and committing one result with the MAS
+(<a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a>, <a href="#single-use" class="auto internal xref">Section 6.6</a>). This integration is
+required of every consuming AS.<a href="#section-2-3.8.1" class="pilcrow">¶</a></p>
 </dd>
       <dd class="break"></dd>
 </dl>
@@ -1454,11 +1427,9 @@ MAS, and a consuming AS:<a href="#section-3.1-1" class="pilcrow">¶</a></p>
     |                         |&lt;-- (D) Status, per audience -|
     |                         |--- state and Effective -----&gt;|
     |                         |    Authority Set             |
-    |&lt;-- (E) access token (and refresh token) ---------------|
-    |                         |                              |
-    |-- (F) refresh request --------------------------------&gt;|
-    |                         |&lt;-- (D) repeated -------------|
-    |&lt;-- (E) new tokens -------------------------------------|
+    |                         |&lt;-- commit exact result ------|
+    |                         |--- committed or refused ----&gt;|
+    |&lt;-- (E) one sender-constrained access token ------------|
 </pre><a href="#section-3.1-2" class="pilcrow">¶</a>
 </div>
 <p id="section-3.1-3">(A) The client requests a grant from the MAS for an active Mission,
@@ -1467,15 +1438,13 @@ MAS, and a consuming AS:<a href="#section-3.1-1" class="pilcrow">¶</a></p>
     carrying a subset of the Mission's current authority (<a href="#grant" class="auto internal xref">Section 4</a>).<a href="#section-3.1-4" class="pilcrow">¶</a></p>
 <p id="section-3.1-5">(C) The client presents the grant at the consuming AS's token
     endpoint as a JWT authorization grant (<a href="#redemption" class="auto internal xref">Section 6</a>).<a href="#section-3.1-5" class="pilcrow">¶</a></p>
-<p id="section-3.1-6">(D) A consuming AS with a Mission-state integration resolves the
+<p id="section-3.1-6">(D) The consuming AS resolves the
     Mission's current state and Effective Authority Set, with one
     Mission Status request per audience the grant's entries are
     relevant to (<a href="#effective-set-projection" class="auto internal xref">Section 6.3</a>).<a href="#section-3.1-6" class="pilcrow">¶</a></p>
 <p id="section-3.1-7">(E) The consuming AS issues Mission-bound tokens within the grant's
     authority and that set (<a href="#token-issuance" class="auto internal xref">Section 6.2</a>).<a href="#section-3.1-7" class="pilcrow">¶</a></p>
-<p id="section-3.1-8">(F) Each refresh repeats (D) before (E). A consuming AS without a
-    Mission-state integration skips (D) and issues no refresh token
-    (<a href="#no-state-integration" class="auto internal xref">Section 6.4</a>).<a href="#section-3.1-8" class="pilcrow">¶</a></p>
+<p id="section-3.1-8">The MAS commits release and consumption together (<a href="#single-use" class="auto internal xref">Section 6.6</a>).<a href="#section-3.1-8" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="trust">
@@ -1500,7 +1469,7 @@ a deployment does not use it across domains, where cross-domain
 projection applies instead (<a href="#relationships" class="auto internal xref">Section 10</a>).<a href="#section-3.2-1" class="pilcrow">¶</a></p>
 <p id="section-3.2-2">The MAS holds the approval event, the record and its anchors, the
 lifecycle, and grant minting. The consuming AS holds client
-authentication, token issuance bounded by the grant, and refresh.<a href="#section-3.2-2" class="pilcrow">¶</a></p>
+authentication, token issuance bounded by the grant, and recovery.<a href="#section-3.2-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -1583,7 +1552,7 @@ serves (<a href="#minting-rules" class="auto internal xref">Section 5.2</a>).<a 
 <dt id="section-4-3.17">
 <code>cnf</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-4-3.18">
-          <p id="section-4-3.18.1"><span class="bcp14">OPTIONAL</span>. A confirmation claim <span>[<a href="#RFC7800" class="cite xref">RFC7800</a>]</span> binding redemption to a
+          <p id="section-4-3.18.1"><span class="bcp14">REQUIRED</span>. A confirmation claim <span>[<a href="#RFC7800" class="cite xref">RFC7800</a>]</span> binding redemption to a
 key: the <code>jkt</code> member for OAuth 2.0 Demonstrating Proof of
 Possession (DPoP, <span><a href="https://rfc-editor.org/rfc/rfc9449#section-6.1" class="relref">Section 6.1</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>), or the <code>x5t#S256</code>
 member for mutual TLS (<span><a href="https://rfc-editor.org/rfc/rfc8705#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>). The MAS sets it
@@ -1614,8 +1583,7 @@ example of <a href="#minting-request" class="auto internal xref">Section 5.1</a>
   "mission": {
     "id": "msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9-",
     "issuer": "https://mas.example.com",
-    "authority_hash":
-      "sha-256:rspctkzaH13fMUjC6FxL5npl9HREFVrQIk0WN8O_CGs",
+
     "expires_at": "2026-12-31T23:59:59Z"
   },
   "authorization_details": [
@@ -1639,7 +1607,7 @@ example of <a href="#minting-request" class="auto internal xref">Section 5.1</a>
         </h3>
 <p id="section-4.1-1">The grant's <code>mission</code> claim is the issuance profile's <code>mission</code> claim
 object (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Mission
-Claim"), with two members that object does not otherwise require:<a href="#section-4.1-1" class="pilcrow">¶</a></p>
+Claim"), with these rules:<a href="#section-4.1-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-4.1-2.1">
             <p id="section-4.1-2.1.1"><strong><code>expires_at</code>.</strong> <span class="bcp14">REQUIRED</span> here, although <span class="bcp14">OPTIONAL</span> in the issuance
@@ -1647,13 +1615,9 @@ profile's claim. The Lifetime rule (<a href="#token-issuance" class="auto intern
 token issued under the grant at this value.<a href="#section-4.1-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-4.1-2.2">
-            <p id="section-4.1-2.2.1"><strong><code>authority_hash</code>.</strong> The <code>mission</code> object <span class="bcp14">MUST</span> carry
-<code>authority_hash</code> (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section
-"Integrity Anchors"), which the issuance profile's baseline claim
-omits. It names the approved Authority Set the grant derives from,
-for a consuming AS that, without a Mission-state integration, has
-no other channel back to the Mission Issuer. The consuming AS
-records it with each issuance (<a href="#records" class="auto internal xref">Section 8</a>) and does not verify it.<a href="#section-4.1-2.2.1" class="pilcrow">¶</a></p>
+            <p id="section-4.1-2.2.1"><strong>Disclosure.</strong> The MAS and consuming AS <span class="bcp14">MUST NOT</span> carry
+<code>authority_hash</code> on the grant or resulting access token. Use the
+issuer-qualified Mission reference and mint identifier in <a href="#records" class="auto internal xref">Section 8</a>.<a href="#section-4.1-2.2.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 </section>
@@ -1881,8 +1845,8 @@ subset. The MAS <span class="bcp14">MUST</span> refuse a request for a wider one
 Where the Mission's established <code>derivation_limit</code> is set, the MAS
 <span class="bcp14">MUST</span> count grants against it atomically and refuse beyond it, as
 <span>[<a href="#I-D.draft-mcguinness-oauth-mission-derivation-limits" class="cite xref">I-D.draft-mcguinness-oauth-mission-derivation-limits</a>]</span>, Section
-"Mission Issuance Grant Minting", defines; redemption and refresh
-at a consuming AS are not counted.<a href="#section-5.2-2.4.1" class="pilcrow">¶</a></p>
+"Mission Issuance Grant Minting", defines. Redemption never
+consumes a second count, even after the last permitted mint.<a href="#section-5.2-2.4.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-5.2-2.5">
             <p id="section-5.2-2.5.1"><strong>Key binding.</strong> When the MAS verified a sender constraint on the
@@ -1897,9 +1861,9 @@ client-assertion authentication:
 a client assertion authenticates the client, and DPoP is not client
 authentication (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-3" class="relref">Section 3</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>), so the binding comes
 only from a sender constraint verified independently on the
-request, even where its key is the one the assertion used. A
-request with no verified sender constraint yields a grant without
-<code>cnf</code>, which a public client cannot redeem (<a href="#redemption" class="auto internal xref">Section 6</a>).<a href="#section-5.2-2.5.1" class="pilcrow">¶</a></p>
+request, even where its key is the one the assertion used. The
+MAS <span class="bcp14">MUST</span> reject a request without verified holder proof with
+<code>invalid_request</code> before minting or counting.<a href="#section-5.2-2.5.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-5.2-2.6">
             <p id="section-5.2-2.6.1"><strong>Subject.</strong> The MAS <span class="bcp14">MUST</span> derive the grant's <code>sub</code> from the
@@ -2067,12 +2031,10 @@ not the recorded client, so the response is not a membership oracle.
 <code>invalid_audience</code>, <code>mission_not_active</code>,
 <code>invalid_authorization_details</code>, and <code>derivations_exhausted</code> reach
 only the authenticated recorded client, to which Mission state is
-already visible. <code>mission_not_active</code> is returned during a suspension
-and after termination alike; the Mission's state tells the two apart.
-<code>derivations_exhausted</code> reports the condition the <code>mission_error</code>
-value of that name reports at a token endpoint
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-derivation-limits" class="cite xref">I-D.draft-mcguinness-oauth-mission-derivation-limits</a>]</span>), and no
-fresh grant under that Mission cures it.<a href="#section-5.4-3" class="pilcrow">¶</a></p>
+already visible. HTTP 409 carries <code>mission_refusal</code> for suspension
+or <code>derivations_exhausted</code>, and <code>mission_error</code> only for an ending.
+No refusal counts or creates a grant. An unavailable state source
+returns HTTP 503 <code>unavailable</code> with neither member.<a href="#section-5.4-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -2132,10 +2094,8 @@ and the <code>mission</code> claim's <code>issuer</code> equals <code>iss</code>
             <p id="section-6.1-2.3.1">the <code>mission</code> claim carries <code>id</code>, a string in the Mission
 Identifier character set (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
 Section "Mission Identifier Format"); <code>expires_at</code>, an RFC 3339
-date-time <span>[<a href="#RFC3339" class="cite xref">RFC3339</a>]</span> later than the current time; and
-<code>authority_hash</code>, in
-the form of the issuance profile's Section "Integrity Anchors",
-which the consuming AS does not recompute;<a href="#section-6.1-2.3.1" class="pilcrow">¶</a></p>
+date-time <span>[<a href="#RFC3339" class="cite xref">RFC3339</a>]</span> later than the current time. The
+grant <span class="bcp14">MUST NOT</span> contain <code>authority_hash</code>;<a href="#section-6.1-2.3.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-6.1-2.4">
             <p id="section-6.1-2.4.1"><code>aud</code> is a single string identical to this AS's issuer
@@ -2151,8 +2111,8 @@ the current time only; and the <code>jti</code> has not been seen, a seen
 </li>
           <li id="section-6.1-2.5">
             <p id="section-6.1-2.5.1">the client is the grant's <code>client_id</code> (<a href="#redemption" class="auto internal xref">Section 6</a>): the
-authenticated client equals it, or, for a public client, the grant
-carries <code>cnf</code>; and whenever <code>cnf</code> is present, the request proves
+authenticated client equals it, or the public client's identifier
+matches it. In both cases the grant carries <code>cnf</code> and the request proves
 possession of that key, with a DPoP proof
 (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-4.3" class="relref">Section 4.3</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>) whose public key has the <code>jkt</code>
 thumbprint or a client certificate on the TLS connection whose
@@ -2175,13 +2135,12 @@ serves (<a href="#entry-types" class="auto internal xref">Section 4.2</a>).<a hr
         <h3 id="name-token-issuance">
 <a href="#section-6.2" class="section-number selfRef">6.2. </a><a href="#name-token-issuance" class="section-name selfRef">Token Issuance</a>
         </h3>
-<p id="section-6.2-1">On success the consuming AS mints tokens under these rules:<a href="#section-6.2-1" class="pilcrow">¶</a></p>
+<p id="section-6.2-1">On success the consuming AS mints one access token under these rules:<a href="#section-6.2-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-6.2-2.1">
             <p id="section-6.2-2.1.1"><strong><code>mission</code> claim.</strong> Issued tokens carry the grant's <code>mission</code>
-object as the issuance profile's <code>mission</code> claim, unchanged except
-that they need not carry <code>authority_hash</code>; <code>id</code>, <code>issuer</code>, and
-<code>expires_at</code> always carry over (<a href="#mission-claim" class="auto internal xref">Section 4.1</a>).<a href="#section-6.2-2.1.1" class="pilcrow">¶</a></p>
+object unchanged. The <code>id</code>, <code>issuer</code> and <code>expires_at</code> always
+carry over (<a href="#mission-claim" class="auto internal xref">Section 4.1</a>).<a href="#section-6.2-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.2-2.2">
             <p id="section-6.2-2.2.1"><strong>Subset.</strong> Issued <code>authorization_details</code> <span class="bcp14">MUST</span> be a subset of the
@@ -2208,28 +2167,22 @@ Section "Scope Projection"), so it supports <span>[<a href="#RFC9396" class="cit
 its targets consume only <code>scope</code>.<a href="#section-6.2-2.4.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.2-2.5">
-            <p id="section-6.2-2.5.1"><strong>Lifetime.</strong> The consuming AS <span class="bcp14">MUST NOT</span> issue an access or refresh
-token under the grant with an expiry later than the <code>mission</code>
-object's <code>expires_at</code>. That ceiling is the Mission's expiry, not a
-liveness bound, so access tokens issued under a grant <span class="bcp14">SHOULD</span> be
-short-lived (<a href="#security-considerations" class="auto internal xref">Section 12</a>).<a href="#section-6.2-2.5.1" class="pilcrow">¶</a></p>
+            <p id="section-6.2-2.5.1"><strong>Lifetime.</strong> The consuming AS <span class="bcp14">MUST NOT</span> issue a token that
+expires later than the grant's <code>exp</code> or the Mission's <code>expires_at</code>.
+An earlier local deadline and the base acceptance window also apply.<a href="#section-6.2-2.5.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.2-2.6">
-            <p id="section-6.2-2.6.1"><strong>Key binding.</strong> When the grant carries <code>cnf</code>, the consuming AS <span class="bcp14">MUST</span>
-bind every access token it issues under the grant, at redemption, at
-code exchange under the PAR carriage, and at each refresh, to that
+            <p id="section-6.2-2.6.1"><strong>Key binding.</strong> The consuming AS <span class="bcp14">MUST</span> bind the access token
+issued at redemption or reserved code exchange to the grant's
 confirmation value: as a DPoP-bound access token with <code>token_type</code>
               <code>DPoP</code> (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-5" class="relref">Section 5</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>) for <code>jkt</code>, or as a
 certificate-bound access token (<span><a href="https://rfc-editor.org/rfc/rfc8705#section-3" class="relref">Section 3</a> of [<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>) for
 <code>x5t#S256</code>. It <span class="bcp14">MUST NOT</span> issue such a token as a bearer token or bind
-it to any other key. Refresh tokens follow the issuance profile's
-rules (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Refresh
-Tokens"), and every refresh still proves possession of the grant's
-<code>cnf</code> key (<a href="#refresh" class="auto internal xref">Section 6.3.4</a>).<a href="#section-6.2-2.6.1" class="pilcrow">¶</a></p>
+it to any other key.<a href="#section-6.2-2.6.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.2-2.7">
-            <p id="section-6.2-2.7.1"><strong>Effective Authority Set projection.</strong> A consuming AS with a
-Mission-state integration also applies <a href="#effective-set-projection" class="auto internal xref">Section 6.3</a>.<a href="#section-6.2-2.7.1" class="pilcrow">¶</a></p>
+            <p id="section-6.2-2.7.1"><strong>Effective Authority Set projection.</strong> Every consuming AS applies
+<a href="#effective-set-projection" class="auto internal xref">Section 6.3</a>.<a href="#section-6.2-2.7.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.2-2.8">
             <p id="section-6.2-2.8.1"><strong>No re-approval.</strong> The approval event already occurred at the
@@ -2271,15 +2224,14 @@ Cache-Control: no-store
         <h3 id="name-effective-authority-set-pro">
 <a href="#section-6.3" class="section-number selfRef">6.3. </a><a href="#name-effective-authority-set-pro" class="section-name selfRef">Effective Authority Set Projection</a>
         </h3>
-<p id="section-6.3-1">A consuming AS with a Mission-state integration applies this section
-at redemption and at every refresh.<a href="#section-6.3-1" class="pilcrow">¶</a></p>
+<p id="section-6.3-1">Every consuming AS applies this section to direct redemption and
+to the reserved authorization code exchange.<a href="#section-6.3-1" class="pilcrow">¶</a></p>
 <div id="mission-state-source">
 <section id="section-6.3.1">
           <h4 id="name-mission-state-source">
 <a href="#section-6.3.1" class="section-number selfRef">6.3.1. </a><a href="#name-mission-state-source" class="section-name selfRef">Mission State Source</a>
           </h4>
-<p id="section-6.3.1-1">A consuming AS with a Mission-state integration <span class="bcp14">MUST</span>, at redemption
-and at every refresh, resolve the Mission's current state and
+<p id="section-6.3.1-1">At redemption the consuming AS <span class="bcp14">MUST</span> resolve the current state and
 Effective Authority Set through the Mission Status operation
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-status" class="cite xref">I-D.draft-mcguinness-oauth-mission-status</a>]</span>) or an equivalent
 state source, and refuse when the Mission is not established
@@ -2288,31 +2240,13 @@ unless it is authenticated, is audience-scoped to the entries this AS
 serves, carries the Mission's current <code>authorization_details</code> and
 a monotonic state <code>version</code>, and answers within a staleness bound
 the deployment publishes (<a href="#conformance" class="auto internal xref">Section 11</a>).<a href="#section-6.3.1-1" class="pilcrow">¶</a></p>
-<p id="section-6.3.1-2">The consuming AS <span class="bcp14">MUST NOT</span> rely on a response it validated earlier,
-at a later redemption or refresh, unless all of the following hold:<a href="#section-6.3.1-2" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="section-6.3.1-3.1">
-              <p id="section-6.3.1-3.1.1">it is within its reliance bound
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-status" class="cite xref">I-D.draft-mcguinness-oauth-mission-status</a>]</span>, Section "Caching")
-and within the staleness bound the deployment publishes, measured
-from the response's <code>iat</code>, whichever ends first;<a href="#section-6.3.1-3.1.1" class="pilcrow">¶</a></p>
-</li>
-            <li class="normal" id="section-6.3.1-3.2">
-              <p id="section-6.3.1-3.2.1">it is for the same Mission (<code>mission.issuer</code> and <code>mission.id</code>) and
-the same requested audience; and<a href="#section-6.3.1-3.2.1" class="pilcrow">¶</a></p>
-</li>
-            <li class="normal" id="section-6.3.1-3.3">
-              <p id="section-6.3.1-3.3.1">its <code>version</code> is not below the version the AS has retained for the
-Mission.<a href="#section-6.3.1-3.3.1" class="pilcrow">¶</a></p>
-</li>
-          </ul>
-<p id="section-6.3.1-4">Where a held response meets these conditions, a transient failure of
-a new request does not refuse the redemption or refresh
-(<a href="#transient-failure" class="auto internal xref">Section 6.3.3</a>).<a href="#section-6.3.1-4" class="pilcrow">¶</a></p>
-<p id="section-6.3.1-5">Through the Mission Status operation, the consuming AS resolves
-authority per entry audience, not for an audience of its own. For
-each distinct audience the grant's entries are relevant to (on
-refresh, the family ceiling's entries), resolved as <a href="#entry-types" class="auto internal xref">Section 4.2</a>
+<p id="section-6.3.1-2">The consuming AS <span class="bcp14">MUST NOT</span> rely on a response it validated earlier
+to release a token. A signed observation can inform preparation.
+The final release requires <a href="#single-use" class="auto internal xref">Section 6.6</a> even when the observation
+is fresh. A withdrawal, containment, discharge or loss of local
+entitlement before commitment invalidates the preparation.<a href="#section-6.3.1-2" class="pilcrow">¶</a></p>
+<p id="section-6.3.1-3">Through the Mission Status operation the AS resolves authority per
+entry audience. For each relevant audience, resolved as <a href="#entry-types" class="auto internal xref">Section 4.2</a>
 describes, it sends one request whose <code>audience</code> is that audience
 identifier; it sends an entry's <code>resource</code> value as the <code>audience</code>
 only where that resolution establishes the two are equal. The Mission
@@ -2337,13 +2271,13 @@ with <code>invalid_grant</code> and carries no <code>mission_error</code> value,
 not-found response establishes only that the AS cannot proceed, not
 that the Mission terminated
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-status" class="cite xref">I-D.draft-mcguinness-oauth-mission-status</a>]</span>, Section "Failed
-Status Checks").<a href="#section-6.3.1-5" class="pilcrow">¶</a></p>
-<p id="section-6.3.1-6">Lifecycle state alone, such as an <code>active</code> state or a Status List
+Status Checks").<a href="#section-6.3.1-3" class="pilcrow">¶</a></p>
+<p id="section-6.3.1-4">Lifecycle state alone, such as an <code>active</code> state or a Status List
 VALID bit, is not enough from any source, and a source that reports
 only lifecycle state is not a Mission-state integration: containment
 and discharge narrow an active Mission without changing its
 lifecycle state, and a Status List bit carries no
-<code>authorization_details</code>.<a href="#section-6.3.1-6" class="pilcrow">¶</a></p>
+<code>authorization_details</code>.<a href="#section-6.3.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="issued-authority">
@@ -2355,8 +2289,7 @@ lifecycle state, and a Status List bit carries no
 intersection of:<a href="#section-6.3.2-1" class="pilcrow">¶</a></p>
 <ol start="1" type="1" class="normal type-1" id="section-6.3.2-2">
 <li id="section-6.3.2-2.1">
-              <p id="section-6.3.2-2.1.1">the grant's <code>authorization_details</code>, or on refresh the family
-ceiling (<a href="#refresh" class="auto internal xref">Section 6.3.4</a>);<a href="#section-6.3.2-2.1.1" class="pilcrow">¶</a></p>
+              <p id="section-6.3.2-2.1.1">the grant's <code>authorization_details</code>;<a href="#section-6.3.2-2.1.1" class="pilcrow">¶</a></p>
 </li>
             <li id="section-6.3.2-2.2">
               <p id="section-6.3.2-2.2.1">the current Effective Authority Set;<a href="#section-6.3.2-2.2.1" class="pilcrow">¶</a></p>
@@ -2374,18 +2307,14 @@ requested at the token endpoint (item 4), the AS issues the surviving
 authority, which can be less than the grant's. This projection
 precedes scope projection above: an AS that models authority as
 <code>scope</code> maps the narrowed remainder, never the grant's original set.<a href="#section-6.3.2-3" class="pilcrow">¶</a></p>
-<p id="section-6.3.2-4">An empty intersection is refused by its cause. If items 1 to 3
-already intersect to nothing, the authorization itself is exhausted
-and the AS refuses with <code>invalid_grant</code> (<a href="#redemption-errors" class="auto internal xref">Section 6.7</a>).
-Where Containment is composed, whether the refusal carries its
-<code>authority_contained</code> reason is Containment's rule
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-containment" class="cite xref">I-D.draft-mcguinness-oauth-mission-containment</a>]</span>, Section "The
-authority_contained Denial Reason"). Where that authorization
-survives but a narrowing the client requested exceeds it, the
-request is at fault: the refusal is <code>invalid_scope</code> where the request
-carried <code>scope</code>, or <code>invalid_authorization_details</code> <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> where
-it carried <code>authorization_details</code>. The AS <span class="bcp14">MUST NOT</span> truncate such a
-request to the surviving authority.<a href="#section-6.3.2-4" class="pilcrow">¶</a></p>
+<p id="section-6.3.2-4">When a request specifies entries, refuse any that exceed the surviving
+authority with <code>invalid_authorization_details</code> <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>, including
+a mixed request for permitted and removed entries. Never truncate
+the request. An excessive <code>scope</code> yields <code>invalid_scope</code>. Without
+specified entries, return <code>invalid_target</code> if none survive for the
+resource. None of these responses carries a Mission diagnostic.
+Containment <span>[<a href="#I-D.draft-mcguinness-oauth-mission-containment" class="cite xref">I-D.draft-mcguinness-oauth-mission-containment</a>]</span> can
+remove an entry without terminating the Mission.<a href="#section-6.3.2-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="transient-failure">
@@ -2402,52 +2331,33 @@ the OAuth <code>temporarily_unavailable</code> error code <span>[<a href="#RFC67
 (<a href="#oauth-error-registration" class="auto internal xref">Section 14.4</a>), carried with HTTP status 503. The
 response <span class="bcp14">MAY</span> carry <code>Retry-After</code> per the deployment's declared
 state-recovery policy, which also governs any value forwarded from a
-Mission Status <code>Retry-After</code>. A held response that meets the conditions of
-<a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a> still satisfies the check, and the failure
-then refuses nothing. For a per-audience resolution, the version
-already observed is the one the AS retained before the resolution
-began (<a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a>). The consuming AS leaves the family
-ceiling unchanged. On the refresh path a transient source failure
-<span class="bcp14">MUST NOT</span> consume or rotate the presented refresh token, so the
-client retries with the credential it already holds. <code>invalid_grant</code>
-stays for the permanent failures (<a href="#redemption-errors" class="auto internal xref">Section 6.7</a>).<a href="#section-6.3.3-1" class="pilcrow">¶</a></p>
+Mission Status <code>Retry-After</code>. A transient failure cannot authorize
+release. Preserve the otherwise usable grant or reserved code until
+its original deadline. Recover an uncertain decision under
+<a href="#single-use" class="auto internal xref">Section 6.6</a> before any new attempt.<a href="#section-6.3.3-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="refresh">
 <section id="section-6.3.4">
-          <h4 id="name-refresh">
-<a href="#section-6.3.4" class="section-number selfRef">6.3.4. </a><a href="#name-refresh" class="section-name selfRef">Refresh</a>
+          <h4 id="name-renewal">
+<a href="#section-6.3.4" class="section-number selfRef">6.3.4. </a><a href="#name-renewal" class="section-name selfRef">Renewal</a>
           </h4>
-<p id="section-6.3.4-1">A refresh family's ceiling <span class="bcp14">MUST NOT</span> widen across refreshes within
-the same Mission, and no token issued in the family exceeds it. The
-consuming AS <span class="bcp14">MUST</span> persist the narrowed family ceiling atomically with
-each successful issuance, and applies
-the rollback test of <a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a> as well: detecting a
-rollback does not replace the persisted ceiling. A refresh that fails
-leaves the family ceiling and the presented refresh token unchanged.
-Concurrent refreshes in one family <span class="bcp14">MUST NOT</span> restore authority that an
-earlier successful issuance in that family removed.<a href="#section-6.3.4-1" class="pilcrow">¶</a></p>
-<p id="section-6.3.4-2">Where the grant carried <code>cnf</code>, each refresh request <span class="bcp14">MUST</span> prove
-possession of that key: a DPoP proof whose public key has the <code>jkt</code>
-thumbprint, or a TLS client certificate whose SHA-256 thumbprint is
-the <code>x5t#S256</code> value, and present no DPoP proof for any other key. The
-consuming AS refuses a refresh request that does not as
-<a href="#redemption-errors" class="auto internal xref">Section 6.7</a> specifies.<a href="#section-6.3.4-2" class="pilcrow">¶</a></p>
+<p id="section-6.3.4-1">The consuming AS <span class="bcp14">MUST NOT</span> issue a refresh token or equivalent
+renewal authority. A redeemed grant cannot authorize another token.
+Renewal requires a new direct grant at the MAS, with a new proof
+and a fresh check of the Mission.<a href="#section-6.3.4-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
 </div>
 <div id="no-state-integration">
 <section id="section-6.4">
-        <h3 id="name-without-a-mission-state-int">
-<a href="#section-6.4" class="section-number selfRef">6.4. </a><a href="#name-without-a-mission-state-int" class="section-name selfRef">Without a Mission-State Integration</a>
+        <h3 id="name-unavailable-mission-state">
+<a href="#section-6.4" class="section-number selfRef">6.4. </a><a href="#name-unavailable-mission-state" class="section-name selfRef">Unavailable Mission State</a>
         </h3>
-<p id="section-6.4-1">A consuming AS without a Mission-state integration <span class="bcp14">MUST NOT</span> issue
-refresh tokens under a grant, and relies instead on the grant's
-<code>active</code>-at-minting gate and the short access-token lifetime
-(<a href="#token-issuance" class="auto internal xref">Section 6.2</a>). A consuming AS that cannot perform the
-projection of <a href="#effective-set-projection" class="auto internal xref">Section 6.3</a> <span class="bcp14">MUST NOT</span> claim
-containment- or discharge-aware issuance.<a href="#section-6.4-1" class="pilcrow">¶</a></p>
+<p id="section-6.4-1">A consuming AS unable to establish current state and coordinate
+release <span class="bcp14">MUST NOT</span> issue from the grant. A deployment without this
+integration cannot advertise this profile.<a href="#section-6.4-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="binding-profile">
@@ -2467,20 +2377,14 @@ once (<a href="#grant-validation" class="auto internal xref">Section 6.1</a>, <a
 </li>
           <li id="section-6.5-2.2">
             <p id="section-6.5-2.2.1"><strong>Authority bound.</strong> Issued <code>authorization_details</code> are a subset of
-the grant's; a consuming AS with a Mission-state integration also
-projects them onto the Effective Authority Set
+the grant's. The consuming AS also projects them onto the
+Effective Authority Set
 (<a href="#token-issuance" class="auto internal xref">Section 6.2</a>, <a href="#effective-set-projection" class="auto internal xref">Section 6.3</a>).<a href="#section-6.5-2.2.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-6.5-2.3">
             <p id="section-6.5-2.3.1"><strong>Mission state.</strong> The MAS establishes that the Mission is <code>active</code>
-when it mints the grant (<a href="#minting-rules" class="auto internal xref">Section 5.2</a>). A consuming AS with a
-Mission-state integration also resolves the Mission's state at
-redemption and at every refresh, within the staleness bound the
-deployment publishes (<a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a>). One without
-relies on the minting gate and the short access-token lifetime,
-issues no refresh token, and claims no containment- or
-discharge-aware issuance (<a href="#no-state-integration" class="auto internal xref">Section 6.4</a>); its residual is
-the revocation latency <a href="#security-considerations" class="auto internal xref">Section 12</a> declares.<a href="#section-6.5-2.3.1" class="pilcrow">¶</a></p>
+when it mints the grant (<a href="#minting-rules" class="auto internal xref">Section 5.2</a>). The consuming AS
+establishes the active Mission again at release (<a href="#single-use" class="auto internal xref">Section 6.6</a>).<a href="#section-6.5-2.3.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-6.5-2.4">
             <p id="section-6.5-2.4.1"><strong>Consumer checks.</strong> A resource server applies the issuance
@@ -2500,13 +2404,20 @@ consuming AS and its <code>mission.issuer</code> the Mission's issuer
 <a href="#grant-validation" class="auto internal xref">Section 6.1</a> refuses a grant already recorded; the record
 itself is written atomically with successful issuance, after the
 Mission-state check and the projection of <a href="#effective-set-projection" class="auto internal xref">Section 6.3</a>
-where they apply. A redemption that fails before issuance, a transient
+and ordering with the authority. A redemption that fails before issuance, a transient
 source failure (<a href="#transient-failure" class="auto internal xref">Section 6.3.3</a>) in particular, therefore
 leaves the grant unconsumed and retryable, and concurrent
 redemptions of one grant are resolved by that atomic record: the
-loser is a replay, refused <code>invalid_grant</code>. Under the authorization
-code flow carriage, PAR validation is the consuming step instead
-(<a href="#par-carriage" class="auto internal xref">Section 7</a>).<a href="#section-6.6-1" class="pilcrow">¶</a></p>
+loser is a replay, refused <code>invalid_grant</code>. The PAR carriage first
+reserves the grant (<a href="#par-carriage" class="auto internal xref">Section 7</a>).<a href="#section-6.6-1" class="pilcrow">¶</a></p>
+<p id="section-6.6-2">Both parties <span class="bcp14">MUST</span> apply the authenticated decision and recovery
+messages in <span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>,
+Section "Coordinating a Release", with the MAS as authority and
+<code>mission-issuance-grant+jwt</code> as <code>typ</code>. This adopts only that
+coordination operation. There is no carrying-token exchange.
+The MAS orders one release with revocation across all receivers.
+Recheck current effective entries and local entitlement at commit.
+Never retry an uncertain issuance with a different prepared token.<a href="#section-6.6-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="redemption-errors">
@@ -2514,13 +2425,13 @@ code flow carriage, PAR validation is the consuming step instead
         <h3 id="name-redemption-errors">
 <a href="#section-6.7" class="section-number selfRef">6.7. </a><a href="#name-redemption-errors" class="section-name selfRef">Redemption Errors</a>
         </h3>
-<p id="section-6.7-1">The consuming AS responds to a failed redemption or refresh with an
+<p id="section-6.7-1">The consuming AS responds to a failed redemption with an
 error response as defined in <span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>. A grant that
 fails any check of <a href="#grant-validation" class="auto internal xref">Section 6.1</a> is refused with the
 <code>invalid_grant</code> error code (<span><a href="https://rfc-editor.org/rfc/rfc7523#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC7523" class="cite xref">RFC7523</a>]</span>), except as the
 next sentence says of DPoP proofs, and failed client authentication
 with <code>invalid_client</code>. At the PAR endpoint, at redemption, at code
-exchange, and at refresh alike, a DPoP proof that fails the checks of
+exchange alike, a DPoP proof that fails the checks of
 <span><a href="https://rfc-editor.org/rfc/rfc9449#section-4.3" class="relref">Section 4.3</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> is refused with <code>invalid_dpop_proof</code>, or
 with <code>use_dpop_nonce</code> where the AS requires a nonce
 (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-8" class="relref">Section 8</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>). When the grant carries <code>cnf</code>, a request
@@ -2537,16 +2448,21 @@ presents a DPoP proof for another key is refused with
           </thead>
           <tbody>
             <tr>
-              <td class="text-left" rowspan="1" colspan="1">The Mission is not <code>active</code>
-</td>
+              <td class="text-left" rowspan="1" colspan="1">The Mission has ended</td>
               <td class="text-left" rowspan="1" colspan="1">
-                <code>invalid_grant</code>
+                <code>invalid_grant</code> with <code>mission_error</code>
 </td>
             </tr>
             <tr>
-              <td class="text-left" rowspan="1" colspan="1">The authorization is exhausted (<a href="#issued-authority" class="auto internal xref">Section 6.3.2</a>)</td>
+              <td class="text-left" rowspan="1" colspan="1">The Mission continues but issuance is blocked</td>
               <td class="text-left" rowspan="1" colspan="1">
-                <code>invalid_grant</code>
+                <code>mission_refused</code> with <code>mission_refusal</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">No entries apply to the target and no entries were requested</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>invalid_target</code>
 </td>
             </tr>
             <tr>
@@ -2584,36 +2500,17 @@ authority) are configuration faults that a fresh grant does not
 cure, and so is a refusal after a Status not-found response.<a href="#section-6.7-4.2.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.7-4.3">
-            <p id="section-6.7-4.3.1"><strong>Wait.</strong> A <code>suspended</code> Mission refuses until a <code>resume</code> returns it
-to <code>active</code> (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-status" class="cite xref">I-D.draft-mcguinness-oauth-mission-status</a>]</span>); a fresh
-grant then cures the refusal. A refused refresh leaves its refresh
-token unchanged (<a href="#refresh" class="auto internal xref">Section 6.3.4</a>), so once the Mission is <code>active</code> again
-the client may instead present that token while it remains valid,
-with the client authentication of <span><a href="https://rfc-editor.org/rfc/rfc6749#section-6" class="relref">Section 6</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> and,
-where the grant carried <code>cnf</code>, a new proof of possession of its key.
-The consuming AS does not treat that earlier refusal as grounds to
-refuse the retry. Permission to retry is not a promise of issuance:
-the consuming AS applies every refresh check to the retry, including
-its current policy, the family ceiling, and the token's validity,
-rotation and reuse checks, and a resume restores no authority that
-an earlier issuance removed.<a href="#section-6.7-4.3.1" class="pilcrow">¶</a></p>
+            <p id="section-6.7-4.3.1"><strong>Wait.</strong> A continuing refusal preserves the unspent grant or
+reserved code. Present it again only while valid, after the
+blocking condition clears, with fresh proof. An unknown
+<code>mission_refusal</code> stops automatic retries.<a href="#section-6.7-4.3.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.7-4.4">
-            <p id="section-6.7-4.4.1"><strong>Stop.</strong> A <code>terminated</code> Mission, or one whose <code>expires_at</code> has
-passed, refuses for good: neither a retry nor a fresh grant cures
-the refusal. The consuming AS refuses every later refresh in a
-refresh family bound to that Mission. This profile adds no
-revocation duty and removes none that another specification or the
-deployment imposes.<a href="#section-6.7-4.4.1" class="pilcrow">¶</a></p>
+            <p id="section-6.7-4.4.1"><strong>Stop.</strong> Any <code>mission_error</code> ends this work, including an unknown
+reason. An invalid credential, proof failure or replay reveals no
+Mission condition. No refusal here ends an upstream Mission.<a href="#section-6.7-4.4.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
-<p id="section-6.7-5">The AS <span class="bcp14">SHOULD</span> include the issuance profile's <code>mission_error</code> member
-when Mission state reports that the Mission is not <code>active</code>, so the
-client can tell Wait from Stop: <code>suspended</code> for Wait, and for Stop
-<code>revoked</code>, <code>expired</code>, or <code>superseded</code>
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Issuance Gating")
-or <code>completed</code> (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-status" class="cite xref">I-D.draft-mcguinness-oauth-mission-status</a>]</span>). The
-MAS's own refusals of a fresh grant request are in <a href="#minting-errors" class="auto internal xref">Section 5.4</a>.<a href="#section-6.7-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -2641,13 +2538,18 @@ error code, which <span><a href="https://rfc-editor.org/rfc/rfc9126#section-2.3"
 treats the grant as the authorization already obtained.
 It <span class="bcp14">MUST NOT</span> re-prompt for consent; at most it renders the Mission
 reference.<a href="#section-7-3" class="pilcrow">¶</a></p>
-<p id="section-7-4">The AS consumes the grant at PAR validation: it records the <code>jti</code> as
-seen there, the atomic issuance step of <a href="#single-use" class="auto internal xref">Section 6.6</a> under this
-carriage, so the grant cannot be replayed into a second authorization
-request. From then on the <code>request_uri</code>, and then the authorization
-code, carry the authorization; a flow the user abandons, or the AS
-refuses, after PAR validation leaves the grant consumed, and the
-client obtains a fresh grant.<a href="#section-7-4" class="pilcrow">¶</a></p>
+<p id="section-7-4">At PAR the AS <span class="bcp14">MUST</span> atomically reserve the grant for this pushed
+request with the MAS. The MAS serializes reservation with direct
+redemption and all competing reservations on (<code>iss</code>, <code>jti</code>).
+Use the same authenticated decision channel with <code>operation</code>
+        <code>reserve</code>, the credential, receiver, client, holder and Mission
+identifiers and <code>request_id</code>. Bind the successful reply's unique
+<code>reservation_id</code> to the request URI and code, mapped owner, proof
+key, authority and original deadline. Only that flow can commit.
+Abandonment or final failure retires the reservation. A competing
+request receives <code>invalid_grant</code>. A caller cannot release a
+reservation for reuse. A service or organizational grant requires
+direct redemption.<a href="#section-7-4" class="pilcrow">¶</a></p>
 <p id="section-7-5">When the grant carries <code>cnf</code>, the authorization code inherits it. The
 token request at code exchange <span class="bcp14">MUST</span> prove possession of that key, as
 <span><a href="https://rfc-editor.org/rfc/rfc9449#section-10" class="relref">Section 10</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> binds a code to a DPoP key (for <code>jkt</code>), or
@@ -2655,11 +2557,11 @@ arrive over a mutual-TLS connection with that certificate (for
 <code>x5t#S256</code>, <span><a href="https://rfc-editor.org/rfc/rfc8705#section-3" class="relref">Section 3</a> of [<a href="#RFC8705" class="cite xref">RFC8705</a>]</span>), and present no DPoP proof for
 any other key; the AS refuses a code exchange that does not as
 <a href="#redemption-errors" class="auto internal xref">Section 6.7</a> specifies.<a href="#section-7-5" class="pilcrow">¶</a></p>
-<p id="section-7-6">The grant's window is not re-evaluated at code exchange, since the
-authorization code carries its own lifetime. The other redemption
-rules (<a href="#token-issuance" class="auto internal xref">Section 6.2</a>, <a href="#effective-set-projection" class="auto internal xref">Section 6.3</a> or
-<a href="#no-state-integration" class="auto internal xref">Section 6.4</a>, and <a href="#redemption-errors" class="auto internal xref">Section 6.7</a>) apply at the
-token request unchanged. A
+<p id="section-7-6">At code exchange recheck the original grant deadline, the code's
+own deadline, owner, client, proof, Mission state, reservation and
+authority. Commit against that reservation under <a href="#single-use" class="auto internal xref">Section 6.6</a>.
+The rules of <a href="#token-issuance" class="auto internal xref">Section 6.2</a>, <a href="#effective-set-projection" class="auto internal xref">Section 6.3</a> and
+<a href="#redemption-errors" class="auto internal xref">Section 6.7</a> apply. A
 transient source failure at code exchange refuses
 <code>temporarily_unavailable</code> and <span class="bcp14">MUST NOT</span> consume the authorization code.<a href="#section-7-6" class="pilcrow">¶</a></p>
 <p id="section-7-7">This carriage serves user-delegated Missions
@@ -2684,12 +2586,10 @@ flow.<a href="#section-7-7" class="pilcrow">¶</a></p>
       </h2>
 <p id="section-8-1">The MAS <span class="bcp14">MUST</span> record each minting with the Mission record: the <code>jti</code>,
 audience, requested and granted entries, any <code>cnf</code>, and time. The
-consuming AS <span class="bcp14">MUST</span> record each issuance under a grant, each refresh
-included, with the grant's <code>jti</code>, Mission reference, and
-<code>authority_hash</code>. Only the <code>jti</code>
-identifies the minting: several grants can share a Mission and an
-<code>authority_hash</code>, and the single-use record (<a href="#single-use" class="auto internal xref">Section 6.6</a>) expires
-with the grant's acceptance window. Together the records attribute
+consuming AS <span class="bcp14">MUST</span> record each issuance with the issuer-qualified
+Mission reference, grant <code>jti</code>, decision identifier, granted
+entries and result digest. Only (<code>iss</code>, <code>jti</code>) identifies the minting.
+Together the records attribute
 what was approved to the MAS and what was issued to
 each consuming AS.<a href="#section-8-1" class="pilcrow">¶</a></p>
 <p id="section-8-2">A deployment <span class="bcp14">SHOULD</span> reconcile MAS minting records against
@@ -2799,8 +2699,7 @@ the Mission Join; the two joins coexist per resource and per AS.<a href="#sectio
 grants exactly as <a href="#grant" class="auto internal xref">Section 4</a> requires, and records each minting
 (<a href="#records" class="auto internal xref">Section 8</a>).<a href="#section-11-1" class="pilcrow">¶</a></p>
 <p id="section-11-2">A <strong>consuming AS</strong> implements <a href="#redemption" class="auto internal xref">Section 6</a> in full, including
-<a href="#effective-set-projection" class="auto internal xref">Section 6.3</a> when it has a Mission-state integration
-and <a href="#no-state-integration" class="auto internal xref">Section 6.4</a> when it has none, and records each
+<a href="#effective-set-projection" class="auto internal xref">Section 6.3</a> and <a href="#single-use" class="auto internal xref">Section 6.6</a>, and records each
 issuance (<a href="#records" class="auto internal xref">Section 8</a>). The PAR carriage of <a href="#par-carriage" class="auto internal xref">Section 7</a> is
 <span class="bcp14">OPTIONAL</span>.<a href="#section-11-2" class="pilcrow">¶</a></p>
 <p id="section-11-3">A deployment claiming this profile <span class="bcp14">MUST</span> publish a deployment
@@ -2811,8 +2710,7 @@ and stand alone otherwise; this profile does not require Runtime. The
 statement declares:<a href="#section-11-3" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-11-4.1">
-          <p id="section-11-4.1.1">which authorization servers consume grants, and which of them have
-a Mission-state integration;<a href="#section-11-4.1.1" class="pilcrow">¶</a></p>
+          <p id="section-11-4.1.1">which authorization servers consume grants and how they coordinate release;<a href="#section-11-4.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-11-4.2">
           <p id="section-11-4.2.1">the staleness bound of each one's state gating, and the bound on
@@ -2873,28 +2771,12 @@ Explicit typing with mutually
 exclusive validation rules (<span><a href="https://rfc-editor.org/rfc/rfc8725#section-3.11" class="relref">Section 3.11</a> of [<a href="#RFC8725" class="cite xref">RFC8725</a>]</span> and
 <span><a href="https://rfc-editor.org/rfc/rfc8725#section-3.12" class="relref">Section 3.12</a> of [<a href="#RFC8725" class="cite xref">RFC8725</a>]</span>) is the defense: every consumer checks
 <code>typ</code> first, and none accepts another's type.<a href="#section-12-5" class="pilcrow">¶</a></p>
-<p id="section-12-6"><strong>Revocation latency.</strong> New grants stop at the MAS <code>active</code> gate when
-the state change commits. A grant already minted can still be
-redeemed within its 300 seconds at a consuming AS without a
-Mission-state integration. The residual there is the grant's
-remaining lifetime and clock-skew leeway (<a href="#grant-validation" class="auto internal xref">Section 6.1</a>), plus
-the issued token's lifetime, plus that of each further exchange that
-checks no Mission state, capped by <code>expires_at</code>. Under the PAR
-carriage the grant is consumed at PAR validation, and the sum then
-runs through the pending authorization request, bounded by the
-<code>request_uri</code> lifetime (<span><a href="https://rfc-editor.org/rfc/rfc9126#section-2.2" class="relref">Section 2.2</a> of [<a href="#RFC9126" class="cite xref">RFC9126</a>]</span>) and any
-resource-owner interaction timeout, and through the authorization
-code's lifetime, before the issued token's; <code>expires_at</code> still caps
-it. Hence the short-lifetime recommendation (<a href="#token-issuance" class="auto internal xref">Section 6.2</a>). In
-either mode,
-issued access tokens run to their own expiry. With a Mission-state
-integration, an outstanding refresh token is refused at its next
-use, and a refresh re-projects through the Effective Authority Set
-(<a href="#effective-set-projection" class="auto internal xref">Section 6.3</a>), so a Mission contained or discharged
-between issuance and refresh does not renew its original, narrowed
-authority, within the staleness bound the deployment publishes
-(<a href="#conformance" class="auto internal xref">Section 11</a>). Where the runtime layer is deployed, the Policy
-Decision Point's re-check bounds outstanding-token use independently.<a href="#section-12-6" class="pilcrow">¶</a></p>
+<p id="section-12-6"><strong>Revocation latency.</strong> A revocation committed before release
+blocks both minting and redemption, including after PAR. The
+acceptance window of the base applies to a previously issued
+token. Never add the grant, request URI, authorization code or
+cache lifetime to that bound. A consumer that learns of an ending
+stops immediately.<a href="#section-12-6" class="pilcrow">¶</a></p>
 <p id="section-12-7"><strong>Consent integrity.</strong> The approval the grant rests on was rendered
 and committed at the Mission Issuer under the issuance profile's
 rules. The consuming AS relies on that approval and does not
@@ -3159,6 +3041,14 @@ Mission Issuance Grant parameter in Pushed Authorization Requests<a href="#secti
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-cross-domain">[I-D.draft-mcguinness-oauth-mission-cross-domain]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Cross-Domain Projection for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-derivation-limits">[I-D.draft-mcguinness-oauth-mission-derivation-limits]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Derivation Limits for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-derivation-limits.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-derivation-limits.html</a>&gt;</span>. </dd>
@@ -3260,10 +3150,6 @@ Mission Issuance Grant parameter in Pushed Authorization Requests<a href="#secti
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Containment for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-containment.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-containment.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
-<dt id="I-D.draft-mcguinness-oauth-mission-cross-domain">[I-D.draft-mcguinness-oauth-mission-cross-domain]</dt>
-        <dd>
-<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Cross-Domain Projection for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html</a>&gt;</span>. </dd>
-<dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-resource-access">[I-D.draft-mcguinness-oauth-mission-resource-access]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Resource Access Profile for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html</a>&gt;</span>. </dd>
@@ -3289,27 +3175,32 @@ Mission Issuance Grant parameter in Pushed Authorization Requests<a href="#secti
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">Mission-Binding Profile states the grant, authority bound, state
+          <p id="appendix-A-2.1.1">Require holder proof and coordinated single use. Replace local
+refresh families with fresh MAS grants and reserve PAR deliveries.
+Separate terminal signals from temporary refusals.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.2">
+          <p id="appendix-A-2.2.1">Mission-Binding Profile states the grant, authority bound, state
 check (with and without a Mission-state integration), and consumer
 checks under which a consuming AS's tokens carry the <code>mission</code>
 claim, as the issuance profile's Claim Reservation requires. No
-requirement changed (#1531).<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+requirement changed (#1531).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">Redemption Errors says how a client recovers a refresh refused
+        <li class="normal" id="appendix-A-2.3">
+          <p id="appendix-A-2.3.1">Redemption Errors says how a client recovers a refresh refused
 during a suspension: after a resume it may present the same
 still-valid refresh token, which the consuming AS checks as any
 refresh, and a resume restores no removed authority. After
 termination every later refresh in the family is refused, with no
-added revocation duty (#1583, D702).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">Transient Source Failure names Mission Status's <code>rate_limited</code> as
-transient, beside <code>unavailable</code>; a forwarded <code>Retry-After</code> stays
-under the deployment's state-recovery policy (#1582, D702).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
+added revocation duty (#1583, D702).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">Normative follow-ups to the tightening pass (D685). The grant
+          <p id="appendix-A-2.4.1">Transient Source Failure names Mission Status's <code>rate_limited</code> as
+transient, beside <code>unavailable</code>; a forwarded <code>Retry-After</code> stays
+under the deployment's state-recovery policy (#1582, D702).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.5">
+          <p id="appendix-A-2.5.1">Normative follow-ups to the tightening pass (D685). The grant
 admits any supported authorization-details type under that type's
 semantics and fails closed on an unsupported transformation. Its
 <code>sub</code> is an injective MAS-local mapping of the recorded Subject, and
@@ -3335,10 +3226,10 @@ endpoint, the PAR endpoint, redemption, code exchange and refresh.
 PAR errors are named, the consuming AS's issuance record is a
 requirement, the causal-attribution rule for <code>authority_contained</code>
 moves to Containment, the scope statement moves to Trust, and a
-deployment statement is required.<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+deployment statement is required.<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">Tightened throughout with no requirement change. Each rule has one
+        <li class="normal" id="appendix-A-2.6">
+          <p id="appendix-A-2.6.1">Tightened throughout with no requirement change. Each rule has one
 home: the <code>cnf</code> possession check is in Grant Validation, the <code>jti</code>
 record in Single Use, the <code>typ</code> refusal in Grant Validation, the
 per-resource version rule in Mission State Source, and the MAS's
@@ -3354,15 +3245,15 @@ error object, and Derivation Limits' counting rule are pointers.
 The equivalent-source properties bind the consuming AS. The Mission
 Authority Server Metadata registration uses that registry's
 template fields. The Substrate, Architecture, and Consent Evidence
-references are removed.<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+references are removed.<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.6">
-          <p id="appendix-A-2.6.1">Redemption Errors separates a <code>suspended</code> Mission, which a <code>resume</code>
+        <li class="normal" id="appendix-A-2.7">
+          <p id="appendix-A-2.7.1">Redemption Errors separates a <code>suspended</code> Mission, which a <code>resume</code>
 restores and a fresh grant then cures, from a <code>terminated</code> one,
 which neither a retry nor a fresh grant cures. The <code>mission_error</code>
 values follow the lifecycle migration and include <code>suspended</code> and
 <code>completed</code>, and <code>mission_not_active</code> at the MAS is no longer called
-an unconditional signal to stop. No requirement changes.<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+an unconditional signal to stop. No requirement changes.<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
