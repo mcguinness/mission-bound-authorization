@@ -13237,7 +13237,7 @@
    "id": "derivation-limits.enforcement.cap-refusal-code-every-path",
    "spec": "draft-mcguinness-oauth-mission-derivation-limits.md",
    "anchor": "enforcement",
-   "text": "For a continuing Mission the AS returns `mission_refusal` with value `derivations_exhausted`. The error is `mission_refused` at refresh and `invalid_request` at Token Exchange. Preserve a usable grant and never charge the refusal.",
+   "text": "The AS adds `mission_refusal` with the value `derivations_exhausted` to the error code of the path: `mission_refused` at refresh, `invalid_request` at Token Exchange, and elsewhere the code the path's specification names, such as `mission_refused` at a Template handoff redemption ({{I-D.draft-mcguinness-oauth-mission-template}}, Section \"Redemption\"). The refusal preserves a usable grant and is not counted ({{counted-operations}}).",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -13248,7 +13248,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "An exhausted count yields mission_refusal derivations_exhausted with the error for the grant and no count."
+    "normative": "on every derivation path other than a Mission Authority Server's minting, an exhausted limit is refused with mission_refusal derivations_exhausted and the path's code (mission_refused at refresh, invalid_request at Token Exchange, the code the path's specification names elsewhere); the presented grant stays usable and nothing is counted"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -13266,7 +13266,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "D1376, D1371, #2095. Partial: the cited witnesses exercise Token Exchange only. The refresh path (refresh-precheck.test.ts, cited on derivation-limits.counting.failed-derivations-not-counted), the Template handoff exchange and redemption (template.handoff.exchange-counted, template.handoff.redemption-refusal-signal) and the Progressive drawdown (progressive.drawdown-derivation.exhaustion-refuses) are witnessed on their own rows; no witness covers every path. The async-delegation citation's title still says invalid_grant; that test and its citation are the continuation builder's (Ruling B)."
   },
   {
    "id": "core.lifecycle.effective-active-before-reliance",

@@ -46,6 +46,14 @@ normative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission-consent-evidence:
     title: "Mission Consent Evidence for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-consent-evidence.html
@@ -162,8 +170,8 @@ Server's grant endpoint under the Mission Issuance Grant profile
 ({{issuance-grant-counting}}), not the authority any derived token
 carries or how often a token already issued is used. The refreshes of
 an async delegation family are not counted ({{refresh-and-exchange}}),
-nor are redemption and refresh at a consuming Authorization Server
-under the Mission Issuance Grant profile ({{issuance-grant-counting}}).
+nor is redemption at a consuming Authorization Server under the
+Mission Issuance Grant profile ({{issuance-grant-counting}}).
 
 The limit uses these extension seams of the OAuth binding and changes
 none of its rules:
@@ -173,9 +181,11 @@ none of its rules:
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Extensibility");
 - a Mission Record member, `derivation_limit`, under the open record
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission Record");
-- an issuance gate at the token endpoint with the OAuth binding's
-  `mission_refusal` signal
-  ({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance Gating");
+- an issuance gate at the token endpoint
+  ({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance Gating"),
+  with the `mission_refusal` signal of OAuth 2.0 Mission
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+  Gating");
 - a companion-defined member of the introspection `mission` member,
   `derivations_remaining`, under member-scoped disclosure
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Caller
@@ -421,9 +431,11 @@ Authority Server is the Mission Issuer, and minting a grant is the
 derivation it performs: each committed minting counts once, and the
 MAS refuses minting past the limit with `derivations_exhausted`
 ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, Section
-"Grant Errors"). Neither redeeming the grant at a consuming
-Authorization Server nor any refresh there is a derivation the issuer
-performs, and neither increments the count. As
+"Grant Errors"). Redeeming the grant at a consuming Authorization
+Server is not a derivation the issuer performs and does not increment
+the count; that server issues no refresh token
+({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, Section
+"Renewal"). As
 at the cross-domain boundary ({{cross-domain-counting}}), the limit
 therefore bounds the grants the issuer mints, not the number of tokens
 consuming Authorization Servers issue from them.
@@ -449,11 +461,18 @@ against presenting a rendered bound as enforced when no party
 enforces it ({{I-D.draft-mcguinness-oauth-mission}}, Section
 "Mission Approval").
 
-For a continuing Mission the AS returns `mission_refusal` with
-value `derivations_exhausted`. The error is `mission_refused` at
-refresh and `invalid_request` at Token Exchange. Preserve a usable
-grant and never charge the refusal. A refused initial authorization
-code follows the OAuth binding's terminal first-code rule.
+On every derivation path other than a Mission Authority Server's
+minting, an exhausted limit is a refusal because of the Mission that
+leaves the Mission running ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Issuance Gating"). The AS adds `mission_refusal` with the value
+`derivations_exhausted` to the error code of the path:
+`mission_refused` at refresh, `invalid_request` at Token Exchange, and
+elsewhere the code the path's specification names, such as
+`mission_refused` at a Template handoff redemption
+({{I-D.draft-mcguinness-oauth-mission-template}}, Section
+"Redemption"). The refusal preserves a usable grant and is not
+counted ({{counted-operations}}). A refused first issuance through an
+authorization code follows the base's rule for that code instead.
 
 The following is an example of a token error response refusing a
 derivation under an exhausted limit:
@@ -587,8 +606,8 @@ apply. This section covers what the derivation limit adds.
 
 The derivation limit bounds how many counted issuance operations the
 issuer performs; the refreshes of an async delegation family, and
-redemption and refresh at a Mission Issuance Grant consuming
-Authorization Server, are not counted ({{sec-async-family}},
+redemption at a Mission Issuance Grant consuming Authorization
+Server, are not counted ({{sec-async-family}},
 {{issuance-grant-counting}}). It does not narrow the Authority Set,
 shorten a token's lifetime, or bound the requests a resource server
 honors under a token already issued: a derived token remains usable
@@ -699,11 +718,14 @@ the `stable` registration ({{I-D.draft-mcguinness-oauth-mission}},
 Section "Mission Intent Members Registry").
 
 This document requests registration of `derivations_exhausted`
-in the OAuth Mission Refusal Reasons registry for a continuing
+in the "OAuth Mission Refusal Reasons" registry
+({{I-D.draft-mcguinness-oauth-mission-base}}) for a continuing
 Mission whose issuance limit has been reached ({{enforcement}}).
-Register `derivation_limit` for the Mission Record and
-`derivations_remaining` for introspection in the OAuth Mission
-Members registry.
+The limit is fixed at approval ({{record-member}}), so nothing lifts
+the condition under that Mission.
+It requests registration of `derivation_limit` for the Mission
+Record and `derivations_remaining` for introspection in the "OAuth
+Mission Members" registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 --- back
 
@@ -746,7 +768,16 @@ intent_hash = sha-256:r--mF07yZfWRGV6N28A2u_8rUzIG-bNhpvFSS5FhoBk
 
 \[\[ To be removed from the final specification ]]
 
-- Changes requirements (#2094). Use the continuing refusal for exhausted limits.
+- An exhausted limit is a refusal that leaves the Mission running, on
+  every derivation path: `mission_refusal` `derivations_exhausted`
+  with the path's code (`mission_refused` at refresh, `invalid_request`
+  at Token Exchange), replacing `invalid_grant` with an optional
+  `mission_error`. Registrations are requested for
+  `derivations_exhausted` in the OAuth Mission Refusal Reasons
+  registry and for `derivation_limit` and `derivations_remaining` in
+  the OAuth Mission Members registry. Redemption at an Issuance Grant
+  consuming Authorization Server is uncounted, and it issues no
+  refresh token. OAuth 2.0 Mission becomes a normative reference.
 
 - Standing-consent bases are cited from Approval Governance's Approval
   Basis Contract, which states the same requirements the OAuth binding
