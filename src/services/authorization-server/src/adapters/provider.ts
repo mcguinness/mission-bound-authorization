@@ -3106,7 +3106,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // a Mission this AS issues: every grant on the token route and the
   // transaction endpoint, a stored result served again included.
   provider.use(async (ctx, next) => {
-    await rotations.run(next, () => {
+    const settled = await rotations.run(next, () => {
       // A termination can destroy the family during the request drain.
       // Give it precedence over a missing refresh row, then check again
       // after the adapter finishes and before the response leaves.
@@ -3115,6 +3115,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
       const body = ctx.body as { access_token?: unknown; refresh_token?: unknown } | undefined;
       return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
     });
+    if (!settled) {
+      ctx.status = 400;
+      ctx.body = { error: "invalid_grant" };
+      ctx.set("cache-control", "no-store");
+    }
     fenceRelease(ctx);
     // @spec control-plane#rollback (#250 step 3): uncertainty that began while
     // this request was in flight (a write elsewhere, the request-path drain)

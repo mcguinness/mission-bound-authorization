@@ -55,23 +55,26 @@ export class RefreshRotations {
     };
   }
 
-  async run(next: () => Promise<unknown>, successful: () => boolean): Promise<void> {
+  // A false result is a lost or expired rotation after the provider
+  // returned success. The caller replaces that whole response.
+  async run(next: () => Promise<unknown>, successful: () => boolean): Promise<boolean> {
     const rotation: Rotation = {};
     try {
       await this.request.run(rotation, next);
       const id = rotation.presented;
-      if (!id || !successful()) return;
+      if (!id || !successful()) return true;
       const store = this.inner;
       const replacement = rotation.replacement;
-      if (!store || !replacement) throw new errors.InvalidGrant("missing rotation");
+      if (!store || !replacement) return false;
       const current = await store.find(id);
-      const ttl = Math.floor((replacement.until - Date.now()) / 1000);
+      const ttl = Math.ceil((replacement.until - Date.now()) / 1000);
       if (!current || current.consumed || current.grantId !== replacement.payload.grantId || ttl < 1) {
-        throw new errors.InvalidGrant("refresh no longer current");
+        return false;
       }
       // MemoryAdapter mutates synchronously on each call. Do not yield
       // between installing the new value and marking the previous one used.
       await Promise.all([store.upsert(replacement.id, replacement.payload, ttl), store.consume(id)]);
+      return true;
     } finally {
       if (rotation.presented) this.reserved.delete(rotation.presented);
     }
