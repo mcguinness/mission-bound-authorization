@@ -1,10 +1,110 @@
 # Clean Go port progress
 
-## Current checkpoint: C22 requested approver authentication
+## Architecture review at C22 (`1a3e1845c`)
+
+[Go port architecture](ARCHITECTURE.md) maps accepted decisions to evidence and
+remaining work. C22 is the last accepted checkpoint. The stored-record registry
+proof does not extend to issuer intake, persistence configuration or derivation.
+The proposed next proof is a private, bounded derivation with exact expected
+output and an independent check against both inputs. No new API,
+implementation or parity deviation is approved here.
+
+## Architecture remediation register
+
+Against [decisions of record](ARCHITECTURE.md#decisions-of-record). This order
+supersedes historical next steps and experiment handoffs: AR-01 private proof
+with AR-07, then **immediately AR-02**, before further approval work. AR-03
+and AR-04 gate trust and cutover independently. AR-05/06 withdraw directions,
+not files.
+
+Stop at an unmet deadline. To close, retain the ID here and cite the accepted
+checkpoint, changed paths, named tests, commands/results and a negative control
+that fails at the intended assertion without the repair. Run `go test -count=1 ./...`
+in each affected module under the [patch gates](PORT_PLAN.md#patch-and-learning-gates).
+A trace, fake, green experiment or planned test is not closure.
+
+- **AR-01 | Open, next private proof.** C10d `kernel/authority_cel.go` only
+  decides; `kernel/authority_model.go` has a context-free transform seam tested
+  with a fake and reuses the input schema. Keep decisions boolean and valueless.
+  Test real pinned CEL with bounded input, cost, cancellation and bounded output
+  construction. Strictly validate the result against its own contract. Assert
+  [exact candidate and commitments](ARCHITECTURE.md#learning-sequence-and-integration-gates)
+  for both cap orderings; independently reject widening against either input.
+  Distinguish no overlap, missing transform, malformed output, cancellation and
+  budget failure: no authority or fallback. A safe standalone private subset
+  may land with full validation and refusal tests, explicitly rejecting all
+  unsupported semantics. It does not close AR-01.
+- **AR-02 | Open, first repair after AR-01.** C19 `287e94aa2` hardwires
+  `issuer/pending.go` to public `ValidatePaymentProposal` in `kernel/payment_proposal.go`
+  with rewritten CEL source. Replace that dependency with deployment-selected
+  submission artifacts, not stored-role validation or another domain parser.
+  Through `admitPending`, retain both models' original bytes against real Intent
+  targets; reject unknown types, wrong targets, invalid siblings and payment
+  amount/action conflicts without insertion. Keep omission distinct from `[]`,
+  mutation and duplicate-ID tests. Account for the public helper under AR-04.
+- **AR-03 | Open, before any new trusted consumer of creation, recovery or CAS.**
+  C11 `kernel/record_snapshot.go`
+  parses and unmarshals with payment defaults. C15 `issuer/issuer.go` accepts
+  a caller snapshot on create and defaults on recovery; C16 `issuer/conditional.go`
+  defaults on the CAS successor. Test issuer-owned configuration and provenance
+  across create, restart/recovery and CAS (expected and successor). Round-trip
+  both models through alternate storage and SQLite; preserve indexes, exact bytes
+  except state/version and one-winner races. Refuse wrong issuer, incompatible
+  pins and untrusted imports even with valid hashes, without trusted results or
+  writes. Keep storage opaque; local revalidation alone cannot prove origin.
+- **AR-04 | Open, before switching or removing each boundary.** C10b payment
+  projections in `kernel/{authority,mission}.go` (`ResourceAccess`, grant and
+  proposal DTOs) and C10d defaults in `kernel/{record_payment,record_admission}.go`
+  are compatibility surfaces, not generic dependencies. Inventory callers, agree
+  migration and demonstrate compatibility and parity with executed frozen
+  `0788b4dc` comparisons per boundary, approved differences and retained Go
+  refusals, raw/JCS goldens, numeric and budget edges including the deprecated
+  whole-record gate. Preserve the [cutover ledger](#payment-cutover-ledger-artifacts-are-the-default).
+- **AR-05 | Withdrawn, untracked C23a.** Exclude `kernel/payment_ceiling*.go`
+  from acceptance. Before loading ceilings, test configured policy admission
+  without `ParsePaymentCeiling`, typed projection or passing the entry's own
+  resource as a synthetic intake target. Preserve decimal text and reject the
+  whole set for a malformed unrelated sibling before filtering. Resolve [open
+  semantics](ARCHITECTURE.md#decisions-still-needed) before asserting parity.
+- **AR-06 | Withdrawn, parked C23b.** Do not restore `../notes/go-port-c23b-wip/issuer/`
+  `payment_derivation.go` or the snapshot's `paymentCeiling` field. Go payment
+  intersection bypasses artifact ownership. At derivation and issuer integration,
+  adapt `payment_derivation_test.go` cases for exact decimal clamps, action/vendor
+  narrowing, retained $100 versus $200, denial, stale and wrong interaction.
+  Verify neither implementation enters the accepted diff. Mapping and currency
+  cases are questions, not precedents.
+- **AR-07 | Open, permanent regression.** Extend C10d `kernel/record_admission_test.go`
+  (`TestConfiguredRecordAdmission` proves only stored roles). For each operation,
+  identify a working payment baseline by commit or reproducible patch and record
+  its passing suite. Show the inspectable `code_review` delta in the same patch
+  or the immediately following separately scoped proof, with no intervening
+  production expansion. Only artifacts, declarative registration and tests may
+  change: **zero generic production Go changes**. Neither baseline nor delta may
+  hide domain logic in host or test callbacks, registration code or adapter branches.
+  Run both models through the same real path. Require exact successes and refusals,
+  including refusal with the second registration absent and with a missing operation.
+  Rerun the first suite unchanged and green. Keep both in the normal suite across
+  stored roles, transformation, containment, intake, persistence, classification,
+  projection, matching and enforcement as supported. Record gaps. Require this
+  proof before integration or generic claims and repeat it for every extension.
+
+## C23a experiment: validate configured payment ceilings (not accepted)
+
+Historical uncommitted evidence only (AR-05). The parser and tests are absent
+from the accepted C22 tree; these results cannot be reproduced from it.
+
+- **Baseline:** `1a3e1845c`; fetched `origin/main` at `4e142e2a2` (no `go-impl` tree). No TS repin.
+- **Frozen `0788b4dc` trace:** `src/packages/demo-data/src/index.ts:575-602` constructs a configured entry, checks `isAuthorityEntry`, then checks whether any capped action is declared non-amount-bearing by the deployment catalog (lines 515-536). The loader validates the entire array (lines 606-612). `src/packages/mission-core/src/authority-subset.ts:60-98` requires nonempty action and vendor names, known constraints, decimal amount syntax and a three-letter uppercase currency. `src/config/policy.json:4-36` separates the payments read and capped entries; the latter caps Acme at `500.00 USD`.
+- **Uncommitted prototype:** `kernel.ParsePaymentCeiling` validates every entry before returning any, with no task-target input or filtering. It uses the existing payment record schema/CEL for shape and money syntax (unsigned decimal text with up to 18 fractional digits; no coercion or currency lookup) and the existing intake CEL for amount/action compatibility. The issuer, proposal admission and policy artifacts are unchanged.
+- **Limits and divergence:** Go accepts an explicit empty array as no entries, whereas the frozen deployment loader requires a nonempty ceiling. Go bounds the array to 64 entries and 64 KiB, rejects unmodeled entry members rather than projecting them away, and applies the record rules for condition uniqueness and discharge selector syntax. The intake rule refuses caps on `payments:invoice.list` and `payments:vendor.read`; it does not consult a deployment catalog or check arbitrary action identifiers. No amount comparison, target narrowing, delegation or discharge enforcement, issuer wiring, or derived authority in this slice.
+- **Historical experiment runs:** both Go modules passed two shuffled test runs, a fresh shuffled race run, vet and build on Go 1.27.0 with `GOWORK=off`, `GOEXPERIMENT=jsonv2` and readonly modules. The Acme fixture decodes with its cap text intact. Malformed entries under an unrelated resource yield no partial result; a temporary first-entry-only check failed those tests, and the restored parser passed. Frozen TS was traced, not run.
+- **Explain back:** why does the parser reject a malformed entry for a resource the task may never request, and why does successful parsing not authorize an Acme payment?
+
+## C22 requested approver authentication
 
 - **Baseline:** `c1823a895`; fetched `origin/main` at `4e142e2a2` (no `go-impl` tree). No TS repin.
 - **Frozen `0788b4dc` trace:** `src/services/authorization-server/src/adapters/provider.ts:2940-2974,3047-3075` checks the authenticated approver, not the subject, after entitlement and approval and before derivation. It splits `acr_values` on ASCII spaces, ignores empty entries, and accepts any exact match when the list is nonempty. With `max_age` absent, an exact `login` token in `prompt` acts like `max_age=0`, including the provider's normalized literal zero. A present `max_age` takes precedence. The helper converts it with JS `Number`, rejects non-finite age or missing achieved time, and refuses when the floored decision epoch second minus achieved `auth_time` exceeds the limit; equality passes. Refusal exits with `access_denied`. `adapters/approval-resolution.ts:6-14` and `provider.ts:1770-1794` establish the trusted context and reject future authentication. `src/services/authorization-server/test/rar-carriage.test.ts:625-782` covers same and split principals, stale zero, unsupported ACR, and non-carriage of achieved context in the token.
-- **Delivered:** C22 checks the request retained by value with the interaction against only the authenticated resolution's ACR and authentication time, using an explicit trusted decision clock in Unix seconds. No request-body substitute is accepted. On Alice's retained $100 Acme request, entitled Bob with matching `mfa` still fails when his authentication is 10 minutes old and `max_age=300`, even if Alice authenticated just then. Bob at exactly five minutes passes these prerequisites only. Missing achieved time is rejected at credential resolution; empty, malformed, negative, fractional, and out-of-range `max_age` fail closed at the gate. Go accepts unsigned decimal seconds through `2^53 - 1`, not JS coercions, and refuses a future achieved time relative to the decision. Omitting a requirement adds no constraint and does not bypass C20 authentication.
+- **Delivered:** C22 checks the request retained by value with the interaction against only the authenticated resolution's ACR and authentication time, using an explicit trusted decision clock in Unix seconds. No request-body substitute is accepted. On Alice's retained $100 Acme request, entitled Bob with matching `mfa` still fails when his authentication is 10 minutes old and `max_age=300`, even if Alice authenticated just then. Bob at exactly five minutes passes these prerequisites only. Missing achieved time is rejected at credential resolution; empty, malformed, negative, fractional, and out-of-range `max_age` fail closed at the gate. Go accepts unsigned decimal seconds through `2^53 - 1`, not JS coercions. Credential resolution rejects future authentication. The decision-time check repeats that comparison only when an age or fresh-login requirement applies. Omitting a requirement adds no constraint and does not bypass C20 authentication.
 - **Verification:** Go 1.27.0, `GOWORK=off`, `GOEXPERIMENT=jsonv2`, readonly modules. Both Go modules passed two shuffled test runs, vet, a fresh shuffled race run, and build. Focused tests cover retention and override refusal, Bob versus Alice, exact ACR alternatives, inclusive age boundaries, literal and normalized zero, prompt precedence, malformed ages, and clock regression. Frozen TS was traced, not run.
 - **Limits and next:** private headless path only; no browser reauthentication, OIDC transport/parser, new deployment authentication policy, or authority derivation. Next, trace and size effective authority derivation from the retained proposal and trusted ceilings, then the distinct-approver write check over the derived set. Mission creation and interaction completion/replay remain separate.
 
