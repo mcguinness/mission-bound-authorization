@@ -656,6 +656,11 @@ is not `active` MUST be refused with `invalid_request`
   {{I-D.draft-mcguinness-oauth-mission-status}} is deployed, the status
   is `predecessor_not_active`.
 
+The refusal also carries `mission_error` when the predecessor has
+ended and `mission_refusal` when it has not, as for a `suspended`
+predecessor ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Issuance Gating").
+
 This rule extends the issuance profile's issuance gating, which
 refuses to derive from a non-active Mission, to adjudicating an
 expansion of one.
@@ -2491,7 +2496,8 @@ approved, not the predecessor's authority plus a delta.
 
 - `superseded` is registered in the Mission Termination Reasons
   registry of OAuth 2.0 Mission, and its `mission_error` follows that
-  document's Issuance Gating.
+  document's Issuance Gating. A refusal for a predecessor that is not
+  `active` carries that document's Mission member.
 
 - The `mission_continuation` and `mission_interaction_required`
   registrations note that the child delegation profile also uses them,

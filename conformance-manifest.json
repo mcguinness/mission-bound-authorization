@@ -100623,6 +100623,40 @@
    "notes": "#1154 (D369); reconciliation status #1177."
   },
   {
+   "id": "expansion.predecessor-active.base-members",
+   "spec": "draft-mcguinness-oauth-mission-expansion.md",
+   "anchor": "predecessor-active",
+   "text": "The refusal also carries `mission_error` when the predecessor has ended and `mission_refusal` when it has not, as for a `suspended` predecessor",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "expansion.adjudication"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "an expansion exchange refused because its predecessor is revoked carries `mission_error` `revoked` and no `mission_refusal`; one refused because its predecessor is suspended carries `mission_refusal` `suspended` and no `mission_error`"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a revoked predecessor's refusal carries mission_error revoked; a proof under another key carries none (@spec mission#issuance-gating, #1179)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a suspended predecessor's refusal carries mission_refusal suspended; a proof under another key carries none (@spec mission#issuance-gating, #1179)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ]
+  },
+  {
    "id": "expansion.superseded-state.refusal-mission-error",
    "spec": "draft-mcguinness-oauth-mission-expansion.md",
    "anchor": "superseded-state",
