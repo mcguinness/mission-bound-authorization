@@ -252,6 +252,22 @@ describe("a refusal at the first code redemption because of what the request ask
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
+  it("the gate's refusal of a code whose Mission is suspended still spends the code: the Mission ends revoked, the refusal carries mission_error revoked, and the code presented again is refused invalid_grant", async () => {
+    const { code, missionId } = await approvedCode();
+    as.kernel.transition(missionId, "suspend");
+    const refused = await redeem(code);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_grant");
+    expect(refused.body.mission_error).toBe("revoked");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
+    expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
+    expect((await storedCode(code)).consumed).toBeTruthy();
+    const again = await redeem(code);
+    expect(again.status).toBe(400);
+    expect(again.body.error).toBe("invalid_grant");
+    expect(again.body).not.toHaveProperty("access_token");
+  });
+
   it("concurrent presentations of one code yield exactly one success", async () => {
     const { code } = await approvedCode();
     const results = await Promise.all(Array.from({ length: 6 }, () => redeem(code)));

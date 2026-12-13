@@ -118240,9 +118240,15 @@
      "name": "preserves the first authenticated ending including before code exchange",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-code-request-refusal.test.ts",
+     "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > the gate's refusal of a code whose Mission is suspended still spends the code: the Mission ends revoked, the refusal carries mission_error revoked, and the code presented again is refused invalid_grant",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: covers a Mission already ended before redemption; a gate refusal of an active Mission's code, which ends it, is not exercised."
+   "notes": "Independent HTTP fixture, #2095: a Mission already ended before redemption. Reference AS (#2095): an active Mission's code the gate refuses (suspended) ends the Mission revoked, is refused invalid_grant with mission_error revoked, and is spent, proved by never consuming a held code. Partial: the reference AS records the termination at the gate and consumes the held code when the response is decided, in one request but not in one atomic write."
   },
   {
    "id": "base.gating.represented-grant-unconsumed",
@@ -118265,9 +118271,40 @@
     "normative": "A non-ending refusal at first issuance on a re-presentable grant leaves the grant unconsumed with its original expiry."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a poll refused mission_refused at the save-time gate while the Mission is suspended spends nothing; after resume one poll redeems the code and a later one is refused invalid_grant",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a transient refusal at the gate leaves the code unconsumed, and the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a refusal at the first device redemption because of the authority, or a dependency the gate cannot establish, keeps the device code (@spec device-authorization#issuance, mission-base#gating, #2095) > a device code whose Mission's authority is fully contained is refused invalid_target with neither Mission member; the code stays unconsumed with its original expiry and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a refusal at the first device redemption because of the authority, or a dependency the gate cannot establish, keeps the device code (@spec device-authorization#issuance, mission-base#gating, #2095) > an authority dependency the gate cannot establish is refused 503 temporarily_unavailable with neither Mission member, and the next poll redeems the same device code",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here. Reference AS (#2095): the device code stays unconsumed with its original expiry after mission_refused, a 503 (an unavailable state read or an unestablished authority dependency) and a fully contained authority (invalid_target), and then redeems. Partial: the deferral code's witness shows the code redeeming after a non-ending refusal, not its expiry."
   },
   {
    "id": "base.gating.represented-grant-protocol-rules",
@@ -118364,9 +118401,21 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-code-request-refusal.test.ts",
+     "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > a code whose Mission's authority is fully contained is refused invalid_target with neither Mission member, or invalid_authorization_details where the request names authorization_details; the code stays unconsumed with its original expiry and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-code-request-refusal.test.ts",
+     "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > a request naming authority the containment removed, or a resource outside the Mission, is refused with its own error code, and the same code then redeems for the uncontained authority",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a wrong code verifier is refused and the same code then redeems; other pre-gate failures are not exercised."
+   "notes": "Independent HTTP fixture: a wrong code verifier is refused and the same code then redeems. Reference AS (#2095): an authorization code is held until the response is decided, so a refusal because of the audience or authority the request asks for (invalid_target, invalid_authorization_details) leaves it unconsumed with its original expiry and the Mission unchanged. Proved by consuming the code at once, by not counting those codes as leaving it usable, and by refusing a contained projection invalid_grant. Partial: refusals after oidc-provider consumes the code that answer invalid_grant (a missing DPoP proof under dpop_jkt, a dpop_jkt mismatch, an account mismatch), invalid_dpop_proof (a replayed proof) or invalid_scope still spend it."
   },
   {
    "id": "base.governed.no-token-outside-mission",
