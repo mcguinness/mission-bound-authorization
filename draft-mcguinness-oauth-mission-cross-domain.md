@@ -191,7 +191,6 @@ validates the grant and mints its own local tokens, preserving the
 Mission binding unchanged. The Mission record never crosses the
 boundary. The issuers coordinate the final release of a specific
 result. Single-domain deployments
-
 of the issuance profile are unaffected by this document.
 
 --- middle
@@ -311,7 +310,6 @@ The projection is exact about what leaves the issuing domain.
 Two values cross unchanged, `mission.id` and `mission.issuer`.
 Every downstream token preserves them ({{validation-at-resource-as}}).
 They are audit and
-
 correlation anchors, not credentials. The Mission's `expires_at` also
 crosses unchanged, in the same claim, so a Resource AS that issues
 further credentials keeps the Mission's lifetime bound
@@ -768,7 +766,6 @@ vocabulary.
 This document defines no universal account-linking protocol. A
 Resource AS consuming a Mission-bound cross-domain grant resolves the
 subject of any local token according to this profile and
-
 its local trust and account-linking policy. The Origin Principal
 profile ({{origin-principal}}) standardizes the mapping input, the
 continuity invariant, and the authorization rule while leaving the
@@ -1352,7 +1349,6 @@ Mission carrying token ({{cross-domain-grant}}). The change
 controller is the IETF. The `mission` JWT claim and introspection
 member are defined in {{I-D.draft-mcguinness-oauth-mission-base}}.
 The `mission_resource_access` authorization details type is
-
 defined by that profile's Mission Resource Access Profile
 ({{I-D.draft-mcguinness-oauth-mission-resource-access}}).
 
@@ -1428,7 +1424,6 @@ for the ERP as the `subject_token`. Its token already carries the
 ERP entries below and expires no earlier than the requested grant.
 The home AS applies {{cross-domain-grant}} and issues a carrying token
 audienced to that Resource AS, carrying the `mission` claim and the
-
 audience-scoped authority for the ERP:
 
 ~~~ json
@@ -1554,7 +1549,6 @@ resource can accept the local token only within the remaining 260
 seconds and the applicable acceptance window.
 
 The Resource AS records both sides of the derivation, the
-
 consumed carrying token and the minted token ({{validation-at-resource-as}}),
 so an auditor can identify the exact local token, tie it to the grant
 it was minted from, and check its authority is a subset of that
@@ -1653,6 +1647,8 @@ exceeds the Mission's `expires_at`. The carrying token carried identity
 \[\[ To be removed from the final specification ]]
 
 -01
+
+- Repair paragraph breaks in the carrying token examples (#2094).
 
 - Replace identity-grant projection with single-use access-token exchange,
   coordinated release and a dedicated carrying token. Keep commitments off tokens.

@@ -445,7 +445,17 @@ constraints determine the permitted operations within that service.
 
 Agent `s6BhdRkqt3`, acting for `alice`, proposes a Mission to reconcile
 Q3 invoices with read access to the ERP. It submits the Mission Intent
-through PAR and opts in to deferral on the token request:
+through PAR with `mission_expires_in=86400` and this `mission_intent`
+(shown before form encoding):
+
+~~~ json
+{"intent":{
+  "goal":"Reconcile Q3 invoices.",
+  "target_resources":["https://erp.example.com"],
+  "expires_at":"2026-12-31T23:59:59Z"}}
+~~~
+
+The agent opts in to deferral on the token request:
 
 ~~~ http
 POST /token HTTP/1.1
@@ -488,13 +498,21 @@ Cache-Control: no-store
       "resource": "https://erp.example.com",
       "actions": ["invoices.read"],
       "constraints": { "period": "2026-Q3" } } ],
+  "refresh_token": "rt_7k9V2pL3...",
+  "mission_intent_hash":
+    "sha-256:3UXlq3I_St4bMUTUMpzOljaEUs7NtCi6Km9VGitbUSk",
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "alice"
+  },
   "mission_id": "msn_7Wq3nR8tV2xK5pL9yD4sB6zE1mC0fJ-",
   "mission_expires_at": "2026-12-31T23:59:59Z" }
 ~~~
 
 The token carries the `mission` claim as the issuance profile defines
-it; the response also surfaces the optional `mission_id` parameter
-({{I-D.draft-mcguinness-oauth-mission}}) for correlation. Had `alice`
+it. The agent verifies `mission_intent_hash` and `mission_subject`
+before using the result and retains the required `mission_id` for
+correlation ({{I-D.draft-mcguinness-oauth-mission}}). Had `alice`
 approved only a subset, the deferral would resolve to `access_denied`
 and the agent would submit a fresh, narrower Mission Intent, unless the
 deployment runs the experimental revision companion
@@ -592,6 +610,8 @@ the deferred grant type are registered by the deferred substrate
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Show the lifetime and first delivery for a deferred approval (#2094).
 
 - Changes requirements (#2094). Keep approved polling recoverable until final release.
 

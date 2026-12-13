@@ -78,6 +78,8 @@ export function check(src, fx) {
   const mission = { id: fx.mission.id, issuer: fx.mission.issuer };
   const markers = ["payment_initiation", fx.mission.id, intent.goal];
   const problems = [];
+  let firstResponses = 0;
+  if (!src.includes("&mission_expires_in=3600\n&mission_intent=")) problems.push("missing payment request lifetime");
   const counts = Object.fromEntries(Object.keys(MINIMUM).map((k) => [k, 0]));
   const want = (ok, line, what) => {
     if (!ok) problems.push(`line ${line}: ${what}`);
@@ -98,6 +100,12 @@ export function check(src, fx) {
       want(isDeepStrictEqual(o, authority), at, "authorization_details array differs from the fixture's Authority Set");
     } else if ("access_token" in o) {
       counts["token response"]++;
+      if (o.refresh_token !== undefined) {
+        firstResponses++;
+        want(typeof o.refresh_token === "string" && o.refresh_token.length > 0, at, "first response lineage");
+        want(o.mission_intent_hash === fx.anchors.intent_hash, at, "first response intent");
+        want(isDeepStrictEqual(o.mission_subject, { iss: mission.issuer, sub: fx.record.subject.sub }), at, "first response subject");
+      }
       want(o.mission_id === mission.id, at, "token response mission_id");
       want(o.mission_expires_at === fx.record.expires_at, at, "token response mission_expires_at");
       want(isDeepStrictEqual(o.authorization_details, authority), at, "token response authorization_details");
@@ -146,6 +154,7 @@ export function check(src, fx) {
   for (const [kind, n] of Object.entries(MINIMUM)) {
     if (counts[kind] < n) problems.push(`${kind}: ${counts[kind]} shown, at least ${n} expected`);
   }
+  if (firstResponses !== 1) problems.push("missing first response lineage");
   return { problems, counts };
 }
 

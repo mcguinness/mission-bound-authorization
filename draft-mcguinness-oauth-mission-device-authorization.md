@@ -198,6 +198,10 @@ The client sends a device authorization request
   encodes it for PAR ({{I-D.draft-mcguinness-oauth-mission}}, Section
   "Submitting a Mission Intent").
 
+`mission_expires_in`:
+: REQUIRED. The requested positive lifetime in seconds, as in the
+  OAuth binding. The AS binds it to the device session.
+
 `authorization_details`:
 : OPTIONAL. An authority proposal
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Authority
@@ -248,6 +252,8 @@ authenticated, that authentication. No later request supplies or
 changes a bound value: the AS MUST ignore `mission_intent`,
 `authorization_details`, and `scope` presented at the verification
 URI, and `mission_intent` presented on a device access token request.
+The AS MUST ignore `mission_expires_in` at both of those endpoints.
+Only the lifetime bound to the original session applies.
 
 A `user_code` and a `device_code` identify one session together. The
 AS MUST apply an approval decision only to the session whose
@@ -387,7 +393,9 @@ carrying the Mission-bound access token, the granted
 `authorization_details` ({{Section 7 of RFC9396}}), `mission_id`, and
 `mission_expires_at`. It is the Mission-creating success response of
 the OAuth binding, and the AS MUST include `mission_id` in it beside
-the `mission_expires_at` that binding requires.
+the `mission_expires_at` that binding requires. It also carries the
+refresh token, `mission_intent_hash` and `mission_subject`. The client
+checks both confirmations before using the tokens.
 
 A `device_code` yields at most one successful token response. The AS
 MUST refuse every later device access token request presenting that
@@ -530,6 +538,7 @@ Host: as.example.com
 Content-Type: application/x-www-form-urlencoded
 
 client_id=cli-agent
+&mission_expires_in=86400
 &mission_intent={"intent":{
   "goal":"Reconcile Q3 invoices.",
   "target_resources":["https://erp.example.com"],
@@ -580,6 +589,12 @@ Cache-Control: no-store
     { "type": "mission_resource_access",
       "resource": "https://erp.example.com",
       "actions": ["invoices.read"] } ],
+  "mission_intent_hash":
+    "sha-256:3UXlq3I_St4bMUTUMpzOljaEUs7NtCi6Km9VGitbUSk",
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "alice"
+  },
   "mission_id": "msn_4Tq8Lw2Rx7Vn3Kp9Yd6Sb1Ze5Mc0Jh-",
   "mission_expires_at": "2026-12-31T23:59:59Z"
 }
@@ -591,6 +606,9 @@ A further request presenting the same `device_code` receives
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Bind the lifetime to the session
+  and confirm the Intent and Subject on first delivery.
 
 - Changes requirements (#2094). Preserve approved codes on a continuing refusal.
 

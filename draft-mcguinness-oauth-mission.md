@@ -759,7 +759,7 @@ informative; the member definitions after it are authoritative.
 | `goal_lang` | no | Checks the language tag and uses it when rendering |
 | `target_resources` | yes | Bounds the resources a derived entry can name; can key a configured mapping |
 | `task_bounds` | no | Records it and renders it to the Approver as inert text; never interprets it |
-| `purpose` | no | Records it; can key a configured mapping; in any other decision can only lead to a refusal or stricter treatment |
+| `purpose` | no | Records it for disclosure and audit. Can only lead to refusal or stricter treatment |
 | `expires_at` | yes | Caps the Mission's effective expiry; refuses a malformed or past value |
 {: title="Mission Intent members at a glance"}
 
@@ -794,7 +794,7 @@ The Mission Intent members are:
 
   - It bounds which resources a derived Authority Set entry may name
     ({{authorization-derivation}}) and serves as a configured-mapping
-    lookup key ({{derivation-modes}}); like `purpose`, the key alone
+    lookup key ({{derivation-modes}}). The key alone
     grants no authority.
   - It is not RFC 8707 `resource` carriage: a client separately requests
     the audience of a given token with the standard `resource` parameter
@@ -813,11 +813,8 @@ The Mission Intent members are:
   recorded for disclosure and audit. Its semantics are deployment- or
   registry-defined and opaque to this document.
 
-  - `purpose` is an opaque lookup key: a configured mapping can key on
-    it to select candidate entries, which the Intent, policy, and the
-    approval event bound as in any Authority Set derivation
-    ({{authorization-derivation}}); the key alone grants no authority.
-  - In any other decision, `purpose` MAY contribute only to a refusal or
+  - A configured mapping MUST NOT use `purpose` as a key.
+  - In every decision, `purpose` MAY contribute only to a refusal or
     to stricter treatment: its value, its absence, or a substituted
     value MUST NOT supply, widen, relax, or refresh authority, or
     replace a check that applies independently of it.
@@ -1299,9 +1296,12 @@ entries depend on whether an authority proposal was submitted:
   subset of a proposed entry ({{proposal-derivation}}).
 - **Configured-mapping mode**: no authority proposal was submitted,
   and a deployment-configured mapping, keyed on the Intent's
-  `purpose` or `target_resources`, or on the requested `scope` values
+  `target_resources` or on the requested `scope` values
   for a `scope`-only target ({{scope-projection}}), yields the
-  candidate entries, which are then narrowed to policy.
+  candidate entries. The AS silently drops mapped candidates outside
+  the Intent ceiling before narrowing the rest under policy. If none
+  remain, it refuses the request with `access_denied`. This filtering
+  never applies to an explicit proposal ({{proposal-validation}}).
 
   The mapping is a lookup, not synthesis, and no key grants authority
   by itself. Because no `authorization_details` object was submitted,
@@ -5286,10 +5286,9 @@ auditable by naming the policy it ran under.
 This document assumes that an agent reading attacker-influenceable
 content can be prompt-injected. Authority is fixed at the approval
 event, so injected text cannot expand an approved Mission. The
-`purpose` member supplies candidate authority only as a lookup key of
-the pre-approval Authority Set derivation whose result the Approver
-reads and consents to, and otherwise can only refuse or tighten;
-`goal` and `task_bounds` bound it only through that disclosure
+`purpose` member can only cause refusal or stricter treatment.
+The Approver sees `goal` and `task_bounds` as disclosure. Neither
+can supply authority
 ({{mission-intent}}, {{authorization-derivation}}).
 
 Within an approved Authority Set, an injected agent can still read
@@ -5855,6 +5854,7 @@ response_type=code
 &redirect_uri=https%3A%2F%2Fagent.example.com%2Fcb
 &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
 &code_challenge_method=S256
+&mission_expires_in=3600
 &mission_intent=%7B%22intent%22%3A%7B%22goal%22%3A%22Initiate...
 &authorization_details=%5B%7B%22type%22%3A%22payment_initiation%22...
 ~~~
@@ -5930,7 +5930,8 @@ grant_type=authorization_code
 The AS resolves the Mission from the grant
 ({{grant-binding-resolution}}), checks that it is `active`
 ({{issuance-gating}}), and issues a Mission-bound access token for the
-payments service and a refresh token. The token response carries the
+payments service and a refresh token. The client checks the Intent
+hash and the local Subject at this AS. The token response carries the
 granted `authorization_details` echo ({{token-response}}) and the
 `mission_id` and `mission_expires_at` response parameters
 ({{mission-response-parameters}}):
@@ -5941,6 +5942,12 @@ granted `authorization_details` echo ({{token-response}}) and the
   "token_type": "DPoP",
   "expires_in": 300,
   "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
+  "mission_intent_hash":
+    "sha-256:Vo-xrC5HtrAUS9ZAPSWhhpLd7fr43eQsbH6AMiooa5Y",
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "user_5Tn8qW2xK7mR4vBc"
+  },
   "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lYKVIK6v6u",
   "mission_expires_at": "2026-11-02T13:00:00Z",
   "authorization_details": [
@@ -6109,9 +6116,8 @@ single-domain core does not depend on it.
 The companion Mission Cross-Domain Projection profile
 {{I-D.draft-mcguinness-oauth-mission-cross-domain}} specifies
 cross-domain projection, a single hop that lets an authorization
-server in another trust domain honor a Mission, and carries the
-identity-chaining and Identity Assertion JWT Authorization Grant
-(ID-JAG) dependencies. The Cross-Domain
+server in another trust domain honor a Mission using a carrying
+token. The Cross-Domain
 capability's conformance bar is self-contained in this document
 ({{conformance}}), so that companion is not a normative dependency.
 
@@ -6421,6 +6427,9 @@ resolve before interoperating.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Exclude purpose from mapping keys.
+  Show the requested lifetime and both first-response confirmations.
 
 - Changes requirements (#2094). Adopt the Binding Profile, base lifecycle,
   discovery and first-response confirmations.

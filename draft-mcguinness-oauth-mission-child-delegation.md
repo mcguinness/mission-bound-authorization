@@ -470,6 +470,10 @@ The child-creation token exchange carries:
 `actor_token_type`:
 : REQUIRED when `actor_token` is present, per {{RFC8693}}.
 
+`mission_expires_in`:
+: REQUIRED. The requested Child Mission lifetime in seconds. The
+  parent deadline still bounds the result.
+
 `mission_intent`:
 : REQUIRED. The Mission Intent Submission envelope
   ({{I-D.draft-mcguinness-oauth-mission}}) whose `intent` is the
@@ -785,7 +789,7 @@ new endpoint. The parent presents the child-creation token exchange
   ({{I-D.draft-mcguinness-oauth-mission-expansion}}).
 
 The exchange follows {{RFC8693}}, carrying `subject_token`,
-`subject_token_type`, `child_actor`, `mission_intent`,
+`subject_token_type`, `child_actor`, `mission_intent`, `mission_expires_in`,
 `creation_request_id`, and the optional `parent` cross-check of
 {{child-creation}}. The parent proves possession
 of the Parent Mission by controlling the `subject_token`'s confirmation
@@ -833,6 +837,14 @@ grant of {{child-client-identity}}. The parent receives it only to
 convey to the child actor, never to use as its own access token,
 consistent with the rule that child credentials never transit the
 parent ({{child-client-identity}}).
+
+The parent provides the child client with the submitted Intent
+and expected local Subject through their authenticated task channel,
+bound to the child identifier. The first token response to the child
+on redemption includes a refresh token, `mission_intent_hash` and
+`mission_subject`. The child verifies both confirmations against the
+bound task before using the result. Missing or mismatched input
+prevents use.
 
 ## Request Processing {#request-processing}
 
@@ -967,6 +979,7 @@ requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Ajwt&
 subject_token=<parent%20Mission-bound%20access%20token>&
 subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3A
   access_token&
+mission_expires_in=3600&
 mission_intent=%7B%22intent%22%3A
   %7B...read-only%20Q3%20invoice%20extraction...%7D%7D&
 parent=msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-&
@@ -2529,6 +2542,9 @@ apply unchanged.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Request a child lifetime and check
+  the confirmations at redemption by the child.
 
 - Changes requirements (#2094). Distinguish a suspended ancestor from termination.
 
