@@ -316,7 +316,9 @@ export function noteReservedDerivation(
  * fresh reservation is settled as not accepted, which returns its count once.
  * A 200 that completed releases each fresh reservation as accepted and
  * settles nothing else, a 200 the release fence then refuses included: that
- * Mission has ended, and the fence refunds nothing (D771).
+ * Mission has ended, and the fence refunds nothing (D771). Its counts stay
+ * reachable for the release: a refresh rotation lost after the 200 delivers
+ * no token, and the fence returns them ({@link refundUndelivered}, #2095).
  */
 function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }, threw: boolean): void {
   const counted = derivationsCountedBy.get(ctx);
@@ -326,12 +328,27 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
   reservationsMadeBy.delete(ctx);
   if (ctx.status === 200 && !threw) {
     for (const r of reserved ?? []) kernel.releaseDerivation(r.reservationId, { artifactId: r.artifactId });
+    if (counted) countedForRelease.set(ctx, counted);
     return;
   }
   for (const missionId of counted ?? []) kernel.refundDerivation(missionId);
   for (const r of reserved ?? []) {
     kernel.reconcileDerivation(r.reservationId, { accepted: false, authority: IN_PROCESS_NON_ACCEPTANCE });
   }
+}
+
+/** The derivations a 200 counted without a reservation, by request, until the release decides (#2095). */
+const countedForRelease = new WeakMap<object, string[]>();
+
+/**
+ * @spec derivation-limits#counted-operations (#2095): return the derivations
+ * a 200 counted when the refresh rotation it answered is lost before release:
+ * the token never left, an in-process non-acceptance (D772).
+ */
+function refundUndelivered(kernel: MissionKernel, ctx: object): void {
+  const counted = countedForRelease.get(ctx);
+  countedForRelease.delete(ctx);
+  for (const missionId of counted ?? []) kernel.refundDerivation(missionId);
 }
 
 /**
@@ -3131,9 +3148,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
         return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
       });
       if (!settled) {
-        ctx.status = 400;
-        ctx.body = { error: "invalid_grant" };
-        ctx.set("cache-control", "no-store");
+        // @spec mission-base#gating (#2095): a rotation lost after the 200
+        // delivers nothing. The fence decides on current state first, so a
+        // Mission that ended meanwhile is refused with its mission_error and
+        // keeps its count (D771); otherwise the count is returned.
+        fenceRelease(ctx);
+        if (ctx.status === 200) {
+          refundUndelivered(kernel, ctx);
+          ctx.status = 400;
+          ctx.body = { error: "invalid_grant" };
+          ctx.set("cache-control", "no-store");
+        }
       }
       await redemption.settle(leavesGrantUsable(ctx));
       fenceRelease(ctx);
