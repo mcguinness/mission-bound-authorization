@@ -70925,7 +70925,7 @@
    "notes": "#1589 (the #1617 owner review). Witnessed: the reference Resource AS's local token keeps `expires_at`. Not witnessed: further issuance from it, which the reference Resource AS does not perform."
   },
   {
-   "id": "continuation.ica-transport.refresh-family-lifetime",
+   "id": "continuation.ica-transport.local-issuance-rechecks-mission",
    "spec": "draft-mcguinness-oauth-mission-continuation.md",
    "anchor": "transport-ica",
    "text": "Each local issuance rechecks the active Mission with the origin and expires no later than the grant.",
@@ -70939,12 +70939,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Each local issuance rechecks the active Mission with the origin and expires no later than the grant."
+    "normative": "a Resource Authorization Server issues a local token on a continuation ID-JAG only after the origin confirms the Mission active at that issuance, and the local token's exp is no later than the ID-JAG's"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "D1376, #2095. Minted for the replacement clause; it replaces the retired continuation.ica-transport.refresh-family-lifetime, whose clause (a Resource AS refresh family's lifetime) is gone. No witness yet."
   },
   {
    "id": "continuation.ica-transport.hop-record-not-lineage",
@@ -70991,7 +70991,7 @@
    "notes": "#1589 (D726, Q6). No witness yet: the reference Resource AS establishes no redeemable lineage."
   },
   {
-   "id": "continuation.ica-transport.ras-refresh-family-binding",
+   "id": "continuation.ica-transport.receiving-issuer-no-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-continuation.md",
    "anchor": "transport-ica",
    "text": "For this transport the receiving issuer issues no refresh token.",
@@ -71005,12 +71005,34 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "For this transport the receiving issuer issues no refresh token."
+    "normative": "a Resource Authorization Server's response to the redemption of a continuation ID-JAG carries no refresh_token"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "D1376, #2095. Minted for the replacement clause; it replaces the retired continuation.ica-transport.ras-refresh-family-binding, whose clause (a Resource AS refresh family as a destination-side grant binding) is gone. No witness yet."
+  },
+  {
+   "id": "continuation.ica-transport.renewal-needs-fresh-grant",
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "transport-ica",
+   "text": "A renewed continuation needs a fresh grant and proof.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "once a continuation's local token expires, the receiving issuer issues another only on a fresh continuation ID-JAG presented with a fresh proof of the holder's key"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095. A stated obligation of the D1376 replacement paragraph that had no row. No witness yet."
   },
   {
    "id": "continuation.ica-transport.root-exchange-coincides",
