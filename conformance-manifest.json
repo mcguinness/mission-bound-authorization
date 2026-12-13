@@ -116519,6 +116519,832 @@
    "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
   },
   {
+   "id": "intent.request.par-carriage",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "request",
+   "text": "On the base's authorization request the client MUST send it through a Pushed Authorization Request {{RFC9126}}, in one of two forms:",
+   "role": "client",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "On the authorization-code path the client sends mission_intent only in a pushed request: as the form parameter or inside a pushed signed Request Object."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.request.request-object-exclusive",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "request",
+   "text": "When the pushed request carries a Request Object, the authorization server MUST refuse a `mission_intent` outside it with `invalid_request`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A pushed request that carries a Request Object and a mission_intent outside it is refused with invalid_request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.request.front-channel-refused",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "request",
+   "text": "The authorization server MUST refuse, with `invalid_request`, a `mission_intent` on a front-channel authorization request that does not use a pushed `request_uri`, and ignores one on the request that redeems a `request_uri`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A front-channel authorization request carrying mission_intent without a pushed request_uri is refused with invalid_request; a mission_intent on the request that redeems a request_uri changes nothing."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.request.non-mission-refused",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "request",
+   "text": "It MUST refuse, with `invalid_request`, a request that carries `mission_intent` but is not a Mission request of its base.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request that carries mission_intent but is not a Mission request is refused with invalid_request and creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.other-paths.path-definition",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "other-paths",
+   "text": "It MUST specify how support is advertised, how the server binds the envelope, requested lifetime and authority inputs to the requesting client and its pending request, and how it prevents their replacement at approval or redemption.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A creation path that accepts direct submission documents its advertisement, the binding of the envelope, lifetime and authority inputs to the requesting client and pending request, and how replacement at approval or redemption is prevented."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.other-paths.client-advertised",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "other-paths",
+   "text": "The client MUST use that submission only where the server advertises the path with Intent support.",
+   "role": "client",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client submits an envelope on another creation path only to a server that advertises that path with Intent support."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.other-paths.same-rules",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "other-paths",
+   "text": "The server applies the same processing order, ceilings, presentation, recording and confirmation rules.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An envelope submitted on another creation path is processed, bounded, presented, recorded and confirmed as on the authorization-code path."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.envelope.closed-members",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "envelope",
+   "text": "Both objects are closed: the authorization server MUST refuse, with `invalid_request`, a member that neither this document nor a profile it implements defines.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An envelope or Intent carrying a member that neither this document nor an implemented profile defines is refused with invalid_request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.envelope.size-bounds",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "envelope",
+   "text": "It bounds the sizes of the envelope, the Intent, and their arrays, and refuses a submission that exceeds them with `invalid_request`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A submission whose envelope, Intent or arrays exceed the server's size bounds is refused with invalid_request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.envelope.evidence-refused",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "envelope",
+   "text": "The authorization server MUST refuse a presented evidence entry whose type it does not support, or that fails its type's verification, with the `invalid_mission_intent_evidence` error code ({{iana}}); an authorization server that supports no evidence type refuses every presented entry.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A presented evidence entry of an unsupported type, or one that fails its type's verification, is refused with invalid_mission_intent_evidence; a server supporting no evidence type refuses any presented entry."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.processing.earliest-step",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "processing",
+   "text": "After the checks its base makes on the Mission request, the authorization server processes the Intent in this order, and MUST refuse a request that fails more than one check with the error of the earliest failing step:",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request failing several Intent checks receives the error of the earliest failing step: envelope shape, member validation, ceiling, then evidence."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.processing.envelope-shape",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "processing",
+   "text": "parse the Submission envelope, rejecting input that is not I-JSON or that has duplicate member names ({{intent-hash}}), and enforce the closed members and the size bounds, and check that each evidence entry is an object with a `type` member (`invalid_request`);",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An envelope that is not I-JSON, has duplicate member names, carries an undefined member, exceeds a size bound, or has an evidence entry that is not an object with type is refused with invalid_request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.processing.member-validation",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "processing",
+   "text": "validate the Intent's members, including a well-formed `goal_lang` and an `expires_at` that is well-formed and not past (`invalid_request`);",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An envelope without intent, or an Intent missing goal, target_resources or expires_at, with a member of the wrong form, a malformed goal_lang, or an expires_at that is malformed or past, is refused with invalid_request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.resources",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "Each requested entry, each candidate entry a derivation mapping yields, and each entry of the Approved Authority, MUST name only resources among the Intent's `target_resources`, compared by exact string equality.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every requested, candidate and approved entry names, through locations and type-defined resource members, only resources byte-equal to a value of target_resources."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.resource-refusal",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "The authorization server refuses a request with a requested entry that names any other resource, or that names no resource and so cannot be bounded, with `invalid_request`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request with a requested entry naming a resource outside target_resources, or naming no resource, is refused with invalid_request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.candidate-omitted",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "It omits a candidate entry that fails this way, and treats a request whose candidates all fail as one whose mapping yields none.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "derivation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A derived candidate outside target_resources is never presented or approved; when every candidate fails, the request is refused as one whose mapping yields none."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.lifetime",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "The Mission's expiry MUST NOT be later than the Intent's `expires_at`, in addition to any bound its base sets.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The Mission's expires_at and mission_expires_at are no later than the Intent's expires_at."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.late-approval",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "An approval decision made at or after `expires_at` creates no Mission, and the authorization server refuses it with `access_denied` ({{Section 4.1.2.1 of RFC6749}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An approval decided at or after the Intent's expires_at returns access_denied and no Mission or code exists."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.audience",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "The authorization server MUST NOT issue a resource token for an Intent-bound Mission, at code redemption, refresh, or Token Exchange, wherever its base issues a resource token, unless each of its audiences is among the recorded `target_resources` or is a recipient that an entry of the Approved Authority names.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "No resource token under an Intent-bound Mission, on any path, carries an audience that is neither in target_resources nor a recipient a member of an approved entry names."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.audience-refusal",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "The authorization server refuses a request that fails this bound with `invalid_target` ({{Section 2 of RFC8707}}, {{Section 2.2.2 of RFC8693}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A token request naming an audience outside the Intent's audience bound is refused with invalid_target."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.audience-at-code",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "at code redemption, with the audience checks its base makes before issuance gating, so a refusal leaves the code usable and the Mission unchanged;",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "After an out-of-bound audience is refused at code redemption, the Mission stays active and the same code redeems for an in-bound audience."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.audience-at-refresh",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "at refresh, after it authenticates the client and confirms the refresh token's lineage, and before issuance gating, so a refusal leaves the Mission unchanged;",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "An out-of-bound audience at refresh is refused with invalid_target after client and lineage checks, and the Mission's state is unchanged."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.audience-at-exchange",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "at Token Exchange, in its base's subset step, the last of the ordered exchange checks, before the subset rule's own conditions, so an exchange under an ended Mission is refused by issuance gating first.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An exchange under an ended Mission naming an out-of-bound audience gets invalid_request with mission_error; under an active Mission it gets invalid_target."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.ceiling.both-failures",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "ceiling",
+   "text": "A request that fails both the audience bound and the subset rule is refused with `invalid_target`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request outside both the audience bound and the subset rule is refused with invalid_target, not invalid_authorization_details."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.approval.presents-ceiling",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "approval",
+   "text": "presents the Intent's `target_resources` with the authority, so the resource owner sees the ceiling the Intent sets ({{ceiling}});",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The approval presentation shows target_resources together with the authority."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.approval.inert-goal",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "approval",
+   "text": "presents the Intent's `goal`, and its `task_bounds` when present, beside the authority, as text the client supplied: rendered as inert text, never interpreted as markup, visually distinct from the authority, attributed to the client, and never presented as a bound that a party enforces;",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "goal and task_bounds appear beside the authority as inert, client-attributed text, distinct from the authority and never shown as an enforced bound."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.approval.unicode",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "approval",
+   "text": "SHOULD mitigate Unicode direction-override and confusable-character presentation in that text; and",
+   "role": "AS",
+   "strength": "SHOULD",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Direction-override and confusable characters in goal and task_bounds are neutralized or flagged in the presentation."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.record.intent-recorded",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "record",
+   "text": "`intent`: : The approved Mission Intent: the Submission envelope's `intent` member, exactly as submitted.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The Mission Record's intent equals the submitted envelope's intent member."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.record.hash-matches",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "record",
+   "text": "A recorded value MUST equal the implied value.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A recorded intent_hash equals the anchor computed over the recorded intent."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.record.retention",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "record",
+   "text": "The authorization server keeps it unchanged for as long as it keeps the Mission Record: at least until the Mission ends, and then for a period after the ending that the deployment documents.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The recorded intent is readable, unchanged, by an authorized caller while the Mission is active and after it ends for the documented period."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.record.verification",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "record",
+   "text": "A caller it authorizes to read `intent` ({{disclosure}}) verifies the decision by recomputing `intent_hash` over it and comparing the result with an `intent_hash` it obtained from the authorization server, such as the client's `mission_intent_hash` ({{confirming}}).",
+   "role": "verifier",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The anchor an authorized reader recomputes over the recorded intent equals the intent_hash the authorization server issued for the Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.intent-hash.construction",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "intent-hash",
+   "text": "`intent_hash` is the anchor that OAuth 2.0 Mission Anchors defines {{I-D.draft-mcguinness-oauth-mission-anchors}}, with `typ` `mission-intent`, `iss` the Mission's issuer identifier, and `value` the recorded `intent`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "intent_hash is the sha-256 anchor over the JCS envelope with typ mission-intent, the issuer, and the recorded intent."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "Independent test fixture, not the reference AS (#2095): the profile run checks the first response's value against the anchor computed over the submitted Intent; an Intent whose members need JCS reordering or escaping is not exercised."
+  },
+  {
+   "id": "intent.intent-hash.reject-non-ijson",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "intent-hash",
+   "text": "The authorization server MUST reject a Submission envelope that is not I-JSON, or that has duplicate member names, rather than adapt it, so that what it records can be committed.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Submission envelope that is not I-JSON or has duplicate member names is refused, never normalized and recorded."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.confirming.client-recomputes",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "confirming",
+   "text": "The client computes the intent anchor over the Intent it submitted, with the authorization server's issuer identifier ({{intent-hash}}), and compares.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The client recomputes the anchor over its submitted Intent and compares it with mission_intent_hash."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.confirming.no-use",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "confirming",
+   "text": "A client that submitted an Intent and receives a token response without `mission_intent_hash`, or with a different value, MUST NOT use the issued tokens for the work",
+   "role": "client",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client whose first token response lacks mission_intent_hash, or carries a different value, makes no request for the work with the issued tokens."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.confirming.end-mission",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "confirming",
+   "text": "SHOULD end the Mission by revoking its refresh token {{RFC7009}}.",
+   "role": "client",
+   "strength": "SHOULD",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "On a missing or mismatched mission_intent_hash the client revokes the refresh token, ending the Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.disclosure.no-claim",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "disclosure",
+   "text": "No fact this document records is carried in the `mission` claim of a JWT access token",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "A JWT access token's mission claim carries no intent, intent_hash or submission_evidence."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.metadata.flag",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "metadata",
+   "text": "`mission_intent_supported`: : A boolean. `true` declares that the authorization server implements this document.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An authorization server implementing Intent advertises mission_intent_supported true."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "intent.metadata.client-advertised",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "metadata",
+   "text": "A client sends `mission_intent` only to an authorization server that advertises it, and still confirms each Mission ({{confirming}}).",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client omits mission_intent toward a server that does not advertise mission_intent_supported, and confirms each Mission where it sends one."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
    "id": "approval-ceremony.confirming.first-response",
    "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
    "anchor": "confirming",
@@ -116545,6 +117371,1047 @@
     }
    ],
    "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "approval-ceremony.reading.approver-ends",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "reading",
+   "text": "The authorization server authorizes the Approver, as it does the resource owner, to end the Mission at the base's Mission Record endpoint.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The Approver's authorized DELETE at the Mission Record endpoint ends the Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.activation.verify",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "activation",
+   "text": "At activation the authorization server MUST verify that the standing approval still applies, the actor can activate it for this client and Subject, the selected entries and end conditions fit the disclosed class, and current policy permits the instance.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.standing-consent"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An activation whose standing approval no longer applies, whose actor cannot activate it for the client and Subject, whose entries or end conditions fall outside the disclosed class, or that current policy forbids creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.activation.approver-recorded",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "activation",
+   "text": "For an activated instance, `approver` and `approver_authentication` ({{record}}) record the Approver of the ceremony the instance relies on, the original ceremony or a fresh one, and that ceremony's achieved authentication.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.standing-consent"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An activated instance's approver and approver_authentication name the Approver and achieved authentication of the ceremony it relies on, never the activation actor."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.activation.auth-time",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "activation",
+   "text": "Activation MUST NOT advance the recorded `auth_time`.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.standing-consent"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An instance activated without a fresh ceremony records the original ceremony's auth_time."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.activation.evaluate",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "activation",
+   "text": "The authorization server MUST evaluate the requested strength, maximum age, account selection, and the high-risk floor ({{authentication}}) for this instance against that authentication.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.standing-consent"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An activation whose relied-on authentication misses the requested strength, the maximum age, the account selection or the high-risk floor does not create a Mission on that authentication."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.activation.fresh-or-refuse",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "activation",
+   "text": "Where any of them cannot be established, it MUST obtain a fresh ceremony or refuse the activation with `access_denied` ({{errors}}) before creating a Mission.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.standing-consent"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Where an activation's authentication or account selection cannot be established, the instance is created only after a fresh ceremony; otherwise the activation is refused with access_denied and no Mission exists."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.principals.subject-not-from-client",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "principals",
+   "text": "the authorization server MUST NOT take the Subject from unauthenticated client input",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Subject named only in unauthenticated client input is never the recorded Subject."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.principals.approver-authorized",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "principals",
+   "text": "MUST authorize the Approver to approve for that Subject under its policy.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An Approver not authorized for the Subject cannot create a Mission for it; the approval is refused with access_denied."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.principals.injective-mapping",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "principals",
+   "text": "the authorization server MUST map the external principal to a `sub` of its own under an injective mapping, so that no two external Subjects share one `sub`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Two distinct external Subjects never receive the same local sub."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.principals.one-approver",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "principals",
+   "text": "A Mission has exactly one accountable Approver.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission Record names exactly one approver."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.from-surface",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "The authorization server MUST establish the Approver's identity and achieved authentication from the authenticated surface that resolved the approval, never from client input.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The recorded approver and approver_authentication match the authentication at the approval surface, whatever the client sends."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.floor-published",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "A deployment MUST publish a statement of the minimum approval-authentication strength it enforces for a Mission whose Approved Authority carries high-risk authority, and the deployment scope it applies to.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The deployment publishes its minimum approval-authentication strength for high-risk authority and the scope it applies to."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.floor-enforced",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "An approval of such a Mission whose authentication does not meet the floor creates no Mission.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An approval of high-risk authority below the published floor is refused with access_denied and creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.requested-binds",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "an approval under this document that does not meet a requested strength creates no Mission.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An approval whose authentication misses the requested acr_values or max_age is refused with access_denied and creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.floor-and-request",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "An approval MUST meet both the floor and any requested strength, and a weaker or absent request never relaxes the floor.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request asking for less than the floor, or for nothing, still gets an approval at or above the floor or a refusal."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.openid-refused",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "When the Approver is not the Subject, the authorization server MUST refuse such a request with `invalid_scope`",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request with openid in scope where the Approver is not the Subject gets invalid_scope."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.no-subject-session",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "MUST NOT issue an ID Token, serve UserInfo, or establish a session for the Subject as a result of the Approver's authentication.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "An approval by another party yields no ID Token, UserInfo response or session for the Subject."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.authentication.claims-describe-subject",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "authentication",
+   "text": "when the Approver is not the Subject, the authorization server MUST NOT put the Approver's authentication in them.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "When the Approver is not the Subject, acr, amr and auth_time on a Mission-bound token never carry the Approver's authentication."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.sources.from-trusted-state",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "sources",
+   "text": "The authorization server MUST establish the source from trusted configuration or authenticated governance state, never from client input, and then:",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The recorded authority_source follows trusted configuration or governance state, whatever the client sends."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.sources.approver-may-activate",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "sources",
+   "text": "MUST verify that the Approver is authorized under its policy to activate that source; and",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An Approver not authorized to activate the source cannot create a Mission under it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.sources.authority-within",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "sources",
+   "text": "MUST verify that the Approved Authority lies within the source's authority, and for `organizational`, within the governed policy.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An approval whose authority exceeds the source, or the governed policy for organizational, is refused with access_denied."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.sources.refuse-unestablished",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "sources",
+   "text": "The authorization server MUST refuse the approval when either check cannot be established",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "When either source check cannot be established, the approval is refused with access_denied and no Mission exists."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.sources.unknown-source",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "sources",
+   "text": "MUST NOT approve a Mission whose source it does not recognize.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An approval under an unrecognized source creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.sources.subject-follows",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "sources",
+   "text": "A `service_owned` or `organizational` Mission MUST have the workload or organizational principal as its Subject",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A service_owned or organizational Mission records the workload or organizational principal as its subject."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.sources.no-human-subject",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "sources",
+   "text": "MUST NOT name a human in its place.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A service_owned or organizational Mission never records a person as its subject."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.presentation.client-identity",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "presentation",
+   "text": "MUST identify the client from client identity information the authorization server trusts, such as its own registration of the client; display text the client supplies does not by itself identify it;",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The approval presentation names the client from the server's trusted client information, not from client-supplied display text alone."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.presentation.subject",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "presentation",
+   "text": "MUST identify the Subject when the Approver is not the Subject;",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An approval for another principal shows that Subject."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.presentation.source",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "presentation",
+   "text": "MUST identify the authority source and, for `organizational`, the governed policy;",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The approval presentation shows the authority source and, for organizational, the governed policy."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.presentation.narrowing",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "presentation",
+   "text": "MUST distinguish the entries the client requested from any narrowing the authorization server applied;",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The approval presentation shows which entries the client requested and which narrowing the server applied."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.presentation.expiry",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "presentation",
+   "text": "shows the Mission's expiry, and the client's requested ceiling, however the client requested it, when the expiry is earlier; and",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The approval presentation shows the Mission's expiry, and the requested ceiling when the expiry is earlier."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.presentation.no-false-bound",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "presentation",
+   "text": "A presentation MUST NOT show a bound as enforced when no party enforces it.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "No bound appears in the approval presentation as enforced unless a party enforces it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.changes.recompute",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "changes",
+   "text": "the authorization server MUST recompute the affected values",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A change to a presented fact between presentation and decision yields recomputed values before any Mission is created."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.changes.consent-to-change",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "changes",
+   "text": "MUST NOT create the Mission without the Approver's consent to the changed context.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A decision made on a presentation whose facts changed creates no Mission until the Approver consents to the changed context."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.changes.consented-subject",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "changes",
+   "text": "The Mission records the Subject the Approver consented to.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The recorded subject is the one the Approver consented to."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.leg.pkce",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "leg",
+   "text": "The authorization server MUST bind it to the requesting client with PKCE {{RFC7636}} using the `S256` method.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission authorization code redeems only with the S256 code verifier of the request that obtained it."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent test fixture, not the reference AS (#2095): the profile run redeems with a wrong verifier and gets invalid_grant; a request using another code challenge method, or none, is not exercised."
+  },
+  {
+   "id": "approval-ceremony.leg.iss",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "leg",
+   "text": "The authorization server SHOULD return the `iss` authorization response parameter {{RFC9207}} so the client can detect a mix-up on the approval's redirect.",
+   "role": "AS",
+   "strength": "SHOULD",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The approval's authorization response carries iss."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.leg.codeless-binding",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "leg",
+   "text": "A creation path without an authorization code MUST bind its grant to the requesting client and specify how the client proves that binding at redemption.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A creation path without a code binds its grant to the requesting client and documents the client's proof at redemption."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.record.approver",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "record",
+   "text": "`approver`: : REQUIRED. An object with `iss` and `sub`: the Approver. It equals `subject` for self-approval.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission Record carries approver as an iss and sub pair, equal to subject for self-approval."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.record.subject",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "record",
+   "text": "`subject`: : REQUIRED. An object with `iss` and `sub`: the Subject's home issuer and identifier.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission Record carries subject as the Subject's home iss and sub; for a local Subject sub equals the base's sub."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.record.authority-source",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "record",
+   "text": "`authority_source`: : REQUIRED. An object: `type`: : REQUIRED. A string: `user_delegated`, `service_owned`, or `organizational`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission Record carries authority_source with a type, and with policy exactly when the type is organizational."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.record.approver-authentication",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "record",
+   "text": "`approver_authentication`: : REQUIRED. An object: the Approver's achieved authentication at the approval.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission Record carries approver_authentication with acr and auth_time, and amr where recorded."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.record.unknown-source-opaque",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "record",
+   "text": "A consumer preserves an `authority_source.type` value it does not recognize as opaque provenance, and refuses only an operation that itself requires that source's semantics.",
+   "role": "verifier",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "ignore",
+   "observation": {
+    "normative": "A consumer reading an unrecognized authority_source.type keeps it and refuses only an operation needing that source's meaning."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.confirming.client-compares",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "confirming",
+   "text": "A client that began the request for a known account compares the returned pair with the pair it holds for that account at this authorization server, as principals ({{terminology}}).",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client that began for a known account compares mission_subject with that account's pair at this authorization server."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.confirming.no-attach",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "confirming",
+   "text": "On a mismatch, or when `mission_subject` is missing, it MUST NOT attach the Mission to the account or use its tokens for the work",
+   "role": "client",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "On a missing or mismatched mission_subject the client neither attaches the Mission to the account nor uses its tokens for the work."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.confirming.end-mission",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "confirming",
+   "text": "SHOULD end the Mission as its base provides.",
+   "role": "client",
+   "strength": "SHOULD",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "On a missing or mismatched mission_subject the client ends the Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.confirming.chosen-subject",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "confirming",
+   "text": "A client whose flow lets the Approver choose the Subject during approval attaches the Mission to the returned pair, never to a Subject it infers from the Approver's session or from a token it treats as opaque.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Where the Approver chose the Subject, the client attaches the Mission to the mission_subject pair it received."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.disclosure.no-claim",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "disclosure",
+   "text": "No fact this document records is carried in the `mission` claim of a JWT access token.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "A JWT access token's mission claim carries no approver, subject, authority_source or approver_authentication."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.errors.no-mission",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "errors",
+   "text": "No refused approval creates a Mission or a grant that starts its lineage.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "After any refusal in the approval refusals table, no Mission exists and no code or grant that starts a lineage is issued."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "approval-ceremony.metadata.flag",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "metadata",
+   "text": "`mission_approval_ceremony_supported`: : A boolean. `true` declares that the authorization server implements this document.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An authorization server implementing the Approval Ceremony advertises mission_approval_ceremony_supported true."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
   },
   {
    "id": "anchors.anchors.envelope",
@@ -116575,6 +118442,111 @@
    "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
   },
   {
+   "id": "anchors.anchors.typ-collision-resistant",
+   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "anchor": "anchors",
+   "text": "A specification that commits an object defines its `typ` value, which MUST be a collision-resistant name, for example a short name prefixed within a namespace the defining specification controls, following the Collision-Resistant Name guidance of {{Section 2 of RFC7519}}.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every anchor typ value a specification defines is collision-resistant: listed under the mission- namespace or in a namespace that specification controls."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "anchors.algorithm.reject-non-ijson",
+   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "anchor": "algorithm",
+   "text": "The party computing or verifying an anchor MUST reject input that is not I-JSON rather than adapt it",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Input that is not I-JSON yields no anchor and fails verification; it is never adapted first."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "anchors.algorithm.duplicate-members",
+   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "anchor": "algorithm",
+   "text": "MUST parse received JSON with a parser that rejects duplicate member names.",
+   "role": "verifier",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Received JSON with duplicate member names yields no anchor and fails verification."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "anchors.algorithm.unknown-prefix",
+   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "anchor": "algorithm",
+   "text": "A verifier MUST reject an anchor whose prefix it does not recognize, so a later algorithm cannot be used to downgrade.",
+   "role": "verifier",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An anchor with an unrecognized algorithm prefix fails verification."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "anchors.canonicalization.array-order",
+   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "anchor": "canonicalization",
+   "text": "The authorization server presents each committed array in its recorded order wherever it emits it.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every emitted copy of a committed array keeps its recorded order, so the anchor recomputed over it matches."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
    "id": "commitments.authority-commitment.approved-array",
    "spec": "draft-mcguinness-oauth-mission-commitments.md",
    "anchor": "authority-commitment",
@@ -116589,6 +118561,370 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "Only the approved array contributes to the authority commitment."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.construction.reject-non-ijson",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "construction",
+   "text": "An authorization server that implements this document MUST refuse `authorization_details` that is not I-JSON {{RFC7493}}, or that has duplicate member names, with `invalid_authorization_details` ({{RFC9396}}), so that what it records can be committed.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "authorization_details that is not I-JSON or has duplicate member names is refused with invalid_authorization_details."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.authority-commitment.hash-matches",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "authority-commitment",
+   "text": "A recorded value MUST equal the implied value.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A recorded authority_hash equals the anchor computed over the recorded Approved Authority."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.authority-commitment.resolve-from-record",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "authority-commitment",
+   "text": "An authorization server that emits or verifies a Mission's `authority_hash` MUST resolve it, recorded or implied, from the Mission's recorded Approved Authority: never from the subset a token carries, a projection it serves, or authority narrowed after approval.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The authority_hash the server emits for a Mission is the same for every token of that Mission, however narrowed, and equals the anchor over the recorded Approved Authority."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.authority-commitment.every-mission",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "authority-commitment",
+   "text": "This document applies to every Mission that an authorization server implementing it creates: each records `approval_event_id` ({{approval-event}}) and may record `authority_hash`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission an implementing server creates carries approval_event_id."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.authority-commitment.not-identifier",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "authority-commitment",
+   "text": "so a party MUST NOT use it as a Mission Identifier or as a replay or idempotency key.",
+   "role": "verifier",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Two Missions approving identical authority stay distinct for every party that holds their authority_hash."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.entry-commitment.construction",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "entry-commitment",
+   "text": "The entry commitment is the anchor with `typ` `mission-authority-entry`, `iss` the Mission's issuer, and `value` one entry of the Approved Authority exactly as recorded.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An entry commitment is the sha-256 anchor over the JCS envelope with typ mission-authority-entry, the issuer, and the recorded entry."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.entry-commitment.bind-mission",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "entry-commitment",
+   "text": "a protocol that uses the entry commitment to select or cite an entry MUST also bind the Mission's issuer and Mission Identifier, directly or through an integrity-protected object that carries them.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A protocol that selects or cites an entry by its commitment also carries, or integrity-protects, the Mission's issuer and identifier."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.approval-event.required",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "approval-event",
+   "text": "`approval_event_id`: : REQUIRED. A string, unique among the authorization server's Missions: the identifier of the approval event that created this Mission.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission carries an approval_event_id that no other Mission at the server carries."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.approval-event.idempotency",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "approval-event",
+   "text": "It is the approval's idempotency key: the authorization server recognizes a retried or duplicate delivery of one approval decision, such as a replayed callback or a double-submitted consent form, by it, and answers as its base requires, with the outcome of the first decision and never a second Mission or a second grant that starts its lineage ({{I-D.draft-mcguinness-oauth-mission-base}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "replay",
+   "observation": {
+    "normative": "A repeated delivery of one approval decision receives the first outcome, and no second Mission or code exists."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Independent test fixture, not the reference AS (#2095): the profile run submits one approval decision twice and gets the same response; a replay after the code is redeemed, and a second Mission count, are not exercised."
+  },
+  {
+   "id": "commitments.approval-event.allocate-self",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "approval-event",
+   "text": "MUST allocate `approval_event_id` itself",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "approval_event_id is a value the authorization server allocates."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.approval-event.not-client-derived",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "approval-event",
+   "text": "MUST NOT derive it from a value a client supplies or can reuse;",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "replay",
+   "observation": {
+    "normative": "Two approvals from requests carrying the same client-supplied values receive different approval_event_id values."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.approval-event.bind-interaction",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "approval-event",
+   "text": "MUST allocate it before the decision commits and bind it to the approval interaction, never to a `request_uri` or another value the client supplies; and",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "replay",
+   "observation": {
+    "normative": "A decision is recognized as a duplicate by its approval interaction, not by a request_uri or other client-supplied value."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.approval-event.late-decision",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "approval-event",
+   "text": "MUST NOT create a Mission from a decision delivered after the interaction's lifetime, and retains the identifier for at least that lifetime.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A decision delivered after its interaction's lifetime creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.disclosure.not-on-tokens",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "disclosure",
+   "text": "An issuer MUST NOT put a commitment this document defines in an access token or in a token or grant that carries the Mission to another issuer.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "No access token, carrying token or direct grant contains authority_hash, an entry commitment or approval_event_id."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.confirming.read",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "confirming",
+   "text": "It reads the Mission's `approval_event_id`, where the authorization server authorizes it to, from the Mission Record endpoint's `GET` response or from an introspection response for a token issued under the Mission ({{disclosure}}).",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client relying on the commitments reads approval_event_id for its Mission from an authorized GET or introspection response."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.confirming.no-reliance",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "confirming",
+   "text": "A client that cannot read it does not rely on this document's facts for that Mission",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client that cannot read approval_event_id for a Mission does not rely on its commitments."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "commitments.metadata.flag",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "metadata",
+   "text": "`mission_commitments_supported`: : A boolean. `true` declares that the authorization server implements this document.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An authorization server implementing Commitments advertises mission_commitments_supported true."
    },
    "level": "endpoint",
    "coverage": "todo",
@@ -116621,7 +118957,372 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. The fixture checks only the advertisement: the member is present on the profile server and absent on the others. The refusal of a profile Mission request without mission_intent (fixture authority.ts) is never exercised, so the MUST NOT advertise otherwise is not witnessed. Full service coverage remains open."
+  },
+  {
+   "id": "binding-profile.choices.intent-carried",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "A Mission request under this profile MUST carry `mission_intent` ({{I-D.draft-mcguinness-oauth-mission-intent}})",
+   "role": "client",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission request a profile client sends carries mission_intent."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.intent-required",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "the authorization server MUST refuse one that does not with `invalid_request`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission request without mission_intent at a profile server is refused with invalid_request and creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.governed-client",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "An authorization server that registers a client as Mission-governed MUST refuse, with `invalid_request`, an authorization request from it that carries `authorization_details` without `mission_intent` or without `mission_expires_in`",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission-governed client's request carrying authorization_details without mission_intent or without mission_expires_in is refused with invalid_request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.records-facts",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "The Mission Record carries the facts of Mission Intent (`intent`, `intent_hash`), of Mission Approval Ceremony (`approver`, `subject`, `authority_source`, `approver_authentication`), and of Mission Commitments (`authority_hash`, `approval_event_id`).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Mission Record at a profile server carries intent, approver, subject, authority_source, approver_authentication and approval_event_id, and the intent and authority anchors recorded or implied."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.intent-presented",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "The Intent's `goal`, `task_bounds`, and `target_resources` are among the facts the Approval Ceremony presents, so a change to any of them before the decision requires the Approver's consent to the changed context.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A change to goal, task_bounds or target_resources between presentation and decision creates no Mission without the Approver's consent to it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.high-risk-intent",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "The Approval Ceremony's approval-authentication floor therefore applies when either the Approved Authority or the Mission Intent carries high-risk authority.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An approval of a Mission whose Intent marks the work high-risk, below the floor, creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.first-response",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "The response that first issues tokens under a Mission carries `mission_intent_hash` and `mission_subject`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The first token response under each Mission carries both mission_intent_hash and mission_subject."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent test fixture, not the reference AS (#2095): the profile run asserts both members and their values on the first response of each Mission; the deferred, device and other creation paths are not exercised."
+  },
+  {
+   "id": "binding-profile.choices.account-branch",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "For the account, it either compares `mission_subject` with the account it expects, or, where its flow lets the Approver choose the Subject during approval, attaches the Mission to the returned pair",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client verifies mission_subject against an expected account, or, where the Approver chose the Subject, attaches the Mission to the returned pair."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.no-attach",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "A client MUST NOT attach the Mission to an account or use its tokens for the work when either confirmation is absent, when it cannot obtain the Intent it expects, or when a returned value differs from the value it expects.",
+   "role": "client",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "On an absent confirmation, an unobtainable expected Intent, or a mismatch with an expected value, the client neither attaches the Mission nor uses its tokens for the work."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.other-submitter",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "A creation path on which a different party submits the request binds the request to the receiving client and defines how that client obtains, through an authenticated channel, the Intent it expects and any account it expects.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A path on which another party submits the request binds it to the receiving client and documents how that client obtains the expected Intent and account over an authenticated channel."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.activation-intent",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "Under this profile the disclosed class includes the Intent, so the activation check that the instance fits the class also covers its exact Intent.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.standing-consent"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An activation whose exact Intent falls outside the standing approval's disclosed class creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.choices.withhold-flag",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "choices",
+   "text": "An authorization server that offers a creation path that does not apply this profile's choices, such as a template, device, or deferred path that carries no Intent, does not apply this profile to every Mission, so it does not advertise `mission_binding_profile_supported` ({{conformance}}), even when its authorization-code path conforms.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A server offering any creation path that does not apply the profile's choices does not advertise mission_binding_profile_supported."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.conformance.layer-flags",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "conformance",
+   "text": "It also advertises each composed document's own member: `mission_supported`, `mission_intent_supported`, `mission_approval_ceremony_supported`, and `mission_commitments_supported`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A profile server's metadata carries mission_supported, mission_intent_supported, mission_approval_ceremony_supported and mission_commitments_supported, each true."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "Independent test fixture, not the reference AS (#2095): the profile run asserts mission_supported and the profile member; the three layer members are served but not asserted."
+  },
+  {
+   "id": "binding-profile.conformance.client-relies",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "conformance",
+   "text": "A client relies on this profile's promises only at an authorization server that advertises `mission_binding_profile_supported`",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client does not rely on the profile's choices at a server that does not advertise mission_binding_profile_supported."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.conformance.record-endpoint",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "conformance",
+   "text": "A conforming authorization server offers one operation that reads, and one that revokes, a Mission by its identifier: the base's Mission Record endpoint.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A profile server's Mission Record endpoint reads a Mission by its identifier with GET and ends it with DELETE."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent test fixture, not the reference AS (#2095): the profile run reads a Mission with GET and ends it with DELETE at the record endpoint; the fixture's static reader credential stands in for an endpoint access token."
+  },
+  {
+   "id": "binding-profile.conformance.rs-declares",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "conformance",
+   "text": "A resource server declares Mission-governed operations with `mission_required` in its protected resource metadata {{RFC9728}}, as the base defines.",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission-governed resource server's protected resource metadata carries mission_required true."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "Independent test fixture, not the reference AS (#2095): the profile run asserts mission_required true in the resource server's metadata; per-operation declaration is not exercised."
   },
   {
    "id": "derivation.mapping.trusted-mapping",
@@ -116638,6 +119339,216 @@
    "assertion": "refusal",
    "observation": {
     "normative": "Unverified request inputs cannot supply mapping keys."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.proposal.refuse-unsupported",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "proposal",
+   "text": "The authorization server refuses a proposal with an entry of a type it does not support, or one that fails its type's definition, with `invalid_authorization_details` ({{Section 5 of RFC9396}}), and never repairs a proposal by omitting an entry.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A proposal with an unsupported or invalid entry is refused with invalid_authorization_details and never approved without that entry."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.proposal.recorded",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "proposal",
+   "text": "`proposed_authority`: : REQUIRED when a proposal was submitted, absent otherwise. An array: the submitted `authorization_details`, exactly as submitted.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission created from a proposal records proposed_authority equal to the submitted authorization_details; one created without a proposal records none."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.proposal.hash-matches",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "proposal",
+   "text": "A recorded value MUST equal the implied value.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A recorded proposal_hash equals the anchor computed over the recorded proposed_authority."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.mapping.no-free-text",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "mapping",
+   "text": "A mapping MUST NOT select authority from an instruction, goal, free-text task bounds or stated purpose.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "derivation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Changing only an instruction, goal, free-text task bounds or stated purpose never changes the derived candidates."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.mapping.lookup",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "mapping",
+   "text": "The mapping is a lookup, not synthesis: no input grants authority by itself, and a key yields only the entries the mapping lists for it.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "derivation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The derived candidates are exactly the entries the mapping lists for the matched keys."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.mapping.no-match-refused",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "mapping",
+   "text": "It refuses, with `access_denied` ({{Section 4.1.2.1 of RFC6749}}), a request whose inputs match no mapping, or whose candidates policy narrows to nothing.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "derivation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request without authorization_details whose inputs match no mapping, or whose candidates policy removes, is refused with access_denied."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.presentation.concrete",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "presentation",
+   "text": "It never presents the inputs of a derivation mapping, or a proposal it will narrow, in their place.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The approval presentation shows the concrete entries to be granted, not mapping inputs or a proposal to be narrowed."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.presentation.re-present",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "presentation",
+   "text": "a change to the candidates before the decision requires presenting them again.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A decision on candidates that changed after presentation creates no Mission until the changed candidates are presented."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.disclosure.no-claim",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "disclosure",
+   "text": "No fact this document records is carried in the `mission` claim of a JWT access token.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "A JWT access token's mission claim carries no proposed_authority, proposal_hash or policy_version."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "derivation.metadata.client-advertised",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "metadata",
+   "text": "A client sends a Mission request without `authorization_details` only to an authorization server that advertises this member, since one that does not refuses it ({{I-D.draft-mcguinness-oauth-mission-base}}).",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client omits authorization_details from a Mission request only toward a server advertising mission_derivation_supported."
    },
    "level": "endpoint",
    "coverage": "todo",
