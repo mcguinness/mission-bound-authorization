@@ -1,18 +1,8 @@
 /**
  * @spec mission#issuance-gating, status#legal-transitions (#914) — the
- * non-consuming refresh pre-check. oidc-provider consumes the presented
- * refresh token and saves the rotated one before the save-time Mission gate
- * runs, so a rotating refresh refused there spends the lineage: after a
- * `resume`, the client's token is reuse and the grant is revoked. The
- * pre-check in `rotateRefreshToken` runs the same gate, without counting,
- * before consumption.
- *
- * Each test drives the full assembly over HTTP: suspend (or an exhausted
- * cap), a refused refresh that saves no refresh token, then the SAME token
- * succeeding once the cause is gone, and an actual replay still refused by
- * oidc-provider's reuse detection. The last test documents the residual: a
- * suspension landing between the pre-check and the save-time gate is still
- * refused by that gate, after rotation (#250).
+ * Exercise both orders of a refresh racing suspension over HTTP. A
+ * staged successor cannot spend the current token on refusal. A
+ * committed rotation preserves normal reuse detection after resume.
  *
  * The `mission_error` describes pair endpoint refusals with unit checks of the
  * shared mapper (`gateErrorToMissionError`). The supersession case is an
@@ -338,30 +328,54 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     expect(derivations(m.missionId)).toBe(3);
   });
 
-  it("residual: a suspension landing between the pre-check and the save-time gate is still refused by that gate, after rotation (#250)", async () => {
+  it("suspension before the issuance gate preserves the presented refresh token", async () => {
     const m = await issue();
     pastSeventyPercent();
     const precheck = as.kernel.checkDerivation.bind(as.kernel);
-    vi.spyOn(as.kernel, "checkDerivation").mockImplementation((id: string) => {
+    const hook = vi.spyOn(as.kernel, "checkDerivation").mockImplementationOnce((id: string) => {
       const record = precheck(id);
       as.kernel.transition(id, "suspend"); // lands after the pre-check passed
       return record;
     });
     const raced = await countingRefreshSaves(() => refresh(m.refreshToken, m.keys));
-    vi.restoreAllMocks();
+    hook.mockRestore();
     // The authoritative save-time gate still refuses: no token is issued.
     expect(raced.result.status, JSON.stringify(raced.result.body)).toBe(400);
     expect(raced.result.body.error).toBe("mission_refused");
     expect(raced.result.body.access_token).toBeUndefined();
-    // But the refusal came after rotation: the lineage is spent, so after a
-    // resume the client's token is reuse. Only refusals detected before
-    // rotation consume nothing.
+    expect(raced.result.body.mission_refusal).toBe("suspended");
+    expect(raced.result.body.refresh_token).toBeUndefined();
+    // The provider emitted a save event, but the adapter only staged it.
     expect(raced.saved).toBe(1);
+    expect(derivations(m.missionId)).toBe(1);
     await lifecycle(m.missionId, "resume");
-    pastSeventyPercent();
     const after = await refresh(m.refreshToken, m.keys);
-    expect(after.status).toBe(400);
-    expect(after.body.error).toBe("invalid_grant");
+    expect(after.status, JSON.stringify(after.body)).toBe(200);
+    expect(after.body.refresh_token).not.toBe(m.refreshToken);
+    expect(derivations(m.missionId)).toBe(2);
+    expect((await refresh(m.refreshToken, m.keys)).body.error).toBe("invalid_grant");
+  });
+
+  it("suspension after the issuance gate preserves the rotated successor", async () => {
+    const m = await issue();
+    pastSeventyPercent();
+    const gate = as.kernel.gateDerivation.bind(as.kernel);
+    const hook = vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+      const record = gate(id);
+      as.kernel.transition(id, "suspend");
+      return record;
+    });
+    const won = await refresh(m.refreshToken, m.keys);
+    hook.mockRestore();
+    expect(won.status, JSON.stringify(won.body)).toBe(200);
+    expect(derivations(m.missionId)).toBe(2);
+    const current = won.body.refresh_token as string;
+    expect(current).toBeTruthy();
+    expect(current).not.toBe(m.refreshToken);
+    expect((await refresh(current, m.keys)).body.mission_refusal).toBe("suspended");
+    await lifecycle(m.missionId, "resume");
+    expect((await refresh(current, m.keys)).status).toBe(200);
+    expect(derivations(m.missionId)).toBe(3);
   });
 });
 

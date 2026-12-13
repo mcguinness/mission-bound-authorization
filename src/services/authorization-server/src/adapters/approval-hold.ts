@@ -38,6 +38,7 @@
  * In-process: the reference AS runs as one process (D663), and these holds
  * live in its memory, as the provider's codes and grants do.
  */
+import type { RefreshRotations } from "./refresh-rotation.js";
 import MemoryAdapter from "oidc-provider/lib/adapters/memory_adapter.js";
 import { type Adapter, type AdapterFactory, type AdapterPayload, errors } from "oidc-provider";
 import type Provider from "oidc-provider";
@@ -160,12 +161,14 @@ const NOT_PENDING = "the approval decision is no longer pending";
  * fence serializes on and whose grants it removes.
  */
 export function missionProviderAdapter(deps: {
+  rotations?: RefreshRotations;
   kernel: MissionKernel;
   holds: ApprovalHolds;
   provider: () => Provider;
 }): AdapterFactory {
   return (name: string) => {
     const inner = new MemoryAdapter(name);
+    if (name === "RefreshToken" && deps.rotations) return deps.rotations.wrap(inner);
     if (name === "AuthorizationCode") return fenceAuthorizationCodes(inner, deps);
     // @spec device-authorization#outcomes (#1202, D1181): a session the AS
     // ended stays ended whatever later writes its device code.

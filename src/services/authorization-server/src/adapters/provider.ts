@@ -26,6 +26,7 @@ import {
   serviceRenderKey,
 } from "./approval-render-revision.js";
 import { APPROVER_LOGIN_CALLBACK_PATH, ApproverLoginError, type ApproverLoginRelyingParty } from "./approver-login.js";
+import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
@@ -1318,6 +1319,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // approval decisions held until their authorization code is saved, and the
   // provider this build creates, which the code fence serializes on.
   const approvalHolds = new ApprovalHolds(kernel);
+  const rotations = new RefreshRotations();
   let built: Provider | undefined;
   // @spec expansion#creation-idempotency — idempotency is NOT optional wiring:
   // default the store over the kernel database (any instance over the same
@@ -1671,23 +1673,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
 
   /**
    * @spec mission#issuance-gating, status#legal-transitions (#914) — the
-   * NON-CONSUMING refresh pre-check. oidc-provider consumes the presented
-   * refresh token (lib/actions/grants/refresh_token.js 9.10.0 L137) and saves
-   * the rotated one (L168) before `at.save()` (L216) runs the Mission gate, so a
-   * refresh refused there has already spent the lineage: after a `resume`, the
-   * client's token is reuse and revokes the grant. This runs the same gate,
-   * without counting, inside `rotateRefreshToken`, before consumption.
-   *
-   * Non-consuming, not read-only: an expiry it discovers commits, as the gate's
-   * does. And it is a PARTIAL fix: a suspension, or another derivation, landing
-   * between this check and the save-time gate is still refused there, after
-   * rotation, so only refusals detected HERE consume nothing. That window is
-   * #250's cross-step atomic domain.
+   * Refuse known inactive state before any rotation work. If state or
+   * remaining capacity changes before issuance, the save-time gate
+   * refuses and the rotation adapter drops its provisional successor.
    */
   function preCheckRefreshMissionState(grantId: string | undefined): void {
     if (!grantId) return;
     const target = missionGateTarget(grantId);
     if (!target) return;
+    rotations.enable();
     try {
       missionGate(target, "precheck");
     } catch (e) {
@@ -2280,6 +2274,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // held approval commits when, and only when, its code is stored
     // (approval-hold.ts).
     adapter: missionProviderAdapter({
+      rotations,
       kernel,
       holds: approvalHolds,
       provider: () => {
@@ -2813,17 +2808,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ttlPercentagePassed(): number;
         };
       }).RefreshToken;
-      // @spec issuance-grant#effective-set-projection (#617 review 1) — the
-      // PRE-CONSUMPTION authority-source resolution, and the ONLY seam where a
-      // transient failure can refuse a refresh without spending the presented
-      // credential. oidc-provider's refresh_token grant awaits this hook
-      // (lib/actions/grants/refresh_token.js 9.10.0 L133-135) BEFORE
-      // refreshToken.consume() (L137) and long before the rar hook (L212) and
-      // at.save() -> extraTokenClaims (L216); a throw from either of those
-      // lands after the presented token is already consumed and a rotated one
-      // saved, which is exactly the "MUST NOT consume or rotate the presented
-      // refresh token" the profile forbids. Resolving here makes the 503 land
-      // at L135 instead, leaving the client's refresh token usable for a retry.
+      // Resolve the local approval or delegation family's authority
+      // source before attempting any rotation.
       probeAuthoritySource(rt?.grantId);
       // @spec mission#subset, mission#error-mapping (#1303) — a requested
       // authorization_details is validated and decided before consumption.
@@ -2832,8 +2818,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // set the access token will carry.
       if (decided) preCheckRefreshProjection(ctx, decided.issued);
       // @spec mission#issuance-gating (#914) — the Mission state, lineage,
-      // effective-set and cap refusals, before consumption too. Partial: see
-      // preCheckRefreshMissionState.
+      // effective-set and cap refusals, before staging the replacement.
       preCheckRefreshMissionState(rt?.grantId);
       // @spec mission#authority-proposal (#1531, D741): the governed-resource
       // refusal, decided before consumption over every audience the refresh
@@ -3121,7 +3106,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // a Mission this AS issues: every grant on the token route and the
   // transaction endpoint, a stored result served again included.
   provider.use(async (ctx, next) => {
-    await next();
+    await rotations.run(next, () => {
+      // A termination can destroy the family during the request drain.
+      // Give it precedence over a missing refresh row, then check again
+      // after the adapter finishes and before the response leaves.
+      fenceRelease(ctx);
+      if (refuseWhileUncertain(ctx)) return false;
+      const body = ctx.body as { access_token?: unknown; refresh_token?: unknown } | undefined;
+      return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
+    });
     fenceRelease(ctx);
     // @spec control-plane#rollback (#250 step 3): uncertainty that began while
     // this request was in flight (a write elsewhere, the request-path drain)

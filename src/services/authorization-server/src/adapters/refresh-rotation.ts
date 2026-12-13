@@ -1,0 +1,79 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { type Adapter, type AdapterPayload, errors } from "oidc-provider";
+
+type Rotation = {
+  enabled?: boolean;
+  presented?: string;
+  replacement?: { id: string; payload: AdapterPayload; until: number };
+};
+
+/**
+ * @spec status#mission-lifecycle-endpoint
+ * oidc-provider 9.10.0 calls consume and upsert before the access-token
+ * issuance gate. Keep both provisional for a rotating Mission refresh.
+ * The gate orders issuance with suspension. Only its winning response
+ * publishes the successor. The outermost release fence still checks for
+ * an intervening termination after the asynchronous adapter work.
+ *
+ * This adapter is for the reference provider's single-process MemoryAdapter.
+ * A shared store needs a transactional conditional rotation at that store.
+ */
+export class RefreshRotations {
+  private readonly request = new AsyncLocalStorage<Rotation>();
+  private readonly reserved = new Set<string>();
+  private inner?: Adapter;
+
+  enable(): void {
+    const rotation = this.request.getStore();
+    if (!rotation) throw new Error("Mission refresh outside the provider request");
+    rotation.enabled = true;
+  }
+
+  wrap(inner: Adapter): Adapter {
+    this.inner = inner;
+    return {
+      find: (id) => inner.find(id),
+      findByUid: (uid) => inner.findByUid(uid),
+      findByUserCode: (code) => inner.findByUserCode(code),
+      revokeByGrantId: (grant) => inner.revokeByGrantId(grant),
+      destroy: (id) => inner.destroy(id),
+      consume: async (id) => {
+        const rotation = this.request.getStore();
+        if (!rotation?.enabled) return inner.consume(id);
+        if (rotation.presented || this.reserved.has(id)) throw new errors.InvalidGrant("refresh already in progress");
+        this.reserved.add(id);
+        rotation.presented = id;
+        const current = await inner.find(id);
+        if (!current || current.consumed) throw new errors.InvalidGrant("refresh no longer current");
+      },
+      upsert: async (id, payload, seconds) => {
+        const rotation = this.request.getStore();
+        if (!rotation?.presented) return inner.upsert(id, payload, seconds);
+        if (rotation.replacement || rotation.presented === id) throw new errors.InvalidGrant("invalid rotation");
+        rotation.replacement = { id, payload, until: Date.now() + seconds * 1000 };
+      },
+    };
+  }
+
+  async run(next: () => Promise<unknown>, successful: () => boolean): Promise<void> {
+    const rotation: Rotation = {};
+    try {
+      await this.request.run(rotation, next);
+      const id = rotation.presented;
+      if (!id || !successful()) return;
+      const store = this.inner;
+      const replacement = rotation.replacement;
+      if (!store || !replacement) throw new errors.InvalidGrant("missing rotation");
+      const current = await store.find(id);
+      const ttl = Math.floor((replacement.until - Date.now()) / 1000);
+      if (!current || current.consumed || current.grantId !== replacement.payload.grantId || ttl < 1) {
+        throw new errors.InvalidGrant("refresh no longer current");
+      }
+      // MemoryAdapter mutates synchronously on each call. Do not yield
+      // between installing the new value and marking the previous one used.
+      await Promise.all([store.upsert(replacement.id, replacement.payload, ttl), store.consume(id)]);
+    } finally {
+      if (rotation.presented) this.reserved.delete(rotation.presented);
+    }
+  }
+}
