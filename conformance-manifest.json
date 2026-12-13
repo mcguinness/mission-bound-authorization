@@ -14890,6 +14890,27 @@
    "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
+   "id": "base.gating.replay-revocation",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "where the authorization server revokes the lineage on detecting replay of an authorization code ({{Section 4.1.2 of RFC6749}}) or presentation of a replaced refresh token, the Mission ends with reason `revoked` ({{lifecycle}}), and the replaying request is refused with `invalid_grant` and neither `mission_error` nor `mission_refusal`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Where the authorization server revokes a lineage on a replayed authorization code or replaced refresh token, the Mission ends `revoked` and the replaying request receives `invalid_grant` without `mission_error` or `mission_refusal`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Applies where the authorization server revokes the lineage on replay; the independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
+  },
+  {
    "id": "core.issuance-gating.profile-code-override",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "issuance-gating",
@@ -116292,7 +116313,7 @@
      "surface": "par"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. Partial: the fixture never advances the clock between approval and redemption, so a lifetime counted from approval is not distinguished from one counted from redemption."
   },
   {
    "id": "base.decision.decision-facts",
@@ -116326,9 +116347,9 @@
    "id": "base.mission-claim.jwt-reference",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "mission-claim",
-   "text": "A JWT access token {{RFC9068}} issued under a Mission MUST carry the `mission` claim and the `authorization_details` it grants, and its `exp` MUST NOT be later than the Mission's `expires_at`.",
+   "text": "A JWT access token {{RFC9068}} issued under a Mission MUST carry the `mission` claim and the `authorization_details` it grants",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
     "kind": "unconditional"
    },
@@ -116336,7 +116357,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "JWT reference, entries and expiration are bound to the decision."
+    "normative": "A JWT access token issued under a Mission carries the `mission` claim and the `authorization_details` it grants."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -116348,7 +116369,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. Partial: the cited test reads the Mission reference back through the resource server and never decodes the JWT to assert the `mission` claim or `authorization_details`. The `exp` bound is base.mission-claim.jwt-exp."
   },
   {
    "id": "base.mission-claim.opaque-reference",
@@ -116410,7 +116431,7 @@
    "id": "base.window.stop",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "window",
-   "text": "A party that learns of an ending MUST refuse further reliance immediately. No acceptance window extends the approved deadline.",
+   "text": "A resource server MUST refuse further reliance on a Mission as soon as it learns, from the authorization server, that the Mission has ended, even when the token has time left.",
    "role": "RS",
    "strength": "MUST",
    "applicability": {
@@ -116420,7 +116441,7 @@
    "surface": "resource-operation",
    "assertion": "refusal",
    "observation": {
-    "normative": "RS stops immediately on knowledge and always by the approved deadline."
+    "normative": "A resource server refuses further reliance as soon as it learns from the authorization server that the Mission has ended, even while the token is unexpired."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -116432,7 +116453,123 @@
      "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. Partial: a notice from the token's authorization server stops reliance under local validation and one from another issuer does not; learning through introspection or a Mission Record read is not exercised."
+  },
+  {
+   "id": "base.mission-claim.jwt-lifetime",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "mission-claim",
+   "text": "its lifetime (`exp` minus `iat`) MUST be shorter than the acceptance window ({{window}})",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A JWT access token issued under a Mission has a lifetime (`exp` minus `iat`) shorter than the acceptance window: under 300 seconds, or under a shorter window a specification selects."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.window.rs-deadline",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "A resource server MUST refuse an operation under a Mission at or after the earlier of the Mission's `expires_at` and the end of the acceptance window.",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server refuses every operation under a Mission from the earlier of its `expires_at` and the end of the acceptance window."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: refusal at the Mission's `expires_at` under local validation and introspection; refusal at the end of the window after a committed ending is not exercised."
+  },
+  {
+   "id": "base.window.rs-clock-tolerance",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "Local validation: it accepts a JWT access token until its `exp`, allowing a clock tolerance no greater than the window less the token's lifetime (`exp` minus `iat`).",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A locally validating resource server refuses a JWT access token after its `exp` plus at most the window less the token's lifetime."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.window.rs-reuse-age",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "It can reuse a response only while the response's age, counted from the authorization server's observation and including transit through intermediate caches, fits within the window; a cache hit never resets that age.",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server reuses an introspection response only while its age from the authorization server's observation, including caching, fits within the window."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.window.rs-fail-closed",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "A resource server that cannot establish the Mission's state within these bounds, because introspection is unavailable or because it cannot bound delay or clock error, MUST refuse the operation.",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server that cannot establish the Mission's state within the window's bounds refuses the operation."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: an unavailable introspection endpoint yields refusal; an unbounded clock or delay is not exercised."
   },
   {
    "id": "base.management.end-once",
@@ -116460,12 +116597,40 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. Partial: the repeated DELETE's HTTP 204 is not asserted; the test asserts that the recorded cause is unchanged."
+  },
+  {
+   "id": "base.management.operator-delete",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "The authorization server MUST accept a `DELETE` that carries client authentication ({{Section 2.3 of RFC6749}}) and no access token, so that an authorized operator can stop a Mission when token issuance is unavailable.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An authorized operator's client-authenticated `DELETE`, carrying no access token, ends the named Mission while token issuance is unavailable."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: an operator's HTTP Basic DELETE ends one Mission while the fixture mints no tokens, and the other Mission continues; mutual TLS and the operator authorization conditions are not exercised."
   },
   {
    "id": "base.token-response.no-downgrade",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "token-response",
+   "anchor": "extension-points",
    "text": "If that confirmation is absent or inconsistent, the client MUST NOT use the result for the work.",
    "role": "client",
    "strength": "MUST NOT",
@@ -116479,16 +116644,1770 @@
     "normative": "A client requiring an extension rejects missing or inconsistent confirmation."
    },
    "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "No test exercises a client refusing an absent or inconsistent confirmation; the previously cited profile test asserts only the server's confirmation members (#2095 review)."
+  },
+  {
+   "id": "base.requesting.details-required",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "requesting",
+   "text": "An authorization request that carries `mission_expires_in` MUST also carry `authorization_details` {{RFC9396}}, unless the authorization server implements a derivation specification that accepts a request without them ({{derivation}}).",
+   "role": "client",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission request carries `authorization_details`, unless the authorization server implements a derivation specification that accepts the request without them."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.requesting.invalid-request",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "requesting",
+   "text": "The authorization server MUST refuse, with the `invalid_request` error code, an authorization request that carries `mission_expires_in` with a value that is not a positive integer, or without `authorization_details` when it implements no derivation specification.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A `mission_expires_in` that is not a positive integer, or one sent without `authorization_details` to a server with no derivation specification, is refused with `invalid_request`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "No witness: the fixture's PAR refusal code differs from this sentence (#2095 review)."
+  },
+  {
+   "id": "base.requesting.par",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "requesting",
+   "text": "A client SHOULD send the request as a Pushed Authorization Request {{RFC9126}}.",
+   "role": "client",
+   "strength": "SHOULD",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client sends its Mission request by Pushed Authorization Request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.requesting.no-downgrade-use",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "requesting",
+   "text": "A client that requested a Mission and receives a token response without `mission_id` MUST NOT use the issued tokens for the work it requested the Mission for",
+   "role": "client",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client that requested a Mission and receives a token response without `mission_id` does not use the issued tokens for that work."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.requesting.no-downgrade-revoke",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "requesting",
+   "text": "and SHOULD revoke them {{RFC7009}}",
+   "role": "client",
+   "strength": "SHOULD",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Such a client revokes the tokens it will not use, at the RFC 7009 endpoint."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.approval.entry-within-request",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "approval",
+   "text": "Each entry of the Approved Authority MUST be of the same type as a requested or candidate entry and MUST grant no more than that entry; an entry is never widened and entries are never combined.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every Approved Authority entry has the type of a requested or candidate entry and grants no more than it; no entry is widened or combined."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.approval.decision-covers-record",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "approval",
+   "text": "It MUST refuse creation if the decision does not cover the authority and deadline it would record.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "No Mission is created when the approval decision does not cover the authority and deadline the record would hold."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.approval.duplicate-delivery-outcome",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "approval",
+   "text": "A retried or duplicate delivery of one approval decision MUST receive the outcome of the first, the same response or the same refusal",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "A repeated delivery of one approval decision receives the first delivery's response or refusal."
+   },
+   "level": "endpoint",
    "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "profile isolates W1 and W2 with local validation",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: a repeated approval returns the first response; a repeated refusal is not exercised."
+  },
+  {
+   "id": "base.approval.duplicate-delivery-no-second",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "approval",
+   "text": "MUST NOT create a second Mission or yield a second grant that starts a Mission grant lineage",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "A repeated delivery of one approval decision creates no second Mission and yields no second lineage-starting grant."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.decision.disclosed-description",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "decision",
+   "text": "Where the authorization server discloses a description of the work or a completion criterion at approval, it MUST preserve the disclosed version with the decision.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A work description or completion criterion disclosed at approval is preserved, as disclosed, with the decision."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "schema isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: the preserved work and completion are read back before and after ending; what was disclosed at approval and the retention period are not asserted."
+  },
+  {
+   "id": "base.decision.history-not-current",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "decision",
+   "text": "Successful verification of historical approval MUST NOT replace a check of current state or entitlement, or reopen a terminated Mission.",
+   "role": "verifier",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A verified historical approval neither stands in for a check of current state or entitlement nor reopens a terminated Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.record.expires-after-created",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "record",
+   "text": "It MUST be later than `created_at`",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission's `expires_at` is later than its `created_at`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.record.expires-within-request",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "record",
+   "text": "MUST NOT be later than `created_at` plus the requested lifetime (`mission_expires_in`, or the equivalent a creation path defines)",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission's `expires_at` is no later than `created_at` plus the requested lifetime."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.record.termination-once",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "record",
+   "text": "The authorization server writes `termination` once, together with the transition to `terminated`, and MUST NOT change it",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A terminated Mission's `termination` never changes after it is written."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: a repeated DELETE leaves the read record unchanged; the fixture reports a fixture member in place of `termination.reason`, and other later events are not exercised."
+  },
+  {
+   "id": "base.token-response.first-response",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "token-response",
+   "text": "The token response that starts issuance from the Mission's grant lineage by redeeming its code or the grant a creation path defines MUST carry a refresh token, so that the client can always end its Mission ({{lifecycle}}), and, besides the tokens and the granted `authorization_details` ({{Section 7 of RFC9396}})",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The first token response of a Mission's lineage carries a refresh token, `mission_id` and `mission_expires_at`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. Partial: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted."
+  },
+  {
+   "id": "base.token-response.other-responses",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "token-response",
+   "text": "Any other token response under a Mission SHOULD carry `mission_id` and `mission_expires_at`.",
+   "role": "AS",
+   "strength": "SHOULD",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Refresh and exchange responses under a Mission carry `mission_id` and `mission_expires_at`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: asserts `mission_id` on an exchange and a refresh response; `mission_expires_at` is not asserted."
+  },
+  {
+   "id": "base.token-response.public-client-refresh",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "token-response",
+   "text": "A public client's refresh token MUST be sender-constrained or rotated on each use ({{Section 2.2.2 of RFC9700}})",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A public client's Mission refresh token is sender-constrained or rotated on each use."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.mission-claim.jwt-exp",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "mission-claim",
+   "text": "Its `exp` MUST NOT be later than the Mission's `expires_at`",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A JWT access token issued under a Mission expires no later than the Mission's `expires_at`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.subset.conditions",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "subset",
+   "text": "Each entry of `authorization_details` MUST meet three conditions:",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every issued entry is within the bound, within the request, and applies to every audience of the credential."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: a narrowed exchange entry is enforced as issued; refresh and the audience condition are not exercised."
+  },
+  {
+   "id": "base.subset.invalid-authorization-details",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "subset",
+   "text": "The authorization server MUST refuse a request that carries `authorization_details` with the `invalid_authorization_details` error code ({{Section 6 of RFC9396}}) when a requested entry fails a condition, or needs a comparison that the entry's type does not define or that cannot decide it",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A requested entry that fails a condition, or that its type cannot compare, is refused with `invalid_authorization_details`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: Token Exchange refusals only (a wider amount, another currency or merchant, an unknown member, and a widening after an earlier narrowing); refresh is not exercised."
+  },
+  {
+   "id": "base.subset.invalid-target",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "subset",
+   "text": "MUST refuse a request that carries none with `invalid_target` ({{Section 2 of RFC8707}}) when no entry of the bound applies to the audience",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request without `authorization_details` for an audience no entry of the bound applies to is refused with `invalid_target`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.exchange.selection-refusal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "The authorization server MUST refuse with `invalid_request`, before it consumes or issues anything, a request that selects more than one operation it recognizes, or one operation it recognizes but does not support.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An exchange selecting several recognized operations, or a recognized one the server does not support, is refused with `invalid_request` and consumes or issues nothing."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.exchange.subject-key-proof",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "for a sender-constrained subject token, the request's proof of possession MUST use the key the subject token is bound to",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An exchange of a sender-constrained subject token whose proof of possession uses another key is refused."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.exchange.unbound-subject-confidential",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "for a subject token that is not sender-constrained, the client MUST authenticate as a confidential client, so a public client exchanges only sender-constrained subject tokens",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An exchange of a subject token that is not sender-constrained is refused unless the client authenticates as a confidential client."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.exchange.token-type-refusal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "The authorization server MUST refuse, with `invalid_request`, an exchange whose `requested_token_type` names another token type, except the distinct token type an issuer relationship names ({{other-issuers}})",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An exchange requesting a token type other than an access token, or the type an issuer relationship names, is refused with `invalid_request`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.exchange.no-refresh-token",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "MUST NOT include a `refresh_token` in its response, although {{Section 2.2.1 of RFC8693}} permits one",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Token Exchange response under a Mission carries no refresh token."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: one narrowing exchange response is checked."
+  },
+  {
+   "id": "base.exchange.check-order",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "It then MUST check the exchange in this order, and MUST refuse it at the first failure with `invalid_request` ({{Section 2.2.2 of RFC8693}}) unless a step names another code",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An exchange of a Mission-bound token is refused at the first failing check, in the stated order, with `invalid_request` or the step's own code."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`) and the subset rule's own code; steps 1 to 3 and 5, and the precedence of step 4 over step 5, are not exercised."
+  },
+  {
+   "id": "base.exchange.issued-token-bounds",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "It carries the same `mission` claim, meets the subset rule ({{subset}}), has an expiry no later than the subject token's, is bound to the key of the request's proof of possession where there is one, and is gated on the same Mission ({{gating}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A token issued by exchange carries the same Mission, meets the subset rule, expires no later than its subject token and is bound to the request's proof-of-possession key."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.carrying-token.recheck",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "carrying-token",
+   "text": "The Mission's issuer MUST apply every exchange check again, including the Mission gate and any applicable limit.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Each exchange of the same access token for a carrying token reapplies every exchange check, including the Mission gate."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: the fixture issuer refuses a further carrying token after the Mission ends; other limits are not exercised."
+  },
+  {
+   "id": "base.carrying-token.introspection-inactive",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "carrying-token",
+   "text": "At introspection the issuer MUST NOT report a carrying token active after redemption or while the Mission is inactive.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "introspection",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Introspection reports a carrying token inactive once redeemed or while its Mission is inactive."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.receiving-issuer.verify-before-disclosure",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "receiving-issuer",
+   "text": "The receiving issuer MUST verify the credential's issuer and integrity, its own audience, the client and holder binding, and expiry before disclosing a Mission refusal.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A receiving issuer discloses a Mission refusal only after verifying the credential's issuer, integrity, audience, holder binding and expiry."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: a presentation with a wrong holder proof is refused; the order against a Mission refusal is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "base.receiving-issuer.single-use",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "receiving-issuer",
+   "text": "It MUST accept a carrying token or direct grant only from its proven holder and at most once, including concurrent presentations.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "A carrying token or direct grant is redeemed at most once, only by its proven holder, even under concurrent presentation."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: two concurrent presentations yield one success, a replay after a lost reply is refused and a wrong holder proof is refused. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "base.receiving-issuer.coordinated-consumption",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "receiving-issuer",
+   "text": "The issuers MUST coordinate consumption so that only one redemption can succeed across all instances.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "Across all receiving-issuer instances, only one redemption of a credential succeeds."
+   },
+   "level": "concurrency",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: two instances race one credential. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "base.receiving-issuer.active-at-issuance",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "receiving-issuer",
+   "text": "At redemption and at each later issuance, the receiving issuer MUST establish that the Mission is active.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A receiving issuer issues nothing for a Mission it has not established as active."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: redemption after the Mission ends is refused; later issuance is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "base.receiving-issuer.release-order",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "receiving-issuer",
+   "text": "It MUST order its final decision to release each result with the revocation commit of the Mission's issuer ({{gating}}).",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "A result released by a receiving issuer is ordered against the revocation commit of the Mission's issuer."
+   },
+   "level": "concurrency",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: an ending and a narrowing committed before release refuse the result, and a lost reply is recovered against the recorded decision. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "base.receiving-issuer.fail-closed",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "receiving-issuer",
+   "text": "If the issuer cannot establish the state or that order, it MUST issue nothing.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A receiving issuer that cannot establish the Mission's state or the release order issues nothing."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "base.receiving-issuer.no-refresh-token",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "receiving-issuer",
+   "text": "It MUST NOT issue a refresh token.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A receiving issuer's token response carries no refresh token."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: the redemption response is checked; later issuance is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "base.gating.mission-error-member",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "When the Mission is `terminated`, the authorization server MUST add this member to the error response",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An issuance refused under a terminated Mission carries `mission_error` with the termination reason."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "preserves the first authenticated ending including before code exchange",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: refresh, exchange and code redemption after an ending carry `mission_error` `revoked`; `expired` is not exercised at the authorization server."
+  },
+  {
+   "id": "base.gating.no-mission-error-unless-terminated",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "The authorization server MUST NOT add `mission_error` for a Mission that is not terminated.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "No token error response carries `mission_error` while the Mission is not terminated."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.gating.client-stops-on-mission-error",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "A client that receives `mission_error` from the authorization server, even with an unknown value, stops the work and does not seek another credential for it.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client that receives `mission_error` from the authorization server, known or unknown, stops the work and seeks no further credential for it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.gating.mission-refusal-member",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "Except for a first issuance through an authorization code, the authorization server MUST add this member in place of `mission_error`",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A refusal because of a Mission that has not ended carries `mission_refusal`, except at a first issuance through an authorization code."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition."
+  },
+  {
+   "id": "base.gating.refused-grant-kept",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "A refusal with this code MUST NOT consume, rotate or revoke the grant.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "A `mission_refused` refusal leaves the presented grant usable."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition."
+  },
+  {
+   "id": "base.gating.refresh-atomic-state-entry",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "At refresh the authorization server MUST decide whether to issue and whether to rotate the refresh token atomically with respect to the Mission's entry into a state another specification registers.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "A refresh concurrent with entry into a registered state either succeeds before the entry or is refused after it, never a mixture."
+   },
+   "level": "concurrency",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Applies only where a specification registers a state."
+  },
+  {
+   "id": "base.gating.state-entry-first-keeps-token",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "If that entry takes effect first, the authorization server MUST refuse the refresh without consuming, rotating or revoking its otherwise usable token.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "A refresh refused because the Mission entered a registered state first leaves its refresh token usable."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Applies only where a specification registers a state."
+  },
+  {
+   "id": "base.gating.client-unknown-refusal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "For an unknown reason it stops automatic retries.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client that receives an unknown `mission_refusal` keeps its grant and stops automatic retries."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.gating.code-refusal-ends-mission",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "when this gate would refuse a validated code, the authorization server consumes the code and, atomically with consuming it, records the Mission `terminated` with reason `revoked`, unless the Mission has already ended, in which case it keeps the reason already recorded; it then refuses with `invalid_grant` and a `mission_error` carrying that reason",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A validated code the gate refuses is consumed, the Mission ends `revoked` unless already ended, and the refusal is `invalid_grant` with `mission_error`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "preserves the first authenticated ending including before code exchange",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: covers a Mission already ended before redemption; a gate refusal of an active Mission's code, which ends it, is not exercised."
+  },
+  {
+   "id": "base.gating.represented-grant-unconsumed",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "For a first issuance on a grant the client can present again, a non-ending refusal MUST leave the grant unconsumed with its original expiry.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "device-authorization.carriage",
+     "deferred-approval.deferral"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "A non-ending refusal at first issuance on a re-presentable grant leaves the grant unconsumed with its original expiry."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
+  },
+  {
+   "id": "base.gating.represented-grant-protocol-rules",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "It MUST preserve the underlying protocol's polling, expiry and replay rules.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "device-authorization.carriage",
+     "deferred-approval.deferral"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "A refusal on a re-presentable grant keeps the underlying protocol's polling, expiry and replay behavior."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
+  },
+  {
+   "id": "base.gating.represented-grant-single-issuance",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "After approval, repeated presentations MUST yield at most one successful first issuance.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "device-authorization.carriage",
+     "deferred-approval.deferral"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "Repeated presentations of an approved re-presentable grant yield at most one successful first issuance."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
+  },
+  {
+   "id": "base.gating.dpop-nonce-code-retry",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "A `use_dpop_nonce` challenge MUST leave an otherwise usable Mission authorization code available for retry with the supplied nonce.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.dpop-nonce"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "After a `use_dpop_nonce` challenge, a retry with the supplied nonce can redeem the same Mission authorization code."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.gating.pre-gate-preserves-code",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "Any other refusal before the Mission issuance gate MUST preserve an otherwise usable Mission authorization code and MUST leave the Mission unchanged.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "A refusal before the gate leaves an otherwise usable Mission authorization code redeemable and the Mission unchanged."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: a wrong code verifier is refused and the same code then redeems; other pre-gate failures are not exercised."
+  },
+  {
+   "id": "base.governed.no-token-outside-mission",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "governed",
+   "text": "The authorization server MUST NOT issue a token for a Mission-governed resource outside a Mission, on any grant type.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "No grant type yields a token for a Mission-governed resource outside a Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.governed.invalid-target",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "governed",
+   "text": "It checks every audience the token would carry, including one it assigns by default, and refuses the whole request with `invalid_target` ({{Section 2 of RFC8707}}) when any of them is Mission-governed and the issuance is not under a Mission, before it consumes or rotates a refresh token.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request outside a Mission naming or defaulting to any Mission-governed audience is refused with `invalid_target` before a refresh token is consumed or rotated."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.lifecycle.rfc7009-refresh-revocation",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "the authorization server MUST accept a lineage's refresh token for revocation at a {{RFC7009}} endpoint it advertises as `revocation_endpoint` ({{RFC8414}})",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission's refresh token is accepted for revocation at the advertised RFC 7009 endpoint, and revoking it ends the Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "No witness: the fixture has no RFC 7009 endpoint (#2095 review)."
+  },
+  {
+   "id": "base.lifecycle.non-active-no-reliance",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "A party that learns a Mission's state MUST treat every state other than `active`, including one it does not recognize, as permitting no issuance or reliance",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server that learns a Mission state other than `active`, recognized or not, refuses reliance."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "The sentence binds every party that learns a Mission's state; this row tracks the resource server."
+  },
+  {
+   "id": "base.lifecycle.terminated-is-ended",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "MUST treat `terminated`, with any reason, including one it does not recognize, as an ended Mission",
+   "role": "client",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client that learns `terminated`, with any reason, stops the work."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "The sentence binds every party that learns a Mission's state; this row tracks the client."
+  },
+  {
+   "id": "base.management.mixed-credentials",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "It MUST refuse with HTTP 400 and `invalid_request` ({{Section 3.1 of RFC6750}}) a request that carries both an access token and client authentication.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission Record endpoint request carrying both an access token and client authentication receives HTTP 400 `invalid_request`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.management.scope-before-lookup",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "A valid endpoint token without the operation's scope value is refused with HTTP 403 and `insufficient_scope` ({{Section 3.1 of RFC6750}}) before any Mission is looked up.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An endpoint token without the operation's scope value receives HTTP 403 `insufficient_scope`, whatever Mission it names."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: a read-only token's DELETE receives 403 `insufficient_scope`; the refusal before lookup (an unknown identifier) is not exercised."
+  },
+  {
+   "id": "base.management.separate-authorization",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "The authorization server MUST authorize each operation separately, reading a Mission (`GET`) and ending it (`DELETE`); authorization to read never implies authorization to end.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A caller authorized to read a Mission cannot end it without its own authorization to end."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.management.authorization-required",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "It MUST NOT authorize an operation on a Mission unless:",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An endpoint operation succeeds only under a client-wide grant, a delegated policy decision, or an operator grant."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "No witness: the fixture's record endpoint authorization does not follow these conditions (#2095 review)."
+  },
+  {
+   "id": "base.management.uniform-404",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "Under an accepted access token or client authentication, an unknown Mission Identifier and one the caller is not authorized for both return HTTP 404, so the endpoint does not reveal which identifiers exist.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "An unknown Mission Identifier and an unauthorized one receive the same HTTP 404."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.management.get-members",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "`GET` returns HTTP 200 and a JSON object with the Mission's `id`, `issuer`, `state`, `expires_at`, and, for a terminated Mission, `termination`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission read returns `id`, `issuer`, `state`, `expires_at` and, once terminated, `termination`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: asserts `state` before and after ending; `id`, `issuer`, `expires_at` and `termination.reason` are not asserted."
+  },
+  {
+   "id": "base.disclosure.audit-lookup",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "disclosure",
+   "text": "The authorization server MUST NOT make an audit lookup depend on publishing raw credentials or on reporting an inactive token as active at introspection {{RFC7662}}.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "An audit lookup works from a protected token identifier or retained record, without raw credentials and without an active introspection response for an inactive token."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: a lookup by token digest resolves the Mission before and after ending; neither prohibited dependency is probed."
+  },
+  {
+   "id": "base.disclosure.authorized-callers",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "disclosure",
+   "text": "Beyond what this document or a specification that extends Missions defines for the client and for every audience of a token, the authorization server MUST disclose a fact of a Mission only to a caller it authenticates and authorizes for that fact, whether this document or another specification defines the fact.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "Mission facts beyond the client's token response members and the token's own claims reach only authenticated callers authorized for them."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.rs-enforcement.mission-required",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "rs-enforcement",
+   "text": "A resource server MUST refuse an access token without the `mission` member for a Mission-governed operation",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission-governed operation refuses an access token without the `mission` member."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: an ordinary token receives HTTP 401 at a governed operation under local validation; `invalid_token` and `resource_metadata` are not asserted."
+  },
+  {
+   "id": "base.rs-enforcement.mission-denial",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "rs-enforcement",
+   "text": "MUST add `mission_denial` with the value `mission_required` when it has established that the token is otherwise valid for it, addressed to it, and presented by its holder ({{challenge}})",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The refusal of an otherwise valid ordinary token carries `mission_denial=\"mission_required\"`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: the challenge carries the attribute for a valid ordinary token; the absence of the attribute for an invalid or misaddressed token is not exercised."
+  },
+  {
+   "id": "base.challenge.validated-token-only",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "challenge",
+   "text": "It adds an attribute only to a response to a token it has validated, including its sender constraint, and that is addressed to it, so a party that cannot present the token learns nothing from it",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "No Mission challenge attribute appears in a refusal of a token that fails validation, its sender constraint or its audience."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.challenge.authenticated-source",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "challenge",
+   "text": "`mission_error` or `mission_refusal` where it has learned the value from an authenticated response of the authorization server, such as a `GET` at the Mission Record endpoint under its own read authorization ({{management}})",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A resource server's `mission_error` or `mission_refusal` reflects an authenticated authorization server response, never an inactive introspection response."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.challenge.unknown-denial-no-remedy",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "challenge",
+   "text": "A client treats a value it does not recognize as giving no remedy beyond the error code's.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "ignore",
+   "observation": {
+    "normative": "A client that receives an unrecognized `mission_denial` value acts only on the error code."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.metadata.record-endpoint",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "metadata",
+   "text": "A URL: the Mission Record endpoint ({{management}}). REQUIRED when `mission_supported` is `true`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Metadata with `mission_supported` `true` carries `mission_record_endpoint`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: `mission_supported` is asserted and the advertised endpoint is used; its presence is not asserted directly."
+  },
+  {
+   "id": "base.extension-points.issuer-limits",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "extension-points",
+   "text": "Whatever it adds or replaces, a specification that extends Missions MUST NOT let any issuer, including another issuer under {{other-issuers}}:",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "No issuer under any extension issues an unidentified or widened token, issues under an inactive Mission, issues a refresh token outside the lineage, outlives or exceeds a source token, leaves a derived token unbound to a presented key, or creates a Mission without recording what decided it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Each limit restates a base duty; extension conformance is tracked by the extending specification's own rows."
+  },
+  {
+   "id": "base.extension-points.envelope-creation-authorized",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "extension-points",
+   "text": "An extension using the exchange envelope to create a different Mission MUST authenticate the source holder and independently authorize the resulting grant.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission created through the exchange envelope is created only for an authenticated source holder and under its own authorization decision."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own)."
+  },
+  {
+   "id": "base.extension-points.envelope-no-widening",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "extension-points",
+   "text": "It MUST NOT treat wider authority as a downscope or transfer an existing approval to a new client.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission created through the exchange envelope never receives wider authority as a downscope, nor an existing approval for a new client."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own)."
   },
   {
    "id": "intent.confirming.first-response",
