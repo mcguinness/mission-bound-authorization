@@ -107348,6 +107348,122 @@
    "notes": "#1202: this deployment's one choice is to let the Mission run to its expires_at, never revoking it for an unredeemed device_code, as it does for an unredeemed authorization code; docs/provider-integration-port.md, section 3.4, documents it. The surface is Mission Status, since an unredeemed session issued no token to introspect. The witness lapses two approved sessions' device codes: each poll answers expired_token and Mission Status reports both Missions active; with the kernel's clock advanced past the shorter Mission's expires_at, it reports that Mission terminated with reason expired, and the other stays active. The choice is the absence of a revocation, so there is no guard to remove."
   },
   {
+   "id": "device-authorization.issuance.continuing-refusal-preserves-code",
+   "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
+   "anchor": "issuance",
+   "text": "For a valid approved code a continuing Mission refusal returns `mission_refused` with `mission_refusal` and preserves the code until its original deadline.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "device-authorization.carriage"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A poll presenting a valid approved device_code while issuance under its Mission is refused for a reason that does not end the Mission receives mission_refused with mission_refusal and no token; the device_code stays unconsumed with its original expiry, so a later poll redeems it once the refusal no longer applies.",
+    "local": "A suspension committed after the save-time gate leaves the gate's decision standing: the token is released and that response spends the code (witnessed on device-authorization.issuance.one-time)."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a poll refused mission_refused at the save-time gate while the Mission is suspended spends nothing; after resume one poll redeems the code and a later one is refused invalid_grant",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a transient refusal at the gate leaves the code unconsumed, and the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. oidc-provider 9.10.0 consumes the device code (device_code.js L80) before the save-time gate (L108); the reference AS holds that consumption (DeviceRedemption) and commits it only when the response is not a continuing or transient refusal. A suspended Mission's poll is refused mission_refused at the gate with the code unconsumed, its exp unchanged and nothing counted, and redeems after resume; a 503 temporarily_unavailable at the gate leaves it unconsumed too. Proved by consuming the held code whatever the response (each post-refusal poll then receives invalid_grant)."
+  },
+  {
+   "id": "device-authorization.issuance.client-stops-polling",
+   "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
+   "anchor": "issuance",
+   "text": "Stop polling. A user can initiate one further attempt after the required interval while the code remains valid.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "device-authorization.carriage"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "After a mission_refused response the client sends no further automatic device access token request; a request a user initiates waits at least the polling interval and is sent only while the device_code is unexpired."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095. No reference device client behavior witnesses this yet."
+  },
+  {
+   "id": "device-authorization.issuance.expired-code-precedence",
+   "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
+   "anchor": "issuance",
+   "text": "An expired code takes precedence.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "device-authorization.carriage"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A poll presenting an approved device_code whose lifetime has elapsed receives expired_token, even while issuance under its Mission is refused for a continuing reason."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > an expired device code takes precedence over a continuing refusal: the poll receives expired_token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. oidc-provider checks the code's expiry (device_code.js L67) before it asks to consume the code, so the Mission is never consulted. Proved by removing oidc-provider's device_code expiry check (the poll then receives mission_refused)."
+  },
+  {
+   "id": "device-authorization.issuance.ended-mission-error",
+   "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
+   "anchor": "issuance",
+   "text": "For an ended Mission return `invalid_grant` with `mission_error`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "device-authorization.carriage"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A poll presenting a valid approved device_code whose Mission has ended receives invalid_grant with mission_error carrying the termination reason, no mission_refusal and no token."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a Mission that ended after approval is refused invalid_grant with mission_error and no mission_refusal",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. Proved by not splicing the Mission members onto the token endpoint's refusal (the grant.error listener): the poll then receives a bare invalid_grant."
+  },
+  {
    "id": "device-authorization.issuance.mission-id-required",
    "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
    "anchor": "issuance",
@@ -107377,6 +107493,35 @@
    "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. The success response carries mission_id, the committed mission_expires_at, and the granted authorization_details (the Mission's Authority Set, which the access token carries too). Proved by not stamping the device response and by not setting the device token's authority."
   },
   {
+   "id": "device-authorization.issuance.first-delivery-confirmations",
+   "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
+   "anchor": "issuance",
+   "text": "It also carries the refresh token, `mission_intent_hash` and `mission_subject`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "device-authorization.carriage"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The device access token response that creates the Mission carries a refresh token, mission_intent_hash equal to the intent anchor the client computes over the Intent it submitted with this issuer, and mission_subject naming the Subject as this AS identifies it."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "the first device delivery confirms the Intent and the Subject (@spec device-authorization#issuance, mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the first delivery, and neither on a refresh",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. Also witnesses \"A successful first delivery includes the profile's Intent and Subject confirmations.\" The witness compares mission_intent_hash with intentHash over the submitted Intent and this issuer, and checks that a refresh of the lineage carries neither member. Proved by not stamping the two members on the device response."
+  },
+  {
    "id": "device-authorization.issuance.one-time",
    "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
    "anchor": "issuance",
@@ -107401,9 +107546,15 @@
      "name": "Mission Device Authorization issuance (@spec device-authorization#issuance, #1202) > refuses every later request presenting a redeemed device_code with invalid_grant",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a suspension that lands after the save-time gate releases the token, and that response spends the code",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. Proved by removing oidc-provider's device_code consumption check."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. #2095: the response that releases the token spends the code, a suspension committed after the save-time gate included, so a later poll is refused invalid_grant. Proved by removing oidc-provider's device_code consumption check together with the device redemption hold's re-read of the stored code, and (the #2095 witness) by never consuming the held code."
   },
   {
    "id": "device-authorization.issuance.at-most-one-success",
@@ -107421,7 +107572,7 @@
    "assertion": "concurrency",
    "observation": {
     "normative": "Concurrent device access token requests presenting one approved device_code yield exactly one success response.",
-    "local": "Single process: oidc-provider's device_code grant checks and consumes the code with no I/O between them on the in-memory adapter, so a concurrent request sees the code consumed; its refusal also revokes the grant's tokens, as for an authorization code."
+    "local": "Single process: the reference AS holds oidc-provider's consumption of the code from the point it is requested until the response is decided (DeviceRedemption, #2095). A concurrent request presenting the code while it is held is refused invalid_grant and revokes nothing; one after the code is spent is oidc-provider's reuse, whose refusal also revokes the grant's tokens."
    },
    "level": "concurrency",
    "coverage": "tested",
@@ -107433,7 +107584,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. Six concurrent polls on one approved code yield one success and invalid_grant for the rest. Proved by removing oidc-provider's consumption check (every poll then succeeds)."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. Six concurrent polls on one approved code yield one success and invalid_grant for the rest. Proved (#2095) by removing the hold's reservation (more than one poll then succeeds)."
   },
   {
    "id": "device-authorization.issuance.lineage-root",

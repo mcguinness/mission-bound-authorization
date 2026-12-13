@@ -334,6 +334,16 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
   }
 }
 
+/**
+ * @spec mission-base#gating (#2095): whether a token response is a refusal
+ * that leaves the presented grant usable: a continuing Mission refusal, or a
+ * transient one, since an unavailable check establishes no state.
+ */
+function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
+  const error = (ctx.body as { error?: unknown } | undefined)?.error;
+  return (ctx.status === 400 && error === "mission_refused") || (ctx.status === 503 && error === "temporarily_unavailable");
+}
+
 /** A request that reads no Mission state: discovery metadata or the key set (#250 step 3). */
 function isRecoveryDiagnostic(ctx: { method: string; path: string }): boolean {
   return (ctx.method === "GET" || ctx.method === "HEAD") && (ctx.path === "/jwks" || ctx.path.startsWith("/.well-known/"));
@@ -662,6 +672,7 @@ import {
   deviceClientView,
   deviceDecisionPage,
   deviceFlowFeature,
+  DeviceRedemption,
   DeviceVerificationThrottle,
   type DeviceVerificationState,
   type DeviceVerificationThrottleOptions,
@@ -3106,25 +3117,33 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // a Mission this AS issues: every grant on the token route and the
   // transaction endpoint, a stored result served again included.
   provider.use(async (ctx, next) => {
-    const settled = await rotations.run(next, () => {
-      // A termination can destroy the family during the request drain.
-      // Give it precedence over a missing refresh row, then check again
-      // after the adapter finishes and before the response leaves.
+    // @spec device-authorization#issuance (#2095): the device code a request
+    // presents is consumed only once its response is decided.
+    const redemption = new DeviceRedemption();
+    try {
+      const settled = await rotations.run(() => redemption.run(next), () => {
+        // A termination can destroy the family during the request drain.
+        // Give it precedence over a missing refresh row, then check again
+        // after the adapter finishes and before the response leaves.
+        fenceRelease(ctx);
+        if (refuseWhileUncertain(ctx)) return false;
+        const body = ctx.body as { access_token?: unknown; refresh_token?: unknown } | undefined;
+        return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
+      });
+      if (!settled) {
+        ctx.status = 400;
+        ctx.body = { error: "invalid_grant" };
+        ctx.set("cache-control", "no-store");
+      }
+      await redemption.settle(leavesGrantUsable(ctx));
       fenceRelease(ctx);
-      if (refuseWhileUncertain(ctx)) return false;
-      const body = ctx.body as { access_token?: unknown; refresh_token?: unknown } | undefined;
-      return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
-    });
-    if (!settled) {
-      ctx.status = 400;
-      ctx.body = { error: "invalid_grant" };
-      ctx.set("cache-control", "no-store");
+      // @spec control-plane#rollback (#250 step 3): uncertainty that began while
+      // this request was in flight (a write elsewhere, the request-path drain)
+      // still refuses its response, here where nothing awaits after.
+      refuseWhileUncertain(ctx);
+    } finally {
+      redemption.release();
     }
-    fenceRelease(ctx);
-    // @spec control-plane#rollback (#250 step 3): uncertainty that began while
-    // this request was in flight (a write elsewhere, the request-path drain)
-    // still refuses its response, here where nothing awaits after.
-    refuseWhileUncertain(ctx);
   });
   // RFC 8628 Section 5.1 (#1202, D1121): the verification page refuses a user
   // agent's entries, before any code lookup, once its codes that matched no
