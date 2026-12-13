@@ -224,8 +224,8 @@ The authorization server:
 
 A specification can commit other objects with the construction of
 {{construction}}. It defines a new `typ` value under the naming rule
-of {{I-D.draft-mcguinness-oauth-mission-anchors}}, which lists every anchor `typ` value with
-the `mission-` prefix.
+of {{I-D.draft-mcguinness-oauth-mission-anchors}}, which lists every
+anchor `typ` value with the `mission-` prefix.
 
 A commitment can take one of three forms, and a specification that
 defines one states which:

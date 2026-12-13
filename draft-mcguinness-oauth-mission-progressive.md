@@ -985,8 +985,10 @@ derivations:
   ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}, Section
   "Enforcement at Issuance"), with `invalid_request` and
   `mission_refusal` `derivations_exhausted`, as at any Token Exchange,
-  creating no successor, superseding no predecessor, and counting
-  nothing.
+  except that where only the request's `requested_derivation_limit`
+  brings the count over the limit, the refusal is because of the
+  request and carries neither member, creating no successor,
+  superseding no predecessor, and counting nothing.
 - An exact creation retry MUST return the recorded result without
   repeating its accounting; returning the existing access token adds
   no derivation. A fresh delivery token minted on recovery is ordinary

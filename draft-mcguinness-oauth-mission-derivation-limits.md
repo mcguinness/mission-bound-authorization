@@ -771,7 +771,8 @@ intent_hash = sha-256:r--mF07yZfWRGV6N28A2u_8rUzIG-bNhpvFSS5FhoBk
 \[\[ To be removed from the final specification ]]
 
 - An exhausted limit is a refusal that leaves the Mission running, on
-  every derivation path: `mission_refusal` `derivations_exhausted`
+  every derivation path except a Mission Authority Server's minting:
+  `mission_refusal` `derivations_exhausted`
   with the path's code (`mission_refused` at refresh, `invalid_request`
   at Token Exchange), replacing `invalid_grant` with an optional
   `mission_error`. Registrations are requested for

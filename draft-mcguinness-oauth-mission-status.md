@@ -1643,8 +1643,8 @@ Section "Authorization Server Metadata").
   methods the Mission Lifecycle endpoint ({{mission-lifecycle-endpoint}})
   accepts. Use only OAuth Token Endpoint Authentication Methods
   {{RFC7591}} that meet this endpoint's authentication rules.
-  It MUST NOT list a method that authenticates with a shared client
-  secret, or `none`.
+  The AS MUST NOT list a method that authenticates with a shared
+  client secret, or `none`.
   REQUIRED when the Lifecycle endpoint accepts client authentication.
 
 `mission_lifecycle_endpoint_auth_signing_alg_values_supported`:

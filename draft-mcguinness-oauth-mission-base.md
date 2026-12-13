@@ -297,7 +297,8 @@ version with the decision. A protected, immutable reference suffices
 if an authorized reader can resolve it for the stated retention
 period. A mutable template or an unverifiable digest cannot serve
 this purpose. The specification that defines the description
-specifies that period, who can verify the decision and how. These
+specifies that period, or how a deployment states it, who can verify
+the decision and how. These
 facts do not belong in a resource credential. Successful
 verification of historical approval MUST NOT replace a check of
 current state or entitlement, or reopen a terminated Mission.
@@ -819,7 +820,8 @@ revokes the lineage on detecting replay of an authorization code
 ({{Section 4.1.2 of RFC6749}}) or presentation of a replaced refresh
 token, the Mission ends with reason `revoked` ({{lifecycle}}), and the
 replaying request is refused with `invalid_grant` and neither
-`mission_error` nor `mission_refusal`. At the first issuance on
+`mission_error` nor `mission_refusal`. A Mission that has already
+ended keeps its reason. At the first issuance on
 another creation path, it validates the grant as that path requires.
 At refresh, it authenticates the client, confirms that the
 refresh token belongs to a lineage issued to that client, including
@@ -829,10 +831,11 @@ of a replaced one as reuse. It then refuses with `mission_error` a
 refresh under a Mission that has ended; then checks the token's own
 expiry and revocation, refusing a token that fails them with
 `invalid_grant`; and only then refuses with `mission_refused` a
-refresh under a Mission that has not ended. So a refresh token of an
-ended Mission that the authorization server still recognizes,
-including one it revoked when the Mission ended, is refused with
-`mission_error`. At refresh, `mission_refused` is returned only for
+refresh under a Mission that has not ended. So the current refresh
+token of an ended Mission that the authorization server still
+recognizes, including one it revoked when the Mission ended, is
+refused with `mission_error`; a replaced one is refused as replay,
+with neither member. At refresh, `mission_refused` is returned only for
 a token that remains usable. At Token Exchange it follows the order of
 {{exchange}}. It returns `mission_error`, `mission_refused`, or
 `mission_refusal` only to a request that passes the checks preceding
@@ -935,7 +938,8 @@ authorization server commits the Mission's termination, or at the
 Mission's `expires_at` if that is earlier, and for this protocol it
 lasts at most 300 seconds. The 300 seconds include propagation, the
 age of any reused observation of the Mission's state, and clock
-tolerance. No acceptance window extends the Mission's `expires_at`.
+tolerance. No acceptance window extends the Mission's `expires_at`;
+clock tolerance allows only for clock error in measuring it.
 
 The authorization server keeps the lifetime of every JWT access token
 it issues under a Mission within the window ({{mission-claim}}),
@@ -1041,8 +1045,8 @@ operation on a Mission unless:
   token's subject, such as the Mission's resource owner or an
   administrator, for that operation on that particular Mission. A
   token issued to the client for one user authorizes nothing on
-  another user's Missions unless its policy authorizes that user for
-  that Mission.
+  another user's Mission unless the authorization server's policy
+  authorizes the token's subject for that Mission.
 - **Operator.** For a `DELETE` carrying client authentication, the
   authorization server has explicitly granted the authenticated client
   the ending of that Mission, individually or by a policy that covers
@@ -1191,7 +1195,8 @@ scheme: `mission_denial` as {{rs-enforcement}} requires, and
 from an authenticated response of the authorization server, such as a
 `GET` at the Mission Record endpoint under its own read authorization
 ({{management}}). An inactive introspection response supplies neither
-value ({{rs-enforcement}}). It adds an attribute only to a response to
+value ({{rs-enforcement}}). The resource server adds an attribute only
+to a response to
 a token it has validated, including its sender constraint, and that
 is addressed to it, so a party that cannot present the token learns
 nothing from it:
@@ -1356,9 +1361,9 @@ its subject token ({{exchange}}). A token carried to another issuer is
 redeemed there once, only by a party that proves it holds it, and what
 the receiving issuer issues is sender-constrained ({{other-issuers}},
 {{extension-points}}). A resource server that receives a token
-therefore cannot turn it into others. It cannot present a
-sender-constrained token at all, nor a bearer token at a resource
-server outside the token's audiences; a bearer token with several
+therefore cannot turn it into others. It cannot use a
+sender-constrained token, lacking its key, and a bearer token works
+only at its audiences; a bearer token with several
 audiences can be replayed at each of them, within the entries that
 apply there ({{subset}}).
 
@@ -1454,7 +1459,7 @@ and Reference {{mission-claim}}.
 This document requests registration of the following in the "OAuth
 Extensions Error" registry ({{Section 11.4 of RFC6749}}): Error name
 `mission_refused`, Error usage location token error response, Related
-protocol extension OAuth 2.0 Mission (`mission_expires_in`), Change
+protocol extension OAuth 2.0 Mission, Change
 controller IETF, and Specification document {{gating}} of this
 document.
 

@@ -78,14 +78,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission:
-    title: "Mission-Bound Authorization for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-status:
     title: "Mission Status and Lifecycle for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-status.html
@@ -899,8 +891,8 @@ operation at the `mission_control_endpoint`, which AAuth Mission
 Management {{I-D.draft-mcguinness-mission-aauth-management}} defines.
 
 AAuth carries the reason and time as the flat `termination_reason` and
-`terminated_at` members.  The OAuth binding nests them in a
-`termination` object whose `reason` is a value of the Mission
+`terminated_at` members.  OAuth 2.0 Mission nests them in a
+`termination` object whose `reason` is a value of its Mission
 Termination Reasons registry
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission
 Termination Reasons").  The two reason sets

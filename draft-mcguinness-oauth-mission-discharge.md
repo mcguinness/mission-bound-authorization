@@ -61,6 +61,14 @@ normative:
     date: 2026
 
 informative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-mission-runtime:
     title: "Mission-Bound Runtime Enforcement"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-mission-runtime.html
@@ -142,7 +150,9 @@ Mission-Bound Authorization for OAuth 2.0
 issuance on Mission state but has no notion of an approved entry
 being **done**, and the Status profile's Mission Lifecycle endpoint
 operations ({{I-D.draft-mcguinness-oauth-mission-status}}) act on the
-whole Mission, not one Authority Set entry.
+whole Mission, not one Authority Set entry. Revocation is the Mission
+Record endpoint's `DELETE` of OAuth 2.0 Mission
+{{I-D.draft-mcguinness-oauth-mission-base}}.
 
 This document supplies that enforceable counterpart. It registers
 `terminal_when`, an OPTIONAL Common Constraint

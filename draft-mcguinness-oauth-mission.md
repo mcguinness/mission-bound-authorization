@@ -1343,7 +1343,10 @@ at submission ({{proposal-validation}}), by the Intent ceiling
 Ceiling").
 
 A later token issuance is bounded by the subset rule against the
-Authority Set ({{subset}}), not by the target list again. A type whose
+Authority Set ({{subset}}), not by the Intent's resource bound again;
+the Intent's audience bound still applies
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling"). A type whose
 subset relation admits a narrower `resource` can yield a token entry
 that `target_resources` does not name, and a candidate outside every
 Authority Set entry fails that rule.

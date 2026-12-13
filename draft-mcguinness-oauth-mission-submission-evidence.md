@@ -39,6 +39,14 @@ normative:
     date: 2026
 
 informative:
+  I-D.draft-mcguinness-oauth-mission-intent:
+    title: "OAuth 2.0 Mission Intent"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-mission-shaping:
     title: "Mission Intent Shaping"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-mission-shaping.html
@@ -110,9 +118,9 @@ of its rules:
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Intent Submission
   Evidence");
 - the `invalid_mission_intent_evidence` error code, which OAuth 2.0
-  Mission Intent registers, as the OAuth binding records
-  ({{I-D.draft-mcguinness-oauth-mission}}, Section "OAuth Extensions
-  Error Registration"); and
+  Mission Intent registers
+  ({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "IANA
+  Considerations"); and
 - the Mission Record's `submission_evidence` member, which records
   the verified facts ({{I-D.draft-mcguinness-oauth-mission}}, Section
   "Mission Record").

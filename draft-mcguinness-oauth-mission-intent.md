@@ -314,9 +314,10 @@ The Intent bounds the authority a Mission can approve:
   each of its audiences is among the recorded `target_resources` or
   is a recipient that an entry of the Approved Authority names. An
   entry names a recipient only through a member its type defines as
-  naming the service that receives tokens for the entry's resources.
-  That member is part of the entry, so the resource owner is shown it
-  with the authority and it is committed wherever the entry is
+  naming the service that receives tokens for the entry's resources,
+  and a recipient so named is an audience only for the entries that
+  name it. That member is part of the entry, so the resource owner is
+  shown it with the authority and it is committed wherever the entry is
   committed. A service root grants no access to sibling targets, and
   an issuer handoff is not a resource audience. The authorization
   server refuses a request that fails this bound with `invalid_target`
@@ -391,14 +392,14 @@ separately from the task.
 
 The recorded `intent` is the description of the work disclosed at
 approval, which the base requires the authorization server to preserve
-with the decision ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "What the Decision
-Fixes"). The authorization server keeps it unchanged for as long as it
-keeps the Mission Record: at least until the Mission ends, and then
-for a period after the ending that the deployment documents. A caller
-it authorizes to read `intent` ({{disclosure}}) verifies the decision
-by recomputing `intent_hash` over it and comparing the result with an
-`intent_hash` it obtained from the authorization server, such as the
-client's `mission_intent_hash` ({{confirming}}).
+with the decision ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "What the Decision Fixes"). The authorization server keeps it
+unchanged for as long as it keeps the Mission Record: at least until the
+Mission ends, and then for a period after the ending that the deployment
+documents. A caller it authorizes to read `intent` ({{disclosure}})
+verifies the decision by recomputing `intent_hash` over it and comparing
+the result with an `intent_hash` it obtained from the authorization
+server, such as the client's `mission_intent_hash` ({{confirming}}).
 
 ## The Intent Anchor {#intent-hash}
 
