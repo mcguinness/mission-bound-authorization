@@ -1049,22 +1049,27 @@ belong to the specifications that define them ({{extension-points}}).
 
 # Disclosure of Mission Facts {#disclosure}
 
-A reference identifies work and authorizes nothing. An authorized
-verifier obtains the association from a validated token or an
-authenticated response of its issuer. For opaque credentials the
-issuer retains the association for the audit period the deployment
-defines. An audit lookup can use a protected token identifier or a
-retained issuance record. It MUST NOT require publishing raw
-credentials or changing an inactive introspection response to active. The authorization server MUST
-disclose any other fact of a Mission, whether this document or another
-specification defines it, through introspection {{RFC7662}} or the
-Mission Record endpoint ({{management}}), only to a caller it
-authenticates and authorizes for that fact, and gives a resource server
-only the `authorization_details` entries that apply to it
-({{subset}}). A fact another specification defines serves audit and
-correlation, and a resource server derives no authority from it: a
-token's authority is its `authorization_details`, and any `scope` value
-a specification bounds by the Approved Authority ({{rs-enforcement}}).
+A Mission reference identifies work and authorizes nothing. An
+authorized verifier obtains the association between a credential and
+its Mission from a validated token or an authenticated response of
+its issuer. For an opaque credential, the authorization server
+retains the association for the audit period the deployment defines,
+and can serve an audit lookup by a protected token identifier or a
+retained issuance record. The authorization server MUST NOT make an
+audit lookup depend on publishing raw credentials or on reporting an
+inactive token as active at introspection {{RFC7662}}.
+
+Beyond what this document or a specification that extends Missions
+defines for the client and for every audience of a token, the
+authorization server MUST disclose a fact of a Mission only to a
+caller it authenticates and authorizes for that fact, whether this
+document or another specification defines the fact. It gives a
+resource server only the `authorization_details` entries that apply
+to it ({{subset}}). A fact another specification defines serves audit
+and correlation, and a resource server derives no authority from it:
+a token's authority is its `authorization_details`, and any `scope`
+value a specification bounds by the Approved Authority
+({{rs-enforcement}}).
 
 A member another specification adds to the JWT `mission` claim reaches
 every audience of the token, so such a specification adds only a
@@ -1126,16 +1131,16 @@ Denials distinguish four causes, because each calls for a different
 response from the client:
 
 - the Mission has ended: `invalid_token`, with a `mission_error`
-  attribute ({{challenge}}) carrying the Mission's termination reason where the
-  resource server has learned it from the authorization server; the client confirms the Mission's state at the
-  authorization server, for example by a refresh, and then stops the
-  work, since a resource server's `mission_error` alone is advisory;
+  attribute ({{challenge}}) carrying the Mission's termination reason
+  where the resource server has learned it; the client confirms the
+  Mission's state at the authorization server, for example by a
+  refresh, and then stops the work, since a resource server's
+  `mission_error` alone is advisory;
 - the Mission is in a state another specification registers:
-  `invalid_token`, with a `mission_refusal` attribute carrying that
-  state's name where the resource server has learned it from the
-  authorization server; the client keeps
-  its grant and acts on the state only as the authorization server
-  reports it ({{gating}});
+  `invalid_token`, with a `mission_refusal` attribute ({{challenge}})
+  carrying that state's name where the resource server has learned
+  it; the client keeps its grant and acts on the state only as the
+  authorization server reports it ({{gating}});
 - the operation is outside the carried authority:
   `insufficient_scope` ({{RFC6750}}); the client obtains a token for
   the operation by refresh where the Approved Authority covers it,
@@ -1158,10 +1163,14 @@ A resource server that refuses a request under this document adds
 these attributes to the `WWW-Authenticate` challenge of the `Bearer`
 ({{Section 3 of RFC6750}}) or `DPoP` ({{Section 7.1 of RFC9449}})
 scheme: `mission_denial` as {{rs-enforcement}} requires, and
-`mission_error` or `mission_refusal` where it has learned the value.
-It adds one only to a response to a token it has validated,
-including its sender constraint, and that is addressed to it, so a
-party that cannot present the token learns nothing from it:
+`mission_error` or `mission_refusal` where it has learned the value
+from an authenticated response of the authorization server, such as a
+`GET` at the Mission Record endpoint under its own read authorization
+({{management}}). An inactive introspection response supplies neither
+value ({{rs-enforcement}}). It adds an attribute only to a response to
+a token it has validated, including its sender constraint, and that
+is addressed to it, so a party that cannot present the token learns
+nothing from it:
 
 `mission_denial`:
 : Why a token the resource server could otherwise accept is refused.
@@ -1317,10 +1326,12 @@ holds, and an exchange issues nothing that outlives
 its subject token ({{exchange}}). A token carried to another issuer is
 redeemed there once, only by a party that proves it holds it, and what
 the receiving issuer issues is sender-constrained ({{other-issuers}},
-{{extension-points}}). A resource server that receives a
-token therefore cannot turn it into others, and because every token
-carries only the entries that apply to its audience ({{subset}}), it
-cannot be replayed at another resource server.
+{{extension-points}}). A resource server that receives a token
+therefore cannot turn it into others. It cannot present a
+sender-constrained token at all, nor a bearer token at a resource
+server outside the token's audiences; a bearer token with several
+audiences can be replayed at each of them, within the entries that
+apply there ({{subset}}).
 
 **Refresh token theft.** A Mission's authority lasts as long as its
 refresh token can be used. For a confidential client, the
@@ -1335,11 +1346,13 @@ security best current practice {{RFC9700}} applies.
 by up to their lifetime ({{lifecycle}}). Short access token lifetimes,
 or introspection on each use, bound that interval.
 
-**Endpoint authority.** Ending and reading a Mission require
-authorization independent of the Mission's own tokens, so a party
-holding a stolen Mission-bound token cannot end or inspect the
-Mission, and a party that must stop the work does not need the
-client's cooperation. Each operation is authorized on its own, and a
+**Endpoint authority.** Reading and ending a Mission at the Mission
+Record endpoint require authorization independent of the Mission's
+own tokens, so a party holding a stolen Mission-bound access token
+can do neither, and a party that must stop the work does not need
+the client's cooperation. A party holding a stolen refresh token can
+end the Mission by revoking that token ({{lifecycle}}), which grants
+it nothing. Each operation is authorized on its own, and a
 client's identity alone authorizes neither: in a multi-user client,
 one user's endpoint token reaches only the Missions its subject is
 authorized for ({{management}}).
