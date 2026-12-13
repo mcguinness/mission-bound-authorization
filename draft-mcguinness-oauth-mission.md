@@ -3997,8 +3997,10 @@ applies by including, alongside `error` ({{RFC6750}}), the
   fresh approval: none of those makes a resource server enforce a
   constraint it does not implement.
 
-A value the client does not recognize is treated as
-`insufficient_authority`. A resource server SHOULD include the
+A client treats a value it does not recognize as the base requires,
+as giving no remedy beyond the error code's
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Challenge
+Attributes"). A resource server SHOULD include the
 attribute only in a response to a validly signed, audience-correct
 token whose holder its deployment permits to learn the distinction
 ({{denial-disclosure}}).
