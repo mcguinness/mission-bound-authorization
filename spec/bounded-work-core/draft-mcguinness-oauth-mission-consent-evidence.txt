@@ -301,7 +301,7 @@ Table of Contents
       ([I-D.draft-mcguinness-oauth-mission]); absent otherwise.  A
       string.  The commitment to the normalized verified provenance the
       Mission records as submission_evidence: the issuance profile's
-      anchor envelope with typ mission-submission-provenance and value
+      anchor envelope with typ mission-submission-evidence-v1 and value
       the submission_evidence array, canonicalized with JCS [RFC8785],
       hashed with SHA-256, and encoded like consent_rendering_hash
       (Section 5).  Raw evidence artifacts stay out of the disclosure
@@ -2039,6 +2039,9 @@ Appendix B.  Worked Disclosure and Test Vector
 Appendix C.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  Changes requirements (#2094).  Use the shared evidence-array
+      anchor.  Recompute affected disclosures before signing.
 
    *  Editorial: the rung-check pointer in Rendering-Assurance Rungs
       Above the Floor cites steps 7 and 9 of Integrity and Verification.

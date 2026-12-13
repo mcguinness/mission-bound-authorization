@@ -1,0 +1,470 @@
+
+
+
+
+Web Authorization Protocol                                 K. McGuinness
+Internet-Draft                                               Independent
+Intended status: Standards Track                        13 December 2026
+Expires: 16 June 2027
+
+
+                     OAuth 2.0 Mission Commitments
+           draft-mcguinness-oauth-mission-commitments-latest
+
+Abstract
+
+   OAuth 2.0 Mission fixes what was approved but gives no way to check
+   it later or to cite it compactly.  This document defines commitments
+   as a layer on it, using the anchor construction of OAuth 2.0 Mission
+   Anchors: an authority commitment over a Mission's approved authority;
+   an entry commitment that cites one approved entry; and an approval
+   event identifier that keeps one approval from creating two Missions.
+   Other layers commit their own objects with the same construction.
+   The commitments are provenance, disclosed only to authorized parties,
+   and add requirements to the base without relaxing any.
+
+About This Document
+
+   This note is to be removed before publishing as an RFC.
+
+   The latest revision of this draft can be found at
+   https://mcguinness.github.io/mission-bound-authorization/draft-
+   mcguinness-oauth-mission-commitments.html.  Status information for
+   this document may be found at https://datatracker.ietf.org/doc/draft-
+   mcguinness-oauth-mission-commitments/.
+
+   Source for this draft and an issue tracker can be found at
+   https://github.com/mcguinness/mission-bound-authorization.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 16 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+     1.1.  Conventions and Terminology
+   2.  The Commitment Construction
+   3.  The Authority Commitment
+   4.  The Entry Commitment
+   5.  The Approval Event
+   6.  Other Commitments
+   7.  Disclosure
+   8.  Use by Other Layers
+   9.  Authorization Server Metadata
+   10. Security Considerations
+   11. Privacy Considerations
+   12. IANA Considerations
+   13. References
+     13.1.  Normative References
+     13.2.  Informative References
+   The Bounded Work Framework's Requirements
+   Test Vectors
+   Document History
+   Author's Address
+
+1.  Introduction
+
+   OAuth 2.0 Mission [I-D.draft-mcguinness-oauth-mission-base], the
+   Mission base this document extends, records one approval of
+   authorization details [RFC9396] and governs every token issued under
+   it.  It fixes the Approved Authority when the Mission is created, but
+   gives no party a compact value to check the approved authority
+   against, a way to cite one approved entry, or an identifier for the
+   approval event itself.
+
+   This document adds those as a layer on the base:
+
+   *  the use of the anchor construction of OAuth 2.0 Mission Anchors
+      for the objects below (Section 2);
+
+   *  authority_hash, the authority commitment over the Approved
+      Authority (Section 3);
+
+   *  the entry commitment, which cites one approved entry (Section 4);
+
+   *  approval_event_id, which identifies the approval event and keeps a
+      retried approval from creating a second Mission (Section 5); and
+
+   *  the rules other specifications follow to define further
+      commitments (Section 6).
+
+   The commitments are provenance and grant no authority.  This document
+   adds requirements to its base and relaxes none.  The construction,
+   its typ values, and the members authority_hash and approval_event_id
+   have the meaning they have in Mission-Bound Authorization for OAuth
+   2.0 [I-D.draft-mcguinness-oauth-mission], and produce the same bytes
+   for the same inputs.  A Mission created under this document is not a
+   Mission of that document.
+
+1.1.  Conventions and Terminology
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in
+   BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+   This document uses the terms authorization server and client from
+   [RFC6749], and authorization details from [RFC9396].
+
+   Mission base:  OAuth 2.0 Mission
+      [I-D.draft-mcguinness-oauth-mission-base].  This document uses its
+      terms Mission, Mission Identifier, Mission Record, Approved
+      Authority, and Mission-bound token, and its extension points for
+      record members, introspection mission members, and Mission Record
+      endpoint response members.
+
+   Commitment:  A prefixed string, such as sha-256: followed by an
+      encoded digest, that commits to exactly one byte sequence.
+
+   Anchor:  A commitment made with the envelope construction of
+      Section 2.
+
+2.  The Commitment Construction
+
+   This document computes its anchors with the construction of OAuth 2.0
+   Mission Anchors [I-D.draft-mcguinness-oauth-mission-anchors], under
+   its canonicalization, input, and algorithm rules.  An authorization
+   server that implements this document MUST refuse
+   authorization_details that is not I-JSON [RFC7493], or that has
+   duplicate member names, with invalid_authorization_details
+   ([RFC9396]), so that what it records can be committed.
+
+3.  The Authority Commitment
+
+   authority_hash is the anchor with typ mission-authority-set and value
+   the Approved Authority, as the JSON array of entries the Mission
+   records.  The authorization server computes it when the approval
+   decision commits, and it is fixed with the Mission like the base's
+   other facts:
+
+   authority_hash:  OPTIONAL.  A string: the authority commitment.  A
+      Mission that does not record it has an implied value: the anchor
+      computed over its recorded Approved Authority, with iss the
+      Mission's issuer.  A recorded value MUST equal the implied value.
+
+   An authorization server that emits or verifies a Mission's
+   authority_hash MUST resolve it, recorded or implied, from the
+   Mission's recorded Approved Authority: never from the subset a token
+   carries, a projection it serves, or authority narrowed after
+   approval.
+
+   This document applies to every Mission that an authorization server
+   implementing it creates: each records approval_event_id (Section 5)
+   and may record authority_hash.
+
+   authority_hash commits authority, not a Mission.  Two Missions that
+   approve byte-identical authority share it, so a party MUST NOT use it
+   as a Mission Identifier or as a replay or idempotency key.
+
+4.  The Entry Commitment
+
+   The entry commitment is the anchor with typ mission-authority-entry,
+   iss the Mission's issuer, and value one entry of the Approved
+   Authority exactly as recorded.  A specification that cites an
+   approved entry by digest, such as a decision record naming the entry
+   it evaluated, computes it this way.
+
+   Entries with identical canonical envelopes have the same entry
+   commitment, and within one Mission they are one entry for every
+   purpose that selects by it.  Because the envelope binds the issuer
+   and not the Mission, a protocol that uses the entry commitment to
+   select or cite an entry MUST also bind the Mission's issuer and
+   Mission Identifier, directly or through an integrity-protected object
+   that carries them.
+
+5.  The Approval Event
+
+   approval_event_id identifies the approval event that created a
+   Mission.  It is fixed with the Mission:
+
+   approval_event_id:  REQUIRED.  A string, unique among the
+      authorization server's Missions: the identifier of the approval
+      event that created this Mission.
+
+   It is the approval's idempotency key: the authorization server
+   recognizes a retried or duplicate delivery of one approval decision,
+   such as a replayed callback or a double-submitted consent form, by
+   it, and answers as its base requires, with the outcome of the first
+   decision and never a second Mission or a second grant that starts its
+   lineage ([I-D.draft-mcguinness-oauth-mission-base]).
+
+   The authorization server:
+
+   *  MUST allocate approval_event_id itself, and MUST NOT derive it
+      from a value a client supplies or can reuse;
+
+   *  MUST allocate it before the decision commits and bind it to the
+      approval interaction, never to a request_uri or another value the
+      client supplies; and
+
+   *  MUST NOT create a Mission from a decision delivered after the
+      interaction's lifetime, and retains the identifier for at least
+      that lifetime.
+
+6.  Other Commitments
+
+   A specification can commit other objects with the construction of
+   Section 2.  It defines a new typ value under the naming rule of
+   [I-D.draft-mcguinness-oauth-mission-anchors], which lists every value
+   with the mission- prefix.
+
+   A commitment can take one of three forms, and a specification that
+   defines one states which:
+
+   *  *Anchor*: the envelope construction of Section 2.  A commitment
+      over an object governed outside the authorization server, such as
+      an organizational policy, uses the issuer that the object's format
+      defines, so the object commits identically wherever it is
+      recorded.
+
+   *  *Canonical-object digest*: the sha-256: digest of the JCS form of
+      a JSON object without the envelope, where the protocol context
+      already fixes what is committed.
+
+   *  *Raw-octet digest*: the sha-256: digest of an exact octet sequence
+      the specification defines, such as an artifact as exchanged.
+
+   The input and algorithm rules of
+   [I-D.draft-mcguinness-oauth-mission-anchors] bind all three forms,
+   including its rules for a new algorithm prefix, and its I-JSON rule
+   binds the two JSON forms (Section 2).
+
+7.  Disclosure
+
+   An issuer MUST NOT put a commitment this document defines in an
+   access token or in a token or grant that carries the Mission to
+   another issuer.  A resource server enforces the authorization details
+   the token carries.  A receiving issuer checks the authority it
+   receives without requiring the Mission's authority_hash.
+
+   An introspection response [RFC7662] for a Mission-bound token MAY
+   carry authority_hash and approval_event_id as members of its mission
+   member, and the Mission Record endpoint's GET response MAY carry
+   them, each under the base's rule for disclosing Mission facts
+   ([I-D.draft-mcguinness-oauth-mission-base]).  A party that holds the
+   Mission's recorded Approved Authority verifies authority_hash by
+   recomputing it.
+
+8.  Use by Other Layers
+
+   Another layer commits the objects it records with the construction of
+   Section 2, under its own typ (Section 6).  A layer that roots a
+   Mission in an earlier approval, such as standing consent, refers to
+   that approval through approval_event_id and to its consented
+   authority through authority_hash.
+
+9.  Authorization Server Metadata
+
+   This document defines one authorization server metadata parameter
+   [RFC8414]:
+
+   mission_commitments_supported:  A boolean. true declares that the
+      authorization server implements this document.  Absent means
+      false.  Because this document applies to every Mission an
+      implementing authorization server creates, this member is a
+      client's confirmation that a Mission carries its facts.
+
+10.  Security Considerations
+
+   *What a commitment proves.* An anchor proves that a recorded object
+   is the one committed.  It does not prove that the authority serves
+   the task, that the approval was proper, or that the Mission is
+   active.
+
+   *Domain separation and transplant.* The typ member keeps a digest of
+   one kind of object from standing for another, and the iss member
+   keeps a commitment from verifying at another authorization server.
+
+   *Canonicalization.* Rejecting duplicate member names and non-I-JSON
+   input before canonicalization, and committing over parsed data, keeps
+   two parties from computing different digests for what they believe is
+   the same object (Section 2).
+
+   *Algorithm downgrade.* A verifier rejects an unknown prefix, and no
+   negotiation exists, so a weaker algorithm cannot be substituted.
+
+   *Not an identifier.* authority_hash and the entry commitment repeat
+   across Missions with identical content (Section 3, Section 4).
+   approval_event_id is the identifier that keeps a replayed approval
+   from creating a second Mission (Section 5).
+
+11.  Privacy Considerations
+
+   The anchors are unsalted: a party that holds or guesses a candidate
+   object can confirm it against the commitment, so over low-entropy
+   authority an anchor discloses it.  The authorization server discloses
+   each commitment only to a caller authorized for it (Section 7).
+   approval_event_id and authority_hash let a party that sees several of
+   them correlate Missions; the same disclosure rule bounds that.
+
+12.  IANA Considerations
+
+   This document requests registration of mission_commitments_supported
+   in the "OAuth Authorization Server Metadata" registry, Reference
+   Section 9.
+
+   This document requests registration of authority_hash and
+   approval_event_id in the "OAuth Mission Members" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]), as Mission Record
+   members that also appear in the introspection mission member and the
+   endpoint's response, Reference Section 3.  It defines no registry of
+   typ values.
+
+13.  References
+
+13.1.  Normative References
+
+   [I-D.draft-mcguinness-oauth-mission-anchors]
+              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-anchors.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/rfc/rfc2119>.
+
+   [RFC7493]  Bray, T., Ed., "The I-JSON Message Format", RFC 7493,
+              DOI 10.17487/RFC7493, March 2015,
+              <https://www.rfc-editor.org/rfc/rfc7493>.
+
+   [RFC7662]  Richer, J., Ed., "OAuth 2.0 Token Introspection",
+              RFC 7662, DOI 10.17487/RFC7662, October 2015,
+              <https://www.rfc-editor.org/rfc/rfc7662>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
+
+   [RFC8414]  Jones, M., Sakimura, N., and J. Bradley, "OAuth 2.0
+              Authorization Server Metadata", RFC 8414,
+              DOI 10.17487/RFC8414, June 2018,
+              <https://www.rfc-editor.org/rfc/rfc8414>.
+
+   [RFC9396]  Lodderstedt, T., Richer, J., and B. Campbell, "OAuth 2.0
+              Rich Authorization Requests", RFC 9396,
+              DOI 10.17487/RFC9396, May 2023,
+              <https://www.rfc-editor.org/rfc/rfc9396>.
+
+13.2.  Informative References
+
+   [I-D.draft-liu-mcguinness-oauth-bounded-work]
+              Liu, D. and K. McGuinness, "OAuth 2.0 Bounded Work
+              Authorization", 2026,
+              <https://datatracker.ietf.org/doc/html/draft-liu-
+              mcguinness-oauth-bounded-work-00>.
+
+   [I-D.draft-mcguinness-oauth-mission]
+              McGuinness, K., "Mission-Bound Authorization for OAuth
+              2.0", 2026, <https://datatracker.ietf.org/doc/draft-
+              mcguinness-oauth-mission/>.
+
+   [RFC6749]  Hardt, D., Ed., "The OAuth 2.0 Authorization Framework",
+              RFC 6749, DOI 10.17487/RFC6749, October 2012,
+              <https://www.rfc-editor.org/rfc/rfc6749>.
+
+The Bounded Work Framework's Requirements
+
+   This appendix is informative.  The framework for approved bounded
+   work [I-D.draft-liu-mcguinness-oauth-bounded-work] requires that what
+   was approved is fixed (R2) and that a second party can relate a
+   credential to its authorization (R7).  The base fixes the approved
+   entries and supplies the association.  A realization also identifies
+   the work and its accountable approver.  With this document, an
+   auditor can also verify the fixed authority against authority_hash,
+   and a record can cite one approved entry by its entry commitment.
+   The other requirements are met as the base meets them.
+
+Test Vectors
+
+   These vectors let an implementation check its construction byte for
+   byte.  All use the issuer https://as.example.com.  Each canonical-
+   bytes block is one line of JCS output, wrapped here for layout only:
+   removing the line breaks, and adding nothing, recovers it.  JCS sorts
+   member names and keeps array order.
+
+   authority_hash, over this Approved Authority:
+
+   [
+     { "type": "payment_initiation",
+       "actions": ["initiate", "status"],
+       "locations": ["https://pay.example.com"],
+       "instructedAmount": { "currency": "EUR", "amount": "123.50" } },
+     { "type": "account_information",
+       "actions": ["read"],
+       "locations": ["https://bank.example.com"] }
+   ]
+
+   Canonical bytes of the envelope:
+
+   {"iss":"https://as.example.com","typ":"mission-authority-set","val
+   ue":[{"actions":["initiate","status"],"instructedAmount":{"amount"
+   :"123.50","currency":"EUR"},"locations":["https://pay.example.com"
+   ],"type":"payment_initiation"},{"actions":["read"],"locations":["h
+   ttps://bank.example.com"],"type":"account_information"}]}
+
+   authority_hash = sha-256:l28eepFYHmeoPsJG4KFJKkuRXBIoBkTFZ9LyObcZ_GA
+
+   The same two entries in the opposite order commit differently, since
+   array order is significant:
+
+   authority_hash = sha-256:E69LywJT-8huema6dMmzsOmKp-dkDjBl1JkJXEY2lXI
+
+   The entry commitment, over the second entry:
+
+   {"iss":"https://as.example.com","typ":"mission-authority-entry","v
+   alue":{"actions":["read"],"locations":["https://bank.example.com"]
+   ,"type":"account_information"}}
+
+   entry_commitment =
+     sha-256:ux5wiHfA9kf19LqMASpI4oRUiK-LogZ5twwjKC95WXE
+
+Document History
+
+   [[ To be removed from the final specification ]]
+
+   -00
+
+   *  Initial version: the authority and entry commitments, computed
+      with OAuth 2.0 Mission Anchors, and the approval event identifier,
+      layered on a Mission base.
+
+Author's Address
+
+   Karl McGuinness
+   Independent
+   Email: public@karlmcguinness.com

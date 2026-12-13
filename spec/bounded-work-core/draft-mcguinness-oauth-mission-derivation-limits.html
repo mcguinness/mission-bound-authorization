@@ -1299,9 +1299,8 @@ Mission Intent members extension point and its registry
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Mission Record");<a href="#section-1-3.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.3">
-          <p id="section-1-3.3.1">an issuance gate at the token endpoint, refused with the
-<code>invalid_grant</code> error code and a value of the OAuth binding's
-<code>mission_error</code> diagnostic
+          <p id="section-1-3.3.1">an issuance gate at the token endpoint with the OAuth binding's
+<code>mission_refusal</code> signal
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Issuance Gating");<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.4">
@@ -1627,7 +1626,7 @@ consuming Authorization Servers issue from them.<a href="#section-4.5-1" class="
 <p id="section-5-1">The derivation limit is an issuance gate beside those of the OAuth
 binding (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Issuance
 Gating"). When the Mission's <code>derivation_limit</code> (<a href="#record-member" class="auto internal xref">Section 3.3</a>) is
-established, the AS <span class="bcp14">MUST</span> refuse, with the <code>invalid_grant</code> error code,
+established, the AS <span class="bcp14">MUST</span> refuse
 any derivation that would make the number of <strong>derivations</strong> under
 the Mission exceed it. Where the derivation is a Mission Authority
 Server's minting of a grant, the refusal is that profile's
@@ -1641,17 +1640,11 @@ party enforces, so rendering it meets the OAuth binding's rule
 against presenting a rendered bound as enforced when no party
 enforces it (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section
 "Mission Approval").<a href="#section-5-2" class="pilcrow">¶</a></p>
-<p id="section-5-3"><code>invalid_grant</code> alone does not tell a client which gate refused. On a
-refusal under this section the AS <span class="bcp14">SHOULD</span> include, alongside <code>error</code>,
-the <code>mission_error</code> token-error-response member
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Issuance Gating")
-with the value <code>derivations_exhausted</code>. The OAuth binding's rules for
-that member apply: it is diagnostic only, it grants nothing, an
-unrecognized value is ignored, and it is returned only to the
-authenticated client presenting the Mission's grant. The refusal is
-<code>invalid_grant</code> (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>) on every derivation path,
-a Token Exchange included, with <code>mission_error</code> as the optional
-detail.<a href="#section-5-3" class="pilcrow">¶</a></p>
+<p id="section-5-3">For a continuing Mission the AS returns <code>mission_refusal</code> with
+value <code>derivations_exhausted</code>. The error is <code>mission_refused</code> at
+refresh and <code>invalid_request</code> at Token Exchange. Preserve a usable
+grant and never charge the refusal. A refused initial authorization
+code follows the OAuth binding's terminal first-code rule.<a href="#section-5-3" class="pilcrow">¶</a></p>
 <p id="section-5-4">The following is an example of a token error response refusing a
 derivation under an exhausted limit:<a href="#section-5-4" class="pilcrow">¶</a></p>
 <div class="lang-http-message sourcecode" id="section-5-5">
@@ -1661,8 +1654,8 @@ Content-Type: application/json
 Cache-Control: no-store
 
 {
-  "error": "invalid_grant",
-  "mission_error": "derivations_exhausted"
+  "error": "mission_refused",
+  "mission_refusal": "derivations_exhausted"
 }
 </pre><a href="#section-5-5" class="pilcrow">¶</a>
 </div>
@@ -1958,12 +1951,12 @@ enforcement. The definitions in <a href="#derivation-limit" class="auto internal
 and <a href="#enforcement" class="auto internal xref">Section 5</a> meet it, which a Designated Expert confirms before
 the <code>stable</code> registration (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
 Section "Mission Intent Members Registry").<a href="#section-11-3" class="pilcrow">¶</a></p>
-<p id="section-11-4"><code>derivation_limit</code> is a Mission Record member and
-<code>derivations_remaining</code> a member of the introspection <code>mission</code>
-member, each under an extension point of the OAuth binding, and
-<code>derivations_exhausted</code> is a value of the OAuth binding's
-<code>mission_error</code> member. None of these has an IANA registry, so this
-document requests no further registration.<a href="#section-11-4" class="pilcrow">¶</a></p>
+<p id="section-11-4">This document requests registration of <code>derivations_exhausted</code>
+in the OAuth Mission Refusal Reasons registry for a continuing
+Mission whose issuance limit has been reached (<a href="#enforcement" class="auto internal xref">Section 5</a>).
+Register <code>derivation_limit</code> for the Mission Record and
+<code>derivations_remaining</code> for introspection in the OAuth Mission
+Members registry.<a href="#section-11-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-combined-references">
@@ -2115,10 +2108,13 @@ intent_hash = sha-256:r--mF07yZfWRGV6N28A2u_8rUzIG-bNhpvFSS5FhoBk
 <p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-B-2.1">
-          <p id="appendix-B-2.1.1">Standing-consent bases are cited from Approval Governance's Approval
+          <p id="appendix-B-2.1.1">Changes requirements (#2094). Use the continuing refusal for exhausted limits.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.2">
+          <p id="appendix-B-2.2.1">Standing-consent bases are cited from Approval Governance's Approval
 Basis Contract, which states the same requirements the OAuth binding
 does; Approval Governance becomes a normative reference. No
-requirement changed (#1915).<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+requirement changed (#1915).<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-B-3">-00<a href="#appendix-B-3" class="pilcrow">¶</a></p>

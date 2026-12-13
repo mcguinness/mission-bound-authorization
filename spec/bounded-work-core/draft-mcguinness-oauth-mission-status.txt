@@ -1003,38 +1003,22 @@ Table of Contents
    active as non-deriving, exactly as the issuance profile gates on
    active.
 
-   A transition to suspended, or to terminated with reason completed,
-   gates new derivation only.  Tokens already derived under the Mission
-   remain valid until their own exp, exactly as in the issuance
-   profile's revocation model.  A deployment that needs a prompt cutoff
-   on outstanding tokens uses the propagation mechanisms of Section 6.
+   A transition to suspended stops new issuance.  A transition to
+   terminated with reason completed ends the Mission.  The base
+   acceptance window and any tighter bound in Section 6 govern existing
+   credentials.
 
-   Suspension is reversible.  Consuming or invalidating a refresh token
-   solely because of suspension can prevent refresh after a resume.
-   After validating a refresh request and before consuming or rotating
-   its refresh token, the AS SHOULD check whether the Mission, or
-   another Mission whose state a companion profile makes gate its
-   derivation, is suspended.  When this check detects suspension, the AS
-   SHOULD refuse the request without consuming the refresh token or
-   invalidating its otherwise-valid grant solely because of that
-   suspension.  The check does not replace issuance-time state
-   validation: a concurrent suspension can still refuse issuance after
-   the check, and preserving refresh capability across that interval
-   requires coordination with the issuance commit.  The check leaves
-   refresh-token rotation and reuse detection intact, and a resume does
-   not revive a credential that expired or was revoked independently.
+   The AS MUST serialize suspension with refresh issuance and rotation.
+   If suspension wins, preserve the otherwise usable token without
+   rotation.  If refresh wins, preserve its successor.  Neither order
+   extends the lifetime or bypasses reuse detection.  Resume cannot
+   revive an independently revoked or expired credential.
 
-   An error code alone does not tell a client whether a resume can lift
-   a refusal.  When the issuance profile's gating refuses a derivation
-   because the Mission is suspended, or terminated with reason
-   completed, the AS SHOULD include, alongside error, the mission_error
-   token-error-response member ([I-D.draft-mcguinness-oauth-mission],
-   Section "Issuance Gating") with the value suspended or completed,
-   respectively. suspended reports a refusal that a resume can lift;
-   completed reports a terminal one.  The issuance profile's rules for
-   that member apply: it is diagnostic only, it grants nothing, an
-   unrecognized value is ignored, and it is returned only to the
-   authenticated client presenting the Mission's grant.
+   After grant validation, suspension at refresh yields mission_refused
+   with mission_refusal set to suspended.  At exchange use
+   invalid_request with the same member.  Completion yields the terminal
+   response with mission_error set to completed.  The OAuth binding's
+   initial code rule applies to first issuance.
 
 5.1.  Operations
 
@@ -1702,7 +1686,7 @@ Table of Contents
    one or more of the extensions above.  An AS advertises the surfaces
    it supports through the following authorization server metadata
    members [RFC8414], in addition to the issuance profile's
-   mission_bound_authorization_supported
+   mission_binding_profile_supported
    ([I-D.draft-mcguinness-oauth-mission], Section "Authorization Server
    Metadata").
 
@@ -1800,7 +1784,7 @@ Table of Contents
      "jwks_uri":
        "https://as.example.com/.well-known/jwks.json",
      "introspection_signing_alg_values_supported": ["ES256"],
-     "mission_bound_authorization_supported": true,
+     "mission_binding_profile_supported": true,
 
      "mission_status_endpoint":
        "https://as.example.com/as/mission/status",
@@ -2075,9 +2059,9 @@ Table of Contents
    Token Endpoint Authentication Methods registry [RFC7591] (Section 8),
    and Mission Lifecycle operation values have no IANA registry: a
    companion profile registers an extension operation by defining it in
-   its own specification (Section 5.1).  The mission_error values
-   suspended and completed (Section 5) need no registration, because the
-   issuance profile's mission_error member has no registry of values;
+   its own specification (Section 5.1).  The lifecycle values suspended
+   and completed (Section 5) need no registration, because the issuance
+   profile's mission_error member has no registry of values;
    Section 12.4 requests their registration as a lifecycle state and a
    termination reason.
 
@@ -2530,6 +2514,9 @@ Table of Contents
 Appendix A.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  Changes requirements (#2094).  Serialize suspension with refresh
+      and distinguish continuing refusals from terminal reasons.
 
    -01
 

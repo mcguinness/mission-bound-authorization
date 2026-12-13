@@ -1365,7 +1365,7 @@ the default value is <code>false</code>.<a href="#section-4-2.2.1" class="pilcro
 <p id="section-4-3">A client <span class="bcp14">MUST NOT</span> send <code>mission_intent</code> in a device authorization
 request unless the AS's metadata, obtained and validated as
 <span><a href="https://rfc-editor.org/rfc/rfc8414#section-3" class="relref">Section 3</a> of [<a href="#RFC8414" class="cite xref">RFC8414</a>]</span> specifies, advertises both
-<code>mission_bound_authorization_supported</code> and
+<code>mission_binding_profile_supported</code> and
 <code>mission_device_authorization_supported</code> as <code>true</code> and names the
 <code>device_authorization_endpoint</code> the client uses. Advertised support
 for the device grant (<span><a href="https://rfc-editor.org/rfc/rfc8628#section-4" class="relref">Section 4</a> of [<a href="#RFC8628" class="cite xref">RFC8628</a>]</span>) or for the OAuth
@@ -1599,17 +1599,24 @@ to the Grant").<a href="#section-8.1-4" class="pilcrow">¶</a></p>
         <h3 id="name-issuance">
 <a href="#section-8.2" class="section-number selfRef">8.2. </a><a href="#name-issuance" class="section-name selfRef">Issuance</a>
         </h3>
-<p id="section-8.2-1">The success response is a token response (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.1" class="relref">Section 5.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>)
+<p id="section-8.2-1">For a valid approved code a continuing Mission refusal returns
+<code>mission_refused</code> with <code>mission_refusal</code> and preserves the code
+until its original deadline. Stop polling. A user can initiate one
+further attempt after the required interval while the code remains
+valid. An expired code takes precedence. For an ended Mission
+return <code>invalid_grant</code> with <code>mission_error</code>. A successful first
+delivery includes the profile's Intent and Subject confirmations.<a href="#section-8.2-1" class="pilcrow">¶</a></p>
+<p id="section-8.2-2">The success response is a token response (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.1" class="relref">Section 5.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>)
 carrying the Mission-bound access token, the granted
 <code>authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-7" class="relref">Section 7</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>), <code>mission_id</code>, and
 <code>mission_expires_at</code>. It is the Mission-creating success response of
 the OAuth binding, and the AS <span class="bcp14">MUST</span> include <code>mission_id</code> in it beside
-the <code>mission_expires_at</code> that binding requires.<a href="#section-8.2-1" class="pilcrow">¶</a></p>
-<p id="section-8.2-2">A <code>device_code</code> yields at most one successful token response. The AS
+the <code>mission_expires_at</code> that binding requires.<a href="#section-8.2-2" class="pilcrow">¶</a></p>
+<p id="section-8.2-3">A <code>device_code</code> yields at most one successful token response. The AS
 <span class="bcp14">MUST</span> refuse every later device access token request presenting that
 <code>device_code</code>, concurrent requests included, with the <code>invalid_grant</code>
-error code.<a href="#section-8.2-2" class="pilcrow">¶</a></p>
-<p id="section-8.2-3">At the creation commit the AS binds the Mission to the session's
+error code.<a href="#section-8.2-3" class="pilcrow">¶</a></p>
+<p id="section-8.2-4">At the creation commit the AS binds the Mission to the session's
 device grant: the accepted <code>device_code</code> is the root of the Mission's
 grant lineage, a profile-defined reusable grant in the OAuth binding's
 sense, and the refresh-token family its redemption emits inherits
@@ -1619,13 +1626,13 @@ token rules apply unchanged (<span>[<a href="#I-D.draft-mcguinness-oauth-mission
 Section "Mission-Bound Token Issuance"); they require a public client's
 Mission-bound refresh token to be sender-constrained or rotated. A
 client can sender-constrain the issued tokens with DPoP <span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>
-on the device access token request.<a href="#section-8.2-3" class="pilcrow">¶</a></p>
-<p id="section-8.2-4">A client <span class="bcp14">MUST NOT</span> use the tokens of a successful device access token
+on the device access token request.<a href="#section-8.2-4" class="pilcrow">¶</a></p>
+<p id="section-8.2-5">A client <span class="bcp14">MUST NOT</span> use the tokens of a successful device access token
 response unless the response carries <code>mission_id</code>,
 <code>mission_expires_at</code>, and the granted <code>authorization_details</code>. It
 treats such a response as a failed Mission creation and can revoke
 the tokens <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span>. The client relies on these members, not on
-the access token's contents, which can be opaque or encrypted to it.<a href="#section-8.2-4" class="pilcrow">¶</a></p>
+the access token's contents, which can be opaque or encrypted to it.<a href="#section-8.2-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -1928,15 +1935,20 @@ Cache-Control: no-store
 <a href="#appendix-B" class="section-number selfRef">Appendix B. </a><a href="#name-document-history" class="section-name selfRef">Document History</a>
       </h2>
 <p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
-<p id="appendix-B-2">-00<a href="#appendix-B-2" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-B-3.1">
-          <p id="appendix-B-3.1.1">The token-rules citation names the OAuth binding's Mission-Bound
-Token Issuance chapter, the retitled Mission-Bound Access Tokens. No
-requirement changed (#1892).<a href="#appendix-B-3.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="appendix-B-2.1">
+          <p id="appendix-B-2.1.1">Changes requirements (#2094). Preserve approved codes on a continuing refusal.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-3.2">
-          <p id="appendix-B-3.2.1">Initial version (#1202). Carries the Submission envelope and
+      </ul>
+<p id="appendix-B-3">-00<a href="#appendix-B-3" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="appendix-B-4.1">
+          <p id="appendix-B-4.1.1">The token-rules citation names the OAuth binding's Mission-Bound
+Token Issuance chapter, the retitled Mission-Bound Access Tokens. No
+requirement changed (#1892).<a href="#appendix-B-4.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-4.2">
+          <p id="appendix-B-4.2.1">Initial version (#1202). Carries the Submission envelope and
 authority proposal on the RFC 8628 device authorization request
 under the OAuth binding's alternative back-channel seam: the
 <code>mission_device_authorization_supported</code> metadata member and the
@@ -1948,7 +1960,7 @@ the decision, client, Subject, and <code>user_code</code> confirmation in the
 rendering; session outcomes, with redemption only of an unexpired,
 unconsumed <code>device_code</code> under issuance gating; one-time issuance
 with required <code>mission_id</code> and <code>mission_expires_at</code>; and the device
-grant as the root of the Mission's grant lineage.<a href="#appendix-B-3.2.1" class="pilcrow">¶</a></p>
+grant as the root of the Mission's grant lineage.<a href="#appendix-B-4.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

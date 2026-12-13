@@ -1,0 +1,3445 @@
+<!DOCTYPE html>
+<html lang="en" class="Internet-Draft">
+<head>
+<meta charset="utf-8">
+<meta content="Common,Latin" name="scripts">
+<meta content="initial-scale=1.0" name="viewport">
+<title>OAuth 2.0 Mission</title>
+<meta content="Karl McGuinness" name="author">
+<meta content="
+       An OAuth client can obtain several credentials to carry out one
+piece of approved work. This specification gives that approval an
+identity and a lifecycle independent of any credential. An authorized
+party can end just that work without holding its tokens. Issuance
+stops when the work ends. Resource servers reject further use within
+a stated time. 
+       This specification uses Rich Authorization Requests, existing OAuth
+grants and Token Exchange. It defines how another specification can
+supply the work description, decision procedure or permission type. 
+    " name="description">
+<meta content="xml2rfc 3.35.0" name="generator">
+<meta content="oauth" name="keyword">
+<meta content="mission" name="keyword">
+<meta content="rar" name="keyword">
+<meta content="refresh token" name="keyword">
+<meta content="lifecycle" name="keyword">
+<meta content="revocation" name="keyword">
+<meta content="draft-mcguinness-oauth-mission-base-latest" name="ietf.draft">
+<!-- Generator version information:
+  xml2rfc 3.35.0
+    Python 3.14.10
+    ConfigArgParse 1.10.2
+    google-i18n-address 3.1.1
+    intervaltree 3.2.1
+    Jinja2 3.1.6
+    lxml 6.2.1
+    natsort 8.4.0
+    platformdirs 4.14.9
+    pycountry 24.6.1
+    PyYAML 6.0.4
+    requests 2.34.2
+    wcwidth 0.9.6
+-->
+<link href="draft-mcguinness-oauth-mission-base.xml" rel="alternate" type="application/rfc+xml">
+<link href="#copyright" rel="license">
+<style type="text/css">@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: local('Lora SemiBold'), local('Lora-SemiBold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-semibold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light dark;
+  --background-color: #fff;
+  --text-color: #222;
+  --title-color: #191919;
+  --link-color: #2a6496;
+  --highlight-color: #f9f9f9;
+  --line-color: #eee;
+  --pilcrow-weak: #ddd;
+  --pilcrow-strong: #bbb;
+  --small-font-size: 14.5px;
+  --font-mono: 'Oxygen Mono', monospace;
+  --font-title: "Sofia Sans Semi Condensed", sans-serif;
+  scrollbar-color: #bbb #eee;
+}
+body {
+  max-width: 600px;
+  margin: 75px auto;
+  padding: 0 5px;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  font: 16px/22px "Lora", serif;
+  scroll-behavior: smooth;
+}
+
+.ears {
+  display: none;
+}
+
+/* headings */
+section {
+  clear: both;
+}
+.section-number {
+  padding-right: 0.5em;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-title);
+  font-weight: 680;
+  margin: 0.8em 0 0.3em;
+  font-size-adjust: 0.5;
+  color: var(--title-color);
+}
+h1 {
+  &#title {
+    font-size: 32px;
+    line-height: 40px;
+    clear: both;
+    margin: 1.5em 0 0.2em;
+  }
+  &#rfcnum {
+    margin: 1.5em 0 0.2em;
+    & + h1#title {
+      margin: 0.2em 0;
+    }
+  }
+}
+
+h1, h2, h3 {
+  font-size: 22px;
+  line-height: 27px;
+}
+h4, h5, h6 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+/* general structure */
+.author {
+  padding-bottom: 0.3em;
+  vertical-align: top;
+}
+#abstract+p {
+  font-size: 18px;
+  line-height: 24px;
+  & code, & samp, & tt {
+    font-size: 16px;
+    line-height: 0;
+  }
+}
+
+p {
+  padding: 0;
+  margin: 0.5em 0;
+  text-align: left;
+}
+div {
+  margin: 0;
+}
+.alignRight {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    margin: 0;
+    float: right;
+    clear: both;
+  }
+  & > *:nth-child(2) {
+    clear: both;
+    display: block;
+    border: none;
+  }
+}
+svg {
+  display: block;
+  /* font-family isn't space-separated, but =~ will have to do */
+  &[font-family~="monospace" i], & [font-family~="monospace" i] {
+    font-family: var(--font-mono);
+  }
+}
+.alignCenter {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    /* this isn't optimal, but it's an existence proof.  PrinceXML doesn't
+       support flexbox yet.
+    */
+    display: table;
+    margin: 0 auto;
+  }
+}
+
+/* lists */
+ol, ul {
+  padding: 0;
+  margin: 0 0 0.5em 2em;
+  & :is(ol, ul) {
+    margin-left: 1em;
+  }
+}
+li {
+  margin: 0 0 0.25em 0;
+}
+ul.empty, .ulEmpty {
+  list-style-type: none;
+  & li {
+    margin-top: 0.5em;
+  }
+}
+:is(ul, ol).compact, .ulCompact, .olCompact {
+  margin: 0 0 0 2em;
+  & li {
+    margin: 0;
+    & :first-child { margin-top: 0; }
+    & :last-child { margin-bottom: 0; }
+  }
+}
+
+/* definition lists */
+dl {
+  clear: left;
+  --indent: 3ch;
+  /* --indent: attr(indent ch); not supported in any browser, but we can dream */
+  &.olPercent {
+    --indent: 5ch;
+    & > dt {
+      min-width: calc(var(--indent) - 2ch);
+      float: none;
+    }
+  }
+
+  dl > dd > & {
+    margin-top: 0.5em;
+    margin-bottom: 0;
+  }
+
+  &:not(.dlNewline) > dt {
+    float: left;
+    margin-right: 2ch;
+    min-width: 8ch;
+  }
+  & > dd {
+    margin-bottom: .8em;
+    margin-left: var(--indent) !important; /* stupid element overrides */
+    min-height: 2ex;
+  }
+}
+:is(dl.compact, .dlCompact) > dd {
+  margin-bottom: 0;
+  & > :is(:first-child, .break:first-child + *) {
+    margin-top: 0;
+  }
+  & > :is(:last-child) {
+    margin-bottom: 0;
+  }
+}
+:is(dd, span).break {
+  display: none;
+}
+
+/* links */
+a {
+  text-decoration: none;
+  &[href] {
+    color: var(--link-color);
+    &:hover { text-decoration: underline; }
+    &.selfRef {
+      color: var(--text-color);
+      &:hover {
+        text-decoration: none;
+        background-color: var(--highlight-color);
+      }
+    }
+  }
+}
+.iref + a[href].internal {
+  color: var(--text-color);
+}
+a.xref:is(.cite, .auto), :is(#status-of-memo, #copyright) a {
+  white-space: nowrap;
+}
+
+/* Figures */
+tt, code, pre {
+  background-color: var(--highlight-color);
+  font: 14px/22px var(--font-mono);
+}
+tt, code {
+  /* changing the font for inline elements leads to different ascender
+     and descender heights; as we want to retain baseline alignment,
+     remove leading to avoid altering the final height of lines
+     note: this fails if these blocks take an entire line,
+     a different solution would be great */
+  line-height: 0;
+}
+:is(h1, h2, h3, h4, h5, h6) :is(tt, code) {
+  font-size: 84%;
+}
+pre {
+  border: 1px solid var(--line-color);
+  font-size: 13.5px;
+  line-height: 16px;
+  letter-spacing: -0.2px;
+  margin: 5px;
+  padding: 5px;
+}
+img {
+  max-width: 100%;
+}
+figure {
+  margin: 0.5em 0;
+  padding: 0;
+  & blockquote {
+    margin: 0.8em 0.4em 0.4em;
+  }
+}
+figcaption, caption {
+  font-style: italic;
+  margin: 0.5em 1.5em;
+  text-align: left;
+  caption-side: bottom;
+}
+@media screen {
+  /* Auto-collapse boilerplate. */
+  :is(#status-of-memo, #copyright) {
+    & p {
+      margin: -2px 0;
+      max-height: 0;
+      transition: max-height 2s ease, margin 0.5s ease 0.5s;
+      overflow: hidden;
+    }
+    &:hover p,
+    & h2:target ~ p {
+      margin: 0.5em 0;
+      max-height: 500px;
+      overflow: auto;
+    }
+  }
+  pre, svg {
+    display: inline-block;
+    /* In the horizontal direction, sometimes people make over-sized figures.
+       Scrollbars for those is therefore necessary: auto adds them as necessary..
+       In the vertical direction, the line-height can combine with the font
+       asender/descender height to produce scrollbars: hidden avoids that. */
+    overflow: auto hidden;
+  }
+  pre {
+    max-width: 100%;
+    width: calc(100% - 22px - 1em);
+  }
+  svg {
+    max-width: calc(100% - 22px - 1em);
+  }
+  figure pre {
+    display: block;
+    width: calc(100% - 25px);
+  }
+  :is(pre, svg) + .pilcrow {
+    display: inline-block;
+    vertical-align: text-bottom;
+    padding-bottom: 8px;
+  }
+}
+
+/* aside, blockquote */
+aside, blockquote {
+  margin-left: 0;
+  padding: 0 2em;
+  font-style: italic;
+}
+blockquote {
+  margin: 1em 0;
+  border-left: 2px var(--pilcrow-strong) solid;
+}
+cite {
+  display: block;
+  text-align: right;
+  font-style: italic;
+}
+
+/* tables */
+table {
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 1em;
+  border-collapse: collapse;
+  &.right { margin-left: auto; }
+  &.center { margin-left: auto; margin-right: auto; }
+  &.left { margin-right: auto; }
+  & .text-left { text-align: left; }
+  & .text-center { text-align: center; }
+  & .text-right { text-align: right; }
+  & caption {
+    margin: 0;
+    padding: 3px 0 3px 1em;
+  }
+  & p { margin: 0; }
+}
+
+thead, tbody {
+  border: 1px solid var(--line-color);
+}
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 10px;
+}
+th {
+  background-color: var(--line-color);
+}
+:is(tr:nth-child(2n), thead+tbody > tr:nth-child(2n+1)) > td {
+  background-color: var(--background-color);
+}
+:is(tr:nth-child(2n+1), thead+tbody > tr:nth-child(2n)) > td {
+  background-color: var(--highlight-color);
+}
+
+/* pilcrow */
+a.pilcrow {
+  margin-left: 3px;
+  opacity: 0.2;
+  user-select: none;
+  &[href] {
+    color: var(--pilcrow-weak);
+    &:hover { text-decoration: none; }
+  }
+  @media not print {
+    :hover > &, &:focus {
+      opacity: 1;
+    }
+    &[href]:hover {
+      color: var(--pilcrow-strong);
+      background-color: transparent;
+    }
+  }
+  @media print {
+    display: none;
+  }
+}
+
+/* misc */
+hr {
+  border: 0;
+  border-top: 1px solid var(--line-color);
+}
+.bcp14 {
+  font-variant: small-caps;
+  font-weight: 600;
+  font-size: var(--small-font-size);
+}
+.role {
+  font-variant: all-small-caps;
+}
+sub, sup {
+  line-height: 1;
+  font-size: 80%;
+}
+
+/* info block */
+#identifiers {
+  margin: 0;
+  font-size: var(--small-font-size);
+  line-height: 18px;
+  --identifier-width: 15ch;
+  & dt {
+    width: var(--identifier-width);
+    min-width: var(--identifier-width);
+    clear: left;
+    float: left;
+    text-align: right;
+    margin-right: 1ch;
+  }
+  & dd {
+    margin: 0;
+    margin-left: calc(1em + var(--identifier-width)) !important;
+    min-width: 5em;
+  }
+  & .authors {
+    & .author {
+      display: inline-block;
+      margin-right: 1.5em;
+    }
+    & .org {
+      font-style: italic;
+    }
+  }
+}
+
+/* The prepared/rendered info at the very bottom of the page */
+.docInfo {
+  color: #999;
+  font-size: 0.9em;
+  font-style: italic;
+  margin-top: 2em;
+  & .prepared {
+    float: right;
+  }
+}
+
+/* table of contents */
+#toc {
+  padding: 0.75em 0 2em 0;
+  margin-bottom: 1em;
+
+  & nav {
+    & ul {
+      margin: 0 0.5em 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    & li {
+      line-height: 1.3em;
+      margin: 2px 0;
+      padding-left: 1.2em;
+      text-indent: -1.2em;
+    }
+  }
+  & a.xref {
+    white-space: normal;
+  }
+}
+
+.references {
+  & > dt {
+    text-align: right;
+    font-weight: bold;
+    min-width: 10ch;
+    margin-right: 1.5ch;
+    &:target::before {
+      content: "⇒";
+      margin: 0 10px 0 -25px;
+    }
+  }
+  & > dd {
+    margin-left: 12ch !important;
+    overflow: visible;
+    & .refInstance {
+      margin-bottom: 0.8em;
+    }
+    & .ascii {
+      margin-bottom: 0.25em;
+    }
+  }
+}
+
+#rfc\.index\.index + ul {
+  margin-left: 0;
+}
+
+/* authors */
+address.vcard {
+  font-style: normal;
+  max-width: 20em;
+  margin: 1em auto 1em 0;
+
+  & .nameRole {
+    font-weight: 700;
+    margin-left: 0;
+  }
+  & .label {
+    margin: 0.5em 0;
+  }
+  & .type {
+    display: none;
+  }
+  & .alternative-contact {
+    margin: 0.5em 0 0.25em 0;
+  }
+  & .non-ascii {
+    margin: 0 0 0 2em;
+  }
+  & div.left {
+    text-align: left;
+  }
+  & div.right {
+    text-align: right;
+  }
+}
+
+hr.addr {
+  border-top: 1px dashed;
+  margin: 0;
+  color: #ddd;
+  max-width: calc(100% - 16px);
+}
+@media (min-width: 500px) {
+  #authors-addresses {
+    & > section {
+      column-count: 2;
+      column-gap: 20px;
+    }
+    & > section > h2 {
+      column-span: all;
+    }
+    /* hack for break-inside: avoid-column */
+    & address {
+      display: inline-block;
+      break-inside: avoid-column;
+    }
+  }
+}
+
+/* Comments */
+.rfcEditorRemove {
+  & p:first-of-type {
+    font-style: italic;
+  }
+}
+.cref {
+  background-color: rgba(249, 232, 105, 0.3);
+  padding: 2px 4px;
+}
+.crefSource {
+  font-style: italic;
+}
+
+@media screen {
+  #toc {
+    & nav {
+      font-family: var(--font-title);
+      font-weight: 360;
+      & > ul { margin-bottom: 2em; }
+      & ul {
+        margin: 0 0 0 4px;
+        & :is(p, li) {
+          margin: 2px 0;
+        }
+      }
+    }
+    & a.toplink {
+      float: right;
+    }
+  }
+}
+@media not screen {
+  #toc a.toplink {
+    display: none;
+  }
+}
+
+
+/* TOC layout for smaller screens */
+@media screen and (max-width: 929px) {
+  #toc {
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    padding: 1px 0 0 0;
+    margin: 0;
+    border-bottom: 1px solid #ccc;
+    opacity: 0.6;
+    & h2 {
+      margin: 0;
+      padding: 2px 0 2px 6px;
+      padding-right: 1em;
+      font-size: 18px;
+      line-height: 24px;
+      min-width: 190px;
+      text-align: right;
+      background-color: #444;
+      color: white;
+      cursor: pointer;
+      &::before { /* css hamburger */
+        float: right;
+        position: relative;
+        width: 1em;
+        height: 1px;
+        left: -164px;
+        margin: 8px 0 0 0;
+        background: white none repeat scroll 0 0;
+        box-shadow: 0 4px 0 0 white, 0 8px 0 0 white;
+        content: "";
+      }
+    }
+    & nav {
+      display: none;
+      background-color: var(--background-color);
+      padding: 0.5em 1em 1em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      height: calc(100vh - 48px);
+      border-left: 1px solid #ddd;
+    }
+    &.active {
+      opacity: 1;
+      & nav { display: block; }
+    }
+    /* Make the collapsed ToC header render white on gray also when it's a link */
+    & h2 a,
+    & h2 a:is(:link, :focus, :hover),
+    & a.toplink,
+    & a.toplink:hover {
+      color: white;
+      background-color: #444;
+      text-decoration: none;
+    }
+    & a.toplink {
+      margin: 2px 0.5em 0;
+    }
+  }
+}
+
+/* TOC layout for wide screens */
+@media screen and (min-width: 930px) {
+  body {
+    padding-right: 360px;
+    padding-right: calc(min(180px + 20%, 500px));
+  }
+  #toc {
+    position: fixed;
+    bottom: 0;
+    right: 0;
+    right: calc(50vw - 480px);
+    width: 312px;
+    margin: 0;
+    padding: 0;
+    z-index: 1;
+    & h2 {
+      margin: 0;
+      padding: 0.25em 1em 1em 0;
+    }
+    & nav {
+      display: block;
+      height: calc(90vh - 84px);
+      bottom: 0;
+      padding: 0.5em 0 2em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    & a.toplink {
+      margin: 8px 0.5em 0;
+    }
+  }
+  img { /* future proofing */
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* pagination */
+@media print {
+  body {
+    width: 100%;
+  }
+  p {
+    orphans: 3;
+    widows: 3;
+  }
+  #n-copyright-notice {
+    border-bottom: none;
+  }
+  #toc {
+    page-break-before: always;
+    border-top: none;
+    padding-top: 0;
+  }
+  #n-introduction {
+    page-break-before: always;
+  }
+  figure, pre, .vcard {
+    page-break-inside: avoid;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    page-break-after: avoid;
+  }
+  :is(h2, h3, h4, h5, h6)+*, dd {
+    page-break-before: avoid;
+  }
+  pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-size: 10pt;
+  }
+  table {
+    border: 1px solid #ddd;
+  }
+  td {
+    border-top: 1px solid #ddd;
+  }
+}
+
+@page :first {
+  padding-top: 0;
+  @top-left {
+    content: normal;
+    border: none;
+  }
+  @top-center {
+    content: normal;
+    border: none;
+  }
+  @top-right {
+    content: normal;
+    border: none;
+  }
+}
+
+@page {
+  size: A4;
+  margin-bottom: 45mm;
+  padding-top: 20px;
+}
+
+/* Dark mode. */
+@media (prefers-color-scheme: dark) {
+:root {
+  --background-color: #121212;
+  --text-color: #f0f0f0;
+  --title-color: #fff;
+  --link-color: #4da4f0;
+  --highlight-color: #282828;
+  --line-color: #444;
+  --pilcrow-weak: #444;
+  --pilcrow-strong: #666;
+  scrollbar-color: #777 #333;
+}
+}
+
+/* SVG Trick: a prefix match works because only black and white are allowed */
+svg {
+  & :is([stroke="black"], [stroke^="#000"]) {
+    stroke: var(--text-color);
+  }
+  & :is([stroke="white"], [stroke^="#fff"]) {
+    stroke: var(--background-color);
+  }
+  & :is([fill="black"], [fill^="#000"], :not([fill], [fill] *)) {
+    fill: var(--text-color);
+  }
+  & :is([fill="white"], [fill^="#fff"]) {
+    fill: var(--background-color);
+  }
+}
+</style>
+
+</head>
+<body class="xml2rfc">
+<table class="ears">
+<thead><tr>
+<td class="left">Internet-Draft</td>
+<td class="center">OAuth Mission</td>
+<td class="right">December 2026</td>
+</tr></thead>
+<tfoot><tr>
+<td class="left">McGuinness</td>
+<td class="center">Expires 16 June 2027</td>
+<td class="right">[Page]</td>
+</tr></tfoot>
+</table>
+<div id="external-metadata" class="document-information"></div>
+<div id="internal-metadata" class="document-information">
+<dl id="identifiers">
+<dt class="label-workgroup">Workgroup:</dt>
+<dd class="workgroup">Web Authorization Protocol</dd>
+<dt class="label-internet-draft">Internet-Draft:</dt>
+<dd class="internet-draft">draft-mcguinness-oauth-mission-base-latest</dd>
+<dt class="label-published">Published:</dt>
+<dd class="published">
+<time datetime="2026-12-13" class="published">13 December 2026</time>
+    </dd>
+<dt class="label-intended-status">Intended Status:</dt>
+<dd class="intended-status">Standards Track</dd>
+<dt class="label-expires">Expires:</dt>
+<dd class="expires"><time datetime="2027-06-16">16 June 2027</time></dd>
+<dt class="label-authors">Author:</dt>
+<dd class="authors">
+<div class="author">
+      <div class="author-name">K. McGuinness</div>
+<div class="org">Independent</div>
+</div>
+</dd>
+</dl>
+</div>
+<h1 id="title">OAuth 2.0 Mission</h1>
+<section id="section-abstract">
+      <h2 id="abstract"><a href="#abstract" class="selfRef">Abstract</a></h2>
+<p id="section-abstract-1">An OAuth client can obtain several credentials to carry out one
+piece of approved work. This specification gives that approval an
+identity and a lifecycle independent of any credential. An authorized
+party can end just that work without holding its tokens. Issuance
+stops when the work ends. Resource servers reject further use within
+a stated time.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
+<p id="section-abstract-2">This specification uses Rich Authorization Requests, existing OAuth
+grants and Token Exchange. It defines how another specification can
+supply the work description, decision procedure or permission type.<a href="#section-abstract-2" class="pilcrow">¶</a></p>
+</section>
+<section class="note rfcEditorRemove" id="section-note.1">
+      <h2 id="name-about-this-document">
+<a href="#name-about-this-document" class="section-name selfRef">About This Document</a>
+      </h2>
+<p id="section-note.1-1">This note is to be removed before publishing as an RFC.<a href="#section-note.1-1" class="pilcrow">¶</a></p>
+<p id="section-note.1-2">
+        The latest revision of this draft can be found at <span><a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a></span>.
+        Status information for this document may be found at <span><a href="https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission-base/">https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission-base/</a></span>.<a href="#section-note.1-2" class="pilcrow">¶</a></p>
+<p id="section-note.1-3">Source for this draft and an issue tracker can be found at
+        <span><a href="https://github.com/mcguinness/mission-bound-authorization">https://github.com/mcguinness/mission-bound-authorization</a></span>.<a href="#section-note.1-3" class="pilcrow">¶</a></p>
+</section>
+<div id="status-of-memo">
+<section id="section-boilerplate.1">
+        <h2 id="name-status-of-this-memo">
+<a href="#name-status-of-this-memo" class="section-name selfRef">Status of This Memo</a>
+        </h2>
+<p id="section-boilerplate.1-1">
+        This Internet-Draft is submitted in full conformance with the
+        provisions of BCP 78 and BCP 79.<a href="#section-boilerplate.1-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-2">
+        Internet-Drafts are working documents of the Internet Engineering Task
+        Force (IETF). Note that other groups may also distribute working
+        documents as Internet-Drafts. The list of current Internet-Drafts is
+        at <span><a href="https://datatracker.ietf.org/drafts/current/">https://datatracker.ietf.org/drafts/current/</a></span>.<a href="#section-boilerplate.1-2" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-3">
+        Internet-Drafts are draft documents valid for a maximum of six months
+        and may be updated, replaced, or obsoleted by other documents at any
+        time. It is inappropriate to use Internet-Drafts as reference
+        material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-4">
+        This Internet-Draft will expire on 16 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="copyright">
+<section id="section-boilerplate.2">
+        <h2 id="name-copyright-notice">
+<a href="#name-copyright-notice" class="section-name selfRef">Copyright Notice</a>
+        </h2>
+<p id="section-boilerplate.2-1">
+            Copyright (c) 2026 IETF Trust and the persons identified as the
+            document authors. All rights reserved.<a href="#section-boilerplate.2-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.2-2">
+            This document is subject to BCP 78 and the IETF Trust's Legal
+            Provisions Relating to IETF Documents
+            (<span><a href="https://trustee.ietf.org/license-info">https://trustee.ietf.org/license-info</a></span>) in effect on the date of
+            publication of this document. Please review these documents
+            carefully, as they describe your rights and restrictions with
+            respect to this document. Code Components extracted from this
+            document must include Revised BSD License text as described in
+            Section 4.e of the Trust Legal Provisions and are provided without
+            warranty as described in the Revised BSD License.<a href="#section-boilerplate.2-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="toc">
+<section id="section-toc.1">
+        <a href="#" onclick="scroll(0,0)" class="toplink">▲</a><h2 id="name-table-of-contents">
+<a href="#name-table-of-contents" class="section-name selfRef">Table of Contents</a>
+        </h2>
+<nav class="toc"><ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1">
+            <p id="section-toc.1-1.1.1" class="keepWithNext"><a href="#section-1" class="auto internal xref">1</a>.  <a href="#name-introduction" class="internal xref">Introduction</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1.2.1">
+                <p id="section-toc.1-1.1.2.1.1" class="keepWithNext"><a href="#section-1.1" class="auto internal xref">1.1</a>.  <a href="#name-conventions-and-terminology" class="internal xref">Conventions and Terminology</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.2">
+            <p id="section-toc.1-1.2.1" class="keepWithNext"><a href="#section-2" class="auto internal xref">2</a>.  <a href="#name-protocol-overview" class="internal xref">Protocol Overview</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3">
+            <p id="section-toc.1-1.3.1"><a href="#section-3" class="auto internal xref">3</a>.  <a href="#name-requesting-a-mission" class="internal xref">Requesting a Mission</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4">
+            <p id="section-toc.1-1.4.1"><a href="#section-4" class="auto internal xref">4</a>.  <a href="#name-approval-and-creation" class="internal xref">Approval and Creation</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.1">
+                <p id="section-toc.1-1.4.2.1.1"><a href="#section-4.1" class="auto internal xref">4.1</a>.  <a href="#name-what-the-decision-fixes" class="internal xref">What the Decision Fixes</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.2">
+                <p id="section-toc.1-1.4.2.2.1"><a href="#section-4.2" class="auto internal xref">4.2</a>.  <a href="#name-other-creation-paths" class="internal xref">Other Creation Paths</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.3">
+                <p id="section-toc.1-1.4.2.3.1"><a href="#section-4.3" class="auto internal xref">4.3</a>.  <a href="#name-derived-authority" class="internal xref">Derived Authority</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5">
+            <p id="section-toc.1-1.5.1"><a href="#section-5" class="auto internal xref">5</a>.  <a href="#name-the-mission-record" class="internal xref">The Mission Record</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6">
+            <p id="section-toc.1-1.6.1"><a href="#section-6" class="auto internal xref">6</a>.  <a href="#name-mission-bound-tokens" class="internal xref">Mission-Bound Tokens</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.1">
+                <p id="section-toc.1-1.6.2.1.1"><a href="#section-6.1" class="auto internal xref">6.1</a>.  <a href="#name-token-response" class="internal xref">Token Response</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.2">
+                <p id="section-toc.1-1.6.2.2.1"><a href="#section-6.2" class="auto internal xref">6.2</a>.  <a href="#name-mission-grant-lineage" class="internal xref">Mission Grant Lineage</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.3">
+                <p id="section-toc.1-1.6.2.3.1"><a href="#section-6.3" class="auto internal xref">6.3</a>.  <a href="#name-the-mission-claim" class="internal xref">The mission Claim</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.4">
+                <p id="section-toc.1-1.6.2.4.1"><a href="#section-6.4" class="auto internal xref">6.4</a>.  <a href="#name-the-subset-rule" class="internal xref">The Subset Rule</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5">
+                <p id="section-toc.1-1.6.2.5.1"><a href="#section-6.5" class="auto internal xref">6.5</a>.  <a href="#name-token-exchange" class="internal xref">Token Exchange</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5.2.1">
+                    <p id="section-toc.1-1.6.2.5.2.1.1"><a href="#section-6.5.1" class="auto internal xref">6.5.1</a>.  <a href="#name-delegation" class="internal xref">Delegation</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5.2.2">
+                    <p id="section-toc.1-1.6.2.5.2.2.1"><a href="#section-6.5.2" class="auto internal xref">6.5.2</a>.  <a href="#name-other-issuers" class="internal xref">Other Issuers</a></p>
+</li>
+                </ul>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.6">
+                <p id="section-toc.1-1.6.2.6.1"><a href="#section-6.6" class="auto internal xref">6.6</a>.  <a href="#name-issuance-gating" class="internal xref">Issuance Gating</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.7">
+                <p id="section-toc.1-1.6.2.7.1"><a href="#section-6.7" class="auto internal xref">6.7</a>.  <a href="#name-mission-governed-resources" class="internal xref">Mission-Governed Resources</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7">
+            <p id="section-toc.1-1.7.1"><a href="#section-7" class="auto internal xref">7</a>.  <a href="#name-lifecycle" class="internal xref">Lifecycle</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.1">
+                <p id="section-toc.1-1.7.2.1.1"><a href="#section-7.1" class="auto internal xref">7.1</a>.  <a href="#name-acceptance-window" class="internal xref">Acceptance Window</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8">
+            <p id="section-toc.1-1.8.1"><a href="#section-8" class="auto internal xref">8</a>.  <a href="#name-mission-record-endpoint" class="internal xref">Mission Record Endpoint</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9">
+            <p id="section-toc.1-1.9.1"><a href="#section-9" class="auto internal xref">9</a>.  <a href="#name-disclosure-of-mission-facts" class="internal xref">Disclosure of Mission Facts</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.10">
+            <p id="section-toc.1-1.10.1"><a href="#section-10" class="auto internal xref">10</a>. <a href="#name-resource-server-enforcement" class="internal xref">Resource Server Enforcement</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.10.2.1">
+                <p id="section-toc.1-1.10.2.1.1"><a href="#section-10.1" class="auto internal xref">10.1</a>.  <a href="#name-challenge-attributes" class="internal xref">Challenge Attributes</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.11">
+            <p id="section-toc.1-1.11.1"><a href="#section-11" class="auto internal xref">11</a>. <a href="#name-authorization-server-metada" class="internal xref">Authorization Server Metadata</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.12">
+            <p id="section-toc.1-1.12.1"><a href="#section-12" class="auto internal xref">12</a>. <a href="#name-extension-points" class="internal xref">Extension Points</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.12.2.1">
+                <p id="section-toc.1-1.12.2.1.1"><a href="#section-12.1" class="auto internal xref">12.1</a>.  <a href="#name-writing-an-extension" class="internal xref">Writing an Extension</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.13">
+            <p id="section-toc.1-1.13.1"><a href="#section-13" class="auto internal xref">13</a>. <a href="#name-security-considerations" class="internal xref">Security Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.14">
+            <p id="section-toc.1-1.14.1"><a href="#section-14" class="auto internal xref">14</a>. <a href="#name-privacy-considerations" class="internal xref">Privacy Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15">
+            <p id="section-toc.1-1.15.1"><a href="#section-15" class="auto internal xref">15</a>. <a href="#name-iana-considerations" class="internal xref">IANA Considerations</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.1">
+                <p id="section-toc.1-1.15.2.1.1"><a href="#section-15.1" class="auto internal xref">15.1</a>.  <a href="#name-oauth-parameters" class="internal xref">OAuth Parameters</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.2">
+                <p id="section-toc.1-1.15.2.2.1"><a href="#section-15.2" class="auto internal xref">15.2</a>.  <a href="#name-json-web-token-claims" class="internal xref">JSON Web Token Claims</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.3">
+                <p id="section-toc.1-1.15.2.3.1"><a href="#section-15.3" class="auto internal xref">15.3</a>.  <a href="#name-token-introspection-respons" class="internal xref">Token Introspection Response</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.4">
+                <p id="section-toc.1-1.15.2.4.1"><a href="#section-15.4" class="auto internal xref">15.4</a>.  <a href="#name-oauth-extensions-error" class="internal xref">OAuth Extensions Error</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.5">
+                <p id="section-toc.1-1.15.2.5.1"><a href="#section-15.5" class="auto internal xref">15.5</a>.  <a href="#name-authorization-server-metadat" class="internal xref">Authorization Server Metadata</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.6">
+                <p id="section-toc.1-1.15.2.6.1"><a href="#section-15.6" class="auto internal xref">15.6</a>.  <a href="#name-protected-resource-metadata" class="internal xref">Protected Resource Metadata</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.7">
+                <p id="section-toc.1-1.15.2.7.1"><a href="#section-15.7" class="auto internal xref">15.7</a>.  <a href="#name-mission-lifecycle-states" class="internal xref">Mission Lifecycle States</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.8">
+                <p id="section-toc.1-1.15.2.8.1"><a href="#section-15.8" class="auto internal xref">15.8</a>.  <a href="#name-mission-termination-reasons" class="internal xref">Mission Termination Reasons</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.9">
+                <p id="section-toc.1-1.15.2.9.1"><a href="#section-15.9" class="auto internal xref">15.9</a>.  <a href="#name-oauth-mission-members" class="internal xref">OAuth Mission Members</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.10">
+                <p id="section-toc.1-1.15.2.10.1"><a href="#section-15.10" class="auto internal xref">15.10</a>. <a href="#name-oauth-mission-refusal-reaso" class="internal xref">OAuth Mission Refusal Reasons</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.16">
+            <p id="section-toc.1-1.16.1"><a href="#section-16" class="auto internal xref">16</a>. <a href="#name-references" class="internal xref">References</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.16.2.1">
+                <p id="section-toc.1-1.16.2.1.1"><a href="#section-16.1" class="auto internal xref">16.1</a>.  <a href="#name-normative-references" class="internal xref">Normative References</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.16.2.2">
+                <p id="section-toc.1-1.16.2.2.1"><a href="#section-16.2" class="auto internal xref">16.2</a>.  <a href="#name-informative-references" class="internal xref">Informative References</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.17">
+            <p id="section-toc.1-1.17.1"><a href="#appendix-A" class="auto internal xref"></a><a href="#name-the-bounded-work-frameworks" class="internal xref">The Bounded Work Framework's Requirements</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.18">
+            <p id="section-toc.1-1.18.1"><a href="#appendix-B" class="auto internal xref"></a><a href="#name-example" class="internal xref">Example</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.19">
+            <p id="section-toc.1-1.19.1"><a href="#appendix-C" class="auto internal xref"></a><a href="#name-document-history" class="internal xref">Document History</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.20">
+            <p id="section-toc.1-1.20.1"><a href="#appendix-D" class="auto internal xref"></a><a href="#name-authors-address" class="internal xref">Author's Address</a></p>
+</li>
+        </ul>
+</nav>
+</section>
+</div>
+<div id="introduction">
+<section id="section-1">
+      <h2 id="name-introduction">
+<a href="#section-1" class="section-number selfRef">1. </a><a href="#name-introduction" class="section-name selfRef">Introduction</a>
+      </h2>
+<p id="section-1-1">OAuth 2.0 Rich Authorization Requests <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> let a client request
+structured authority, and a refresh token <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> lets it keep
+obtaining access tokens for that authority after the resource owner
+approves. Neither identifies the approval as a unit:<a href="#section-1-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-1-2.1">
+          <p id="section-1-2.1.1">tokens issued from one approval carry no common reference that a
+resource server or an auditor can follow back to it;<a href="#section-1-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-2.2">
+          <p id="section-1-2.2.1">RFC 9396 defines no comparison for deciding whether a later token
+request stays within what was approved (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-6.1" class="relref">Section 6.1</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>);
+and<a href="#section-1-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-2.3">
+          <p id="section-1-2.3.1">ending the approval means revoking a refresh token, which only the
+client holds.<a href="#section-1-2.3.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-1-3">This document makes the approval that unit. A Mission is the
+authorization server's durable record of one approval of
+<code>authorization_details</code>. The client requests a Mission by adding the
+<code>mission_expires_in</code> parameter to an authorization request. After
+approval:<a href="#section-1-3" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-1-4.1">
+          <p id="section-1-4.1.1">the Mission has an identifier, distinct from the client and from
+every token it issues;<a href="#section-1-4.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-4.2">
+          <p id="section-1-4.2.1">what was approved is fixed, and more authority requires a new
+Mission;<a href="#section-1-4.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-4.3">
+          <p id="section-1-4.3.1">every token issued under the Mission names it and conveys no more
+than was approved;<a href="#section-1-4.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-4.4">
+          <p id="section-1-4.4.1">the authorization server issues nothing under the Mission once it
+has ended; and<a href="#section-1-4.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-4.5">
+          <p id="section-1-4.5.1">a party holding none of its tokens can end the Mission, and ask
+whether it is active, by its identifier.<a href="#section-1-4.5.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-1-5">The minimum exchange is illustrated in <a href="#overview" class="auto internal xref">Section 2</a>. A client needs
+no task language. A resource server needs to understand its own
+permission types and the association to the Mission. Neither needs
+a particular approval ceremony, signed receipt or family profile.<a href="#section-1-5" class="pilcrow">¶</a></p>
+<p id="section-1-6">The framework for approved bounded work
+<span>[<a href="#I-D.draft-liu-mcguinness-oauth-bounded-work" class="cite xref">I-D.draft-liu-mcguinness-oauth-bounded-work</a>]</span> describes the problem
+independently of a wire protocol. <a href="#bounded-work-mapping" class="auto internal xref">Appendix "The Bounded Work Framework's Requirements"</a> states
+which properties this protocol supplies and which a realization must
+complete. <a href="#extension-points" class="auto internal xref">Section 12</a> gives the contract for doing so.
+Mission-Bound Authorization for OAuth 2.0
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> is one such composition.<a href="#section-1-6" class="pilcrow">¶</a></p>
+<div id="terminology">
+<section id="section-1.1">
+        <h3 id="name-conventions-and-terminology">
+<a href="#section-1.1" class="section-number selfRef">1.1. </a><a href="#name-conventions-and-terminology" class="section-name selfRef">Conventions and Terminology</a>
+        </h3>
+<p id="section-1.1-1">The key words "<span class="bcp14">MUST</span>", "<span class="bcp14">MUST NOT</span>", "<span class="bcp14">REQUIRED</span>", "<span class="bcp14">SHALL</span>", "<span class="bcp14">SHALL NOT</span>", "<span class="bcp14">SHOULD</span>", "<span class="bcp14">SHOULD NOT</span>", "<span class="bcp14">RECOMMENDED</span>", "<span class="bcp14">NOT RECOMMENDED</span>",
+"<span class="bcp14">MAY</span>", and "<span class="bcp14">OPTIONAL</span>" in this document are to be interpreted as
+described in BCP 14 <span>[<a href="#RFC2119" class="cite xref">RFC2119</a>]</span> <span>[<a href="#RFC8174" class="cite xref">RFC8174</a>]</span> when, and only when, they
+appear in all capitals, as shown here.<a href="#section-1.1-1" class="pilcrow">¶</a></p>
+<p id="section-1.1-2">This document uses the terms authorization server, client, resource
+server, resource owner, access token, refresh token, and authorization
+code from <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>, and authorization details from <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>.<a href="#section-1.1-2" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-1.1-3">
+          <dt id="section-1.1-3.1">Mission:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.2">
+            <p id="section-1.1-3.2.1">An authorization server's durable record of one approval of
+authorization details, with a lifecycle (<a href="#lifecycle" class="auto internal xref">Section 7</a>).<a href="#section-1.1-3.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.3">Mission Identifier:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.4">
+            <p id="section-1.1-3.4.1">The string that identifies a Mission at the authorization server
+that holds it (<a href="#record" class="auto internal xref">Section 5</a>).<a href="#section-1.1-3.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.5">Approval decision:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.6">
+            <p id="section-1.1-3.6.1">The authorization server's decision on a Mission request: to create
+the Mission, or to refuse (<a href="#approval" class="auto internal xref">Section 4</a>).<a href="#section-1.1-3.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.7">Mission request:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.8">
+            <p id="section-1.1-3.8.1">A request that asks the authorization server to create a Mission:
+an authorization request that carries <code>mission_expires_in</code>
+(<a href="#requesting" class="auto internal xref">Section 3</a>), or the request a creation path defines
+(<a href="#creation-paths" class="auto internal xref">Section 4.2</a>).<a href="#section-1.1-3.8.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.9">Approved Authority:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.10">
+            <p id="section-1.1-3.10.1">The <code>authorization_details</code> array the approval established for a
+Mission.<a href="#section-1.1-3.10.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.11">Mission grant lineage:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.12">
+            <p id="section-1.1-3.12.1">The grant that created a Mission (the authorization code, or the
+grant a creation path defines; <a href="#creation-paths" class="auto internal xref">Section 4.2</a>) and the refresh
+tokens issued from it.<a href="#section-1.1-3.12.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.13">Mission-bound token:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.14">
+            <p id="section-1.1-3.14.1">An access token or refresh token issued under a Mission.<a href="#section-1.1-3.14.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.15">Mission-governed operation:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.16">
+            <p id="section-1.1-3.16.1">An operation that a resource server performs only for a
+Mission-bound access token (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-1.1-3.16.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+</section>
+</div>
+</section>
+</div>
+<div id="overview">
+<section id="section-2">
+      <h2 id="name-protocol-overview">
+<a href="#section-2" class="section-number selfRef">2. </a><a href="#name-protocol-overview" class="section-name selfRef">Protocol Overview</a>
+      </h2>
+<span id="name-a-mission-from-approval-to-"></span><figure id="figure-1">
+        <div class="alignLeft art-ascii-art art-text artwork" id="section-2-1.1">
+<pre>
+Client                 Authorization Server       Resource Server
+  |                             |                         |
+  |-(1) authorization request -&gt;|                         |
+  |     authorization_details,  |                         |
+  |     mission_expires_in      |                         |
+  |                             |-(2) approval;           |
+  |                             |    Mission created      |
+  |&lt;-(3) authorization code ----|                         |
+  |-(4) token request ---------&gt;|                         |
+  |&lt;-(5) tokens, mission_id, ---|                         |
+  |      mission_expires_at     |                         |
+  |-(6) request with access token (mission claim) -------&gt;|
+  |                             |  (7) Mission active,    |
+  |                             |      and within the     |
+  |                             |      approved authority?|
+  |-(8) refresh ---------------&gt;|                         |
+  |    (issued only while the   |                         |
+  |     Mission is active)      |                         |
+</pre>
+</div>
+<figcaption><a href="#figure-1" class="selfRef">Figure 1</a>:
+<a href="#name-a-mission-from-approval-to-" class="selfRef">A Mission from approval to use</a>
+        </figcaption></figure>
+<ol start="1" type="1" class="normal type-1" id="section-2-2">
+<li id="section-2-2.1">
+          <p id="section-2-2.1.1">The client sends an authorization request with
+<code>authorization_details</code> and <code>mission_expires_in</code> (<a href="#requesting" class="auto internal xref">Section 3</a>).<a href="#section-2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-2-2.2">
+          <p id="section-2-2.2.1">The resource owner approves; the authorization server creates the
+Mission (<a href="#approval" class="auto internal xref">Section 4</a>).<a href="#section-2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-2-2.3">
+          <p id="section-2-2.3.1">and 4. The client redeems the authorization code.<a href="#section-2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-2-2.4">
+          <p id="section-2-2.4.1">The token response carries the Mission Identifier and expiry
+(<a href="#token-response" class="auto internal xref">Section 6.1</a>).<a href="#section-2-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-2-2.5">
+          <p id="section-2-2.5.1">and 7. The resource server checks the token, the Mission's state,
+and the operation against the carried authority (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-2-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-2-2.6">
+          <p id="section-2-2.6.1">Refresh, and any other issuance under the Mission, succeeds only
+while the Mission is active (<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-2-2.6.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+<p id="section-2-3">At any time, an authorized party can end the Mission or read its state
+at the Mission Record endpoint (<a href="#management" class="auto internal xref">Section 8</a>).<a href="#section-2-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="requesting">
+<section id="section-3">
+      <h2 id="name-requesting-a-mission">
+<a href="#section-3" class="section-number selfRef">3. </a><a href="#name-requesting-a-mission" class="section-name selfRef">Requesting a Mission</a>
+      </h2>
+<p id="section-3-1">This document defines the following authorization request parameter:<a href="#section-3-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-3-2">
+        <dt id="section-3-2.1">
+<code>mission_expires_in</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-3-2.2">
+          <p id="section-3-2.2.1">A positive integer: the requested maximum lifetime of the Mission,
+in seconds from approval. Its presence requests a Mission.<a href="#section-3-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-3-3">An authorization request that carries <code>mission_expires_in</code> <span class="bcp14">MUST</span> also
+carry <code>authorization_details</code> <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>, unless the authorization
+server implements a derivation specification that accepts a request
+without them (<a href="#derivation" class="auto internal xref">Section 4.3</a>). The authorization server <span class="bcp14">MUST</span> refuse,
+with the <code>invalid_request</code> error code, an authorization request that
+carries <code>mission_expires_in</code> with a value that is not a positive
+integer, or without <code>authorization_details</code> when it implements no
+derivation specification. A derivation specification states the
+refusal when its mapping yields no candidates. A client <span class="bcp14">SHOULD</span> send
+the request as a Pushed Authorization Request <span>[<a href="#RFC9126" class="cite xref">RFC9126</a>]</span>. The request
+can also carry <code>scope</code>, as <span><a href="https://rfc-editor.org/rfc/rfc9396#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> allows, but a
+Mission-bound access token conveys no authority through it
+(<a href="#subset" class="auto internal xref">Section 6.4</a>).<a href="#section-3-3" class="pilcrow">¶</a></p>
+<p id="section-3-4">A client learns that it will not get a Mission from the absence of
+<code>mission_supported</code> (<a href="#metadata" class="auto internal xref">Section 11</a>) before it sends the request,
+and from the absence of <code>mission_id</code> in the token response after it.
+An authorization server that does not implement this document can
+ignore <code>mission_expires_in</code> as an unrecognized parameter
+(<span><a href="https://rfc-editor.org/rfc/rfc6749#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), or refuse a pushed request that carries
+it. A client that requested a Mission and receives a token response
+without <code>mission_id</code> <span class="bcp14">MUST NOT</span> use the issued tokens for the work it
+requested the Mission for, and <span class="bcp14">SHOULD</span> revoke them <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span>.<a href="#section-3-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="approval">
+<section id="section-4">
+      <h2 id="name-approval-and-creation">
+<a href="#section-4" class="section-number selfRef">4. </a><a href="#name-approval-and-creation" class="section-name selfRef">Approval and Creation</a>
+      </h2>
+<p id="section-4-1">The authorization server establishes the Approved Authority from the
+requested <code>authorization_details</code>, or, where a derivation
+specification supplies them, from candidate entries (<a href="#derivation" class="auto internal xref">Section 4.3</a>).
+It <span class="bcp14">MAY</span> narrow them under its policy, and the resource owner <span class="bcp14">MAY</span> narrow
+them further. Each entry of the Approved Authority <span class="bcp14">MUST</span> be of the same
+type as a requested or candidate entry and <span class="bcp14">MUST</span> grant no more than
+that entry; an entry is never widened and
+entries are never combined. Before approval, the authorization server
+presents the authority it will approve, as it will be granted, in
+terms the resource owner can understand.<a href="#section-4-1" class="pilcrow">¶</a></p>
+<p id="section-4-2">The authorization server discloses the maximum lifetime with the
+authority and verifies that the authenticated resource owner may
+approve each entry for this client. It <span class="bcp14">MUST</span> refuse creation if the
+decision does not cover the authority and deadline it would record.
+An input supplied by the client, even a signed description, cannot
+establish that decision on its own. A specification can define approval by another
+party, such as an administrator approving for the resource owner,
+together with the record member that names that party. It can also
+define approval with no person at the decision, such as by an
+organizational policy; such a specification states what replaces the
+presentation and the authentication above, and records what decided:
+the authenticated party, or a named policy (<a href="#extension-points" class="auto internal xref">Section 12</a>). An approval decision creates the Mission and the
+grant that starts its lineage together: on the path this document
+defines, the authorization code, which the authorization server issues
+only when the Mission is recorded. A declined or abandoned request
+creates neither. A retried or duplicate delivery of one approval
+decision <span class="bcp14">MUST</span> receive the outcome of the first, the same response or
+the same refusal, and <span class="bcp14">MUST NOT</span> create a second Mission or yield a
+second grant that starts a Mission grant lineage.<a href="#section-4-2" class="pilcrow">¶</a></p>
+<div id="decision">
+<section id="section-4.1">
+        <h3 id="name-what-the-decision-fixes">
+<a href="#section-4.1" class="section-number selfRef">4.1. </a><a href="#name-what-the-decision-fixes" class="section-name selfRef">What the Decision Fixes</a>
+        </h3>
+<p id="section-4.1-1">A later policy decision can reduce usable authority. It cannot alter
+what was approved. The server <span class="bcp14">MUST</span> bind the decision to the approved
+entries, the applicable end conditions and the decision maker at
+creation. For self-approval, <code>sub</code> identifies the decision maker.
+A specification separating these roles defines the association
+between the subject and the accountable approver.<a href="#section-4.1-1" class="pilcrow">¶</a></p>
+<p id="section-4.1-2">Where a realization discloses a description of the work or a
+completion criterion, it <span class="bcp14">MUST</span> preserve the disclosed version with
+the decision. A protected, immutable reference suffices if an
+authorized reader can resolve it for the stated retention period.
+A mutable template or an unverifiable digest cannot serve this
+purpose. The realization specifies that period, who can verify the
+decision and how. These facts do not belong in a resource credential.
+Successful verification of historical approval <span class="bcp14">MUST NOT</span> replace a
+check of current state or entitlement, or reopen a terminated Mission.<a href="#section-4.1-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="creation-paths">
+<section id="section-4.2">
+        <h3 id="name-other-creation-paths">
+<a href="#section-4.2" class="section-number selfRef">4.2. </a><a href="#name-other-creation-paths" class="section-name selfRef">Other Creation Paths</a>
+        </h3>
+<p id="section-4.2-1">A specification can define another path that creates a Mission, such
+as a backchannel or device authorization flow, a deferred approval, or
+the activation of a standing approval. Such a path:<a href="#section-4.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-4.2-2.1">
+            <p id="section-4.2-2.1.1">creates the Mission atomically with the grant that starts its
+lineage (<a href="#lineage" class="auto internal xref">Section 6.2</a>). Where the client already holds a code
+for a pending request, approval binds that code to the grant.
+Before approval the code conveys no authority;<a href="#section-4.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.2-2.2">
+            <p id="section-4.2-2.2.1">carries the client's requested lifetime, as <code>mission_expires_in</code> or
+an equivalent the path defines, and the requested authority, as
+<code>authorization_details</code>, by reference to a standing approval that
+states it, or by derivation (<a href="#derivation" class="auto internal xref">Section 4.3</a>) where the path
+explicitly permits that omission;<a href="#section-4.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.2-2.3">
+            <p id="section-4.2-2.3.1">establishes the Approved Authority as <a href="#approval" class="auto internal xref">Section 4</a> requires, under
+the approval model it or another specification defines; and<a href="#section-4.2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.2-2.4">
+            <p id="section-4.2-2.4.1">issues tokens under the Mission only as this document does, with the
+token response members (<a href="#token-response" class="auto internal xref">Section 6.1</a>), the subset rule
+(<a href="#subset" class="auto internal xref">Section 6.4</a>), and issuance gating (<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-4.2-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-4.2-3">A standing approval that authorizes later activations is not itself a
+Mission: each activation is its own approval decision under this
+document and creates one Mission, which the specification defining the
+standing approval relates to it.<a href="#section-4.2-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="derivation">
+<section id="section-4.3">
+        <h3 id="name-derived-authority">
+<a href="#section-4.3" class="section-number selfRef">4.3. </a><a href="#name-derived-authority" class="section-name selfRef">Derived Authority</a>
+        </h3>
+<p id="section-4.3-1">A derivation specification can supply candidate entries before
+approval. It defines the authenticated inputs and trusted mapping
+that produces them. No input grants
+authority by itself: a task description, a signature over one, or a
+stated purpose yields entries only through such a mapping. The
+authorization server applies its policy to the candidates, presents
+the resulting entries as <a href="#approval" class="auto internal xref">Section 4</a> requires, and fixes the Approved
+Authority at the approval decision. Where the request also carries
+<code>authorization_details</code>, they remain the ceiling: each candidate is of
+the same type as a requested entry and grants no more than it. An
+authorization server that implements no derivation specification
+refuses a Mission request without <code>authorization_details</code>
+(<a href="#requesting" class="auto internal xref">Section 3</a>).<a href="#section-4.3-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="record">
+<section id="section-5">
+      <h2 id="name-the-mission-record">
+<a href="#section-5" class="section-number selfRef">5. </a><a href="#name-the-mission-record" class="section-name selfRef">The Mission Record</a>
+      </h2>
+<p id="section-5-1">A Mission Record is a JSON object <span>[<a href="#RFC8259" class="cite xref">RFC8259</a>]</span> with these members:<a href="#section-5-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5-2">
+        <dt id="section-5-2.1">
+<code>id</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.2">
+          <p id="section-5-2.2.1"><span class="bcp14">REQUIRED</span>. A string: the Mission Identifier.<a href="#section-5-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.3">
+<code>issuer</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.4">
+          <p id="section-5-2.4.1"><span class="bcp14">REQUIRED</span>. A string: the authorization server's issuer identifier
+<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>.<a href="#section-5-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.5">
+<code>client_id</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.6">
+          <p id="section-5-2.6.1"><span class="bcp14">REQUIRED</span>. A string: the client the Mission was approved for.<a href="#section-5-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.7">
+<code>sub</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.8">
+          <p id="section-5-2.8.1"><span class="bcp14">REQUIRED</span>. A string: the resource owner the Mission is for, as the
+authorization server identifies them. The resource owner approves
+the Mission unless a specification defines approval by another party
+(<a href="#extension-points" class="auto internal xref">Section 12</a>).<a href="#section-5-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.9">
+<code>created_at</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.10">
+          <p id="section-5-2.10.1"><span class="bcp14">REQUIRED</span>. A string: an RFC 3339 <span>[<a href="#RFC3339" class="cite xref">RFC3339</a>]</span> date-time, the instant
+of the approval decision that created the Mission.<a href="#section-5-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.11">
+<code>expires_at</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.12">
+          <p id="section-5-2.12.1"><span class="bcp14">REQUIRED</span>. A string: an RFC 3339 date-time set by the authorization
+server. It <span class="bcp14">MUST</span> be later than <code>created_at</code> and <span class="bcp14">MUST NOT</span> be later
+than <code>created_at</code> plus the requested lifetime (<code>mission_expires_in</code>,
+or the equivalent a creation path defines).<a href="#section-5-2.12.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.13">
+<code>authority_set</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.14">
+          <p id="section-5-2.14.1"><span class="bcp14">REQUIRED</span>. An array: the Approved Authority, as the approved
+<code>authorization_details</code> entries.<a href="#section-5-2.14.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.15">
+<code>state</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.16">
+          <p id="section-5-2.16.1"><span class="bcp14">REQUIRED</span>. A string: the Mission's lifecycle state, <code>active</code> or
+<code>terminated</code>, or a state a specification registers (<a href="#lifecycle" class="auto internal xref">Section 7</a>).<a href="#section-5-2.16.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.17">
+<code>termination</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.18">
+          <p id="section-5-2.18.1">Present exactly when <code>state</code> is <code>terminated</code>. An object:<a href="#section-5-2.18.1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5-2.18.2">
+            <dt id="section-5-2.18.2.1">
+<code>reason</code>:</dt>
+            <dd style="margin-left: 1.5em" id="section-5-2.18.2.2">
+              <p id="section-5-2.18.2.2.1"><span class="bcp14">REQUIRED</span>. A string: why the Mission ended, a value of the OAuth
+Mission Termination Reasons registry (<a href="#iana-reasons" class="auto internal xref">Section 15.8</a>): <code>revoked</code>
+or <code>expired</code> in this document, or a reason a specification
+registers.<a href="#section-5-2.18.2.2.1" class="pilcrow">¶</a></p>
+</dd>
+            <dd class="break"></dd>
+<dt id="section-5-2.18.2.3">
+<code>terminated_at</code>:</dt>
+            <dd style="margin-left: 1.5em" id="section-5-2.18.2.4">
+              <p id="section-5-2.18.2.4.1"><span class="bcp14">REQUIRED</span>. A string: the RFC 3339 instant the termination took
+effect; for <code>expired</code>, the Mission's <code>expires_at</code>.<a href="#section-5-2.18.2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+</dl>
+<p id="section-5-2.18.3">A specification that registers a termination reason can define
+further members of <code>termination</code> for it.<a href="#section-5-2.18.3" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-5-3"><code>state</code> changes only as <a href="#lifecycle" class="auto internal xref">Section 7</a> allows. The authorization
+server writes <code>termination</code> once, together with the transition to
+<code>terminated</code>, and <span class="bcp14">MUST NOT</span> change it: a later event does not replace
+the reason of a Mission already terminated. A member another
+specification defines to record an ending is written with
+<code>termination</code>, and one it defines for a state it registers is written
+on entering that state and holds only while the Mission is in it
+(<a href="#extension-points" class="auto internal xref">Section 12</a>). Every other member, including members another
+specification defines, is fixed when the Mission is created and never
+changes.
+More authority than the Approved Authority requires a new Mission
+through a new approval; the existing Mission continues under its own
+Approved Authority until it ends.<a href="#section-5-3" class="pilcrow">¶</a></p>
+<p id="section-5-4">A Mission Identifier is an opaque string of the characters
+<code>[A-Za-z0-9_-]</code>, carries at least 128 bits of entropy, and is unique at
+its authorization server. The pair (<code>issuer</code>, <code>id</code>) identifies a
+Mission globally. The record is a logical object: this document
+requires no storage form, and its JSON form governs wherever the
+record, or a part of it, is exchanged.<a href="#section-5-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="tokens">
+<section id="section-6">
+      <h2 id="name-mission-bound-tokens">
+<a href="#section-6" class="section-number selfRef">6. </a><a href="#name-mission-bound-tokens" class="section-name selfRef">Mission-Bound Tokens</a>
+      </h2>
+<div id="token-response">
+<section id="section-6.1">
+        <h3 id="name-token-response">
+<a href="#section-6.1" class="section-number selfRef">6.1. </a><a href="#name-token-response" class="section-name selfRef">Token Response</a>
+        </h3>
+<p id="section-6.1-1">An extension that a client requires for the work defines how the
+client verifies its use on this particular approval. If that
+confirmation is absent or inconsistent, the client <span class="bcp14">MUST NOT</span> use the
+result for the work. Discovery alone cannot confirm the decision.<a href="#section-6.1-1" class="pilcrow">¶</a></p>
+<p id="section-6.1-2">The token response that starts issuance from the Mission's grant
+lineage by redeeming its code or the grant a creation path defines
+<span class="bcp14">MUST</span> carry a refresh token, so that the client can always end its Mission
+(<a href="#lifecycle" class="auto internal xref">Section 7</a>), and, besides the tokens and the granted
+<code>authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-7" class="relref">Section 7</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>):<a href="#section-6.1-2" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-6.1-3">
+          <dt id="section-6.1-3.1">
+<code>mission_id</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-6.1-3.2">
+            <p id="section-6.1-3.2.1">A string: the Mission Identifier. It is a reference only; presenting
+it authorizes nothing.<a href="#section-6.1-3.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-6.1-3.3">
+<code>mission_expires_at</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-6.1-3.4">
+            <p id="section-6.1-3.4.1">The exact RFC 3339 string of the Mission's <code>expires_at</code>. The
+<code>expires_in</code> parameter describes the access token's lifetime, not
+the Mission's.<a href="#section-6.1-3.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-6.1-4">Any other token response under a Mission <span class="bcp14">SHOULD</span> carry <code>mission_id</code>
+and <code>mission_expires_at</code>. A receiving issuer issues no refresh
+token (<a href="#receiving-issuer" class="auto internal xref">Section 6.5.2.2</a>).<a href="#section-6.1-4" class="pilcrow">¶</a></p>
+<p id="section-6.1-5">A public client's refresh token <span class="bcp14">MUST</span> be sender-constrained or rotated
+on each use (<span><a href="https://rfc-editor.org/rfc/rfc9700#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC9700" class="cite xref">RFC9700</a>]</span>), since it carries the
+Mission's authority for the Mission's whole lifetime.<a href="#section-6.1-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="lineage">
+<section id="section-6.2">
+        <h3 id="name-mission-grant-lineage">
+<a href="#section-6.2" class="section-number selfRef">6.2. </a><a href="#name-mission-grant-lineage" class="section-name selfRef">Mission Grant Lineage</a>
+        </h3>
+<p id="section-6.2-1">The grant that created a Mission, and every refresh token issued from
+it, belong to that Mission and to no other.
+Each Mission has its own lineage: creating a Mission replaces no
+refresh token the client already holds, for this or any other Mission
+or grant.<a href="#section-6.2-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="mission-claim">
+<section id="section-6.3">
+        <h3 id="name-the-mission-claim">
+<a href="#section-6.3" class="section-number selfRef">6.3. </a><a href="#name-the-mission-claim" class="section-name selfRef">The mission Claim</a>
+        </h3>
+<p id="section-6.3-1">The <code>mission</code> claim is a JSON object:<a href="#section-6.3-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-6.3-2">
+          <dt id="section-6.3-2.1">
+<code>id</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-6.3-2.2">
+            <p id="section-6.3-2.2.1"><span class="bcp14">REQUIRED</span>. A string: the Mission Identifier.<a href="#section-6.3-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-6.3-2.3">
+<code>issuer</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-6.3-2.4">
+            <p id="section-6.3-2.4.1"><span class="bcp14">REQUIRED</span>. A string: the Mission's <code>issuer</code>.<a href="#section-6.3-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-6.3-3">A JWT access token <span>[<a href="#RFC9068" class="cite xref">RFC9068</a>]</span> issued under a Mission <span class="bcp14">MUST</span> carry the
+<code>mission</code> claim and the <code>authorization_details</code> it grants, and its
+<code>exp</code> <span class="bcp14">MUST NOT</span> be later than the Mission's <code>expires_at</code>. An
+introspection response <span>[<a href="#RFC7662" class="cite xref">RFC7662</a>]</span> for an opaque Mission-bound access
+token carries the same <code>mission</code> member and <code>authorization_details</code>
+when the token is active. A Mission-bound token is active only while
+its Mission is active.<a href="#section-6.3-3" class="pilcrow">¶</a></p>
+<p id="section-6.3-4">The <code>mission</code> claim and the introspection <code>mission</code> member are open
+objects: a consumer ignores a member it does not understand, and no
+member grants or widens authority.<a href="#section-6.3-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="subset">
+<section id="section-6.4">
+        <h3 id="name-the-subset-rule">
+<a href="#section-6.4" class="section-number selfRef">6.4. </a><a href="#name-the-subset-rule" class="section-name selfRef">The Subset Rule</a>
+        </h3>
+<p id="section-6.4-1">Every access token the authorization server issues under a Mission,
+and every token or grant that carries a Mission to another issuer
+(<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>), has an audience. For an access token, this is
+the resource the request names with <code>resource</code> (<span>[<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>), with
+<code>resource</code> or <code>audience</code> at Token Exchange (<span>[<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>), or one the
+authorization server assigns when the request names none. For a
+credential addressed to another issuer, it is that issuer. Each
+entry of <code>authorization_details</code> <span class="bcp14">MUST</span> meet three conditions:<a href="#section-6.4-1" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-6.4-2">
+<li id="section-6.4-2.1">
+            <p id="section-6.4-2.1.1"><strong>Within the bound.</strong> It is an entry of the bound carried
+unchanged, or a narrowing of one such entry under a comparison that
+the entry's type defines, and it never combines rights from several
+entries. At the first issuance and at refresh, the bound is the
+Approved Authority: a refresh can ask for any authority the Mission's grant
+lineage holds, as a refresh under <span><a href="https://rfc-editor.org/rfc/rfc6749#section-6" class="relref">Section 6</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> can ask
+for any scope originally granted. At Token Exchange, the bound is
+the subject token's <code>authorization_details</code>, so an exchange never
+restores authority the subject token does not carry, and a chain of
+exchanges only narrows. For a direct grant the bound is the
+Mission's current authority within the Approved Authority. At a
+receiving issuer, the bound at redemption and each later issuance
+is the redeemed credential's <code>authorization_details</code>
+(<a href="#receiving-issuer" class="auto internal xref">Section 6.5.2.2</a>).<a href="#section-6.4-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-6.4-2.2">
+            <p id="section-6.4-2.2.1"><strong>Within the request.</strong> Where the request carries
+<code>authorization_details</code>, the entry is a requested entry or a
+narrowing of one; an entry broader than the requested one is never
+issued in its place.<a href="#section-6.4-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-6.4-2.3">
+            <p id="section-6.4-2.3.1"><strong>For the audience.</strong> The entry applies to every audience of the
+credential: its <code>locations</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-2.2" class="relref">Section 2.2</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>) include the
+audience value, compared as strings, or its type defines how it
+applies to that audience. Only for a carrying token or direct
+grant can the issuer relationship define how an entry applies
+to the receiving issuer (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>). An entry with none
+of these applies nowhere.<a href="#section-6.4-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ol>
+<p id="section-6.4-3">Where the request carries no <code>authorization_details</code>, the
+authorization server issues the entries of the bound that apply to the
+audience, unchanged. The authorization server <span class="bcp14">MUST</span> refuse a request
+that carries <code>authorization_details</code> with the
+<code>invalid_authorization_details</code> error code (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-6" class="relref">Section 6</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>)
+when a requested entry fails a condition, or needs a comparison that
+the entry's type does not define or that cannot decide it; and <span class="bcp14">MUST</span>
+refuse a request that carries none with <code>invalid_target</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc8707#section-2" class="relref">Section 2</a> of [<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>) when no entry of the bound applies to the
+audience. The Mission Resource Access Profile
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-resource-access" class="cite xref">I-D.draft-mcguinness-oauth-mission-resource-access</a>]</span> is an example of
+a type specification that defines a comparison. This document defines
+no way to discover which narrowings an authorization server accepts; a
+client that needs one learns from the refusal.<a href="#section-6.4-3" class="pilcrow">¶</a></p>
+<p id="section-6.4-4">A Mission-bound access token carries no <code>scope</code>, in the token or in an
+introspection response, unless a specification that bounds <code>scope</code> by
+the Approved Authority applies (<a href="#extension-points" class="auto internal xref">Section 12</a>). A <code>scope</code> value
+requested with a Mission, such as <code>openid</code>, keeps its own meaning
+outside the Mission and conveys no authority through a Mission-bound
+token.<a href="#section-6.4-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="exchange">
+<section id="section-6.5">
+        <h3 id="name-token-exchange">
+<a href="#section-6.5" class="section-number selfRef">6.5. </a><a href="#name-token-exchange" class="section-name selfRef">Token Exchange</a>
+        </h3>
+<p id="section-6.5-1">This operation preserves the Mission. A request for a new approval
+carried in the same grant type is a separate creation path. Its
+specification defines a distinct selector, proof of the source,
+idempotency and authority for the new decision. A server <span class="bcp14">MUST</span> reject
+a mixture of selectors, or an unsupported requested operation, with
+<code>invalid_request</code> before consumption or issuance. An audience alone
+never selects delegation or a new approval.<a href="#section-6.5-1" class="pilcrow">¶</a></p>
+<p id="section-6.5-2">A client exchanges a Mission-bound access token for another with a
+Token Exchange request (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>) whose
+<code>subject_token</code> is that access token, with <code>subject_token_type</code>
+          <code>urn:ietf:params:oauth:token-type:access_token</code>. Only the Mission's
+client exchanges, unless a specification defines delegation
+(<a href="#delegation-exchange" class="auto internal xref">Section 6.5.1</a>), and only a subject token it shows it holds:<a href="#section-6.5-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-6.5-3.1">
+            <p id="section-6.5-3.1.1">a refresh token is never a subject token;<a href="#section-6.5-3.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.5-3.2">
+            <p id="section-6.5-3.2.1">for a sender-constrained subject token, the request's proof of
+possession <span class="bcp14">MUST</span> use the key the subject token is bound to; for DPoP,
+the request's DPoP proof is signed with that key, which <span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>
+alone does not require; and<a href="#section-6.5-3.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.5-3.3">
+            <p id="section-6.5-3.3.1">for a subject token that is not sender-constrained, the client <span class="bcp14">MUST</span>
+authenticate as a confidential client, so a public client exchanges
+only sender-constrained subject tokens.<a href="#section-6.5-3.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-6.5-4">The issued token is an access token (the response's
+<code>issued_token_type</code> is <code>urn:ietf:params:oauth:token-type:access_token</code>),
+except the distinct token type an issuer relationship names
+(<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>).
+It carries the same <code>mission</code> claim, meets the subset rule
+(<a href="#subset" class="auto internal xref">Section 6.4</a>), has an expiry no later than the subject token's, is bound
+to the key of the request's proof of possession where there is one,
+and is gated on the same Mission (<a href="#gating" class="auto internal xref">Section 6.6</a>). The authorization server
+<span class="bcp14">MUST</span> refuse, with <code>invalid_request</code>, an exchange whose
+<code>requested_token_type</code> names another token type, except the distinct
+token type an issuer relationship names (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>), and <span class="bcp14">MUST NOT</span> include a
+<code>refresh_token</code> in its response, although <span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.1" class="relref">Section 2.2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>
+permits one: the Mission's grant lineage (<a href="#lineage" class="auto internal xref">Section 6.2</a>) is its only
+refresh path.<a href="#section-6.5-4" class="pilcrow">¶</a></p>
+<p id="section-6.5-5">The authorization server first applies its token endpoint's own
+checks, with their own error codes: client authentication
+(<code>invalid_client</code>, <span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>) and, where DPoP is used,
+the proof's validity, including any nonce it requires
+(<code>invalid_dpop_proof</code>, or <code>use_dpop_nonce</code> with a <code>DPoP-Nonce</code> header,
+<span><a href="https://rfc-editor.org/rfc/rfc9449#section-8" class="relref">Section 8</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>). It then <span class="bcp14">MUST</span> check the exchange in this
+order, and <span class="bcp14">MUST</span> refuse it at the first failure with <code>invalid_request</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>) unless a step names another code:<a href="#section-6.5-5" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-6.5-6">
+<li id="section-6.5-6.1">
+            <p id="section-6.5-6.1.1">that the subject token is a Mission-bound access token the
+authorization server issued, by its signature or its own record;<a href="#section-6.5-6.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-6.5-6.2">
+            <p id="section-6.5-6.2.1">that the client is that Mission's client: by its authentication,
+or, for a public client, by the <code>client_id</code> it presents together
+with the proof of the subject token's key, which only the Mission's
+client received;<a href="#section-6.5-6.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-6.5-6.3">
+            <p id="section-6.5-6.3.1">that the client holds the subject token, as above;<a href="#section-6.5-6.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-6.5-6.4">
+            <p id="section-6.5-6.4.1">issuance gating (<a href="#gating" class="auto internal xref">Section 6.6</a>), which refuses with <code>mission_error</code>
+when the Mission has ended, including when it has expired, and with
+<code>mission_refusal</code> when it has not;<a href="#section-6.5-6.4.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-6.5-6.5">
+            <p id="section-6.5-6.5.1">that the subject token itself is still valid: not revoked on its
+own, not expired, and meeting any other condition the authorization
+server applies to it; and<a href="#section-6.5-6.5.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-6.5-6.6">
+            <p id="section-6.5-6.6.1">the subset rule (<a href="#subset" class="auto internal xref">Section 6.4</a>), with its own error codes.<a href="#section-6.5-6.6.1" class="pilcrow">¶</a></p>
+</li>
+        </ol>
+<p id="section-6.5-7">Only an exchange that passes the token endpoint's checks and steps 1
+to 3 can receive <code>mission_error</code> or <code>mission_refusal</code>, so a party that cannot show it holds
+the subject token learns nothing about the Mission. Step 4 precedes
+step 5, so a Mission that has ended takes precedence over the token's
+own expiry or revocation, including when the token expires with its
+Mission. A token revoked on its own under an active Mission is refused
+at step 5, with <code>invalid_request</code> and no <code>mission_error</code>.<a href="#section-6.5-7" class="pilcrow">¶</a></p>
+<div id="delegation-exchange">
+<section id="section-6.5.1">
+          <h4 id="name-delegation">
+<a href="#section-6.5.1" class="section-number selfRef">6.5.1. </a><a href="#name-delegation" class="section-name selfRef">Delegation</a>
+          </h4>
+<p id="section-6.5.1-1">A specification that defines delegation can admit a party other than
+the Mission's client to exchange, such as a delegate that presents an
+<code>actor_token</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>). It replaces the holder
+rules above and steps 2 and 3 with how each party it admits shows that
+it holds what it presents, and states how the issued token identifies
+the party, such as in the <code>act</code> claim. Every other rule of this
+section applies, and so do the limits of <a href="#extension-points" class="auto internal xref">Section 12</a>.<a href="#section-6.5.1-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="other-issuers">
+<section id="section-6.5.2">
+          <h4 id="name-other-issuers">
+<a href="#section-6.5.2" class="section-number selfRef">6.5.2. </a><a href="#name-other-issuers" class="section-name selfRef">Other Issuers</a>
+          </h4>
+<p id="section-6.5.2-1">A specification can let another issuer issue access tokens for a
+Mission. It defines how the two issuers trust each other, which
+entries apply to the receiving issuer (<a href="#subset" class="auto internal xref">Section 6.4</a>), and how the
+receiving issuer verifies the Mission reference, the intended
+recipient, the holder, the authority, and the expiry.<a href="#section-6.5.2-1" class="pilcrow">¶</a></p>
+<div id="carrying-token">
+<section id="section-6.5.2.1">
+            <h5 id="name-exchange-at-the-missions-is">
+<a href="#section-6.5.2.1" class="section-number selfRef">6.5.2.1. </a><a href="#name-exchange-at-the-missions-is" class="section-name selfRef">Exchange at the Mission's Issuer</a>
+            </h5>
+<p id="section-6.5.2.1-1">For Token Exchange, the specification names a distinct token type
+that carries the Mission to the receiving issuer. Each carrying
+token has one presented Mission-bound access token as its source.
+Its audience is the receiving issuer. Its authority and expiry
+are bounded by the source token (<a href="#exchange" class="auto internal xref">Section 6.5</a>). To carry authority
+for a resource, the client first obtains an access token with
+entries that apply to that resource.<a href="#section-6.5.2.1-1" class="pilcrow">¶</a></p>
+<p id="section-6.5.2.1-2">A client <span class="bcp14">MAY</span> present the same access token in another exchange.
+The Mission's issuer <span class="bcp14">MUST</span> apply every exchange check again,
+including the Mission gate and any applicable limit. Each success
+produces a distinct carrying token with its own single use. A new
+exchange neither restores a spent token nor resets a Mission limit.
+At introspection the issuer <span class="bcp14">MUST NOT</span> report a carrying token active
+after redemption or while the Mission is inactive.<a href="#section-6.5.2.1-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="receiving-issuer">
+<section id="section-6.5.2.2">
+            <h5 id="name-redemption-and-issuance">
+<a href="#section-6.5.2.2" class="section-number selfRef">6.5.2.2. </a><a href="#name-redemption-and-issuance" class="section-name selfRef">Redemption and Issuance</a>
+            </h5>
+<p id="section-6.5.2.2-1">These requirements also apply when a specification adopts them
+for a grant that a Mission authority issues directly from its
+record. That specification defines how the authority authenticates
+and authorizes the requester, checks the active Mission, and bounds
+the grant by the current authority and expiry of that Mission.
+Such a grant has one receiving issuer and a bound holder. It does
+not require the authority to issue an access token or perform
+Token Exchange.<a href="#section-6.5.2.2-1" class="pilcrow">¶</a></p>
+<p id="section-6.5.2.2-2">The Mission authority is the Mission's issuer in an exchange or
+the authority responsible for the record in a direct grant.
+The receiving issuer <span class="bcp14">MUST</span> verify the credential's issuer and
+integrity, its own audience, the client and holder binding, and
+expiry before disclosing a Mission refusal. It <span class="bcp14">MUST</span> accept a
+carrying token or direct grant only from its proven holder and
+at most once, including concurrent presentations. The issuers
+<span class="bcp14">MUST</span> coordinate consumption so that only one redemption can
+succeed across all instances. A replay establishes no authority
+and reveals no Mission state.<a href="#section-6.5.2.2-2" class="pilcrow">¶</a></p>
+<p id="section-6.5.2.2-3">For any later issuance the specification permits, the receiving
+issuer retains the verified Mission reference, holder binding,
+authority and expiry of the redeemed credential. That issuance
+requires a fresh proof by the holder and a fresh check of the
+Mission with its authority, independent of the spent credential.
+The specification defines that check, how to authenticate it and
+which error codes carry the signals in <a href="#gating" class="auto internal xref">Section 6.6</a>. An unavailable
+check establishes neither termination nor a reason for refusal.<a href="#section-6.5.2.2-3" class="pilcrow">¶</a></p>
+<p id="section-6.5.2.2-4">At redemption and at each later issuance, the receiving issuer
+<span class="bcp14">MUST</span> establish that the Mission is active. It <span class="bcp14">MUST</span> order its
+final decision to release each result with the Mission authority's
+revocation commit (<a href="#gating" class="auto internal xref">Section 6.6</a>). For example, the authority can
+commit the decision for one specific prepared result together
+with its state check and, at redemption, the single use. An earlier
+introspection response alone cannot establish that order. If the
+issuer cannot establish the state or that order, it <span class="bcp14">MUST</span> issue
+nothing.<a href="#section-6.5.2.2-4" class="pilcrow">¶</a></p>
+<p id="section-6.5.2.2-5">The receiving issuer issues only sender-constrained access tokens
+that preserve the Mission reference and stay within the authority
+and expiry of the redeemed credential. It <span class="bcp14">MUST NOT</span> issue a refresh
+token. Renewal requires a new exchange or a new direct grant at the
+Mission authority. The limits of <a href="#extension-points" class="auto internal xref">Section 12</a> bind the
+receiving issuer. A resource server accepts its tokens only under
+the specified relationship (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-6.5.2.2-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+</section>
+</div>
+<div id="gating">
+<section id="section-6.6">
+        <h3 id="name-issuance-gating">
+<a href="#section-6.6" class="section-number selfRef">6.6. </a><a href="#name-issuance-gating" class="section-name selfRef">Issuance Gating</a>
+        </h3>
+<p id="section-6.6-1">The authorization server <span class="bcp14">MUST NOT</span> issue a token under a Mission, at
+any issuance path, unless the Mission is <code>active</code> at the instant of
+issuance. For an ended Mission the authorization server refuses a
+first issuance or refresh with <code>invalid_grant</code> (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>).
+A creation path that uses a different error for a terminal polling
+outcome specifies that error (<a href="#creation-paths" class="auto internal xref">Section 4.2</a>). A Token Exchange
+whose subject token's Mission is inactive receives <code>invalid_request</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>). When the Mission is <code>terminated</code>, the
+authorization server <span class="bcp14">MUST</span> add this member to the error response:<a href="#section-6.6-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-6.6-2">
+          <dt id="section-6.6-2.1">
+<code>mission_error</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-6.6-2.2">
+            <p id="section-6.6-2.2.1">A string: the Mission's termination reason (<a href="#record" class="auto internal xref">Section 5</a>).<a href="#section-6.6-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-6.6-3">The authorization server <span class="bcp14">MUST NOT</span> add <code>mission_error</code> for a Mission
+that is not terminated. A client that receives <code>mission_error</code>
+from the authorization server, even with an unknown value, stops
+the work and does not seek another credential for it. The Mission
+has ended and no retry under it succeeds. A resource
+server's challenge alone is advisory (<a href="#challenge" class="auto internal xref">Section 10.1</a>).<a href="#section-6.6-3" class="pilcrow">¶</a></p>
+<p id="section-6.6-4">The authorization server <span class="bcp14">MUST</span> refuse an issuance that it releases
+after it has acknowledged a revocation of the Mission, as it refuses
+one under an ended Mission. It releases a result when it makes its
+final decision to return it, not when delivery of the response
+completes, so a result prepared before the acknowledgment and released
+after it is refused. It acknowledges a revocation when it commits the
+Mission's termination with reason <code>revoked</code>; receiving or queuing a
+revocation request does not acknowledge it, and acknowledgment does
+not wait for a response to complete. This check at release concerns
+an acknowledged revocation; the gate above governs the Mission's state
+at issuance.<a href="#section-6.6-4" class="pilcrow">¶</a></p>
+<p id="section-6.6-5">When the authorization server refuses an issuance under a Mission that
+has not ended because of the Mission rather than the request, either
+because the Mission is in a state another specification registers or
+because of a condition of the Mission as a whole that another
+specification defines, such as an exhausted budget, it refuses at
+refresh with the error code <code>mission_refused</code> and at Token Exchange
+with <code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>). Except for a
+first issuance through an authorization code, the authorization
+server <span class="bcp14">MUST</span> add this member in place of <code>mission_error</code>:<a href="#section-6.6-5" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-6.6-6">
+          <dt id="section-6.6-6.1">
+<code>mission_refusal</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-6.6-6.2">
+            <p id="section-6.6-6.2.1">A string: why the issuance is refused while the Mission continues:
+for a refusal because of the Mission's state, the name of that state
+(<a href="#iana-states" class="auto internal xref">Section 15.7</a>); otherwise a value of the OAuth Mission Refusal
+Reasons registry (<a href="#iana-refusals" class="auto internal xref">Section 15.10</a>).<a href="#section-6.6-6.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-6.6-7">A refusal because of what the request asks for, such as an audience
+or authority outside a bound, carries the error code its rule names and
+neither member. A specification that defines a condition states
+whether a refusal under it is because of the Mission or the request.<a href="#section-6.6-7" class="pilcrow">¶</a></p>
+<p id="section-6.6-8"><code>mission_refused</code> is a token error response code
+(<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>). The Mission continues and the
+presented grant remains usable. A refusal with this code <span class="bcp14">MUST NOT</span>
+consume, rotate or revoke the grant. At refresh the authorization
+server <span class="bcp14">MUST</span> decide whether to issue and whether to rotate the
+refresh token atomically with respect to suspension. If suspension
+takes effect first, the server <span class="bcp14">MUST</span> refuse the refresh without
+consuming, rotating or revoking its otherwise usable token. If
+refresh succeeds first, suspension preserves the resulting current
+token. Neither case extends a token's lifetime.<a href="#section-6.6-8" class="pilcrow">¶</a></p>
+<p id="section-6.6-9">A client that receives <code>mission_refusal</code> keeps its grant and
+retries only as both the grant and the refusal reason permit.
+For an unknown reason it stops automatic retries. An exhausted
+limit can stop further issuance while access tokens already
+issued remain usable.<a href="#section-6.6-9" class="pilcrow">¶</a></p>
+<p id="section-6.6-10">The first issuance through an authorization code is the exception. An
+authorization code is used once (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.1.2" class="relref">Section 4.1.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), so
+when this gate would refuse a validated code, the authorization server
+consumes the code and, atomically with consuming it, records the
+Mission <code>terminated</code> with reason <code>revoked</code>, unless the Mission has
+already ended, in which case it keeps the reason already recorded; it
+then refuses with <code>invalid_grant</code> and a <code>mission_error</code> carrying that
+reason. Ending the Mission is this document's choice: a Mission whose
+code is spent has no grant through which its client could use or end
+it.<a href="#section-6.6-10" class="pilcrow">¶</a></p>
+<p id="section-6.6-11">For a first issuance on a grant the client can present again, a
+non-ending refusal <span class="bcp14">MUST</span> leave the grant unconsumed with its
+original expiry. The creation path specifies the error code,
+which can be <code>mission_refused</code>, and how the client can resume.
+It <span class="bcp14">MUST</span> preserve the underlying protocol's polling, expiry and
+replay rules. Before approval the pending request has no Mission
+and receives neither Mission signal. After approval, repeated
+presentations <span class="bcp14">MUST</span> yield at most one successful first issuance.<a href="#section-6.6-11" class="pilcrow">¶</a></p>
+<p id="section-6.6-12">Before this gate, the authorization server applies the checks whose
+failures keep their own errors and leave the Mission unchanged. At the
+first issuance through an authorization code, it authenticates the
+client, validates the code, including any code verifier, proof of
+possession, and DPoP nonce (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-8" class="relref">Section 8</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>) it requires, and
+checks the audiences the request names (<a href="#subset" class="auto internal xref">Section 6.4</a>, <a href="#governed" class="auto internal xref">Section 6.7</a>). A
+<code>use_dpop_nonce</code> challenge <span class="bcp14">MUST</span> leave an otherwise usable Mission
+authorization code available for retry with the supplied nonce. Any
+other refusal before the Mission issuance gate <span class="bcp14">MUST</span> preserve an
+otherwise usable Mission authorization code and <span class="bcp14">MUST</span> leave the Mission
+unchanged. At the first
+issuance on another creation path, it validates the grant as that path
+requires. At refresh, it authenticates the client, confirms that the
+refresh token belongs to a lineage issued to that client, including
+any sender constraint the token carries, and, for a rotated lineage,
+that the token is the lineage's current one, treating the presentation
+of a replaced one as reuse. It then refuses with <code>mission_error</code> a
+refresh under a Mission that has ended; then checks the token's own
+expiry and revocation, refusing a token that fails them with
+<code>invalid_grant</code>; and only then refuses with <code>mission_refused</code> a
+refresh under a Mission that has not ended. So a refresh token of an
+ended Mission that the authorization server still recognizes,
+including one it revoked when the Mission ended, is refused with
+<code>mission_error</code>. At refresh, <code>mission_refused</code> is returned only for
+a token that remains usable. At Token Exchange it follows the order of
+<a href="#exchange" class="auto internal xref">Section 6.5</a>. It returns <code>mission_error</code>, <code>mission_refused</code>, or
+<code>mission_refusal</code> only to a request that passes the checks preceding
+this gate.<a href="#section-6.6-12" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="governed">
+<section id="section-6.7">
+        <h3 id="name-mission-governed-resources">
+<a href="#section-6.7" class="section-number selfRef">6.7. </a><a href="#name-mission-governed-resources" class="section-name selfRef">Mission-Governed Resources</a>
+        </h3>
+<p id="section-6.7-1">A resource is Mission-governed when the deployment classifies it so,
+or when protected resource metadata the authorization server has
+authenticated declares <code>mission_required</code> as <code>true</code>
+(<a href="#rs-enforcement" class="auto internal xref">Section 10</a>); metadata that omits the member does not clear a
+deployment's classification. The authorization server <span class="bcp14">MUST NOT</span> issue a
+token for a Mission-governed resource outside a Mission, on any grant
+type. It checks every audience the token would carry, including one
+it assigns by default, and refuses the whole request with
+<code>invalid_target</code> (<span><a href="https://rfc-editor.org/rfc/rfc8707#section-2" class="relref">Section 2</a> of [<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>) when any of them is
+Mission-governed and the issuance is not under a Mission, before it
+consumes or rotates a refresh token. An
+issuance is under a Mission when it derives from the Mission's grant
+lineage, from an exchange of a Mission-bound token, or from a token or grant an
+issuer relationship names (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>). A token for the Mission
+Record endpoint (<a href="#management" class="auto internal xref">Section 8</a>) is not a token for a Mission-governed
+resource. Authentication, syntax, and grant-validation failures keep
+their own errors and precedence.<a href="#section-6.7-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="lifecycle">
+<section id="section-7">
+      <h2 id="name-lifecycle">
+<a href="#section-7" class="section-number selfRef">7. </a><a href="#name-lifecycle" class="section-name selfRef">Lifecycle</a>
+      </h2>
+<p id="section-7-1">A Mission is <code>active</code> from approval and <code>terminated</code>, with a reason,
+once it ends (<a href="#record" class="auto internal xref">Section 5</a>); other specifications can register states
+between the two:<a href="#section-7-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-7-2.1">
+          <p id="section-7-2.1.1"><code>active</code>: the only state in which the authorization server issues
+tokens under it and a resource server relies on it.<a href="#section-7-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-7-2.2">
+          <p id="section-7-2.2.1"><code>terminated</code>: a terminal state. Its <code>termination.reason</code> says why
+the Mission ended: <code>revoked</code> when an authorized party ended it, its
+grant lineage was revoked, or this gate refused its first issuance
+through a validated authorization code (<a href="#gating" class="auto internal xref">Section 6.6</a>), or <code>expired</code>
+when its <code>expires_at</code> passed.<a href="#section-7-2.2.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<span id="name-mission-lifecycle"></span><table class="center" id="table-1">
+        <caption>
+<a href="#table-1" class="selfRef">Table 1</a>:
+<a href="#name-mission-lifecycle" class="selfRef">Mission lifecycle</a>
+        </caption>
+<thead>
+          <tr>
+            <th class="text-left" rowspan="1" colspan="1">From</th>
+            <th class="text-left" rowspan="1" colspan="1">Event</th>
+            <th class="text-left" rowspan="1" colspan="1">To</th>
+            <th class="text-left" rowspan="1" colspan="1">Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">(none)</td>
+            <td class="text-left" rowspan="1" colspan="1">approval</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>active</code>
+</td>
+            <td class="text-left" rowspan="1" colspan="1"> </td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">not <code>terminated</code>
+</td>
+            <td class="text-left" rowspan="1" colspan="1">revocation</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>terminated</code>
+</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>revoked</code>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">not <code>terminated</code>
+</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>expires_at</code> reached</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>terminated</code>
+</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>expired</code>
+</td>
+          </tr>
+        </tbody>
+      </table>
+<p id="section-7-4">Revocation and expiry end a Mission from any state other than
+<code>terminated</code>, including a state another specification registers.<a href="#section-7-4" class="pilcrow">¶</a></p>
+<p id="section-7-5">A Mission is revoked when an authorized party ends it at the
+Mission Record endpoint (<a href="#management" class="auto internal xref">Section 8</a>), when issuance gating
+refuses its first issuance through a validated authorization code
+(<a href="#gating" class="auto internal xref">Section 6.6</a>), or when its grant lineage is revoked: the client revoking a refresh token of the lineage
+<span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span>, or the authorization server revoking the lineage, for
+example on detecting refresh token replay. So a client ends its own
+Mission by revoking its refresh token, and the authorization server
+<span class="bcp14">MUST</span> accept a lineage's refresh token for revocation at a <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span>
+endpoint it advertises as <code>revocation_endpoint</code> (<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>). The
+Mission Record endpoint serves a separate case: an authorized party
+acting on a Mission by its identifier. Rotation, which replaces a
+refresh token with another of the same lineage, is not revocation.
+Revoking an access token alone does not end the Mission; where the
+authorization server also revokes the refresh token, as
+<span><a href="https://rfc-editor.org/rfc/rfc7009#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> permits, the lineage is revoked and the
+Mission ends.<a href="#section-7-5" class="pilcrow">¶</a></p>
+<p id="section-7-6">Separating the ending from its reason lets other specifications
+extend the lifecycle without changing this document:<a href="#section-7-6" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-7-7.1">
+          <p id="section-7-7.1.1">a specification that defines a further way a Mission ends, such as
+completion of the work, withdrawal by the approver, or supersession,
+registers a termination reason (<a href="#iana-reasons" class="auto internal xref">Section 15.8</a>), and the Mission
+is <code>terminated</code> with that reason; and<a href="#section-7-7.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-7-7.2">
+          <p id="section-7-7.2.1">a specification that defines a lifecycle a Mission can return from,
+such as a pause, registers a state (<a href="#iana-states" class="auto internal xref">Section 15.7</a>). A Mission in
+such a state is neither active nor terminated, and is never reported
+with a termination reason or <code>mission_error</code>; a refusal in it carries
+<code>mission_refusal</code> with the state's name, except a refused first
+issuance through an authorization code, which ends the Mission
+(<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-7-7.2.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-7-8">A party that learns a Mission's state <span class="bcp14">MUST</span> treat every state other
+than <code>active</code>, including one it does not recognize, as permitting no issuance or reliance, and <span class="bcp14">MUST</span>
+treat <code>terminated</code>, with any reason, including one it does not
+recognize, as an ended Mission.<a href="#section-7-8" class="pilcrow">¶</a></p>
+<p id="section-7-9">When the server ends a Mission it preserves the first cause and time.
+A realization distinguishing completion, abandonment, withdrawal,
+administrative termination and expiry records the authenticated source
+of each report or the authoritative deadline. Several causes can have
+the same public reason. A failed attempt or restart alone establishes
+no intent to abandon. Ending does not undo accepted effects.<a href="#section-7-9" class="pilcrow">¶</a></p>
+<div id="window">
+<section id="section-7.1">
+        <h3 id="name-acceptance-window">
+<a href="#section-7.1" class="section-number selfRef">7.1. </a><a href="#name-acceptance-window" class="section-name selfRef">Acceptance Window</a>
+        </h3>
+<p id="section-7.1-1">Issuance stops at the ending. The acceptance window bounds subsequent
+resource access. It begins when the authority commits the ending, or
+at the approved deadline if earlier. For this protocol the maximum
+is 300 seconds. This limit includes propagation, reuse of observations
+and clock tolerance. A party that learns of an ending <span class="bcp14">MUST</span> refuse
+further reliance immediately. No acceptance window extends the
+approved deadline.<a href="#section-7.1-1" class="pilcrow">¶</a></p>
+<p id="section-7.1-2">An issuer and resource server <span class="bcp14">MUST</span> ensure that no operation is
+accepted at or after the earlier of the approved deadline and the
+end of that window. They use either of these methods:<a href="#section-7.1-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-7.1-3.1">
+            <p id="section-7.1-3.1.1">For local validation, limit a token's validity from the issuance
+decision to at most the window, allowing for clock error. An
+exchange cannot start a fresh interval beyond the source expiry.<a href="#section-7.1-3.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-3.2">
+            <p id="section-7.1-3.2.1">For per-use introspection, use a current authenticated answer.
+Where the required check is unavailable, deny the operation.
+A party reusing a result needs a specification bounding its age
+from the authoritative observation, including transit through
+intermediate caches. A cache hit never resets that age.<a href="#section-7.1-3.2.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-7.1-4">A specification selecting a shorter window defines how a client and
+resource server learn its value and applicable method before relying
+on it. Without such an agreement the client can rely only on the
+upper bound above. An issuer relationship accounts for every hop
+within the same limit. A deployment unable to bound delay or clock
+error <span class="bcp14">MUST</span> refuse reliance when it cannot establish freshness.<a href="#section-7.1-4" class="pilcrow">¶</a></p>
+<p id="section-7.1-5">For example, with synchronized clocks and a 60-second profile, a
+local token expiring at 12:00:45 cannot be used at that instant.
+If work ends at 12:00:00 and the server learns this at 12:00:05,
+it refuses from 12:00:05 even though the token has time left.<a href="#section-7.1-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="management">
+<section id="section-8">
+      <h2 id="name-mission-record-endpoint">
+<a href="#section-8" class="section-number selfRef">8. </a><a href="#name-mission-record-endpoint" class="section-name selfRef">Mission Record Endpoint</a>
+      </h2>
+<p id="section-8-1">An authorization server that implements this document offers a
+Mission Record endpoint, which it advertises as
+<code>mission_record_endpoint</code> (<a href="#metadata" class="auto internal xref">Section 11</a>). Each Mission has a URL at
+the endpoint, at which <code>GET</code> and <code>DELETE</code> act: the endpoint URL
+followed by <code>/</code> and the Mission Identifier as a path segment.<a href="#section-8-1" class="pilcrow">¶</a></p>
+<p id="section-8-2">The endpoint acts as a protected resource. An authority using an
+external token issuer identifies its trusted authorization server
+in protected resource metadata <span>[<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>. The endpoint validates
+issuer, audience, expiration, any sender binding and the permissions
+below. It <span class="bcp14">MUST</span> reject a request combining token presentation and
+direct client authentication. Responses carry <code>Cache-Control: no-store</code>.<a href="#section-8-2" class="pilcrow">¶</a></p>
+<p id="section-8-3">A request for an access token for the endpoint is not a Mission
+request. The token's audience is the endpoint URL, which the request
+names with <code>resource</code> (<span>[<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>); it authorizes <code>GET</code> only when it
+carries the scope value <code>mission:read</code>, and <code>DELETE</code> only when it
+carries <code>mission:end</code>, in addition to the authorization below. A
+valid endpoint token without the operation's scope value is
+refused with HTTP 403 and <code>insufficient_scope</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc6750#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>) before any Mission is looked up.
+A caller authorized only to read cannot revoke.<a href="#section-8-3" class="pilcrow">¶</a></p>
+<p id="section-8-4">Every request to the endpoint carries an access token issued for the
+endpoint, except a <code>DELETE</code> that carries client authentication
+instead (below). The access token is presented as <span>[<a href="#RFC6750" class="cite xref">RFC6750</a>]</span> or, for a DPoP-bound token,
+<span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> describes. With no credentials it returns HTTP 401 with a challenge and no
+error code. With an invalid token or a token for another audience it
+returns HTTP 401 with <code>invalid_token</code> (<span><a href="https://rfc-editor.org/rfc/rfc6750#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>). A <code>DELETE</code> can
+instead carry direct client authentication
+(<span><a href="https://rfc-editor.org/rfc/rfc6749#section-2.3" class="relref">Section 2.3</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>) and no access token, so that an
+authorized operator can stop a Mission when token issuance is
+unavailable; a <code>GET</code> always carries an access token. A failed client
+authentication receives HTTP 400 with <code>invalid_client</code>, as
+<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> answers one, unless its method defines
+another error. Client authentication grants no authority by itself. The authorization
+server <span class="bcp14">MUST</span> authorize each operation separately, reading a Mission
+(<code>GET</code>) and ending it (<code>DELETE</code>); authorization to read never implies
+authorization to end. It <span class="bcp14">MUST NOT</span> authorize an operation on a Mission
+unless:<a href="#section-8-4" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-8-5.1">
+          <p id="section-8-5.1.1"><strong>Client-wide.</strong> The access token was issued to the Mission's client
+acting for itself, with no resource owner, for example through the
+client credentials grant (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.4" class="relref">Section 4.4</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), and the
+authorization server has explicitly granted that client the
+operation on its own Missions, for example in its registration.
+Being the Mission's client is not by itself such a grant.<a href="#section-8-5.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-8-5.2">
+          <p id="section-8-5.2.1"><strong>Delegated.</strong> For any other access token, including one issued to
+the Mission's client on behalf of a user, its policy authorizes the
+token's subject, such as the Mission's resource owner or an
+administrator, for that operation on that particular Mission. A
+token issued to the client for one user authorizes nothing on
+another user's Missions.<a href="#section-8-5.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-8-5.3">
+          <p id="section-8-5.3.1"><strong>Operator.</strong> For a <code>DELETE</code> carrying client authentication, the
+authorization server has explicitly granted the authenticated client
+the ending of that particular Mission. Authorization to read never
+carries it.<a href="#section-8-5.3.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-8-6">Under an accepted access token or client authentication, an unknown
+Mission Identifier and one the caller is not authorized for both
+return HTTP 404, so the endpoint
+does not reveal which identifiers exist.<a href="#section-8-6" class="pilcrow">¶</a></p>
+<p id="section-8-7"><code>GET</code> returns HTTP 200 and a JSON object with the Mission's <code>id</code>,
+<code>issuer</code>, <code>state</code>, <code>expires_at</code>, and, for a terminated Mission,
+<code>termination</code>. It
+also returns <code>authority_set</code> to a caller the authorization server
+authorizes to read the Approved Authority.<a href="#section-8-7" class="pilcrow">¶</a></p>
+<p id="section-8-8"><code>DELETE</code> moves a Mission that has not ended to <code>terminated</code> with
+reason <code>revoked</code> and returns HTTP 204. A <code>DELETE</code> for a Mission that
+has already ended changes nothing and returns HTTP 204. The
+response confirms that the Mission has ended. It does not establish
+which request ended it. A signed representation obtained by a
+subsequent <code>GET</code> attests to the state alone. The caller needs
+separate read authorization for it. Revocation never depends on
+that read.<a href="#section-8-8" class="pilcrow">¶</a></p>
+<p id="section-8-9">This endpoint is the one operation that reads, and the one that
+revokes, a Mission by its identifier that this document requires; a
+specification that extends Missions reads and revokes through it
+rather than through a route of its own. Further operations, such as suspension, resumption, completion, or richer
+status reporting, belong to the specifications that define them
+(<a href="#extension-points" class="auto internal xref">Section 12</a>).<a href="#section-8-9" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="disclosure">
+<section id="section-9">
+      <h2 id="name-disclosure-of-mission-facts">
+<a href="#section-9" class="section-number selfRef">9. </a><a href="#name-disclosure-of-mission-facts" class="section-name selfRef">Disclosure of Mission Facts</a>
+      </h2>
+<p id="section-9-1">A reference identifies work and authorizes nothing. An authorized
+verifier obtains the association from a validated token or an
+authenticated response of its issuer. For opaque credentials the
+issuer retains the association for the audit period its realization
+defines. An audit lookup can use a protected token identifier or a
+retained issuance record. It <span class="bcp14">MUST NOT</span> require publishing raw
+credentials or changing an inactive introspection response to active. The authorization server <span class="bcp14">MUST</span>
+disclose any other fact of a Mission, whether this document or another
+specification defines it, through introspection <span>[<a href="#RFC7662" class="cite xref">RFC7662</a>]</span> or the
+Mission Record endpoint (<a href="#management" class="auto internal xref">Section 8</a>), only to a caller it
+authenticates and authorizes for that fact, and gives a resource server
+only the <code>authorization_details</code> entries that apply to it
+(<a href="#subset" class="auto internal xref">Section 6.4</a>). A fact another specification defines serves audit and
+correlation, and a resource server derives no authority from it: a
+token's authority is its <code>authorization_details</code>, and any <code>scope</code> value
+a specification bounds by the Approved Authority (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-9-1" class="pilcrow">¶</a></p>
+<p id="section-9-2">A member another specification adds to the JWT <code>mission</code> claim reaches
+every audience of the token, so such a specification adds only a
+member that every audience may see.<a href="#section-9-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="rs-enforcement">
+<section id="section-10">
+      <h2 id="name-resource-server-enforcement">
+<a href="#section-10" class="section-number selfRef">10. </a><a href="#name-resource-server-enforcement" class="section-name selfRef">Resource Server Enforcement</a>
+      </h2>
+<p id="section-10-1">For an operation it protects under this document, a resource server:<a href="#section-10-1" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-10-2">
+<li id="section-10-2.1">
+          <p id="section-10-2.1.1">validates the access token, from the token itself <span>[<a href="#RFC9068" class="cite xref">RFC9068</a>]</span> or
+by introspection <span>[<a href="#RFC7662" class="cite xref">RFC7662</a>]</span>, including any sender constraint;<a href="#section-10-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-10-2.2">
+          <p id="section-10-2.2.1">requires the <code>mission</code> member, and requires <code>mission.issuer</code> to
+equal the token's issuer, which it trusts to issue Mission-bound
+tokens, unless a specification defines a relationship under which
+another issuer mints tokens for a Mission, such as across trust
+domains, and the resource server trusts the token's issuer under it;<a href="#section-10-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-10-2.3">
+          <p id="section-10-2.3.1">treats the carried <code>authorization_details</code> as the authoritative
+statement of the token's authority, using only the entries that apply
+to it (<a href="#subset" class="auto internal xref">Section 6.4</a>): where several entries apply
+they are alternative grants, an entry it cannot fully enforce
+grants nothing, and it never combines parts of several entries to
+authorize one request;<a href="#section-10-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-10-2.4">
+          <p id="section-10-2.4.1">grants nothing, for a Mission-governed operation, on the basis of
+a <code>scope</code> value the token carries, unless a specification bounds
+<code>scope</code> by the Approved Authority (<a href="#extension-points" class="auto internal xref">Section 12</a>); and<a href="#section-10-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-10-2.5">
+          <p id="section-10-2.5.1">relies on the Mission's state in one of two ways (<a href="#lifecycle" class="auto internal xref">Section 7</a>):
+it introspects the token at use, and an active response shows that
+the Mission is active at that instant; or it accepts a JWT until its
+<code>exp</code>, and so may accept it for up to that time after the Mission
+ends. In both cases <a href="#window" class="auto internal xref">Section 7.1</a> applies. Local authorization
+policy can further restrict each operation.<a href="#section-10-2.5.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+<p id="section-10-3">A resource server <span class="bcp14">MUST</span> refuse an access token without the <code>mission</code>
+member for a Mission-governed operation; otherwise a client holding an
+ordinary token for the same resource would be unaffected when the
+Mission ends. It refuses with HTTP 401, <code>invalid_token</code>, and the
+<code>resource_metadata</code> parameter (<span><a href="https://rfc-editor.org/rfc/rfc9728#section-5.1" class="relref">Section 5.1</a> of [<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>), and <span class="bcp14">MUST</span>
+add <code>mission_denial</code> with the value <code>mission_required</code> when it has
+established that the token is otherwise valid for it, addressed to it,
+and presented by its holder (<a href="#challenge" class="auto internal xref">Section 10.1</a>). It declares
+Mission-governed operations in that protected resource metadata:<a href="#section-10-3" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-10-4">
+        <dt id="section-10-4.1">
+<code>mission_required</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-10-4.2">
+          <p id="section-10-4.2.1">A boolean. <code>true</code> declares that the resource's protected operations
+are Mission-governed. Absent means <code>false</code>.<a href="#section-10-4.2.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-10-5">This declaration applies to the resource identified in the metadata.
+A server with mixed requirements identifies protected operations
+with distinct resource identifiers and corresponding metadata unless
+another specification makes the finer policy discoverable. Local
+enforcement applies even to a previously issued ordinary credential.<a href="#section-10-5" class="pilcrow">¶</a></p>
+<p id="section-10-6">A client that receives <code>mission_denial</code> with <code>mission_required</code>
+obtains a Mission-bound token, rather than another of the same kind. A
+bare <code>invalid_token</code> is for a refusal where the resource server cannot
+establish that distinction.<a href="#section-10-6" class="pilcrow">¶</a></p>
+<p id="section-10-7">Denials distinguish four causes, because each calls for a different
+response from the client:<a href="#section-10-7" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-10-8.1">
+          <p id="section-10-8.1.1">the Mission has ended: <code>invalid_token</code>, with a <code>mission_error</code>
+attribute (<a href="#challenge" class="auto internal xref">Section 10.1</a>) carrying the Mission's termination reason where the
+resource server has learned it from the authorization server; the client confirms the Mission's state at the
+authorization server, for example by a refresh, and then stops the
+work, since a resource server's <code>mission_error</code> alone is advisory;<a href="#section-10-8.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-10-8.2">
+          <p id="section-10-8.2.1">the Mission is in a state another specification registers:
+<code>invalid_token</code>, with a <code>mission_refusal</code> attribute carrying that
+state's name where the resource server has learned it from the
+authorization server; the client keeps
+its grant and acts on the state only as the authorization server
+reports it (<a href="#gating" class="auto internal xref">Section 6.6</a>);<a href="#section-10-8.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-10-8.3">
+          <p id="section-10-8.3.1">the operation is outside the carried authority:
+<code>insufficient_scope</code> (<span>[<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>); the client obtains a token for
+the operation by refresh or exchange where the Approved Authority
+covers it, and otherwise needs a new Mission; and<a href="#section-10-8.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-10-8.4">
+          <p id="section-10-8.4.1">only the credential failed: <code>invalid_token</code>; the client can obtain
+a new token while the Mission is active.<a href="#section-10-8.4.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-10-9">A resource server validates the token, including its sender
+constraint, before it distinguishes these causes, so a party that
+cannot present the token learns nothing about the Mission. Where more
+than one applies, an ended Mission takes precedence. An
+inactive introspection response does not tell a resource server
+whether the credential or the Mission ended
+(<span><a href="https://rfc-editor.org/rfc/rfc7662#section-2.2" class="relref">Section 2.2</a> of [<a href="#RFC7662" class="cite xref">RFC7662</a>]</span>); it then responds <code>invalid_token</code> without
+<code>mission_error</code>.<a href="#section-10-9" class="pilcrow">¶</a></p>
+<div id="challenge">
+<section id="section-10.1">
+        <h3 id="name-challenge-attributes">
+<a href="#section-10.1" class="section-number selfRef">10.1. </a><a href="#name-challenge-attributes" class="section-name selfRef">Challenge Attributes</a>
+        </h3>
+<p id="section-10.1-1">A resource server that refuses a request under this document adds
+these attributes to the <code>WWW-Authenticate</code> challenge of the <code>Bearer</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc6750#section-3" class="relref">Section 3</a> of [<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>) or <code>DPoP</code> (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-7.1" class="relref">Section 7.1</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>)
+scheme: <code>mission_denial</code> as <a href="#rs-enforcement" class="auto internal xref">Section 10</a> requires, and
+<code>mission_error</code> or <code>mission_refusal</code> where it has learned the value.
+It adds one only to a response to a token it has validated,
+including its sender constraint, and that is addressed to it, so a
+party that cannot present the token learns nothing from it:<a href="#section-10.1-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-10.1-2">
+          <dt id="section-10.1-2.1">
+<code>mission_denial</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-10.1-2.2">
+            <p id="section-10.1-2.2.1">Why a token the resource server could otherwise accept is refused.
+This document defines one value, <code>mission_required</code>: the token
+carries no <code>mission</code> member and the operation is Mission-governed. A
+client that receives it obtains a Mission-bound token. A client
+treats a value it does not recognize as giving no remedy beyond the
+error code's.<a href="#section-10.1-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-10.1-2.3">
+<code>mission_error</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-10.1-2.4">
+            <p id="section-10.1-2.4.1">The termination reason of the token's Mission, with
+<code>invalid_token</code>, where the resource server has learned it from the
+authorization server. A client confirms the Mission's state at the
+authorization server, for example by a refresh, before it stops the
+work, since the attribute alone is advisory.<a href="#section-10.1-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-10.1-2.5">
+<code>mission_refusal</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-10.1-2.6">
+            <p id="section-10.1-2.6.1">The state of the token's Mission, or a refusal value, with
+<code>invalid_token</code>, where the resource server has learned it from the
+authorization server. A client keeps its grant and acts only on what
+the authorization server reports (<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-10.1-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-10.1-3">These attributes extend the auth-param space of the <code>Bearer</code> and
+<code>DPoP</code> schemes, for which no IANA registry exists, so this document
+requests no registration for them.<a href="#section-10.1-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="metadata">
+<section id="section-11">
+      <h2 id="name-authorization-server-metada">
+<a href="#section-11" class="section-number selfRef">11. </a><a href="#name-authorization-server-metada" class="section-name selfRef">Authorization Server Metadata</a>
+      </h2>
+<p id="section-11-1">This document defines these authorization server metadata parameters
+<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>:<a href="#section-11-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-11-2">
+        <dt id="section-11-2.1">
+<code>mission_supported</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-11-2.2">
+          <p id="section-11-2.2.1">A boolean. <code>true</code> declares that the authorization server implements
+this document. Absent means <code>false</code>.<a href="#section-11-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-11-2.3">
+<code>mission_record_endpoint</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-11-2.4">
+          <p id="section-11-2.4.1">A URL: the Mission Record endpoint (<a href="#management" class="auto internal xref">Section 8</a>). <span class="bcp14">REQUIRED</span> when
+<code>mission_supported</code> is <code>true</code>.<a href="#section-11-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-11-3">The authorization server lists the authorization details types it
+accepts in a Mission request in <code>authorization_details_types_supported</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc9396#section-10" class="relref">Section 10</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>).<a href="#section-11-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="extension-points">
+<section id="section-12">
+      <h2 id="name-extension-points">
+<a href="#section-12" class="section-number selfRef">12. </a><a href="#name-extension-points" class="section-name selfRef">Extension Points</a>
+      </h2>
+<p id="section-12-1">A specification can extend Missions. It can add requirements,
+authorization request parameters, record members (<a href="#record" class="auto internal xref">Section 5</a>),
+members of the token response, of the introspection <code>mission</code> member,
+of the JWT <code>mission</code> claim, and of the Mission Record endpoint's
+responses, operations at that endpoint with the scope values that
+authorize them, termination reasons and states (<a href="#lifecycle" class="auto internal xref">Section 7</a>),
+refusal values (<a href="#gating" class="auto internal xref">Section 6.6</a>), comparisons for types of authorization
+details (<a href="#subset" class="auto internal xref">Section 6.4</a>), and a bound on <code>scope</code> by the Approved Authority
+so that a Mission-bound token can carry it. This document names where
+several attach: approval by another party or with no person at the
+decision (<a href="#approval" class="auto internal xref">Section 4</a>), other creation paths (<a href="#creation-paths" class="auto internal xref">Section 4.2</a>),
+derived authority (<a href="#derivation" class="auto internal xref">Section 4.3</a>), delegation
+(<a href="#delegation-exchange" class="auto internal xref">Section 6.5.1</a>), and other issuers (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>).<a href="#section-12-1" class="pilcrow">¶</a></p>
+<p id="section-12-2">An extension using the exchange envelope to create a different
+Mission <span class="bcp14">MUST</span> authenticate the source holder and independently
+authorize the resulting grant. It <span class="bcp14">MUST NOT</span> treat wider authority as
+a downscope or transfer an existing approval to a new client. The
+creation path specifies which restrictions survive, when it
+rechecks the predecessor and how retries recover one decision.<a href="#section-12-2" class="pilcrow">¶</a></p>
+<p id="section-12-3">A specification replaces a rule of this document only where this
+document says it can (<a href="#approval" class="auto internal xref">Section 4</a>, <a href="#creation-paths" class="auto internal xref">Section 4.2</a>,
+<a href="#derivation" class="auto internal xref">Section 4.3</a>, <a href="#delegation-exchange" class="auto internal xref">Section 6.5.1</a>, <a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>). Whatever it adds or
+replaces, a specification that extends Missions <span class="bcp14">MUST NOT</span> let any
+issuer, including another issuer under <a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>:<a href="#section-12-3" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-12-4.1">
+          <p id="section-12-4.1.1">issue an access token under a Mission that does not identify the
+Mission as <a href="#mission-claim" class="auto internal xref">Section 6.3</a> defines, or whose
+<code>authorization_details</code> do not meet the subset rule, or widen the
+Approved Authority;<a href="#section-12-4.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-12-4.2">
+          <p id="section-12-4.2.1">let a resource server permit a Mission-governed operation that the
+token's <code>authorization_details</code> do not cover, except through a
+<code>scope</code> value bounded by the Approved Authority as that
+specification defines;<a href="#section-12-4.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-12-4.3">
+          <p id="section-12-4.3.1">issue a token under a Mission that is not <code>active</code> at the instant of
+issuance, report a token as active at introspection while its
+Mission is not active, or reactivate an ended Mission;<a href="#section-12-4.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-12-4.4">
+          <p id="section-12-4.4.1">issue a refresh token outside the Mission's grant lineage;<a href="#section-12-4.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-12-4.5">
+          <p id="section-12-4.5.1">issue a token from another token, by exchange or by redemption at
+another issuer, that expires later than that token or exceeds the
+bound the subset rule sets against it, or to a party that has not
+shown, as this document or that specification defines, that it
+holds that token;<a href="#section-12-4.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-12-4.6">
+          <p id="section-12-4.6.1">leave such a token unbound to the key of the party's proof of
+possession, where the request carries one; or<a href="#section-12-4.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-12-4.7">
+          <p id="section-12-4.7.1">create a Mission without recording what decided it: an
+authenticated party, a named policy, or a standing approval that one
+of them gave.<a href="#section-12-4.7.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-12-5">A member another specification adds never grants authority, and a
+member of the JWT <code>mission</code> claim never narrows what a resource server
+enforces, since a resource server that does not understand a member
+ignores it (<a href="#mission-claim" class="auto internal xref">Section 6.3</a>).<a href="#section-12-5" class="pilcrow">¶</a></p>
+<p id="section-12-6">An authorization server's metadata shows which extensions it
+implements, through the members each extension's specification
+defines. A client that relies on an extension for a Mission confirms
+it as that extension's specification defines, and otherwise does not
+rely on it for that Mission: an authorization server that does not
+implement the extension can ignore what the client sent for it and
+still create the Mission.<a href="#section-12-6" class="pilcrow">¶</a></p>
+<p id="section-12-7">A specification registers the names of the members it adds in the
+OAuth Mission Members registry (<a href="#iana-members" class="auto internal xref">Section 15.9</a>), so independent
+specifications do not collide.<a href="#section-12-7" class="pilcrow">¶</a></p>
+<div id="authoring">
+<section id="section-12.1">
+        <h3 id="name-writing-an-extension">
+<a href="#section-12.1" class="section-number selfRef">12.1. </a><a href="#name-writing-an-extension" class="section-name selfRef">Writing an Extension</a>
+        </h3>
+<p id="section-12.1-1">A specification adding a path identifies:<a href="#section-12.1-1" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-12.1-2">
+<li id="section-12.1-2.1">
+            <p id="section-12.1-2.1.1">the input, its issuer and verifier, the applicable trusted
+decision and any need for fresh approval;<a href="#section-12.1-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-12.1-2.2">
+            <p id="section-12.1-2.2.1">the association of external identifiers with the Mission,
+its lifetime and how ending reaches each issuer and resource;<a href="#section-12.1-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-12.1-2.3">
+            <p id="section-12.1-2.3.1">the type's comparison, audience and operation checks, and how
+additional limits survive each supported path;<a href="#section-12.1-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-12.1-2.4">
+            <p id="section-12.1-2.4.1">discovery, selection, confirmation, failure without downgrade,
+authorized disclosure and registry entries; and<a href="#section-12.1-2.4.1" class="pilcrow">¶</a></p>
+</li>
+          <li id="section-12.1-2.5">
+            <p id="section-12.1-2.5.1">the visible effects of a successful request, a refusal, a
+replay and an ending, including an unavailable dependency.<a href="#section-12.1-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        </ol>
+<p id="section-12.1-3">For example, a payment type could bind one merchant, currency and
+maximum amount per operation in integer minor units. An unchanged
+merchant and currency and a smaller maximum are decidable. Two
+separate permissions cannot be combined. A server can bind a
+work identifier returned beside the granted entries to the
+Mission. A subsequent task naming another work identifier fails
+even if its amount fits. The resource server needs the authenticated
+association and enforceable entry, regardless of which application
+proposed the work.<a href="#section-12.1-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="security">
+<section id="section-13">
+      <h2 id="name-security-considerations">
+<a href="#section-13" class="section-number selfRef">13. </a><a href="#name-security-considerations" class="section-name selfRef">Security Considerations</a>
+      </h2>
+<p id="section-13-1"><strong>The approval sets the ceiling.</strong> The Approved Authority is fixed at
+approval and the subset rule bounds every later token: a refresh by
+the Approved Authority, and an exchange by the subject token, the
+request, and the audience. A client cannot raise its authority by
+refreshing past the approval, or recover authority by exchanging a
+narrowed token. A narrowing
+the type cannot compare is refused rather than guessed.<a href="#section-13-1" class="pilcrow">¶</a></p>
+<p id="section-13-2"><strong>Copied tokens.</strong> Only the Mission's client, or a party a delegation
+specification admits, exchanges, and only for a token it shows it
+holds, and an exchange issues nothing that outlives
+its subject token (<a href="#exchange" class="auto internal xref">Section 6.5</a>). A token carried to another issuer is
+redeemed there once, only by a party that proves it holds it, and what
+the receiving issuer issues is sender-constrained (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>,
+<a href="#extension-points" class="auto internal xref">Section 12</a>). A resource server that receives a
+token therefore cannot turn it into others, and because every token
+carries only the entries that apply to its audience (<a href="#subset" class="auto internal xref">Section 6.4</a>), it
+cannot be replayed at another resource server.<a href="#section-13-2" class="pilcrow">¶</a></p>
+<p id="section-13-3"><strong>Refresh token theft.</strong> A Mission's authority lasts as long as its
+refresh token can be used. For a confidential client, the
+authorization server authenticates the client on refresh and verifies
+that the refresh token was issued to it (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-6" class="relref">Section 6</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>).
+Where several users' devices can obtain the client's credentials, that
+check does not separate them, and binding the refresh token to a
+proof-of-possession key <span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> does. The
+security best current practice <span>[<a href="#RFC9700" class="cite xref">RFC9700</a>]</span> applies.<a href="#section-13-3" class="pilcrow">¶</a></p>
+<p id="section-13-4"><strong>Acceptance after ending.</strong> Tokens already issued outlive the ending
+by up to their lifetime (<a href="#lifecycle" class="auto internal xref">Section 7</a>). Short access token lifetimes,
+or introspection on each use, bound that interval.<a href="#section-13-4" class="pilcrow">¶</a></p>
+<p id="section-13-5"><strong>Endpoint authority.</strong> Ending and reading a Mission require
+authorization independent of the Mission's own tokens, so a party
+holding a stolen Mission-bound token cannot end or inspect the
+Mission, and a party that must stop the work does not need the
+client's cooperation. Each operation is authorized on its own, and a
+client's identity alone authorizes neither: in a multi-user client,
+one user's endpoint token reaches only the Missions its subject is
+authorized for (<a href="#management" class="auto internal xref">Section 8</a>).<a href="#section-13-5" class="pilcrow">¶</a></p>
+<p id="section-13-6"><strong>Downgrade.</strong> Without a Mission, a client's tokens are unaffected
+when the work is withdrawn. A client that requested a Mission and got
+none does not use the tokens for the work (<a href="#requesting" class="auto internal xref">Section 3</a>), the
+authorization server issues no token for a Mission-governed resource
+outside a Mission (<a href="#governed" class="auto internal xref">Section 6.7</a>), and a resource server refuses tokens
+without a Mission for Mission-governed operations
+(<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-13-6" class="pilcrow">¶</a></p>
+<p id="section-13-7"><strong>Scope.</strong> A Mission-bound access token carries no <code>scope</code>, and a
+resource server grants nothing for a Mission-governed operation on the
+basis of one, so <code>scope</code> cannot carry authority the approval did not
+(<a href="#subset" class="auto internal xref">Section 6.4</a>, <a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-13-7" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="privacy">
+<section id="section-14">
+      <h2 id="name-privacy-considerations">
+<a href="#section-14" class="section-number selfRef">14. </a><a href="#name-privacy-considerations" class="section-name selfRef">Privacy Considerations</a>
+      </h2>
+<p id="section-14-1">The Mission Identifier joins every token of a Mission, so any party
+that sees several of them can link them; the identifier is opaque and
+carries no information about the resource owner or the work. The
+<code>mission</code> claim carries the identifier and issuer, and only such
+further members as another specification adds for every audience of
+the token (<a href="#disclosure" class="auto internal xref">Section 9</a>). The record
+and the Approved Authority are disclosed at the Mission Record endpoint
+only to authorized callers, and the endpoint's uniform 404 avoids
+revealing which Missions exist.<a href="#section-14-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana">
+<section id="section-15">
+      <h2 id="name-iana-considerations">
+<a href="#section-15" class="section-number selfRef">15. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
+      </h2>
+<p id="section-15-1">The token claim, response parameters, <code>mission_error</code>, and the
+Mission Lifecycle States and Mission Termination Reasons registries
+below keep the names and fields Mission-Bound Authorization for OAuth
+2.0 <span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> gave them. This document is
+their one registration; that document uses them.<a href="#section-15-1" class="pilcrow">¶</a></p>
+<div id="iana-oauth-parameters">
+<section id="section-15.1">
+        <h3 id="name-oauth-parameters">
+<a href="#section-15.1" class="section-number selfRef">15.1. </a><a href="#name-oauth-parameters" class="section-name selfRef">OAuth Parameters</a>
+        </h3>
+<p id="section-15.1-1">This document requests registration of the following in the "OAuth
+Parameters" registry:<a href="#section-15.1-1" class="pilcrow">¶</a></p>
+<span id="name-oauth-parameters-2"></span><table class="center" id="table-2">
+          <caption>
+<a href="#table-2" class="selfRef">Table 2</a>:
+<a href="#name-oauth-parameters-2" class="selfRef">OAuth Parameters</a>
+          </caption>
+<thead>
+            <tr>
+              <th class="text-left" rowspan="1" colspan="1">Name</th>
+              <th class="text-left" rowspan="1" colspan="1">Usage location</th>
+              <th class="text-left" rowspan="1" colspan="1">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission_expires_in</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">authorization request</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <a href="#requesting" class="auto internal xref">Section 3</a>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission_id</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">token response</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <a href="#token-response" class="auto internal xref">Section 6.1</a>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission_expires_at</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">token response</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <a href="#token-response" class="auto internal xref">Section 6.1</a>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission_error</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">token response</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <a href="#gating" class="auto internal xref">Section 6.6</a>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission_refusal</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">token response</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <a href="#gating" class="auto internal xref">Section 6.6</a>
+</td>
+            </tr>
+          </tbody>
+        </table>
+</section>
+</div>
+<div id="iana-jwt">
+<section id="section-15.2">
+        <h3 id="name-json-web-token-claims">
+<a href="#section-15.2" class="section-number selfRef">15.2. </a><a href="#name-json-web-token-claims" class="section-name selfRef">JSON Web Token Claims</a>
+        </h3>
+<p id="section-15.2-1">This document requests registration of the <code>mission</code> claim in the
+"JSON Web Token Claims" registry <span>[<a href="#RFC7519" class="cite xref">RFC7519</a>]</span>: Claim Name <code>mission</code>, Claim
+Description "Mission reference", Change Controller IETF, Reference
+<a href="#mission-claim" class="auto internal xref">Section 6.3</a>.<a href="#section-15.2-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-introspection">
+<section id="section-15.3">
+        <h3 id="name-token-introspection-respons">
+<a href="#section-15.3" class="section-number selfRef">15.3. </a><a href="#name-token-introspection-respons" class="section-name selfRef">Token Introspection Response</a>
+        </h3>
+<p id="section-15.3-1">This document requests registration of <code>mission</code> in the "OAuth Token
+Introspection Response" registry, with Description "Mission reference"
+and Reference <a href="#mission-claim" class="auto internal xref">Section 6.3</a>.<a href="#section-15.3-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-errors">
+<section id="section-15.4">
+        <h3 id="name-oauth-extensions-error">
+<a href="#section-15.4" class="section-number selfRef">15.4. </a><a href="#name-oauth-extensions-error" class="section-name selfRef">OAuth Extensions Error</a>
+        </h3>
+<p id="section-15.4-1">This document requests registration of <code>mission_refused</code> in the
+"OAuth Extensions Error" registry (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-11.4" class="relref">Section 11.4</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), with
+usage location token error response and Reference <a href="#gating" class="auto internal xref">Section 6.6</a>.<a href="#section-15.4-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-as-metadata">
+<section id="section-15.5">
+        <h3 id="name-authorization-server-metadat">
+<a href="#section-15.5" class="section-number selfRef">15.5. </a><a href="#name-authorization-server-metadat" class="section-name selfRef">Authorization Server Metadata</a>
+        </h3>
+<p id="section-15.5-1">This document requests registration of <code>mission_supported</code> and
+<code>mission_record_endpoint</code> in the "OAuth Authorization Server
+Metadata" registry, with Reference <a href="#metadata" class="auto internal xref">Section 11</a>.<a href="#section-15.5-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-prm">
+<section id="section-15.6">
+        <h3 id="name-protected-resource-metadata">
+<a href="#section-15.6" class="section-number selfRef">15.6. </a><a href="#name-protected-resource-metadata" class="section-name selfRef">Protected Resource Metadata</a>
+        </h3>
+<p id="section-15.6-1">This document requests registration of <code>mission_required</code> in
+the "OAuth Protected Resource Metadata" registry, with Reference
+<a href="#rs-enforcement" class="auto internal xref">Section 10</a>.<a href="#section-15.6-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-states">
+<section id="section-15.7">
+        <h3 id="name-mission-lifecycle-states">
+<a href="#section-15.7" class="section-number selfRef">15.7. </a><a href="#name-mission-lifecycle-states" class="section-name selfRef">Mission Lifecycle States</a>
+        </h3>
+<p id="section-15.7-1">This document requests a new "Mission Lifecycle States" registry,
+under Specification Required. Each registration gives a <code>Value</code>
+matching <code>^[a-z][a-z0-9_]*$</code> not already registered, a <code>Terminal</code>
+value, and a <code>Semantics</code> sentence that distinguishes the state from
+every registered state. The initial values are <code>active</code> and
+<code>terminated</code> (<a href="#lifecycle" class="auto internal xref">Section 7</a>); <code>terminated</code> is the one terminal state.
+A state registered later is not terminal: it is one a Mission can
+return to <code>active</code> from; <a href="#lifecycle" class="auto internal xref">Section 7</a> says how a party treats every state
+other than <code>active</code>. No state takes the name of a registered refusal
+value.<a href="#section-15.7-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-reasons">
+<section id="section-15.8">
+        <h3 id="name-mission-termination-reasons">
+<a href="#section-15.8" class="section-number selfRef">15.8. </a><a href="#name-mission-termination-reasons" class="section-name selfRef">Mission Termination Reasons</a>
+        </h3>
+<p id="section-15.8-1">This document requests a new "Mission Termination Reasons" registry,
+under Specification Required. Each registration gives a <code>Value</code>
+matching <code>^[a-z][a-z0-9_]*$</code> not already registered, a <code>Semantics</code>
+sentence naming the event that ends a Mission with that reason, and a
+<code>Members</code> list naming each further <code>termination</code> member the reason
+defines, with its presence. The initial values are <code>revoked</code> and
+<code>expired</code> (<a href="#lifecycle" class="auto internal xref">Section 7</a>), which define no further members.<a href="#section-15.8-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-members">
+<section id="section-15.9">
+        <h3 id="name-oauth-mission-members">
+<a href="#section-15.9" class="section-number selfRef">15.9. </a><a href="#name-oauth-mission-members" class="section-name selfRef">OAuth Mission Members</a>
+        </h3>
+<p id="section-15.9-1">This document requests a new "OAuth Mission Members" registry, under
+Specification Required, for the names of members of the Mission
+Record and its <code>termination</code> object, of the <code>mission</code> claim and
+introspection member, and of the Mission Record endpoint's responses. Each registration gives the name,
+where it appears, and the specification that defines it; a name means
+one thing wherever it appears. The initial values, all defined in
+<a href="#record" class="auto internal xref">Section 5</a>, are <code>id</code> and <code>issuer</code> (record, claim, introspection,
+endpoint); <code>expires_at</code>, <code>authority_set</code>, <code>state</code>, and <code>termination</code>
+(record, endpoint); <code>client_id</code>, <code>sub</code>, and <code>created_at</code> (record); and <code>reason</code> and <code>terminated_at</code>
+(<code>termination</code>).<a href="#section-15.9-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-refusals">
+<section id="section-15.10">
+        <h3 id="name-oauth-mission-refusal-reaso">
+<a href="#section-15.10" class="section-number selfRef">15.10. </a><a href="#name-oauth-mission-refusal-reaso" class="section-name selfRef">OAuth Mission Refusal Reasons</a>
+        </h3>
+<p id="section-15.10-1">This document requests a new "OAuth Mission Refusal Reasons" registry,
+under Specification Required, with no initial values. Each
+registration names a condition of the Mission as a whole, other than
+a state, under which an issuance is refused while the Mission
+continues, and what lifts it. No value equals the name of a registered
+state.<a href="#section-15.10-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="sec-combined-references">
+<section id="section-16">
+      <h2 id="name-references">
+<a href="#section-16" class="section-number selfRef">16. </a><a href="#name-references" class="section-name selfRef">References</a>
+      </h2>
+<div id="sec-normative-references">
+<section id="section-16.1">
+        <h3 id="name-normative-references">
+<a href="#section-16.1" class="section-number selfRef">16.1. </a><a href="#name-normative-references" class="section-name selfRef">Normative References</a>
+        </h3>
+<dl class="references">
+<dt id="RFC2119">[RFC2119]</dt>
+        <dd>
+<span class="refAuthor">Bradner, S.</span>, <span class="refTitle">"Key words for use in RFCs to Indicate Requirement Levels"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 2119</span>, <span class="seriesInfo">DOI 10.17487/RFC2119</span>, <time datetime="1997-03" class="refDate">March 1997</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc2119">https://www.rfc-editor.org/rfc/rfc2119</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC3339">[RFC3339]</dt>
+        <dd>
+<span class="refAuthor">Klyne, G.</span> and <span class="refAuthor">C. Newman</span>, <span class="refTitle">"Date and Time on the Internet: Timestamps"</span>, <span class="seriesInfo">RFC 3339</span>, <span class="seriesInfo">DOI 10.17487/RFC3339</span>, <time datetime="2002-07" class="refDate">July 2002</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc3339">https://www.rfc-editor.org/rfc/rfc3339</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6749">[RFC6749]</dt>
+        <dd>
+<span class="refAuthor">Hardt, D., Ed.</span>, <span class="refTitle">"The OAuth 2.0 Authorization Framework"</span>, <span class="seriesInfo">RFC 6749</span>, <span class="seriesInfo">DOI 10.17487/RFC6749</span>, <time datetime="2012-10" class="refDate">October 2012</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6749">https://www.rfc-editor.org/rfc/rfc6749</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6750">[RFC6750]</dt>
+        <dd>
+<span class="refAuthor">Jones, M.</span> and <span class="refAuthor">D. Hardt</span>, <span class="refTitle">"The OAuth 2.0 Authorization Framework: Bearer Token Usage"</span>, <span class="seriesInfo">RFC 6750</span>, <span class="seriesInfo">DOI 10.17487/RFC6750</span>, <time datetime="2012-10" class="refDate">October 2012</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6750">https://www.rfc-editor.org/rfc/rfc6750</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7009">[RFC7009]</dt>
+        <dd>
+<span class="refAuthor">Lodderstedt, T., Ed.</span>, <span class="refAuthor">Dronia, S.</span>, and <span class="refAuthor">M. Scurtescu</span>, <span class="refTitle">"OAuth 2.0 Token Revocation"</span>, <span class="seriesInfo">RFC 7009</span>, <span class="seriesInfo">DOI 10.17487/RFC7009</span>, <time datetime="2013-08" class="refDate">August 2013</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7009">https://www.rfc-editor.org/rfc/rfc7009</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7519">[RFC7519]</dt>
+        <dd>
+<span class="refAuthor">Jones, M.</span>, <span class="refAuthor">Bradley, J.</span>, and <span class="refAuthor">N. Sakimura</span>, <span class="refTitle">"JSON Web Token (JWT)"</span>, <span class="seriesInfo">RFC 7519</span>, <span class="seriesInfo">DOI 10.17487/RFC7519</span>, <time datetime="2015-05" class="refDate">May 2015</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7519">https://www.rfc-editor.org/rfc/rfc7519</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7662">[RFC7662]</dt>
+        <dd>
+<span class="refAuthor">Richer, J., Ed.</span>, <span class="refTitle">"OAuth 2.0 Token Introspection"</span>, <span class="seriesInfo">RFC 7662</span>, <span class="seriesInfo">DOI 10.17487/RFC7662</span>, <time datetime="2015-10" class="refDate">October 2015</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7662">https://www.rfc-editor.org/rfc/rfc7662</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8174">[RFC8174]</dt>
+        <dd>
+<span class="refAuthor">Leiba, B.</span>, <span class="refTitle">"Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 8174</span>, <span class="seriesInfo">DOI 10.17487/RFC8174</span>, <time datetime="2017-05" class="refDate">May 2017</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8174">https://www.rfc-editor.org/rfc/rfc8174</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8259">[RFC8259]</dt>
+        <dd>
+<span class="refAuthor">Bray, T., Ed.</span>, <span class="refTitle">"The JavaScript Object Notation (JSON) Data Interchange Format"</span>, <span class="seriesInfo">STD 90</span>, <span class="seriesInfo">RFC 8259</span>, <span class="seriesInfo">DOI 10.17487/RFC8259</span>, <time datetime="2017-12" class="refDate">December 2017</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8259">https://www.rfc-editor.org/rfc/rfc8259</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8414">[RFC8414]</dt>
+        <dd>
+<span class="refAuthor">Jones, M.</span>, <span class="refAuthor">Sakimura, N.</span>, and <span class="refAuthor">J. Bradley</span>, <span class="refTitle">"OAuth 2.0 Authorization Server Metadata"</span>, <span class="seriesInfo">RFC 8414</span>, <span class="seriesInfo">DOI 10.17487/RFC8414</span>, <time datetime="2018-06" class="refDate">June 2018</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8414">https://www.rfc-editor.org/rfc/rfc8414</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8693">[RFC8693]</dt>
+        <dd>
+<span class="refAuthor">Jones, M.</span>, <span class="refAuthor">Nadalin, A.</span>, <span class="refAuthor">Campbell, B., Ed.</span>, <span class="refAuthor">Bradley, J.</span>, and <span class="refAuthor">C. Mortimore</span>, <span class="refTitle">"OAuth 2.0 Token Exchange"</span>, <span class="seriesInfo">RFC 8693</span>, <span class="seriesInfo">DOI 10.17487/RFC8693</span>, <time datetime="2020-01" class="refDate">January 2020</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8693">https://www.rfc-editor.org/rfc/rfc8693</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8707">[RFC8707]</dt>
+        <dd>
+<span class="refAuthor">Campbell, B.</span>, <span class="refAuthor">Bradley, J.</span>, and <span class="refAuthor">H. Tschofenig</span>, <span class="refTitle">"Resource Indicators for OAuth 2.0"</span>, <span class="seriesInfo">RFC 8707</span>, <span class="seriesInfo">DOI 10.17487/RFC8707</span>, <time datetime="2020-02" class="refDate">February 2020</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8707">https://www.rfc-editor.org/rfc/rfc8707</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9068">[RFC9068]</dt>
+        <dd>
+<span class="refAuthor">Bertocci, V.</span>, <span class="refTitle">"JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens"</span>, <span class="seriesInfo">RFC 9068</span>, <span class="seriesInfo">DOI 10.17487/RFC9068</span>, <time datetime="2021-10" class="refDate">October 2021</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9068">https://www.rfc-editor.org/rfc/rfc9068</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9126">[RFC9126]</dt>
+        <dd>
+<span class="refAuthor">Lodderstedt, T.</span>, <span class="refAuthor">Campbell, B.</span>, <span class="refAuthor">Sakimura, N.</span>, <span class="refAuthor">Tonge, D.</span>, and <span class="refAuthor">F. Skokan</span>, <span class="refTitle">"OAuth 2.0 Pushed Authorization Requests"</span>, <span class="seriesInfo">RFC 9126</span>, <span class="seriesInfo">DOI 10.17487/RFC9126</span>, <time datetime="2021-09" class="refDate">September 2021</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9126">https://www.rfc-editor.org/rfc/rfc9126</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9396">[RFC9396]</dt>
+        <dd>
+<span class="refAuthor">Lodderstedt, T.</span>, <span class="refAuthor">Richer, J.</span>, and <span class="refAuthor">B. Campbell</span>, <span class="refTitle">"OAuth 2.0 Rich Authorization Requests"</span>, <span class="seriesInfo">RFC 9396</span>, <span class="seriesInfo">DOI 10.17487/RFC9396</span>, <time datetime="2023-05" class="refDate">May 2023</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9396">https://www.rfc-editor.org/rfc/rfc9396</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9449">[RFC9449]</dt>
+        <dd>
+<span class="refAuthor">Fett, D.</span>, <span class="refAuthor">Campbell, B.</span>, <span class="refAuthor">Bradley, J.</span>, <span class="refAuthor">Lodderstedt, T.</span>, <span class="refAuthor">Jones, M.</span>, and <span class="refAuthor">D. Waite</span>, <span class="refTitle">"OAuth 2.0 Demonstrating Proof of Possession (DPoP)"</span>, <span class="seriesInfo">RFC 9449</span>, <span class="seriesInfo">DOI 10.17487/RFC9449</span>, <time datetime="2023-09" class="refDate">September 2023</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9449">https://www.rfc-editor.org/rfc/rfc9449</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9700">[RFC9700]</dt>
+        <dd>
+<span class="refAuthor">Lodderstedt, T.</span>, <span class="refAuthor">Bradley, J.</span>, <span class="refAuthor">Labunets, A.</span>, and <span class="refAuthor">D. Fett</span>, <span class="refTitle">"Best Current Practice for OAuth 2.0 Security"</span>, <span class="seriesInfo">BCP 240</span>, <span class="seriesInfo">RFC 9700</span>, <span class="seriesInfo">DOI 10.17487/RFC9700</span>, <time datetime="2025-01" class="refDate">January 2025</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9700">https://www.rfc-editor.org/rfc/rfc9700</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9728">[RFC9728]</dt>
+      <dd>
+<span class="refAuthor">Jones, M.B.</span>, <span class="refAuthor">Hunt, P.</span>, and <span class="refAuthor">A. Parecki</span>, <span class="refTitle">"OAuth 2.0 Protected Resource Metadata"</span>, <span class="seriesInfo">RFC 9728</span>, <span class="seriesInfo">DOI 10.17487/RFC9728</span>, <time datetime="2025-04" class="refDate">April 2025</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9728">https://www.rfc-editor.org/rfc/rfc9728</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="sec-informative-references">
+<section id="section-16.2">
+        <h3 id="name-informative-references">
+<a href="#section-16.2" class="section-number selfRef">16.2. </a><a href="#name-informative-references" class="section-name selfRef">Informative References</a>
+        </h3>
+<dl class="references">
+<dt id="I-D.draft-liu-mcguinness-oauth-bounded-work">[I-D.draft-liu-mcguinness-oauth-bounded-work]</dt>
+        <dd>
+<span class="refAuthor">Liu, D.</span> and <span class="refAuthor">K. McGuinness</span>, <span class="refTitle">"OAuth 2.0 Bounded Work Authorization"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00">https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission">[I-D.draft-mcguinness-oauth-mission]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission/">https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission/</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-resource-access">[I-D.draft-mcguinness-oauth-mission-resource-access]</dt>
+      <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Resource Access Profile for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission-resource-access/">https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission-resource-access/</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+</section>
+</div>
+<div id="bounded-work-mapping">
+<section id="appendix-A">
+      <h2 id="name-the-bounded-work-frameworks">
+<a href="#name-the-bounded-work-frameworks" class="section-name selfRef">The Bounded Work Framework's Requirements</a>
+      </h2>
+<p id="appendix-A-1">This appendix is informative. It maps the requirements of the
+framework for approved bounded work
+<span>[<a href="#I-D.draft-liu-mcguinness-oauth-bounded-work" class="cite xref">I-D.draft-liu-mcguinness-oauth-bounded-work</a>]</span> to this document.<a href="#appendix-A-1" class="pilcrow">¶</a></p>
+<span id="name-bounded-work-requirements"></span><table class="center" id="table-3">
+        <caption>
+<a href="#table-3" class="selfRef">Table 3</a>:
+<a href="#name-bounded-work-requirements" class="selfRef">Bounded work requirements</a>
+        </caption>
+<thead>
+          <tr>
+            <th class="text-left" rowspan="1" colspan="1">Row in Section 5.1 of revision -00</th>
+            <th class="text-left" rowspan="1" colspan="1">Rule and observable result</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R1</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#record" class="auto internal xref">Section 5</a> and <a href="#lineage" class="auto internal xref">Section 6.2</a>. Two approvals for the same client and subject have distinct issuer-qualified references. Rotation preserves identity.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R2</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#decision" class="auto internal xref">Section 4.1</a> and <a href="#record" class="auto internal xref">Section 5</a>. More authority requires a fresh decision. A full realization supplies the disclosed work, accountable approver, completion criterion and authorized verification. Bare authority entries alone give partial coverage.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R3</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#subset" class="auto internal xref">Section 6.4</a> and <a href="#rs-enforcement" class="auto internal xref">Section 10</a>. An exchange cannot recover authority lost at an earlier hop. A type supplies any comparison beyond an unchanged entry.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R4</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#gating" class="auto internal xref">Section 6.6</a>. After ending, test every enabled issuance path, including at other issuers under <a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R5</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#management" class="auto internal xref">Section 8</a>. An authorized operator can end one Mission while token issuance is unavailable. Other Missions continue.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R6</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#window" class="auto internal xref">Section 7.1</a>. Verify denial at the cutoff and on earlier knowledge, including across issuers.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R7</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#mission-claim" class="auto internal xref">Section 6.3</a> and <a href="#disclosure" class="auto internal xref">Section 9</a>. An authorized verifier can associate a credential with one Mission. The realization identifies its audit path.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R8</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#management" class="auto internal xref">Section 8</a>. Read state by identifier before and after ending.</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">R9</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#governed" class="auto internal xref">Section 6.7</a> and <a href="#rs-enforcement" class="auto internal xref">Section 10</a>. Discover the requirement and reject an ordinary token on a protected operation.</td>
+          </tr>
+        </tbody>
+      </table>
+<p id="appendix-A-3">The framework distinguishes five causes of ending (<a href="#lifecycle" class="auto internal xref">Section 7</a>).
+A realization supplies any additional cause records and completion
+or abandonment operations. A party learning of termination can stop
+without understanding the particular reason.<a href="#appendix-A-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="example">
+<section id="appendix-B">
+      <h2 id="name-example">
+<a href="#name-example" class="section-name selfRef">Example</a>
+      </h2>
+<p id="appendix-B-1">The client pushes an authorization request (line breaks for display):<a href="#appendix-B-1" class="pilcrow">¶</a></p>
+<div class="lang-http-message sourcecode" id="appendix-B-2">
+<pre>
+POST /par HTTP/1.1
+Host: as.example.com
+Content-Type: application/x-www-form-urlencoded
+
+response_type=code
+&amp;client_id=agent-7
+&amp;redirect_uri=https%3A%2F%2Fagent.example%2Fcb
+&amp;code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+&amp;code_challenge_method=S256
+&amp;mission_expires_in=86400
+&amp;resource=https%3A%2F%2Fpay.example.com
+&amp;authorization_details=%5B%7B%22type%22%3A%22payment_initiation%22%2C
+%22actions%22%3A%5B%22initiate%22%5D%2C%22locations%22%3A%5B
+%22https%3A%2F%2Fpay.example.com%22%5D%7D%5D
+&amp;client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3A
+client-assertion-type%3Ajwt-bearer
+&amp;client_assertion=eyJhbGciOiJFUzI1NiJ9...
+</pre><a href="#appendix-B-2" class="pilcrow">¶</a>
+</div>
+<p id="appendix-B-3">After approval and code redemption, the token response:<a href="#appendix-B-3" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="appendix-B-4">
+<pre>
+{
+  "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
+  "token_type": "DPoP",
+  "expires_in": 300,
+  "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
+  "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
+  "mission_expires_at": "2026-11-20T09:00:00Z",
+  "authorization_details": [
+    {
+      "type": "payment_initiation",
+      "actions": ["initiate"],
+      "locations": ["https://pay.example.com"]
+    }
+  ]
+}
+</pre><a href="#appendix-B-4" class="pilcrow">¶</a>
+</div>
+<p id="appendix-B-5">The access token's claims include:<a href="#appendix-B-5" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="appendix-B-6">
+<pre>
+{
+  "iss": "https://as.example.com",
+  "aud": "https://pay.example.com",
+  "client_id": "agent-7",
+  "exp": 1795079100,
+  "mission": {
+    "id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
+    "issuer": "https://as.example.com"
+  },
+  "authorization_details": [
+    {
+      "type": "payment_initiation",
+      "actions": ["initiate"],
+      "locations": ["https://pay.example.com"]
+    }
+  ]
+}
+</pre><a href="#appendix-B-6" class="pilcrow">¶</a>
+</div>
+<p id="appendix-B-7">A security tool ends the Mission, and the client's next refresh is
+refused:<a href="#appendix-B-7" class="pilcrow">¶</a></p>
+<div class="lang-http-message sourcecode" id="appendix-B-8">
+<pre>
+DELETE /missions/msn_K9iLTMIDFUiBucaPegc_B4lY HTTP/1.1
+Host: as.example.com
+Authorization: DPoP eyJhbGciOiJFUzI1NiJ9...
+DPoP: eyJ0eXAiOiJkcG9wK2p3dCJ9...
+
+HTTP/1.1 204 No Content
+</pre><a href="#appendix-B-8" class="pilcrow">¶</a>
+</div>
+<div class="lang-json sourcecode" id="appendix-B-9">
+<pre>
+{
+  "error": "invalid_grant",
+  "mission_error": "revoked"
+}
+</pre><a href="#appendix-B-9" class="pilcrow">¶</a>
+</div>
+</section>
+</div>
+<div id="document-history">
+<section id="appendix-C">
+      <h2 id="name-document-history">
+<a href="#name-document-history" class="section-name selfRef">Document History</a>
+      </h2>
+<p id="appendix-C-1">[[ To be removed from the final specification ]]<a href="#appendix-C-1" class="pilcrow">¶</a></p>
+<p id="appendix-C-2">-00<a href="#appendix-C-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="appendix-C-3.1">
+          <p id="appendix-C-3.1.1">Initial version: the Mission without a description of the work,
+built from Rich Authorization Requests and the refresh token
+lineage, with the <code>mission</code> claim, the subset rule, Token Exchange,
+issuance gating and refusal signals, the refusal of tokens for
+Mission-governed resources outside a Mission, a lifecycle, a Mission
+Record endpoint, one disclosure rule, challenge attributes, a hook
+for derived authority, and extension points bounded by limits no
+extension crosses, with registries for states, termination and
+refusal reasons, and members.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+</section>
+</div>
+<div id="authors-addresses">
+<section id="appendix-D">
+      <h2 id="name-authors-address">
+<a href="#name-authors-address" class="section-name selfRef">Author's Address</a>
+      </h2>
+<address class="vcard">
+        <div dir="auto" class="left"><span class="fn nameRole">Karl McGuinness</span></div>
+<div dir="auto" class="left"><span class="org">Independent</span></div>
+<div class="email">
+<span>Email:</span>
+<a href="mailto:public@karlmcguinness.com" class="email">public@karlmcguinness.com</a>
+</div>
+</address>
+</section>
+</div>
+<script>const toc = document.getElementById("toc");
+toc.querySelector("h2").addEventListener("click", e => {
+  toc.classList.toggle("active");
+});
+toc.querySelector("nav").addEventListener("click", e => {
+  toc.classList.remove("active");
+});
+</script>
+</body>
+</html>

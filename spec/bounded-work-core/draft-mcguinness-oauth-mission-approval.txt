@@ -85,12 +85,13 @@ Table of Contents
    5.  Integration with the Mission Suite
    6.  Worked Example
    7.  Conformance
-   8.  Security Considerations
-   9.  Privacy Considerations
-   10. IANA Considerations
-   11. References
-     11.1.  Normative References
-     11.2.  Informative References
+   8.  A Decision Awaiting Issuance
+   9.  Security Considerations
+   10. Privacy Considerations
+   11. IANA Considerations
+   12. References
+     12.1.  Normative References
+     12.2.  Informative References
    Appendix A.  Document History
    Acknowledgments
    Author's Address
@@ -522,7 +523,21 @@ Table of Contents
    A client conforming to this profile MUST treat every pending response
    as unapproved and poll the deferral_code per the deferred substrate.
 
-8.  Security Considerations
+8.  A Decision Awaiting Issuance
+
+   An approved creation awaiting release under a continuing Mission
+   refusal returns authorization_pending with mission_refusal.  Keep the
+   decision final and the grant usable until its deadline.  Observe the
+   polling interval and backoff.  Ending resolves the poll with
+   access_denied and mission_error.  A failed state lookup releases
+   nothing and asserts no cause.
+
+   Serialize cancellation with final release.  If cancellation wins, end
+   any otherwise unreachable Mission created for this request.  Leave an
+   existing Mission intact.  Never reverse a committed issuance when a
+   later cancellation arrives.
+
+9.  Security Considerations
 
    The deferred substrate's security considerations apply in full,
    including deferral-code entropy, sender-constraint continuity,
@@ -544,22 +559,22 @@ Table of Contents
    Mission record's approval_basis.consent_principal remains the
    accountable principal every downstream check and projection uses.
 
-9.  Privacy Considerations
+10.  Privacy Considerations
 
    A pending Proposed Mission reveals what authority an agent sought
    before any approval exists.  A Mission Issuer SHOULD treat pending
    proposals and their resolutions as sensitive and retain them under
    the same controls as other approval-event records.
 
-10.  IANA Considerations
+11.  IANA Considerations
 
    This document has no IANA actions.  The deferred completion mode and
    the deferred grant type are registered by the deferred substrate
    ([I-D.draft-ietf-oauth-deferred-token-response]).
 
-11.  References
+12.  References
 
-11.1.  Normative References
+12.1.  Normative References
 
    [I-D.draft-ietf-oauth-deferred-token-response]
               de Oliveira Niero, G. and D. Liu, "Deferred Token
@@ -592,7 +607,7 @@ Table of Contents
               RFC 9126, DOI 10.17487/RFC9126, September 2021,
               <https://www.rfc-editor.org/rfc/rfc9126>.
 
-11.2.  Informative References
+12.2.  Informative References
 
    [I-D.draft-mcguinness-mission-authority-server]
               McGuinness, K., "Mission Authority Server", 2026,
@@ -630,6 +645,9 @@ Table of Contents
 Appendix A.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  Changes requirements (#2094).  Keep approved polling recoverable
+      until final release.
 
    *  A policy-decided deferral cites Approval Governance's Approval
       Basis Contract for what a standing consent supplies, which states

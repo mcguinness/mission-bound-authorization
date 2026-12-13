@@ -1,0 +1,711 @@
+
+
+
+
+Web Authorization Protocol                                 K. McGuinness
+Internet-Draft                                               Independent
+Intended status: Standards Track                        13 December 2026
+Expires: 16 June 2027
+
+
+                        OAuth 2.0 Mission Intent
+              draft-mcguinness-oauth-mission-intent-latest
+
+Abstract
+
+   OAuth 2.0 Mission records one approval of authorization details as a
+   Mission and governs the tokens issued under it, but records nothing
+   about the work the authority is for.  This document adds a Mission
+   Intent, a client-authored description of the task, to it.  The client
+   submits the Intent with the Mission request; the authorization server
+   presents it to the resource owner beside the authority, bounds the
+   approved authority's resources and lifetime by it, records it with
+   the Mission under an integrity anchor, and confirms in the token
+   response that it was bound.  The Intent describes and narrows and
+   never supplies authority, and this document adds requirements to its
+   base without relaxing any.
+
+About This Document
+
+   This note is to be removed before publishing as an RFC.
+
+   The latest revision of this draft can be found at
+   https://mcguinness.github.io/mission-bound-authorization/draft-
+   mcguinness-oauth-mission-intent.html.  Status information for this
+   document may be found at https://datatracker.ietf.org/doc/draft-
+   mcguinness-oauth-mission-intent/.
+
+   Source for this draft and an issue tracker can be found at
+   https://github.com/mcguinness/mission-bound-authorization.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 16 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+     1.1.  Conventions and Terminology
+   2.  Requesting an Intent-Bound Mission
+     2.1.  Other Creation Paths
+     2.2.  The Submission Envelope
+     2.3.  Processing Order
+     2.4.  The Intent Ceiling
+   3.  Approval
+   4.  The Recorded Intent
+     4.1.  The Intent Anchor
+   5.  Confirming the Intent
+   6.  Disclosure
+   7.  Authorization Server Metadata
+   8.  Security Considerations
+   9.  Privacy Considerations
+   10. IANA Considerations
+   11. References
+     11.1.  Normative References
+     11.2.  Informative References
+   The Bounded Work Framework's Requirements
+   Example
+   Document History
+   Author's Address
+
+1.  Introduction
+
+   OAuth 2.0 Mission [I-D.draft-mcguinness-oauth-mission-base], the
+   Mission base this document extends, records one approval of
+   authorization details [RFC9396] as a Mission and governs every token
+   issued under it through a refresh token lineage and a Mission Record
+   endpoint.  It records what was approved, not what the work is.
+
+   This document adds that description, a Mission Intent, to the base:
+
+   *  the client submits the Intent with the base's Mission request
+      (Section 2);
+
+   *  the Intent bounds the approved authority's resources and the
+      Mission's lifetime (Section 2.4);
+
+   *  the authorization server presents the Intent to the resource owner
+      beside the authority it will approve (Section 3);
+
+   *  the Intent and the approved authority are recorded with the
+      Mission, each under an integrity anchor (Section 4); and
+
+   *  the token response confirms that the Intent was bound (Section 5).
+
+   The Intent describes and narrows; it never supplies authority.  The
+   approved authority comes from the authorization_details the client
+   requested, or, where its base admits derived authority, from the
+   candidate entries a trusted mapping yields (Section 2); the Intent's
+   ceiling bounds both (Section 2.4).  This document adds requirements
+   to its base and relaxes none: token issuance, the subset rule,
+   issuance gating, and resource server enforcement are the base's.
+   What this document records reaches a resource server only through
+   introspection, to a caller the authorization server authorizes
+   (Section 6).
+
+   This document defines the Mission Intent and the Submission envelope
+   with the members and meaning they have in Mission-Bound Authorization
+   for OAuth 2.0 [I-D.draft-mcguinness-oauth-mission], and computes
+   intent_hash with the construction of OAuth 2.0 Mission Anchors
+   [I-D.draft-mcguinness-oauth-mission-anchors] (Section 4.1).  A
+   Mission created under this document has its base's record, lifecycle,
+   and tokens, and the names it shares with that document have the same
+   meaning.
+
+1.1.  Conventions and Terminology
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in
+   BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+   This document uses the terms authorization server, client, resource
+   owner, and access token from [RFC6749], and authorization details
+   from [RFC9396].
+
+   Mission base:  OAuth 2.0 Mission
+      [I-D.draft-mcguinness-oauth-mission-base].  This document uses its
+      terms Mission, Mission Identifier, Mission Record, Approved
+      Authority, and Mission-bound token, and its extension points for a
+      request parameter recorded at approval, record members, token
+      response members, introspection mission members, and Mission
+      Record endpoint response members.
+
+   Mission request:  A request that asks the base to create a Mission
+      ([I-D.draft-mcguinness-oauth-mission-base]): an authorization
+      request carrying mission_expires_in, or the request a creation
+      path defines.
+
+   Mission Intent:  The JSON object describing the task (Section 2.2).
+
+   Submission envelope:  The JSON object that carries a Mission Intent,
+      with optional evidence (Section 2.2).
+
+   Intent-bound Mission:  A Mission created under this document.
+
+2.  Requesting an Intent-Bound Mission
+
+   A client requests an Intent-bound Mission by adding the
+   mission_intent parameter to its base's Mission request, which also
+   carries authorization_details unless the path admits derived
+   authority.  The parameter carries a Submission envelope
+   (Section 2.2).  On the base's authorization request the client MUST
+   send it through a Pushed Authorization Request [RFC9126], in one of
+   two forms:
+
+   1.  the form-encoded mission_intent parameter of the pushed request,
+       whose value is the UTF-8 JSON [RFC8259] serialization of the
+       Submission envelope; or
+
+   2.  a mission_intent claim, whose value is the Submission envelope
+       object itself, inside a signed Request Object [RFC9101] that is
+       pushed.  When the pushed request carries a Request Object, the
+       authorization server MUST refuse a mission_intent outside it with
+       invalid_request.
+
+   The authorization server MUST refuse, with invalid_request, a
+   mission_intent on a front-channel authorization request that does not
+   use a pushed request_uri, and ignores one on the request that redeems
+   a request_uri.  It MUST refuse, with invalid_request, a request that
+   carries mission_intent but is not a Mission request of its base, or
+   that carries no authorization_details where the authorization server
+   implements no derivation specification
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Derived
+   Authority"); a derivation specification states the refusal when its
+   mapping yields no candidates.
+
+2.1.  Other Creation Paths
+
+   A specification defining another creation path under
+   [I-D.draft-mcguinness-oauth-mission-base] MAY define direct
+   submission of the same envelope at the path's back-channel endpoint.
+   It MUST specify how support is advertised, how the server binds the
+   envelope, requested lifetime and authority inputs to the requesting
+   client and its pending request, and how it prevents their replacement
+   at approval or redemption.  The client MUST use that submission only
+   where the server advertises the path with Intent support.  The server
+   applies the same processing order, ceilings, presentation, recording
+   and confirmation rules.  An authorization request that leads to
+   deferred approval still uses PAR.  No path accepts an Intent from the
+   front channel.
+
+2.2.  The Submission Envelope
+
+   The Submission envelope is a JSON object with exactly these members:
+
+   intent:  REQUIRED.  The Mission Intent: a JSON object describing the
+      task.
+
+   evidence:  OPTIONAL.  A non-empty array of evidence entries, each a
+      JSON object whose type member names its evidence type.
+
+   The Mission Intent has these members, with the meaning
+   [I-D.draft-mcguinness-oauth-mission] gives them:
+
+   goal:  REQUIRED.  A string of at most 4096 characters: the task, for
+      presentation to the resource owner.  The authorization server
+      never interprets it.
+
+   goal_lang:  OPTIONAL.  A BCP 47 language tag [RFC5646] for goal and
+      task_bounds.
+
+   target_resources:  REQUIRED.  A non-empty array of absolute URIs: the
+      resources the task targets, which bound the approved authority
+      (Section 2.4).
+
+   task_bounds:  OPTIONAL.  An array of strings: the client's
+      description of limits on the task.  It is not an enforced bound.
+
+   purpose:  OPTIONAL.  A URI naming the task's purpose.  It can
+      contribute only to a refusal or stricter treatment, and never
+      supplies, widens, or relaxes authority.
+
+   expires_at:  REQUIRED.  An RFC 3339 [RFC3339] date-time: the client's
+      ceiling on the Mission's lifetime (Section 2.4).
+
+   Both objects are closed: the authorization server MUST refuse, with
+   invalid_request, a member that neither this document nor a profile it
+   implements defines.  It bounds the sizes of the envelope, the Intent,
+   and their arrays, and refuses a submission that exceeds them with
+   invalid_request.
+
+   This document defines no evidence type.  The authorization server
+   MUST refuse a presented evidence entry whose type it does not
+   support, or that fails its type's verification, with the
+   invalid_mission_intent_evidence error code (Section 10); an
+   authorization server that supports no evidence type refuses every
+   presented entry.
+
+2.3.  Processing Order
+
+   After the checks its base makes on the Mission request, the
+   authorization server processes the Intent in this order, and MUST
+   refuse a request that fails more than one check with the error of the
+   earliest failing step:
+
+   1.  parse the Submission envelope, rejecting input that is not I-JSON
+       or that has duplicate member names (Section 4.1), and enforce the
+       closed members and the size bounds, and check that each evidence
+       entry is an object with a type member (invalid_request);
+
+   2.  validate the Intent's members, including a well-formed goal_lang
+       and an expires_at that is well-formed and not past
+       (invalid_request);
+
+   3.  apply the Intent ceiling to the requested authorization_details
+       (Section 2.4; invalid_request); and
+
+   4.  verify each presented evidence entry
+       (invalid_mission_intent_evidence).
+
+   The rule of [I-D.draft-mcguinness-oauth-mission] that treats a pushed
+   resource or scope as a requested subset of the authority the Intent
+   yields does not apply: the base governs resource.
+
+2.4.  The Intent Ceiling
+
+   The Intent bounds the authority a Mission can approve:
+
+   *  *Resources.* Each requested entry, each candidate entry a
+      derivation mapping yields, and each entry of the Approved
+      Authority, MUST name only resources among the Intent's
+      target_resources, compared by exact string equality.  An entry
+      names a resource through each value of its locations member
+      (Section 2.2 of [RFC9396]) and through any member its type defines
+      as naming a resource.  The authorization server refuses a request
+      with a requested entry that names any other resource, or that
+      names no resource and so cannot be bounded, with invalid_request.
+      It omits a candidate entry that fails this way, and treats a
+      request whose candidates all fail as one whose mapping yields
+      none.
+
+   *  *Lifetime.* The Mission's expiry MUST NOT be later than the
+      Intent's expires_at, in addition to any bound its base sets.  An
+      approval decision made at or after expires_at creates no Mission,
+      and the authorization server refuses it with access_denied
+      (Section 4.1.2.1 of [RFC6749]).
+
+   *  *Audiences.* The authorization server MUST NOT issue a resource
+      token for an Intent-bound Mission unless its audience is among the
+      recorded target_resources or is the bound recipient below, at code
+      redemption, refresh, or Token Exchange, wherever its base issues a
+      resource token, and refuses such a request with invalid_target
+      (Section 2 of [RFC8707], Section 2.2.2 of [RFC8693]), before the
+      base's subset rule, so a request that fails both is refused with
+      invalid_target.  A type can explicitly bind a distinct service
+      recipient to an approved target.  Only that recipient can
+      represent that exact target, and only when the relationship is
+      disclosed, recorded in the approved entry, committed wherever that
+      entry is committed, and enforced at issuance and use.  A service
+      root grants no access to sibling targets.  An issuer handoff is
+      not a resource audience.
+
+   The resource and lifetime bounds apply at approval.  The audience
+   bound applies at every issuance, alongside the base's subset rule
+   against the Approved Authority.
+
+3.  Approval
+
+   The authority remains what the resource owner approves.  The base's
+   requirement to present the authority as it will be granted applies,
+   and an approval presentation that shows the Intent without that
+   authority does not conform.  In addition, the authorization server:
+
+   *  presents the Intent's target_resources with the authority, so the
+      resource owner sees the ceiling the Intent sets (Section 2.4);
+
+   *  presents the Intent's goal, and its task_bounds when present,
+      beside the authority, as text the client supplied: rendered as
+      inert text, never interpreted as markup, visually distinct from
+      the authority, attributed to the client, and never presented as a
+      bound that a party enforces;
+
+   *  SHOULD mitigate Unicode direction-override and confusable-
+      character presentation in that text; and
+
+   *  uses goal_lang, when present, to render it.
+
+   The Intent's prose bounds authority only through disclosure: the
+   resource owner can decline authority the words do not support, and
+   the authorization server can narrow it under policy.  The
+   authorization server does not interpret the prose, and purpose can
+   contribute only to a refusal or stricter treatment (Section 2.2).
+
+4.  The Recorded Intent
+
+   An approval decision for an Intent-bound Mission records these facts
+   with the Mission.  Like the base's other facts, they are fixed when
+   the Mission is created:
+
+   intent:  The approved Mission Intent: the Submission envelope's
+      intent member, exactly as submitted.
+
+   intent_hash:  The intent anchor over intent (Section 4.1).  A Mission
+      that does not record it has the implied value computed over
+      intent.  A recorded value MUST equal the implied value.
+
+   submission_evidence:  Present only when the Submission envelope
+      carried evidence: the verified evidence facts that the evidence
+      type's specification defines.
+
+   These facts are members of the Mission Record
+   ([I-D.draft-mcguinness-oauth-mission-base]).  OAuth 2.0 Mission
+   Commitments [I-D.draft-mcguinness-oauth-mission-commitments] can
+   commit the authority separately from the task.
+
+4.1.  The Intent Anchor
+
+   intent_hash is the anchor that OAuth 2.0 Mission Anchors defines
+   [I-D.draft-mcguinness-oauth-mission-anchors], with typ mission-
+   intent, iss the Mission's issuer identifier, and value the recorded
+   intent.  The authorization server MUST reject a Submission envelope
+   that is not I-JSON, or that has duplicate member names, rather than
+   adapt it, so that what it records can be committed.  The construction
+   produces the same bytes as the intent_hash of Mission-Bound
+   Authorization for OAuth 2.0 [I-D.draft-mcguinness-oauth-mission] for
+   the same Intent and issuer.
+
+5.  Confirming the Intent
+
+   An authorization server that implements only the base can ignore
+   mission_intent as an unrecognized parameter and still create a
+   Mission, so a Mission's existence does not show that its Intent was
+   bound.  The token response that first issues tokens under an Intent-
+   bound Mission carries:
+
+   mission_intent_hash:  A string: the Mission's intent_hash.
+
+   The client computes the intent anchor over the Intent it submitted,
+   with the authorization server's issuer identifier (Section 4.1), and
+   compares.  A client that submitted an Intent and receives a token
+   response without mission_intent_hash, or with a different value, MUST
+   NOT use the issued tokens for the work, and SHOULD end the Mission by
+   revoking its refresh token [RFC7009].
+
+6.  Disclosure
+
+   No fact this document records is carried in the mission claim of a
+   JWT access token, since every token issued under the Mission carries
+   that claim and no resource server enforces these facts.
+
+   An introspection response [RFC7662] for a Mission-bound token MAY
+   carry intent_hash as a member of its mission member, and the Mission
+   Record endpoint's GET response MAY carry intent_hash and intent, each
+   under the base's rule for disclosing Mission facts
+   ([I-D.draft-mcguinness-oauth-mission-base]).
+
+7.  Authorization Server Metadata
+
+   This document defines one authorization server metadata parameter
+   [RFC8414]:
+
+   mission_intent_supported:  A boolean. true declares that the
+      authorization server implements this document.  Absent means
+      false.
+
+   A client sends mission_intent only to an authorization server that
+   advertises it, and still confirms each Mission (Section 5).
+
+8.  Security Considerations
+
+   *The Intent is not authority.* Before approval the Intent is
+   untrusted client input, and after approval it is a record of what the
+   client said the work is.  The authority is the requested
+   authorization_details, narrowed and approved.  Nothing in the Intent
+   widens it, and the ceiling (Section 2.4) only narrows it.
+
+   *Goal and authority can disagree.* The authorization server does not
+   check that the authority serves the goal; nothing can.  A client can
+   describe one task and request authority for another.  The approval
+   presentation counters this by making the authority the object of
+   approval and attributing the goal to the client (Section 3).
+
+   *Downgrade.* An authorization server that ignores mission_intent
+   creates a Mission whose record lacks the Intent.  The confirmation
+   member (Section 5) lets the client detect this before any work.
+
+   *Transplant.* The intent anchor binds the authorization server's
+   issuer identifier, so a committed Intent from one authorization
+   server does not verify at another.
+
+   *No new issuance path.* This document adds requirements to its base
+   and relaxes none, so the base's security properties for issuance and
+   enforcement hold.
+
+9.  Privacy Considerations
+
+   The Intent's prose (goal, task_bounds) persists with the Mission and
+   can carry personal data about the resource owner or third parties.
+   The authorization server discloses intent only to callers it
+   authorizes to read it.
+
+   The anchors are unsalted: a party that holds a candidate Intent can
+   confirm it against intent_hash, and over guessable content the anchor
+   discloses the Intent.  The authorization server therefore discloses
+   each anchor only to a caller authorized for it (Section 6).
+
+10.  IANA Considerations
+
+   This document requests registration of:
+
+   *  mission_intent in the "OAuth Parameters" registry, usage location
+      authorization request, Reference Section 2.
+      [I-D.draft-mcguinness-oauth-mission] requests the same
+      registration with the same meaning, and the documents are expected
+      to converge on one registration;
+
+   *  mission_intent_hash in the "OAuth Parameters" registry, usage
+      location token response, Reference Section 5; and
+
+   *  mission_intent_supported in the "OAuth Authorization Server
+      Metadata" registry, Reference Section 7.
+
+   This document also requests registration of
+   invalid_mission_intent_evidence in the "OAuth Extensions Error"
+   registry [RFC6749], with usage locations authorization code grant
+   error response and token error response, and Reference Section 2.2.
+   [I-D.draft-mcguinness-oauth-mission] requests the same registration
+   with the same meaning, and the documents are expected to converge on
+   one registration.
+
+   This document requests registration of intent, intent_hash, and
+   submission_evidence in the "OAuth Mission Members" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]), as Mission Record
+   members, intent_hash also in the introspection mission member and the
+   endpoint's response, Reference Section 4.
+
+11.  References
+
+11.1.  Normative References
+
+   [I-D.draft-mcguinness-oauth-mission-anchors]
+              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-anchors.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/rfc/rfc2119>.
+
+   [RFC3339]  Klyne, G. and C. Newman, "Date and Time on the Internet:
+              Timestamps", RFC 3339, DOI 10.17487/RFC3339, July 2002,
+              <https://www.rfc-editor.org/rfc/rfc3339>.
+
+   [RFC5646]  Phillips, A., Ed. and M. Davis, Ed., "Tags for Identifying
+              Languages", BCP 47, RFC 5646, DOI 10.17487/RFC5646,
+              September 2009, <https://www.rfc-editor.org/rfc/rfc5646>.
+
+   [RFC6749]  Hardt, D., Ed., "The OAuth 2.0 Authorization Framework",
+              RFC 6749, DOI 10.17487/RFC6749, October 2012,
+              <https://www.rfc-editor.org/rfc/rfc6749>.
+
+   [RFC7009]  Lodderstedt, T., Ed., Dronia, S., and M. Scurtescu, "OAuth
+              2.0 Token Revocation", RFC 7009, DOI 10.17487/RFC7009,
+              August 2013, <https://www.rfc-editor.org/rfc/rfc7009>.
+
+   [RFC7662]  Richer, J., Ed., "OAuth 2.0 Token Introspection",
+              RFC 7662, DOI 10.17487/RFC7662, October 2015,
+              <https://www.rfc-editor.org/rfc/rfc7662>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
+
+   [RFC8259]  Bray, T., Ed., "The JavaScript Object Notation (JSON) Data
+              Interchange Format", STD 90, RFC 8259,
+              DOI 10.17487/RFC8259, December 2017,
+              <https://www.rfc-editor.org/rfc/rfc8259>.
+
+   [RFC8414]  Jones, M., Sakimura, N., and J. Bradley, "OAuth 2.0
+              Authorization Server Metadata", RFC 8414,
+              DOI 10.17487/RFC8414, June 2018,
+              <https://www.rfc-editor.org/rfc/rfc8414>.
+
+   [RFC8693]  Jones, M., Nadalin, A., Campbell, B., Ed., Bradley, J.,
+              and C. Mortimore, "OAuth 2.0 Token Exchange", RFC 8693,
+              DOI 10.17487/RFC8693, January 2020,
+              <https://www.rfc-editor.org/rfc/rfc8693>.
+
+   [RFC8707]  Campbell, B., Bradley, J., and H. Tschofenig, "Resource
+              Indicators for OAuth 2.0", RFC 8707, DOI 10.17487/RFC8707,
+              February 2020, <https://www.rfc-editor.org/rfc/rfc8707>.
+
+   [RFC9101]  Sakimura, N., Bradley, J., and M. Jones, "The OAuth 2.0
+              Authorization Framework: JWT-Secured Authorization Request
+              (JAR)", RFC 9101, DOI 10.17487/RFC9101, August 2021,
+              <https://www.rfc-editor.org/rfc/rfc9101>.
+
+   [RFC9126]  Lodderstedt, T., Campbell, B., Sakimura, N., Tonge, D.,
+              and F. Skokan, "OAuth 2.0 Pushed Authorization Requests",
+              RFC 9126, DOI 10.17487/RFC9126, September 2021,
+              <https://www.rfc-editor.org/rfc/rfc9126>.
+
+   [RFC9396]  Lodderstedt, T., Richer, J., and B. Campbell, "OAuth 2.0
+              Rich Authorization Requests", RFC 9396,
+              DOI 10.17487/RFC9396, May 2023,
+              <https://www.rfc-editor.org/rfc/rfc9396>.
+
+11.2.  Informative References
+
+   [I-D.draft-liu-mcguinness-oauth-bounded-work]
+              Liu, D. and K. McGuinness, "OAuth 2.0 Bounded Work
+              Authorization", 2026,
+              <https://datatracker.ietf.org/doc/html/draft-liu-
+              mcguinness-oauth-bounded-work-00>.
+
+   [I-D.draft-mcguinness-oauth-mission]
+              McGuinness, K., "Mission-Bound Authorization for OAuth
+              2.0", 2026, <https://datatracker.ietf.org/doc/draft-
+              mcguinness-oauth-mission/>.
+
+   [I-D.draft-mcguinness-oauth-mission-commitments]
+              McGuinness, K., "OAuth 2.0 Mission Commitments", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-commitments.html>.
+
+The Bounded Work Framework's Requirements
+
+   This appendix is informative.  The framework for approved bounded
+   work [I-D.draft-liu-mcguinness-oauth-bounded-work] requires that what
+   was approved is fixed (R2).  The base meets R2 for the approved
+   authority and the resource owner who approved, and leaves the work as
+   described to an extension.  With this document the record also fixes
+   the work as described, and intent_hash commits it; with OAuth 2.0
+   Mission Commitments, authority_hash commits the authority separately.
+   The other requirements are met as the base describes them, subject to
+   the realization's obligations.
+
+Example
+
+   The client pushes a Mission request that carries an Intent (line
+   breaks for display; the two values are shown decoded below):
+
+   POST /par HTTP/1.1
+   Host: as.example.com
+   Content-Type: application/x-www-form-urlencoded
+
+   response_type=code
+   &client_id=agent-7
+   &redirect_uri=https%3A%2F%2Fagent.example%2Fcb
+   &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+   &code_challenge_method=S256
+   &mission_expires_in=86400
+   &resource=https%3A%2F%2Fpay.example.com
+   &authorization_details=...
+   &mission_intent=...
+   &client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3A
+   client-assertion-type%3Ajwt-bearer
+   &client_assertion=eyJhbGciOiJFUzI1NiJ9...
+
+   The authorization_details value:
+
+   [
+     {
+       "type": "payment_initiation",
+       "actions": ["initiate", "status"],
+       "locations": ["https://pay.example.com"],
+       "instructedAmount": { "currency": "EUR", "amount": "123.50" }
+     }
+   ]
+
+   The mission_intent value, a Submission envelope:
+
+   {
+     "intent": {
+       "goal": "Pay invoice INV-2207 and confirm the payment.",
+       "target_resources": ["https://pay.example.com"],
+       "task_bounds": ["One payment only"],
+       "expires_at": "2026-12-01T00:00:00Z"
+     }
+   }
+
+   The entry's only location is among target_resources, so the request
+   is within the ceiling.  The resource owner approves at
+   2026-11-30T00:00:00Z, and the token response carries an access token
+   for the payment service, a refresh token, and the confirmation:
+
+   {
+     "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
+     "token_type": "DPoP",
+     "expires_in": 300,
+     "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
+     "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
+     "mission_expires_at": "2026-12-01T00:00:00Z",
+     "authorization_details": [
+       {
+         "type": "payment_initiation",
+         "actions": ["initiate", "status"],
+         "locations": ["https://pay.example.com"],
+         "instructedAmount": { "currency": "EUR", "amount": "123.50" }
+       }
+     ],
+     "mission_intent_hash":
+       "sha-256:aKKuYS1p_YcBt9C3xdj8KGjf_LwW4w1pGmFiF3vnER4"
+   }
+
+   The client recomputes intent_hash over the Intent it sent, with
+   issuer https://as.example.com, and gets the same value.  An auditor
+   the authorization server authorizes for the intent anchor introspects
+   the access token and receives, among other members:
+
+   {
+     "active": true,
+     "aud": "https://pay.example.com",
+     "mission": {
+       "id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
+       "issuer": "https://as.example.com",
+       "intent_hash":
+         "sha-256:aKKuYS1p_YcBt9C3xdj8KGjf_LwW4w1pGmFiF3vnER4"
+     }
+   }
+
+Document History
+
+   [[ To be removed from the final specification ]]
+
+   -00
+
+   *  Initial version: a Mission Intent layered on a Mission base,
+      narrowing only, with the Intent restated with the meaning Mission-
+      Bound Authorization for OAuth 2.0 gives it, and an intent anchor
+      computed with OAuth 2.0 Mission Anchors.
+
+Author's Address
+
+   Karl McGuinness
+   Independent
+   Email: public@karlmcguinness.com

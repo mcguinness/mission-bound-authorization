@@ -1,0 +1,2110 @@
+<!DOCTYPE html>
+<html lang="en" class="Internet-Draft">
+<head>
+<meta charset="utf-8">
+<meta content="Common,Latin" name="scripts">
+<meta content="initial-scale=1.0" name="viewport">
+<title>OAuth 2.0 Mission Approval Ceremony</title>
+<meta content="Karl McGuinness" name="author">
+<meta content="
+       OAuth 2.0 Mission has the resource owner approve a Mission and
+records the approved authority, but says little about the approval
+itself. This document defines the approval ceremony as a layer on it:
+who
+approves and for whom, how strongly the approver authenticates, whose
+authority the approval draws on and how that is checked, what the
+approver is shown, and how the approval leg is protected. It records
+the approver, the subject, the authority source, and the approver's
+authentication with the Mission, discloses them only to authorized
+parties, and adds requirements to its base without relaxing any. 
+    " name="description">
+<meta content="xml2rfc 3.35.0" name="generator">
+<meta content="oauth" name="keyword">
+<meta content="mission" name="keyword">
+<meta content="approval" name="keyword">
+<meta content="consent" name="keyword">
+<meta content="draft-mcguinness-oauth-mission-approval-ceremony-latest" name="ietf.draft">
+<!-- Generator version information:
+  xml2rfc 3.35.0
+    Python 3.14.10
+    ConfigArgParse 1.10.2
+    google-i18n-address 3.1.1
+    intervaltree 3.2.1
+    Jinja2 3.1.6
+    lxml 6.2.1
+    natsort 8.4.0
+    platformdirs 4.14.9
+    pycountry 24.6.1
+    PyYAML 6.0.4
+    requests 2.34.2
+    wcwidth 0.9.6
+-->
+<link href="draft-mcguinness-oauth-mission-approval-ceremony.xml" rel="alternate" type="application/rfc+xml">
+<link href="#copyright" rel="license">
+<style type="text/css">@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: local('Lora SemiBold'), local('Lora-SemiBold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-semibold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light dark;
+  --background-color: #fff;
+  --text-color: #222;
+  --title-color: #191919;
+  --link-color: #2a6496;
+  --highlight-color: #f9f9f9;
+  --line-color: #eee;
+  --pilcrow-weak: #ddd;
+  --pilcrow-strong: #bbb;
+  --small-font-size: 14.5px;
+  --font-mono: 'Oxygen Mono', monospace;
+  --font-title: "Sofia Sans Semi Condensed", sans-serif;
+  scrollbar-color: #bbb #eee;
+}
+body {
+  max-width: 600px;
+  margin: 75px auto;
+  padding: 0 5px;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  font: 16px/22px "Lora", serif;
+  scroll-behavior: smooth;
+}
+
+.ears {
+  display: none;
+}
+
+/* headings */
+section {
+  clear: both;
+}
+.section-number {
+  padding-right: 0.5em;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-title);
+  font-weight: 680;
+  margin: 0.8em 0 0.3em;
+  font-size-adjust: 0.5;
+  color: var(--title-color);
+}
+h1 {
+  &#title {
+    font-size: 32px;
+    line-height: 40px;
+    clear: both;
+    margin: 1.5em 0 0.2em;
+  }
+  &#rfcnum {
+    margin: 1.5em 0 0.2em;
+    & + h1#title {
+      margin: 0.2em 0;
+    }
+  }
+}
+
+h1, h2, h3 {
+  font-size: 22px;
+  line-height: 27px;
+}
+h4, h5, h6 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+/* general structure */
+.author {
+  padding-bottom: 0.3em;
+  vertical-align: top;
+}
+#abstract+p {
+  font-size: 18px;
+  line-height: 24px;
+  & code, & samp, & tt {
+    font-size: 16px;
+    line-height: 0;
+  }
+}
+
+p {
+  padding: 0;
+  margin: 0.5em 0;
+  text-align: left;
+}
+div {
+  margin: 0;
+}
+.alignRight {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    margin: 0;
+    float: right;
+    clear: both;
+  }
+  & > *:nth-child(2) {
+    clear: both;
+    display: block;
+    border: none;
+  }
+}
+svg {
+  display: block;
+  /* font-family isn't space-separated, but =~ will have to do */
+  &[font-family~="monospace" i], & [font-family~="monospace" i] {
+    font-family: var(--font-mono);
+  }
+}
+.alignCenter {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    /* this isn't optimal, but it's an existence proof.  PrinceXML doesn't
+       support flexbox yet.
+    */
+    display: table;
+    margin: 0 auto;
+  }
+}
+
+/* lists */
+ol, ul {
+  padding: 0;
+  margin: 0 0 0.5em 2em;
+  & :is(ol, ul) {
+    margin-left: 1em;
+  }
+}
+li {
+  margin: 0 0 0.25em 0;
+}
+ul.empty, .ulEmpty {
+  list-style-type: none;
+  & li {
+    margin-top: 0.5em;
+  }
+}
+:is(ul, ol).compact, .ulCompact, .olCompact {
+  margin: 0 0 0 2em;
+  & li {
+    margin: 0;
+    & :first-child { margin-top: 0; }
+    & :last-child { margin-bottom: 0; }
+  }
+}
+
+/* definition lists */
+dl {
+  clear: left;
+  --indent: 3ch;
+  /* --indent: attr(indent ch); not supported in any browser, but we can dream */
+  &.olPercent {
+    --indent: 5ch;
+    & > dt {
+      min-width: calc(var(--indent) - 2ch);
+      float: none;
+    }
+  }
+
+  dl > dd > & {
+    margin-top: 0.5em;
+    margin-bottom: 0;
+  }
+
+  &:not(.dlNewline) > dt {
+    float: left;
+    margin-right: 2ch;
+    min-width: 8ch;
+  }
+  & > dd {
+    margin-bottom: .8em;
+    margin-left: var(--indent) !important; /* stupid element overrides */
+    min-height: 2ex;
+  }
+}
+:is(dl.compact, .dlCompact) > dd {
+  margin-bottom: 0;
+  & > :is(:first-child, .break:first-child + *) {
+    margin-top: 0;
+  }
+  & > :is(:last-child) {
+    margin-bottom: 0;
+  }
+}
+:is(dd, span).break {
+  display: none;
+}
+
+/* links */
+a {
+  text-decoration: none;
+  &[href] {
+    color: var(--link-color);
+    &:hover { text-decoration: underline; }
+    &.selfRef {
+      color: var(--text-color);
+      &:hover {
+        text-decoration: none;
+        background-color: var(--highlight-color);
+      }
+    }
+  }
+}
+.iref + a[href].internal {
+  color: var(--text-color);
+}
+a.xref:is(.cite, .auto), :is(#status-of-memo, #copyright) a {
+  white-space: nowrap;
+}
+
+/* Figures */
+tt, code, pre {
+  background-color: var(--highlight-color);
+  font: 14px/22px var(--font-mono);
+}
+tt, code {
+  /* changing the font for inline elements leads to different ascender
+     and descender heights; as we want to retain baseline alignment,
+     remove leading to avoid altering the final height of lines
+     note: this fails if these blocks take an entire line,
+     a different solution would be great */
+  line-height: 0;
+}
+:is(h1, h2, h3, h4, h5, h6) :is(tt, code) {
+  font-size: 84%;
+}
+pre {
+  border: 1px solid var(--line-color);
+  font-size: 13.5px;
+  line-height: 16px;
+  letter-spacing: -0.2px;
+  margin: 5px;
+  padding: 5px;
+}
+img {
+  max-width: 100%;
+}
+figure {
+  margin: 0.5em 0;
+  padding: 0;
+  & blockquote {
+    margin: 0.8em 0.4em 0.4em;
+  }
+}
+figcaption, caption {
+  font-style: italic;
+  margin: 0.5em 1.5em;
+  text-align: left;
+  caption-side: bottom;
+}
+@media screen {
+  /* Auto-collapse boilerplate. */
+  :is(#status-of-memo, #copyright) {
+    & p {
+      margin: -2px 0;
+      max-height: 0;
+      transition: max-height 2s ease, margin 0.5s ease 0.5s;
+      overflow: hidden;
+    }
+    &:hover p,
+    & h2:target ~ p {
+      margin: 0.5em 0;
+      max-height: 500px;
+      overflow: auto;
+    }
+  }
+  pre, svg {
+    display: inline-block;
+    /* In the horizontal direction, sometimes people make over-sized figures.
+       Scrollbars for those is therefore necessary: auto adds them as necessary..
+       In the vertical direction, the line-height can combine with the font
+       asender/descender height to produce scrollbars: hidden avoids that. */
+    overflow: auto hidden;
+  }
+  pre {
+    max-width: 100%;
+    width: calc(100% - 22px - 1em);
+  }
+  svg {
+    max-width: calc(100% - 22px - 1em);
+  }
+  figure pre {
+    display: block;
+    width: calc(100% - 25px);
+  }
+  :is(pre, svg) + .pilcrow {
+    display: inline-block;
+    vertical-align: text-bottom;
+    padding-bottom: 8px;
+  }
+}
+
+/* aside, blockquote */
+aside, blockquote {
+  margin-left: 0;
+  padding: 0 2em;
+  font-style: italic;
+}
+blockquote {
+  margin: 1em 0;
+  border-left: 2px var(--pilcrow-strong) solid;
+}
+cite {
+  display: block;
+  text-align: right;
+  font-style: italic;
+}
+
+/* tables */
+table {
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 1em;
+  border-collapse: collapse;
+  &.right { margin-left: auto; }
+  &.center { margin-left: auto; margin-right: auto; }
+  &.left { margin-right: auto; }
+  & .text-left { text-align: left; }
+  & .text-center { text-align: center; }
+  & .text-right { text-align: right; }
+  & caption {
+    margin: 0;
+    padding: 3px 0 3px 1em;
+  }
+  & p { margin: 0; }
+}
+
+thead, tbody {
+  border: 1px solid var(--line-color);
+}
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 10px;
+}
+th {
+  background-color: var(--line-color);
+}
+:is(tr:nth-child(2n), thead+tbody > tr:nth-child(2n+1)) > td {
+  background-color: var(--background-color);
+}
+:is(tr:nth-child(2n+1), thead+tbody > tr:nth-child(2n)) > td {
+  background-color: var(--highlight-color);
+}
+
+/* pilcrow */
+a.pilcrow {
+  margin-left: 3px;
+  opacity: 0.2;
+  user-select: none;
+  &[href] {
+    color: var(--pilcrow-weak);
+    &:hover { text-decoration: none; }
+  }
+  @media not print {
+    :hover > &, &:focus {
+      opacity: 1;
+    }
+    &[href]:hover {
+      color: var(--pilcrow-strong);
+      background-color: transparent;
+    }
+  }
+  @media print {
+    display: none;
+  }
+}
+
+/* misc */
+hr {
+  border: 0;
+  border-top: 1px solid var(--line-color);
+}
+.bcp14 {
+  font-variant: small-caps;
+  font-weight: 600;
+  font-size: var(--small-font-size);
+}
+.role {
+  font-variant: all-small-caps;
+}
+sub, sup {
+  line-height: 1;
+  font-size: 80%;
+}
+
+/* info block */
+#identifiers {
+  margin: 0;
+  font-size: var(--small-font-size);
+  line-height: 18px;
+  --identifier-width: 15ch;
+  & dt {
+    width: var(--identifier-width);
+    min-width: var(--identifier-width);
+    clear: left;
+    float: left;
+    text-align: right;
+    margin-right: 1ch;
+  }
+  & dd {
+    margin: 0;
+    margin-left: calc(1em + var(--identifier-width)) !important;
+    min-width: 5em;
+  }
+  & .authors {
+    & .author {
+      display: inline-block;
+      margin-right: 1.5em;
+    }
+    & .org {
+      font-style: italic;
+    }
+  }
+}
+
+/* The prepared/rendered info at the very bottom of the page */
+.docInfo {
+  color: #999;
+  font-size: 0.9em;
+  font-style: italic;
+  margin-top: 2em;
+  & .prepared {
+    float: right;
+  }
+}
+
+/* table of contents */
+#toc {
+  padding: 0.75em 0 2em 0;
+  margin-bottom: 1em;
+
+  & nav {
+    & ul {
+      margin: 0 0.5em 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    & li {
+      line-height: 1.3em;
+      margin: 2px 0;
+      padding-left: 1.2em;
+      text-indent: -1.2em;
+    }
+  }
+  & a.xref {
+    white-space: normal;
+  }
+}
+
+.references {
+  & > dt {
+    text-align: right;
+    font-weight: bold;
+    min-width: 10ch;
+    margin-right: 1.5ch;
+    &:target::before {
+      content: "⇒";
+      margin: 0 10px 0 -25px;
+    }
+  }
+  & > dd {
+    margin-left: 12ch !important;
+    overflow: visible;
+    & .refInstance {
+      margin-bottom: 0.8em;
+    }
+    & .ascii {
+      margin-bottom: 0.25em;
+    }
+  }
+}
+
+#rfc\.index\.index + ul {
+  margin-left: 0;
+}
+
+/* authors */
+address.vcard {
+  font-style: normal;
+  max-width: 20em;
+  margin: 1em auto 1em 0;
+
+  & .nameRole {
+    font-weight: 700;
+    margin-left: 0;
+  }
+  & .label {
+    margin: 0.5em 0;
+  }
+  & .type {
+    display: none;
+  }
+  & .alternative-contact {
+    margin: 0.5em 0 0.25em 0;
+  }
+  & .non-ascii {
+    margin: 0 0 0 2em;
+  }
+  & div.left {
+    text-align: left;
+  }
+  & div.right {
+    text-align: right;
+  }
+}
+
+hr.addr {
+  border-top: 1px dashed;
+  margin: 0;
+  color: #ddd;
+  max-width: calc(100% - 16px);
+}
+@media (min-width: 500px) {
+  #authors-addresses {
+    & > section {
+      column-count: 2;
+      column-gap: 20px;
+    }
+    & > section > h2 {
+      column-span: all;
+    }
+    /* hack for break-inside: avoid-column */
+    & address {
+      display: inline-block;
+      break-inside: avoid-column;
+    }
+  }
+}
+
+/* Comments */
+.rfcEditorRemove {
+  & p:first-of-type {
+    font-style: italic;
+  }
+}
+.cref {
+  background-color: rgba(249, 232, 105, 0.3);
+  padding: 2px 4px;
+}
+.crefSource {
+  font-style: italic;
+}
+
+@media screen {
+  #toc {
+    & nav {
+      font-family: var(--font-title);
+      font-weight: 360;
+      & > ul { margin-bottom: 2em; }
+      & ul {
+        margin: 0 0 0 4px;
+        & :is(p, li) {
+          margin: 2px 0;
+        }
+      }
+    }
+    & a.toplink {
+      float: right;
+    }
+  }
+}
+@media not screen {
+  #toc a.toplink {
+    display: none;
+  }
+}
+
+
+/* TOC layout for smaller screens */
+@media screen and (max-width: 929px) {
+  #toc {
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    padding: 1px 0 0 0;
+    margin: 0;
+    border-bottom: 1px solid #ccc;
+    opacity: 0.6;
+    & h2 {
+      margin: 0;
+      padding: 2px 0 2px 6px;
+      padding-right: 1em;
+      font-size: 18px;
+      line-height: 24px;
+      min-width: 190px;
+      text-align: right;
+      background-color: #444;
+      color: white;
+      cursor: pointer;
+      &::before { /* css hamburger */
+        float: right;
+        position: relative;
+        width: 1em;
+        height: 1px;
+        left: -164px;
+        margin: 8px 0 0 0;
+        background: white none repeat scroll 0 0;
+        box-shadow: 0 4px 0 0 white, 0 8px 0 0 white;
+        content: "";
+      }
+    }
+    & nav {
+      display: none;
+      background-color: var(--background-color);
+      padding: 0.5em 1em 1em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      height: calc(100vh - 48px);
+      border-left: 1px solid #ddd;
+    }
+    &.active {
+      opacity: 1;
+      & nav { display: block; }
+    }
+    /* Make the collapsed ToC header render white on gray also when it's a link */
+    & h2 a,
+    & h2 a:is(:link, :focus, :hover),
+    & a.toplink,
+    & a.toplink:hover {
+      color: white;
+      background-color: #444;
+      text-decoration: none;
+    }
+    & a.toplink {
+      margin: 2px 0.5em 0;
+    }
+  }
+}
+
+/* TOC layout for wide screens */
+@media screen and (min-width: 930px) {
+  body {
+    padding-right: 360px;
+    padding-right: calc(min(180px + 20%, 500px));
+  }
+  #toc {
+    position: fixed;
+    bottom: 0;
+    right: 0;
+    right: calc(50vw - 480px);
+    width: 312px;
+    margin: 0;
+    padding: 0;
+    z-index: 1;
+    & h2 {
+      margin: 0;
+      padding: 0.25em 1em 1em 0;
+    }
+    & nav {
+      display: block;
+      height: calc(90vh - 84px);
+      bottom: 0;
+      padding: 0.5em 0 2em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    & a.toplink {
+      margin: 8px 0.5em 0;
+    }
+  }
+  img { /* future proofing */
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* pagination */
+@media print {
+  body {
+    width: 100%;
+  }
+  p {
+    orphans: 3;
+    widows: 3;
+  }
+  #n-copyright-notice {
+    border-bottom: none;
+  }
+  #toc {
+    page-break-before: always;
+    border-top: none;
+    padding-top: 0;
+  }
+  #n-introduction {
+    page-break-before: always;
+  }
+  figure, pre, .vcard {
+    page-break-inside: avoid;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    page-break-after: avoid;
+  }
+  :is(h2, h3, h4, h5, h6)+*, dd {
+    page-break-before: avoid;
+  }
+  pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-size: 10pt;
+  }
+  table {
+    border: 1px solid #ddd;
+  }
+  td {
+    border-top: 1px solid #ddd;
+  }
+}
+
+@page :first {
+  padding-top: 0;
+  @top-left {
+    content: normal;
+    border: none;
+  }
+  @top-center {
+    content: normal;
+    border: none;
+  }
+  @top-right {
+    content: normal;
+    border: none;
+  }
+}
+
+@page {
+  size: A4;
+  margin-bottom: 45mm;
+  padding-top: 20px;
+}
+
+/* Dark mode. */
+@media (prefers-color-scheme: dark) {
+:root {
+  --background-color: #121212;
+  --text-color: #f0f0f0;
+  --title-color: #fff;
+  --link-color: #4da4f0;
+  --highlight-color: #282828;
+  --line-color: #444;
+  --pilcrow-weak: #444;
+  --pilcrow-strong: #666;
+  scrollbar-color: #777 #333;
+}
+}
+
+/* SVG Trick: a prefix match works because only black and white are allowed */
+svg {
+  & :is([stroke="black"], [stroke^="#000"]) {
+    stroke: var(--text-color);
+  }
+  & :is([stroke="white"], [stroke^="#fff"]) {
+    stroke: var(--background-color);
+  }
+  & :is([fill="black"], [fill^="#000"], :not([fill], [fill] *)) {
+    fill: var(--text-color);
+  }
+  & :is([fill="white"], [fill^="#fff"]) {
+    fill: var(--background-color);
+  }
+}
+</style>
+
+</head>
+<body class="xml2rfc">
+<table class="ears">
+<thead><tr>
+<td class="left">Internet-Draft</td>
+<td class="center">Mission Approval Ceremony</td>
+<td class="right">December 2026</td>
+</tr></thead>
+<tfoot><tr>
+<td class="left">McGuinness</td>
+<td class="center">Expires 16 June 2027</td>
+<td class="right">[Page]</td>
+</tr></tfoot>
+</table>
+<div id="external-metadata" class="document-information"></div>
+<div id="internal-metadata" class="document-information">
+<dl id="identifiers">
+<dt class="label-workgroup">Workgroup:</dt>
+<dd class="workgroup">Web Authorization Protocol</dd>
+<dt class="label-internet-draft">Internet-Draft:</dt>
+<dd class="internet-draft">draft-mcguinness-oauth-mission-approval-ceremony-latest</dd>
+<dt class="label-published">Published:</dt>
+<dd class="published">
+<time datetime="2026-12-13" class="published">13 December 2026</time>
+    </dd>
+<dt class="label-intended-status">Intended Status:</dt>
+<dd class="intended-status">Standards Track</dd>
+<dt class="label-expires">Expires:</dt>
+<dd class="expires"><time datetime="2027-06-16">16 June 2027</time></dd>
+<dt class="label-authors">Author:</dt>
+<dd class="authors">
+<div class="author">
+      <div class="author-name">K. McGuinness</div>
+<div class="org">Independent</div>
+</div>
+</dd>
+</dl>
+</div>
+<h1 id="title">OAuth 2.0 Mission Approval Ceremony</h1>
+<section id="section-abstract">
+      <h2 id="abstract"><a href="#abstract" class="selfRef">Abstract</a></h2>
+<p id="section-abstract-1">OAuth 2.0 Mission has the resource owner approve a Mission and
+records the approved authority, but says little about the approval
+itself. This document defines the approval ceremony as a layer on it:
+who
+approves and for whom, how strongly the approver authenticates, whose
+authority the approval draws on and how that is checked, what the
+approver is shown, and how the approval leg is protected. It records
+the approver, the subject, the authority source, and the approver's
+authentication with the Mission, discloses them only to authorized
+parties, and adds requirements to its base without relaxing any.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
+</section>
+<section class="note rfcEditorRemove" id="section-note.1">
+      <h2 id="name-about-this-document">
+<a href="#name-about-this-document" class="section-name selfRef">About This Document</a>
+      </h2>
+<p id="section-note.1-1">This note is to be removed before publishing as an RFC.<a href="#section-note.1-1" class="pilcrow">¶</a></p>
+<p id="section-note.1-2">
+        The latest revision of this draft can be found at <span><a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-approval-ceremony.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-approval-ceremony.html</a></span>.
+        Status information for this document may be found at <span><a href="https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission-approval-ceremony/">https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission-approval-ceremony/</a></span>.<a href="#section-note.1-2" class="pilcrow">¶</a></p>
+<p id="section-note.1-3">Source for this draft and an issue tracker can be found at
+        <span><a href="https://github.com/mcguinness/mission-bound-authorization">https://github.com/mcguinness/mission-bound-authorization</a></span>.<a href="#section-note.1-3" class="pilcrow">¶</a></p>
+</section>
+<div id="status-of-memo">
+<section id="section-boilerplate.1">
+        <h2 id="name-status-of-this-memo">
+<a href="#name-status-of-this-memo" class="section-name selfRef">Status of This Memo</a>
+        </h2>
+<p id="section-boilerplate.1-1">
+        This Internet-Draft is submitted in full conformance with the
+        provisions of BCP 78 and BCP 79.<a href="#section-boilerplate.1-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-2">
+        Internet-Drafts are working documents of the Internet Engineering Task
+        Force (IETF). Note that other groups may also distribute working
+        documents as Internet-Drafts. The list of current Internet-Drafts is
+        at <span><a href="https://datatracker.ietf.org/drafts/current/">https://datatracker.ietf.org/drafts/current/</a></span>.<a href="#section-boilerplate.1-2" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-3">
+        Internet-Drafts are draft documents valid for a maximum of six months
+        and may be updated, replaced, or obsoleted by other documents at any
+        time. It is inappropriate to use Internet-Drafts as reference
+        material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-4">
+        This Internet-Draft will expire on 16 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="copyright">
+<section id="section-boilerplate.2">
+        <h2 id="name-copyright-notice">
+<a href="#name-copyright-notice" class="section-name selfRef">Copyright Notice</a>
+        </h2>
+<p id="section-boilerplate.2-1">
+            Copyright (c) 2026 IETF Trust and the persons identified as the
+            document authors. All rights reserved.<a href="#section-boilerplate.2-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.2-2">
+            This document is subject to BCP 78 and the IETF Trust's Legal
+            Provisions Relating to IETF Documents
+            (<span><a href="https://trustee.ietf.org/license-info">https://trustee.ietf.org/license-info</a></span>) in effect on the date of
+            publication of this document. Please review these documents
+            carefully, as they describe your rights and restrictions with
+            respect to this document. Code Components extracted from this
+            document must include Revised BSD License text as described in
+            Section 4.e of the Trust Legal Provisions and are provided without
+            warranty as described in the Revised BSD License.<a href="#section-boilerplate.2-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="toc">
+<section id="section-toc.1">
+        <a href="#" onclick="scroll(0,0)" class="toplink">▲</a><h2 id="name-table-of-contents">
+<a href="#name-table-of-contents" class="section-name selfRef">Table of Contents</a>
+        </h2>
+<nav class="toc"><ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1">
+            <p id="section-toc.1-1.1.1"><a href="#section-1" class="auto internal xref">1</a>.  <a href="#name-introduction" class="internal xref">Introduction</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1.2.1">
+                <p id="section-toc.1-1.1.2.1.1" class="keepWithNext"><a href="#section-1.1" class="auto internal xref">1.1</a>.  <a href="#name-conventions-and-terminology" class="internal xref">Conventions and Terminology</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1.2.2">
+                <p id="section-toc.1-1.1.2.2.1" class="keepWithNext"><a href="#section-1.2" class="auto internal xref">1.2</a>.  <a href="#name-approval-by-another-party" class="internal xref">Approval by Another Party</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1.2.3">
+                <p id="section-toc.1-1.1.2.3.1" class="keepWithNext"><a href="#section-1.3" class="auto internal xref">1.3</a>.  <a href="#name-activation-under-standing-a" class="internal xref">Activation under Standing Approval</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.2">
+            <p id="section-toc.1-1.2.1"><a href="#section-2" class="auto internal xref">2</a>.  <a href="#name-principals" class="internal xref">Principals</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3">
+            <p id="section-toc.1-1.3.1"><a href="#section-3" class="auto internal xref">3</a>.  <a href="#name-authenticating-the-approver" class="internal xref">Authenticating the Approver</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4">
+            <p id="section-toc.1-1.4.1"><a href="#section-4" class="auto internal xref">4</a>.  <a href="#name-authority-sources" class="internal xref">Authority Sources</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5">
+            <p id="section-toc.1-1.5.1"><a href="#section-5" class="auto internal xref">5</a>.  <a href="#name-presenting-the-approval" class="internal xref">Presenting the Approval</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6">
+            <p id="section-toc.1-1.6.1"><a href="#section-6" class="auto internal xref">6</a>.  <a href="#name-changes-before-the-decision" class="internal xref">Changes Before the Decision</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7">
+            <p id="section-toc.1-1.7.1"><a href="#section-7" class="auto internal xref">7</a>.  <a href="#name-protecting-the-approval-leg" class="internal xref">Protecting the Approval Leg</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8">
+            <p id="section-toc.1-1.8.1"><a href="#section-8" class="auto internal xref">8</a>.  <a href="#name-the-recorded-approval" class="internal xref">The Recorded Approval</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9">
+            <p id="section-toc.1-1.9.1"><a href="#section-9" class="auto internal xref">9</a>.  <a href="#name-confirming-the-subject" class="internal xref">Confirming the Subject</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.10">
+            <p id="section-toc.1-1.10.1"><a href="#section-10" class="auto internal xref">10</a>. <a href="#name-disclosure" class="internal xref">Disclosure</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.11">
+            <p id="section-toc.1-1.11.1"><a href="#section-11" class="auto internal xref">11</a>. <a href="#name-error-responses" class="internal xref">Error Responses</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.12">
+            <p id="section-toc.1-1.12.1"><a href="#section-12" class="auto internal xref">12</a>. <a href="#name-authorization-server-metada" class="internal xref">Authorization Server Metadata</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.13">
+            <p id="section-toc.1-1.13.1"><a href="#section-13" class="auto internal xref">13</a>. <a href="#name-security-considerations" class="internal xref">Security Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.14">
+            <p id="section-toc.1-1.14.1"><a href="#section-14" class="auto internal xref">14</a>. <a href="#name-privacy-considerations" class="internal xref">Privacy Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15">
+            <p id="section-toc.1-1.15.1"><a href="#section-15" class="auto internal xref">15</a>. <a href="#name-iana-considerations" class="internal xref">IANA Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.16">
+            <p id="section-toc.1-1.16.1"><a href="#section-16" class="auto internal xref">16</a>. <a href="#name-references" class="internal xref">References</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.16.2.1">
+                <p id="section-toc.1-1.16.2.1.1"><a href="#section-16.1" class="auto internal xref">16.1</a>.  <a href="#name-normative-references" class="internal xref">Normative References</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.16.2.2">
+                <p id="section-toc.1-1.16.2.2.1"><a href="#section-16.2" class="auto internal xref">16.2</a>.  <a href="#name-informative-references" class="internal xref">Informative References</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.17">
+            <p id="section-toc.1-1.17.1"><a href="#appendix-A" class="auto internal xref"></a><a href="#name-the-bounded-work-frameworks" class="internal xref">The Bounded Work Framework's Requirements</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.18">
+            <p id="section-toc.1-1.18.1"><a href="#appendix-B" class="auto internal xref"></a><a href="#name-example" class="internal xref">Example</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.19">
+            <p id="section-toc.1-1.19.1"><a href="#appendix-C" class="auto internal xref"></a><a href="#name-document-history" class="internal xref">Document History</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.20">
+            <p id="section-toc.1-1.20.1"><a href="#appendix-D" class="auto internal xref"></a><a href="#name-authors-address" class="internal xref">Author's Address</a></p>
+</li>
+        </ul>
+</nav>
+</section>
+</div>
+<div id="introduction">
+<section id="section-1">
+      <h2 id="name-introduction">
+<a href="#section-1" class="section-number selfRef">1. </a><a href="#name-introduction" class="section-name selfRef">Introduction</a>
+      </h2>
+<p id="section-1-1">OAuth 2.0 Mission <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, the Mission base this
+document extends, records one approval of authorization details
+<span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> and governs every token issued under it. In it the
+resource owner approves, the authorization server authenticates them,
+and the Mission records the resource owner. It does not say how
+strongly the approver
+authenticates, lets anyone other than the resource owner approve,
+records whose authority the approval draws on, or states what the
+approver must be shown beyond the authority itself.<a href="#section-1-1" class="pilcrow">¶</a></p>
+<p id="section-1-2">This document defines that approval ceremony as a layer on the
+base:<a href="#section-1-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-1-3.1">
+          <p id="section-1-3.1.1">the approver and the subject are distinct principals, so an
+administrator can approve for a user and a workload can be the
+subject (<a href="#principals" class="auto internal xref">Section 2</a>);<a href="#section-1-3.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.2">
+          <p id="section-1-3.2.1">the approver's authentication meets a published floor for high-risk
+authority and any strength the client requests (<a href="#authentication" class="auto internal xref">Section 3</a>);<a href="#section-1-3.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.3">
+          <p id="section-1-3.3.1">the approval draws on an authority source the authorization server
+establishes and checks (<a href="#sources" class="auto internal xref">Section 4</a>);<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.4">
+          <p id="section-1-3.4.1">the presentation identifies the client, the subject, and the source,
+and separates what the client asked for from what the authorization
+server changed (<a href="#presentation" class="auto internal xref">Section 5</a>);<a href="#section-1-3.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.5">
+          <p id="section-1-3.5.1">a change before the decision requires consent to the changed context
+(<a href="#changes" class="auto internal xref">Section 6</a>), and the approval leg is protected against code
+injection and mix-up (<a href="#leg" class="auto internal xref">Section 7</a>); and<a href="#section-1-3.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.6">
+          <p id="section-1-3.6.1">the approver, the subject, the authority source, and the approver's
+achieved authentication are recorded with the Mission (<a href="#record" class="auto internal xref">Section 8</a>)
+and disclosed only to authorized parties (<a href="#disclosure" class="auto internal xref">Section 10</a>), and the
+token response names the Subject (<a href="#confirming" class="auto internal xref">Section 9</a>).<a href="#section-1-3.6.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-1-4">This document grants no authority, and adds requirements to its base
+without relaxing any. Its terms
+Approver, Subject, and authority source, and the record members
+<code>subject</code> and <code>authority_source</code>, have the meaning they have in
+Mission-Bound Authorization for OAuth 2.0
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>. A Mission created under this
+document is not a Mission of that document. Facts another layer adds
+to the approval, such as the description of the work that OAuth 2.0
+Mission Intent <span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span> adds, fall under the same
+presentation and change rules (<a href="#presentation" class="auto internal xref">Section 5</a>, <a href="#changes" class="auto internal xref">Section 6</a>).<a href="#section-1-4" class="pilcrow">¶</a></p>
+<div id="terminology">
+<section id="section-1.1">
+        <h3 id="name-conventions-and-terminology">
+<a href="#section-1.1" class="section-number selfRef">1.1. </a><a href="#name-conventions-and-terminology" class="section-name selfRef">Conventions and Terminology</a>
+        </h3>
+<p id="section-1.1-1">The key words "<span class="bcp14">MUST</span>", "<span class="bcp14">MUST NOT</span>", "<span class="bcp14">REQUIRED</span>", "<span class="bcp14">SHALL</span>", "<span class="bcp14">SHALL NOT</span>", "<span class="bcp14">SHOULD</span>", "<span class="bcp14">SHOULD NOT</span>", "<span class="bcp14">RECOMMENDED</span>", "<span class="bcp14">NOT RECOMMENDED</span>",
+"<span class="bcp14">MAY</span>", and "<span class="bcp14">OPTIONAL</span>" in this document are to be interpreted as
+described in BCP 14 <span>[<a href="#RFC2119" class="cite xref">RFC2119</a>]</span> <span>[<a href="#RFC8174" class="cite xref">RFC8174</a>]</span> when, and only when, they
+appear in all capitals, as shown here.<a href="#section-1.1-1" class="pilcrow">¶</a></p>
+<p id="section-1.1-2">This document uses the terms authorization server, client, resource
+owner, and access token from <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>, and authorization details
+from <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>.<a href="#section-1.1-2" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-1.1-3">
+          <dt id="section-1.1-3.1">Mission base:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.2">
+            <p id="section-1.1-3.2.1">OAuth 2.0 Mission <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>. This document uses its
+terms Mission, Mission Record, Approved Authority, and Mission-bound
+token, and its extension points for approval by a party other than
+the resource owner, record members, token response members,
+introspection <code>mission</code> members, and Mission Record endpoint response
+members.<a href="#section-1.1-3.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.3">Principal:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.4">
+            <p id="section-1.1-3.4.1">An (<code>iss</code>, <code>sub</code>) pair. Two principals are equal when both members
+are byte-equal.<a href="#section-1.1-3.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.5">Approver:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.6">
+            <p id="section-1.1-3.6.1">The principal who approves the Mission and is accountable for the
+approval.<a href="#section-1.1-3.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.7">Subject:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.8">
+            <p id="section-1.1-3.8.1">The principal the Mission's authority is for: the resource owner
+whose authority the tokens carry, named by the <code>sub</code> of every
+Mission-bound token.<a href="#section-1.1-3.8.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.9">Authority source:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.10">
+            <p id="section-1.1-3.10.1">Whose authority the approval draws on (<a href="#sources" class="auto internal xref">Section 4</a>).<a href="#section-1.1-3.10.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-1.1-3.11">High-risk authority:</dt>
+          <dd style="margin-left: 1.5em" id="section-1.1-3.12">
+            <p id="section-1.1-3.12.1">Authority whose actions the deployment classifies as irreversible,
+external-commitment, or privileged administration, and any further
+class that a profile the authorization server implements defines.<a href="#section-1.1-3.12.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="reading">
+<section id="section-1.2">
+        <h3 id="name-approval-by-another-party">
+<a href="#section-1.2" class="section-number selfRef">1.2. </a><a href="#name-approval-by-another-party" class="section-name selfRef">Approval by Another Party</a>
+        </h3>
+<p id="section-1.2-1">OAuth 2.0 Mission has the resource owner the Mission is for approve it,
+named by <code>sub</code>, unless a specification defines approval by another
+party. This document is such a specification: the Approver approves,
+is authenticated, narrows the authority, and is presented it; the
+base's <code>sub</code> names the Subject; and <code>approver</code> names the Approver
+(<a href="#record" class="auto internal xref">Section 8</a>). When the Approver is the Subject, the two coincide. The
+authorization server authorizes the Approver, as it does the resource
+owner, to end the Mission at the base's Mission Record endpoint.<a href="#section-1.2-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="activation">
+<section id="section-1.3">
+        <h3 id="name-activation-under-standing-a">
+<a href="#section-1.3" class="section-number selfRef">1.3. </a><a href="#name-activation-under-standing-a" class="section-name selfRef">Activation under Standing Approval</a>
+        </h3>
+<p id="section-1.3-1">An approval can authorize a class of later activations. The original
+ceremony establishes the Approver, Subject, source, disclosed class,
+bounds and authentication. Each activation is a separate decision
+for one instance under the base's creation rules.<a href="#section-1.3-1" class="pilcrow">¶</a></p>
+<p id="section-1.3-2">At activation the authorization server <span class="bcp14">MUST</span> verify that the standing
+approval still applies, the actor can activate it for this client
+and Subject, the selected entries and end conditions fit the
+disclosed class, and current policy permits the instance. It binds
+the instance to the actual prior decision, activation actor, time,
+policy version, selected authority and exact work approved. The
+activation specification defines how an authorized verifier obtains
+those immutable facts and distinguishes them from a direct approval.<a href="#section-1.3-2" class="pilcrow">¶</a></p>
+<p id="section-1.3-3">The original authentication time and strength remain those of the
+Approver. Activation <span class="bcp14">MUST NOT</span> advance that time. Evaluate requested
+strength, maximum age, account selection and the high-risk floor for
+this instance. Where any cannot be established, obtain a fresh
+ceremony or refuse before creating a Mission. A policy alone cannot
+supply missing evidence of a ceremony under this specification.
+The rules below apply to the underlying ceremony and to any fresh
+approval. Ending one instance leaves the standing basis unchanged.<a href="#section-1.3-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="principals">
+<section id="section-2">
+      <h2 id="name-principals">
+<a href="#section-2" class="section-number selfRef">2. </a><a href="#name-principals" class="section-name selfRef">Principals</a>
+      </h2>
+<p id="section-2-1">The authorization server establishes the Subject at the approval:<a href="#section-2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-2-2.1">
+          <p id="section-2-2.1.1"><strong>Self-approval.</strong> When the Approver is the Subject, the Subject is
+the authenticated Approver.<a href="#section-2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-2-2.2">
+          <p id="section-2-2.2.1"><strong>Approval for another principal.</strong> When the Approver is a different
+principal, such as an administrator approving for a user, the
+authorization server <span class="bcp14">MUST NOT</span> take the Subject from unauthenticated
+client input, and <span class="bcp14">MUST</span> authorize the Approver to approve for that
+Subject under its policy. This document defines no wire parameter
+for the Subject; administrative selection, a directory, or an
+authenticated reference can establish it.<a href="#section-2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-2-2.3">
+          <p id="section-2-2.3.1"><strong>External Subject.</strong> When the Subject's home issuer differs from the
+authorization server, the authorization server <span class="bcp14">MUST</span> map the external
+principal to a <code>sub</code> of its own under an injective mapping, so that
+no two external Subjects share one <code>sub</code>. Adopting the external <code>sub</code>
+unchanged is valid only where the authorization server reserves that
+<code>sub</code> for that external principal, so that no other principal, now or
+later, receives it.<a href="#section-2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-2-3">A Mission has exactly one accountable Approver. Approval that requires
+several principals is out of scope; a deployment that requires it
+records one accountable Approver.<a href="#section-2-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="authentication">
+<section id="section-3">
+      <h2 id="name-authenticating-the-approver">
+<a href="#section-3" class="section-number selfRef">3. </a><a href="#name-authenticating-the-approver" class="section-name selfRef">Authenticating the Approver</a>
+      </h2>
+<p id="section-3-1">The authorization server <span class="bcp14">MUST</span> establish the Approver's identity and
+achieved authentication from the authenticated surface that resolved
+the approval, never from client input.<a href="#section-3-1" class="pilcrow">¶</a></p>
+<p id="section-3-2"><strong>The floor.</strong> A deployment <span class="bcp14">MUST</span> publish a statement of the minimum
+approval-authentication strength it enforces for a Mission whose
+Approved Authority carries high-risk authority, and the deployment
+scope it applies to. This document requires no serialization. An
+approval of such a Mission whose authentication does not meet the floor
+creates no Mission.<a href="#section-3-2" class="pilcrow">¶</a></p>
+<p id="section-3-3"><strong>Requested strength.</strong> A client <span class="bcp14">MAY</span> request an approval-authentication
+strength with the <code>acr_values</code> and <code>max_age</code> parameters of Section
+3.1.2.1 of <span>[<a href="#OpenID.Core" class="cite xref">OpenID.Core</a>]</span>, which <span>[<a href="#RFC9470" class="cite xref">RFC9470</a>]</span> also uses in OAuth
+requests. In a Mission approval they describe the Approver's
+authentication, not the Subject's, and they bind: where OpenID Connect
+treats a requested <code>acr</code> as voluntary, an approval under this document
+that does not meet a requested strength creates no Mission. The Approver's
+authentication satisfies <code>acr_values</code> when it matches one listed value
+under the deployment's policy; this document defines no ordering of
+<code>acr</code> values. An approval <span class="bcp14">MUST</span> meet both the floor and any requested
+strength, and a weaker or absent request never relaxes the floor.<a href="#section-3-3" class="pilcrow">¶</a></p>
+<p id="section-3-4"><strong>OpenID Connect.</strong> An authorization request whose <code>scope</code> includes
+<code>openid</code> asks for an ID Token about the Approver. When the Approver is
+not the Subject, the authorization server <span class="bcp14">MUST</span> refuse such a request
+with <code>invalid_scope</code>, and <span class="bcp14">MUST NOT</span> issue an ID Token, serve UserInfo,
+or establish a session for the Subject as a result of the Approver's
+authentication. When the Approver is the Subject, <code>openid</code> keeps its
+<span>[<a href="#OpenID.Core" class="cite xref">OpenID.Core</a>]</span> meaning, and a requested strength binds as above. In every approval, <code>prompt</code>,
+<code>login_hint</code>, and <code>id_token_hint</code> concern the Approver.<a href="#section-3-4" class="pilcrow">¶</a></p>
+<p id="section-3-5">The achieved authentication (<code>acr</code>, <code>amr</code>, and <code>auth_time</code>, the claims
+of <span><a href="https://rfc-editor.org/rfc/rfc9068#section-2.2.1" class="relref">Section 2.2.1</a> of [<a href="#RFC9068" class="cite xref">RFC9068</a>]</span>) is recorded with the Mission as
+approval-time provenance (<a href="#record" class="auto internal xref">Section 8</a>). Authentication claims on a
+Mission-bound token describe the Subject: when the Approver is not the
+Subject, the authorization server <span class="bcp14">MUST NOT</span> put the Approver's
+authentication in them.<a href="#section-3-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="sources">
+<section id="section-4">
+      <h2 id="name-authority-sources">
+<a href="#section-4" class="section-number selfRef">4. </a><a href="#name-authority-sources" class="section-name selfRef">Authority Sources</a>
+      </h2>
+<p id="section-4-1">An approval draws on one of three authority sources:<a href="#section-4-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-4-2.1">
+          <p id="section-4-2.1.1"><strong><code>user_delegated</code></strong>: a person's own authority;<a href="#section-4-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-4-2.2">
+          <p id="section-4-2.2.1"><strong><code>service_owned</code></strong>: a workload's own provisioned authority; or<a href="#section-4-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-4-2.3">
+          <p id="section-4-2.3.1"><strong><code>organizational</code></strong>: governed organizational policy with a named
+accountable owner.<a href="#section-4-2.3.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-4-3">The authorization server <span class="bcp14">MUST</span> establish the source from trusted
+configuration or authenticated governance state, never from client
+input, and then:<a href="#section-4-3" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-4-4.1">
+          <p id="section-4-4.1.1"><span class="bcp14">MUST</span> verify that the Approver is authorized under its policy to
+activate that source; and<a href="#section-4-4.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-4-4.2">
+          <p id="section-4-4.2.1"><span class="bcp14">MUST</span> verify that the Approved Authority lies within the source's
+authority, and for <code>organizational</code>, within the governed policy.<a href="#section-4-4.2.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-4-5">The checks are distinct: an organizational owner can be authorized to
+activate a policy without holding each permission it grants. The
+authorization server <span class="bcp14">MUST</span> refuse the approval when either check cannot
+be established, and <span class="bcp14">MUST NOT</span> approve a Mission whose source it does not
+recognize.<a href="#section-4-5" class="pilcrow">¶</a></p>
+<p id="section-4-6">The Subject follows the source. Only a <code>user_delegated</code> Mission has a
+person as its Subject. A <code>service_owned</code> or <code>organizational</code> Mission
+<span class="bcp14">MUST</span> have the workload or organizational principal as its Subject, a
+principal the authorization server recognizes as a resource owner in
+its own right (the <code>sub</code> model of <span>[<a href="#RFC9068" class="cite xref">RFC9068</a>]</span>), and <span class="bcp14">MUST NOT</span> name a
+human in its place. The Approver is
+recorded separately in every source (<a href="#record" class="auto internal xref">Section 8</a>) and is never inferred
+from the Subject.<a href="#section-4-6" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="presentation">
+<section id="section-5">
+      <h2 id="name-presenting-the-approval">
+<a href="#section-5" class="section-number selfRef">5. </a><a href="#name-presenting-the-approval" class="section-name selfRef">Presenting the Approval</a>
+      </h2>
+<p id="section-5-1">The Approved Authority remains the object of approval, presented as
+its base requires. The presentation also:<a href="#section-5-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-5-2.1">
+          <p id="section-5-2.1.1"><span class="bcp14">MUST</span> identify the client from client identity information the
+authorization server trusts, such as its own registration of the
+client; display text the client supplies does not by itself
+identify it;<a href="#section-5-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-5-2.2">
+          <p id="section-5-2.2.1"><span class="bcp14">MUST</span> identify the Subject when the Approver is not the Subject;<a href="#section-5-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-5-2.3">
+          <p id="section-5-2.3.1"><span class="bcp14">MUST</span> identify the authority source and, for <code>organizational</code>, the
+governed policy;<a href="#section-5-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-5-2.4">
+          <p id="section-5-2.4.1"><span class="bcp14">MUST</span> distinguish the entries the client requested from any narrowing
+the authorization server applied;<a href="#section-5-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-5-2.5">
+          <p id="section-5-2.5.1">shows the Mission's expiry, and the client's requested ceiling,
+however the client requested it, when the expiry is earlier; and<a href="#section-5-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-5-2.6">
+          <p id="section-5-2.6.1">presents a statement of authority an entry carries beyond what it
+names, where the authorization server holds one (for example,
+account recovery at services that send codes to a mailbox the entry
+reads), as a disclosure of risk attributed to its source, never as
+part of the Approved Authority.<a href="#section-5-2.6.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-5-3">A presentation <span class="bcp14">MUST NOT</span> show a bound as enforced when no party enforces
+it. Presentation rules that another specification adds for facts it
+records apply alongside these.<a href="#section-5-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="changes">
+<section id="section-6">
+      <h2 id="name-changes-before-the-decision">
+<a href="#section-6" class="section-number selfRef">6. </a><a href="#name-changes-before-the-decision" class="section-name selfRef">Changes Before the Decision</a>
+      </h2>
+<p id="section-6-1">The decision binds what the presentation showed. If the Subject,
+compared as its (<code>iss</code>, <code>sub</code>) pair, the requested authority, the
+Approved Authority, the authority source, the Mission's expiry, any
+other fact the presentation showed (such as a description of the work
+another specification adds), or a policy input establishing any of
+them changes between the
+presentation and the decision, the authorization server <span class="bcp14">MUST</span>
+recompute the affected values and <span class="bcp14">MUST NOT</span> create the Mission without
+the Approver's consent to the changed context. The Mission records the
+Subject the Approver consented to.<a href="#section-6-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="leg">
+<section id="section-7">
+      <h2 id="name-protecting-the-approval-leg">
+<a href="#section-7" class="section-number selfRef">7. </a><a href="#name-protecting-the-approval-leg" class="section-name selfRef">Protecting the Approval Leg</a>
+      </h2>
+<p id="section-7-1">On a path that uses an authorization code, including one that
+defers the approval decision, the code travels through the front
+channel.
+The authorization server <span class="bcp14">MUST</span> bind it to the requesting client with
+PKCE <span>[<a href="#RFC7636" class="cite xref">RFC7636</a>]</span> using the <code>S256</code> method. A DPoP-bound authorization
+code (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-10" class="relref">Section 10</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>) can be used in addition; alone it
+protects only when each authorization request uses a fresh key. The
+authorization server <span class="bcp14">SHOULD</span> return the <code>iss</code> authorization response
+parameter <span>[<a href="#RFC9207" class="cite xref">RFC9207</a>]</span> so the client can detect a mix-up on the
+approval's redirect. A creation path without an authorization
+code <span class="bcp14">MUST</span> bind its grant to the requesting client and specify how
+the client proves that binding at redemption.<a href="#section-7-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="record">
+<section id="section-8">
+      <h2 id="name-the-recorded-approval">
+<a href="#section-8" class="section-number selfRef">8. </a><a href="#name-the-recorded-approval" class="section-name selfRef">The Recorded Approval</a>
+      </h2>
+<p id="section-8-1">An approval under this document records these facts with the Mission,
+fixed like the base's other facts:<a href="#section-8-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-8-2">
+        <dt id="section-8-2.1">
+<code>approver</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-8-2.2">
+          <p id="section-8-2.2.1"><span class="bcp14">REQUIRED</span>. An object with <code>iss</code> and <code>sub</code>: the Approver. It equals
+<code>subject</code> for self-approval.<a href="#section-8-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-8-2.3">
+<code>subject</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-8-2.4">
+          <p id="section-8-2.4.1"><span class="bcp14">REQUIRED</span>. An object with <code>iss</code> and <code>sub</code>: the Subject's home issuer
+and identifier. For a Subject of the authorization server itself,
+<code>iss</code> is its issuer identifier and <code>sub</code> equals the base's <code>sub</code>; for
+an external Subject, the base's <code>sub</code> is the mapped <code>sub</code>
+(<a href="#principals" class="auto internal xref">Section 2</a>).<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-8-2.5">
+<code>authority_source</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-8-2.6">
+          <p id="section-8-2.6.1"><span class="bcp14">REQUIRED</span>. An object:<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-8-2.6.2">
+            <dt id="section-8-2.6.2.1">
+<code>type</code>:</dt>
+            <dd style="margin-left: 1.5em" id="section-8-2.6.2.2">
+              <p id="section-8-2.6.2.2.1"><span class="bcp14">REQUIRED</span>. A string: <code>user_delegated</code>, <code>service_owned</code>, or
+<code>organizational</code>.<a href="#section-8-2.6.2.2.1" class="pilcrow">¶</a></p>
+</dd>
+            <dd class="break"></dd>
+<dt id="section-8-2.6.2.3">
+<code>policy</code>:</dt>
+            <dd style="margin-left: 1.5em" id="section-8-2.6.2.4">
+              <p id="section-8-2.6.2.4.1"><span class="bcp14">REQUIRED</span> for <code>organizational</code>, absent otherwise. An object with
+<code>id</code>, <code>version</code>, and <code>digest</code>: a reference to the governed policy,
+and a commitment over it whose construction the policy's format
+specifies. A consumer that holds the policy can reproduce
+<code>digest</code>; one that does not compares it as an opaque string.<a href="#section-8-2.6.2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+</dl>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-8-2.7">
+<code>approver_authentication</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-8-2.8">
+          <p id="section-8-2.8.1"><span class="bcp14">REQUIRED</span>. An object: the Approver's achieved authentication at the
+approval.<a href="#section-8-2.8.1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-8-2.8.2">
+            <dt id="section-8-2.8.2.1">
+<code>acr</code>:</dt>
+            <dd style="margin-left: 1.5em" id="section-8-2.8.2.2">
+              <p id="section-8-2.8.2.2.1"><span class="bcp14">REQUIRED</span>. A string: the achieved authentication context class.<a href="#section-8-2.8.2.2.1" class="pilcrow">¶</a></p>
+</dd>
+            <dd class="break"></dd>
+<dt id="section-8-2.8.2.3">
+<code>auth_time</code>:</dt>
+            <dd style="margin-left: 1.5em" id="section-8-2.8.2.4">
+              <p id="section-8-2.8.2.4.1"><span class="bcp14">REQUIRED</span>. A number: the time of the Approver's authentication, in
+seconds since 1970-01-01T00:00:00Z.<a href="#section-8-2.8.2.4.1" class="pilcrow">¶</a></p>
+</dd>
+            <dd class="break"></dd>
+<dt id="section-8-2.8.2.5">
+<code>amr</code>:</dt>
+            <dd style="margin-left: 1.5em" id="section-8-2.8.2.6">
+              <p id="section-8-2.8.2.6.1"><span class="bcp14">OPTIONAL</span>. An array of strings: the authentication methods used.<a href="#section-8-2.8.2.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+</dl>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-8-3">These are members of the Mission Record (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>).<a href="#section-8-3" class="pilcrow">¶</a></p>
+<p id="section-8-4">These facts are provenance. They never grant or widen authority, and a
+resource server does not consult them. A consumer preserves an
+<code>authority_source.type</code> value it does not recognize as opaque
+provenance, and refuses only an operation that itself requires that
+source's semantics.<a href="#section-8-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="confirming">
+<section id="section-9">
+      <h2 id="name-confirming-the-subject">
+<a href="#section-9" class="section-number selfRef">9. </a><a href="#name-confirming-the-subject" class="section-name selfRef">Confirming the Subject</a>
+      </h2>
+<p id="section-9-1">The token response that first issues tokens under a Mission <span class="bcp14">MUST</span>
+carry:<a href="#section-9-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-9-2">
+        <dt id="section-9-2.1">
+<code>mission_subject</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-9-2.2">
+          <p id="section-9-2.2.1">An object with <code>iss</code> and <code>sub</code>: the Subject as the authorization
+server identifies it to clients. <code>iss</code> is the authorization server's
+issuer identifier, and <code>sub</code> is the base's <code>sub</code>, which for an
+external Subject is the mapped local identifier (<a href="#principals" class="auto internal xref">Section 2</a>). The
+Subject's home issuer and identifier stay in the recorded <code>subject</code>
+(<a href="#record" class="auto internal xref">Section 8</a>).<a href="#section-9-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-9-3">A client that began the request for a known account compares the
+returned pair with the pair it holds for that account at this
+authorization server, as principals (<a href="#terminology" class="auto internal xref">Section 1.1</a>). On
+a mismatch, or when <code>mission_subject</code> is missing, it <span class="bcp14">MUST NOT</span> attach the
+Mission to the account or use its tokens for the work, and <span class="bcp14">SHOULD</span> end
+the Mission as its base provides. A client whose flow lets the Approver
+choose the Subject during approval attaches the Mission to the
+returned pair, never to a Subject it infers from the Approver's session
+or from a token it treats as opaque.<a href="#section-9-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="disclosure">
+<section id="section-10">
+      <h2 id="name-disclosure">
+<a href="#section-10" class="section-number selfRef">10. </a><a href="#name-disclosure" class="section-name selfRef">Disclosure</a>
+      </h2>
+<p id="section-10-1">No fact this document records is carried in the <code>mission</code> claim of a
+JWT access token.<a href="#section-10-1" class="pilcrow">¶</a></p>
+<p id="section-10-2">An introspection response <span>[<a href="#RFC7662" class="cite xref">RFC7662</a>]</span> for a Mission-bound token <span class="bcp14">MAY</span>
+carry <code>approver</code>, <code>subject</code>, <code>authority_source</code>, and
+<code>approver_authentication</code> as members of its <code>mission</code> member, and the
+Mission Record endpoint's <code>GET</code> response <span class="bcp14">MAY</span> carry them, each under the
+base's rule for disclosing Mission facts (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>).<a href="#section-10-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="errors">
+<section id="section-11">
+      <h2 id="name-error-responses">
+<a href="#section-11" class="section-number selfRef">11. </a><a href="#name-error-responses" class="section-name selfRef">Error Responses</a>
+      </h2>
+<p id="section-11-1">An approval this document refuses is reported as an authorization error
+response (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.1.2.1" class="relref">Section 4.1.2.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>):<a href="#section-11-1" class="pilcrow">¶</a></p>
+<span id="name-approval-refusals"></span><table class="center" id="table-1">
+        <caption>
+<a href="#table-1" class="selfRef">Table 1</a>:
+<a href="#name-approval-refusals" class="selfRef">Approval refusals</a>
+        </caption>
+<thead>
+          <tr>
+            <th class="text-left" rowspan="1" colspan="1">Condition</th>
+            <th class="text-left" rowspan="1" colspan="1">Error code</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>openid</code> requested and the Approver is not the Subject</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>invalid_scope</code>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">The Approver declines</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>access_denied</code>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">Authentication misses the floor or a requested strength</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>access_denied</code>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">The Approver is not authorized for the Subject or the source</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>access_denied</code>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">The source is unrecognized, or the authority exceeds it</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>access_denied</code>
+</td>
+          </tr>
+        </tbody>
+      </table>
+<p id="section-11-3">A creation path that delivers the approval outcome by polling
+reports these refusals through the polling response, using the
+path's mapping where its protocol requires a particular error.
+No refused approval creates a Mission or a grant that starts its
+lineage.<a href="#section-11-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="metadata">
+<section id="section-12">
+      <h2 id="name-authorization-server-metada">
+<a href="#section-12" class="section-number selfRef">12. </a><a href="#name-authorization-server-metada" class="section-name selfRef">Authorization Server Metadata</a>
+      </h2>
+<p id="section-12-1">This document defines one authorization server metadata parameter
+<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>:<a href="#section-12-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-12-2">
+        <dt id="section-12-2.1">
+<code>mission_approval_ceremony_supported</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-12-2.2">
+          <p id="section-12-2.2.1">A boolean. <code>true</code> declares that the authorization server implements
+this document. Absent means
+<code>false</code>.<a href="#section-12-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="security">
+<section id="section-13">
+      <h2 id="name-security-considerations">
+<a href="#section-13" class="section-number selfRef">13. </a><a href="#name-security-considerations" class="section-name selfRef">Security Considerations</a>
+      </h2>
+<p id="section-13-1"><strong>Observability.</strong> A client cannot observe whether the floor was
+enforced at the approval. A party authorized to read the recorded
+approval (<a href="#disclosure" class="auto internal xref">Section 10</a>) can: it sees who approved, for whom, under
+which source, and with what achieved authentication, and can compare
+that with the published floor.<a href="#section-13-1" class="pilcrow">¶</a></p>
+<p id="section-13-2"><strong>Confused principals.</strong> Separating the Approver from the Subject
+prevents an administrator's approval from becoming the user's
+authentication: no ID Token, UserInfo response, or session for the
+Subject follows from it (<a href="#authentication" class="auto internal xref">Section 3</a>).<a href="#section-13-2" class="pilcrow">¶</a></p>
+<p id="section-13-3"><strong>Subject substitution.</strong> The decision binds the Subject the
+presentation identified, so an Approver authorized for several
+Subjects cannot be shown one while the Mission records another
+(<a href="#changes" class="auto internal xref">Section 6</a>).<a href="#section-13-3" class="pilcrow">¶</a></p>
+<p id="section-13-4"><strong>Client-asserted standing.</strong> The Subject and the authority source come
+from authenticated state, never from the client, so a client cannot
+name a more powerful Subject or source than the Approver is authorized
+for (<a href="#principals" class="auto internal xref">Section 2</a>, <a href="#sources" class="auto internal xref">Section 4</a>).<a href="#section-13-4" class="pilcrow">¶</a></p>
+<p id="section-13-5"><strong>Authority withdrawn after approval.</strong> Withdrawing the Approver's
+authority over the Subject, or the governed policy, does not by itself
+end a Mission. A deployment that requires that ends the Mission through
+its base.<a href="#section-13-5" class="pilcrow">¶</a></p>
+<p id="section-13-6"><strong>Spoofed presentation.</strong> The client is identified from information the
+authorization server trusts, so a client cannot present itself as
+another (<a href="#presentation" class="auto internal xref">Section 5</a>).<a href="#section-13-6" class="pilcrow">¶</a></p>
+<p id="section-13-7"><strong>No change to authority.</strong> The recorded approval is provenance, so the
+base's issuance and enforcement guarantees hold unchanged.<a href="#section-13-7" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="privacy">
+<section id="section-14">
+      <h2 id="name-privacy-considerations">
+<a href="#section-14" class="section-number selfRef">14. </a><a href="#name-privacy-considerations" class="section-name selfRef">Privacy Considerations</a>
+      </h2>
+<p id="section-14-1">The recorded <code>approver</code> and <code>subject</code> identify people or workloads and
+persist with the Mission. The authorization server discloses them only
+to callers it authorizes for them (<a href="#disclosure" class="auto internal xref">Section 10</a>). When the Approver
+is not the Subject, the Subject's identity reaches the Approver through
+the presentation, which the authorization of the Approver for that
+Subject already permits.<a href="#section-14-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana">
+<section id="section-15">
+      <h2 id="name-iana-considerations">
+<a href="#section-15" class="section-number selfRef">15. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
+      </h2>
+<p id="section-15-1">This document requests registration of:<a href="#section-15-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-15-2.1">
+          <p id="section-15-2.1.1"><code>mission_approval_ceremony_supported</code> in the "OAuth Authorization
+Server Metadata" registry, Reference <a href="#metadata" class="auto internal xref">Section 12</a>; and<a href="#section-15-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-15-2.2">
+          <p id="section-15-2.2.1"><code>mission_subject</code> in the "OAuth Parameters" registry, usage location
+token response, Reference <a href="#confirming" class="auto internal xref">Section 9</a>.<a href="#section-15-2.2.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-15-3">This document requests registration of <code>approver</code>, <code>subject</code>,
+<code>authority_source</code>, and <code>approver_authentication</code> in the "OAuth
+Mission Members" registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), as Mission Record
+members that also appear in the introspection <code>mission</code> member and the
+endpoint's response, Reference <a href="#record" class="auto internal xref">Section 8</a>.<a href="#section-15-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="sec-combined-references">
+<section id="section-16">
+      <h2 id="name-references">
+<a href="#section-16" class="section-number selfRef">16. </a><a href="#name-references" class="section-name selfRef">References</a>
+      </h2>
+<div id="sec-normative-references">
+<section id="section-16.1">
+        <h3 id="name-normative-references">
+<a href="#section-16.1" class="section-number selfRef">16.1. </a><a href="#name-normative-references" class="section-name selfRef">Normative References</a>
+        </h3>
+<dl class="references">
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="OpenID.Core">[OpenID.Core]</dt>
+        <dd>
+<span class="refAuthor">OpenID Foundation</span>, <span class="refTitle">"OpenID Connect Core 1.0 incorporating errata set 2"</span>, <time datetime="2023" class="refDate">2023</time>, <span>&lt;<a href="https://openid.net/specs/openid-connect-core-1_0.html">https://openid.net/specs/openid-connect-core-1_0.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC2119">[RFC2119]</dt>
+        <dd>
+<span class="refAuthor">Bradner, S.</span>, <span class="refTitle">"Key words for use in RFCs to Indicate Requirement Levels"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 2119</span>, <span class="seriesInfo">DOI 10.17487/RFC2119</span>, <time datetime="1997-03" class="refDate">March 1997</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc2119">https://www.rfc-editor.org/rfc/rfc2119</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6749">[RFC6749]</dt>
+        <dd>
+<span class="refAuthor">Hardt, D., Ed.</span>, <span class="refTitle">"The OAuth 2.0 Authorization Framework"</span>, <span class="seriesInfo">RFC 6749</span>, <span class="seriesInfo">DOI 10.17487/RFC6749</span>, <time datetime="2012-10" class="refDate">October 2012</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6749">https://www.rfc-editor.org/rfc/rfc6749</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7636">[RFC7636]</dt>
+        <dd>
+<span class="refAuthor">Sakimura, N., Ed.</span>, <span class="refAuthor">Bradley, J.</span>, and <span class="refAuthor">N. Agarwal</span>, <span class="refTitle">"Proof Key for Code Exchange by OAuth Public Clients"</span>, <span class="seriesInfo">RFC 7636</span>, <span class="seriesInfo">DOI 10.17487/RFC7636</span>, <time datetime="2015-09" class="refDate">September 2015</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7636">https://www.rfc-editor.org/rfc/rfc7636</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7662">[RFC7662]</dt>
+        <dd>
+<span class="refAuthor">Richer, J., Ed.</span>, <span class="refTitle">"OAuth 2.0 Token Introspection"</span>, <span class="seriesInfo">RFC 7662</span>, <span class="seriesInfo">DOI 10.17487/RFC7662</span>, <time datetime="2015-10" class="refDate">October 2015</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7662">https://www.rfc-editor.org/rfc/rfc7662</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8174">[RFC8174]</dt>
+        <dd>
+<span class="refAuthor">Leiba, B.</span>, <span class="refTitle">"Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 8174</span>, <span class="seriesInfo">DOI 10.17487/RFC8174</span>, <time datetime="2017-05" class="refDate">May 2017</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8174">https://www.rfc-editor.org/rfc/rfc8174</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8414">[RFC8414]</dt>
+        <dd>
+<span class="refAuthor">Jones, M.</span>, <span class="refAuthor">Sakimura, N.</span>, and <span class="refAuthor">J. Bradley</span>, <span class="refTitle">"OAuth 2.0 Authorization Server Metadata"</span>, <span class="seriesInfo">RFC 8414</span>, <span class="seriesInfo">DOI 10.17487/RFC8414</span>, <time datetime="2018-06" class="refDate">June 2018</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8414">https://www.rfc-editor.org/rfc/rfc8414</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9068">[RFC9068]</dt>
+        <dd>
+<span class="refAuthor">Bertocci, V.</span>, <span class="refTitle">"JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens"</span>, <span class="seriesInfo">RFC 9068</span>, <span class="seriesInfo">DOI 10.17487/RFC9068</span>, <time datetime="2021-10" class="refDate">October 2021</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9068">https://www.rfc-editor.org/rfc/rfc9068</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9207">[RFC9207]</dt>
+        <dd>
+<span class="refAuthor">Meyer zu Selhausen, K.</span> and <span class="refAuthor">D. Fett</span>, <span class="refTitle">"OAuth 2.0 Authorization Server Issuer Identification"</span>, <span class="seriesInfo">RFC 9207</span>, <span class="seriesInfo">DOI 10.17487/RFC9207</span>, <time datetime="2022-03" class="refDate">March 2022</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9207">https://www.rfc-editor.org/rfc/rfc9207</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9396">[RFC9396]</dt>
+        <dd>
+<span class="refAuthor">Lodderstedt, T.</span>, <span class="refAuthor">Richer, J.</span>, and <span class="refAuthor">B. Campbell</span>, <span class="refTitle">"OAuth 2.0 Rich Authorization Requests"</span>, <span class="seriesInfo">RFC 9396</span>, <span class="seriesInfo">DOI 10.17487/RFC9396</span>, <time datetime="2023-05" class="refDate">May 2023</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9396">https://www.rfc-editor.org/rfc/rfc9396</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9449">[RFC9449]</dt>
+      <dd>
+<span class="refAuthor">Fett, D.</span>, <span class="refAuthor">Campbell, B.</span>, <span class="refAuthor">Bradley, J.</span>, <span class="refAuthor">Lodderstedt, T.</span>, <span class="refAuthor">Jones, M.</span>, and <span class="refAuthor">D. Waite</span>, <span class="refTitle">"OAuth 2.0 Demonstrating Proof of Possession (DPoP)"</span>, <span class="seriesInfo">RFC 9449</span>, <span class="seriesInfo">DOI 10.17487/RFC9449</span>, <time datetime="2023-09" class="refDate">September 2023</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9449">https://www.rfc-editor.org/rfc/rfc9449</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="sec-informative-references">
+<section id="section-16.2">
+        <h3 id="name-informative-references">
+<a href="#section-16.2" class="section-number selfRef">16.2. </a><a href="#name-informative-references" class="section-name selfRef">Informative References</a>
+        </h3>
+<dl class="references">
+<dt id="I-D.draft-liu-mcguinness-oauth-bounded-work">[I-D.draft-liu-mcguinness-oauth-bounded-work]</dt>
+        <dd>
+<span class="refAuthor">Liu, D.</span> and <span class="refAuthor">K. McGuinness</span>, <span class="refTitle">"OAuth 2.0 Bounded Work Authorization"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00">https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission">[I-D.draft-mcguinness-oauth-mission]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission/">https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission/</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-intent">[I-D.draft-mcguinness-oauth-mission-intent]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission Intent"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9470">[RFC9470]</dt>
+      <dd>
+<span class="refAuthor">Bertocci, V.</span> and <span class="refAuthor">B. Campbell</span>, <span class="refTitle">"OAuth 2.0 Step Up Authentication Challenge Protocol"</span>, <span class="seriesInfo">RFC 9470</span>, <span class="seriesInfo">DOI 10.17487/RFC9470</span>, <time datetime="2023-09" class="refDate">September 2023</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9470">https://www.rfc-editor.org/rfc/rfc9470</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+</section>
+</div>
+<div id="bounded-work-mapping">
+<section id="appendix-A">
+      <h2 id="name-the-bounded-work-frameworks">
+<a href="#name-the-bounded-work-frameworks" class="section-name selfRef">The Bounded Work Framework's Requirements</a>
+      </h2>
+<p id="appendix-A-1">This appendix is informative. The framework for approved bounded work
+<span>[<a href="#I-D.draft-liu-mcguinness-oauth-bounded-work" class="cite xref">I-D.draft-liu-mcguinness-oauth-bounded-work</a>]</span> requires that what was
+approved, including who approved it, is fixed (R2). The base records
+the resource owner who approved and leaves an accountable approver
+other than the resource owner to an extension. With this document the
+record also fixes the accountable Approver, the Subject, and the
+authority source. The other requirements are met as the base meets
+them.<a href="#appendix-A-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="example">
+<section id="appendix-B">
+      <h2 id="name-example">
+<a href="#name-example" class="section-name selfRef">Example</a>
+      </h2>
+<p id="appendix-B-1">On OAuth 2.0 Mission, an administrator approves a Mission for a user. The
+client pushes the Mission request with a requested strength (line
+breaks for display):<a href="#appendix-B-1" class="pilcrow">¶</a></p>
+<div class="lang-http-message sourcecode" id="appendix-B-2">
+<pre>
+POST /par HTTP/1.1
+Host: as.example.com
+Content-Type: application/x-www-form-urlencoded
+
+response_type=code
+&amp;client_id=agent-7
+&amp;redirect_uri=https%3A%2F%2Fagent.example%2Fcb
+&amp;code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+&amp;code_challenge_method=S256
+&amp;mission_expires_in=86400
+&amp;authorization_details=...
+&amp;acr_values=phr
+&amp;max_age=300
+&amp;client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3A
+client-assertion-type%3Ajwt-bearer
+&amp;client_assertion=eyJhbGciOiJFUzI1NiJ9...
+</pre><a href="#appendix-B-2" class="pilcrow">¶</a>
+</div>
+<p id="appendix-B-3">The administrator authenticates at <code>phr</code> within the last five minutes,
+meeting the request and the deployment's floor. The authorization
+server establishes the Subject from its directory, establishes the
+<code>user_delegated</code> source, verifies the administrator may approve for
+that user, and presents the authority with the client's registered
+name and the user's identity. An auditor authorized for the recorded
+approval reads the Mission:<a href="#appendix-B-3" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="appendix-B-4">
+<pre>
+{
+  "id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
+  "issuer": "https://as.example.com",
+  "state": "active",
+  "expires_at": "2026-12-01T00:00:00Z",
+  "approver": {
+    "iss": "https://as.example.com",
+    "sub": "admin_Q4vR8tLm"
+  },
+  "subject": {
+    "iss": "https://as.example.com",
+    "sub": "user_5Tn8qW2xK7mR4vBc"
+  },
+  "authority_source": { "type": "user_delegated" },
+  "approver_authentication": {
+    "acr": "phr",
+    "auth_time": 1795996680
+  }
+}
+</pre><a href="#appendix-B-4" class="pilcrow">¶</a>
+</div>
+<p id="appendix-B-5">When the Subject is federated, the two pairs differ. For a user whose
+home issuer is <code>https://idp.partner.example</code>, the token response
+carries the local pair the client knows the account by:<a href="#appendix-B-5" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="appendix-B-6">
+<pre>
+{
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "fed_7Hq2Lm9Xc4Rt"
+  }
+}
+</pre><a href="#appendix-B-6" class="pilcrow">¶</a>
+</div>
+<p id="appendix-B-7">The recorded approval keeps the home pair:<a href="#appendix-B-7" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="appendix-B-8">
+<pre>
+{
+  "subject": {
+    "iss": "https://idp.partner.example",
+    "sub": "8f3e2a71-c0d9"
+  }
+}
+</pre><a href="#appendix-B-8" class="pilcrow">¶</a>
+</div>
+</section>
+</div>
+<div id="document-history">
+<section id="appendix-C">
+      <h2 id="name-document-history">
+<a href="#name-document-history" class="section-name selfRef">Document History</a>
+      </h2>
+<p id="appendix-C-1">[[ To be removed from the final specification ]]<a href="#appendix-C-1" class="pilcrow">¶</a></p>
+<p id="appendix-C-2">-00<a href="#appendix-C-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="appendix-C-3.1">
+          <p id="appendix-C-3.1.1">Initial version: the approval ceremony layered on a Mission base,
+with the Approver and Subject distinct, the authentication floor and
+requested strength, authority sources, presentation, and the recorded
+approval.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+</section>
+</div>
+<div id="authors-addresses">
+<section id="appendix-D">
+      <h2 id="name-authors-address">
+<a href="#name-authors-address" class="section-name selfRef">Author's Address</a>
+      </h2>
+<address class="vcard">
+        <div dir="auto" class="left"><span class="fn nameRole">Karl McGuinness</span></div>
+<div dir="auto" class="left"><span class="org">Independent</span></div>
+<div class="email">
+<span>Email:</span>
+<a href="mailto:public@karlmcguinness.com" class="email">public@karlmcguinness.com</a>
+</div>
+</address>
+</section>
+</div>
+<script>const toc = document.getElementById("toc");
+toc.querySelector("h2").addEventListener("click", e => {
+  toc.classList.toggle("active");
+});
+toc.querySelector("nav").addEventListener("click", e => {
+  toc.classList.remove("active");
+});
+</script>
+</body>
+</html>

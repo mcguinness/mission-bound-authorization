@@ -4836,11 +4836,22 @@ Table of Contents
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission.html>.
 
+   [I-D.draft-mcguinness-oauth-mission-anchors]
+              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-anchors.html>.
+
    [I-D.draft-mcguinness-oauth-mission-approval]
               McGuinness, K., "Mission Deferred Approval for OAuth 2.0",
               2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission-
               approval.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-approval-ceremony]
+              McGuinness, K., "OAuth 2.0 Mission Approval Ceremony",
+              2026, <https://mcguinness.github.io/mission-bound-
+              authorization/draft-mcguinness-oauth-mission-approval-
+              ceremony.html>.
 
    [I-D.draft-mcguinness-oauth-mission-approved-set-verification]
               McGuinness, K., "Mission Approved-Set Verification for
@@ -4854,11 +4865,27 @@ Table of Contents
               authorization/draft-mcguinness-oauth-mission-
               attenuation.html>.
 
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-binding-profile]
+              McGuinness, K., "Mission-Bound Authorization Binding
+              Profile", 2026, <https://mcguinness.github.io/mission-
+              bound-authorization/draft-mcguinness-oauth-mission-
+              binding-profile.html>.
+
    [I-D.draft-mcguinness-oauth-mission-child-delegation]
               McGuinness, K., "Mission Child Delegation for OAuth 2.0",
               2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission-child-
               delegation.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-commitments]
+              McGuinness, K., "OAuth 2.0 Mission Commitments", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-commitments.html>.
 
    [I-D.draft-mcguinness-oauth-mission-consent-evidence]
               McGuinness, K., "Mission Consent Evidence for OAuth 2.0",
@@ -4883,6 +4910,11 @@ Table of Contents
               authorization/draft-mcguinness-oauth-mission-cross-
               domain.html>.
 
+   [I-D.draft-mcguinness-oauth-mission-derivation]
+              McGuinness, K., "OAuth 2.0 Mission Derivation", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-derivation.html>.
+
    [I-D.draft-mcguinness-oauth-mission-derivation-limits]
               McGuinness, K., "Mission Derivation Limits for OAuth 2.0",
               2026, <https://mcguinness.github.io/mission-bound-
@@ -4905,6 +4937,11 @@ Table of Contents
               McGuinness, K., "Mission Expansion for OAuth 2.0", 2026,
               <https://mcguinness.github.io/mission-bound-authorization/
               draft-mcguinness-oauth-mission-expansion.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-intent]
+              McGuinness, K., "OAuth 2.0 Mission Intent", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-intent.html>.
 
    [I-D.draft-mcguinness-oauth-mission-issuance-grant]
               McGuinness, K., "Mission Issuance Grant for OAuth 2.0",
@@ -6064,6 +6101,13 @@ Appendix I.  Mission Document Map
    profile that stabilizes crosses the boundary by reclassification, not
    by a stable document absorbing a dependency.
 
+   For an OAuth deployment needing only a work identity, bounded
+   authority, enforcement and withdrawal, start with
+   [I-D.draft-mcguinness-oauth-mission-base].  Other specifications can
+   supply their own descriptions, decisions and entry types.  The
+   Binding Profile composes the family's choices.  An implementation of
+   the base alone cannot claim the family's Baseline Issuance level.
+
    Within Lifecycle, Status is the OAuth lifecycle suite's root
    document, with Signals (the push channel) and Management (the
    operator plane) as its satellites; AAuth keeps its native lifecycle,
@@ -6132,62 +6176,83 @@ Appendix I.  Mission Document Map
 
    *Approval time:*
 
-   +====================================+=============================+
-   | Document                           | Role                        |
-   +====================================+=============================+
-   | mission-shaping                    | Client-side shaping of a    |
-   |                                    | user request or upstream    |
-   |                                    | trigger into a candidate    |
-   |                                    | Mission Intent, as          |
-   |                                    | untrusted proposal.         |
-   +------------------------------------+-----------------------------+
-   | oauth-mission-submission-evidence  | The Intent Submission       |
-   |                                    | Evidence framework: entry   |
-   |                                    | convention, binding, and    |
-   |                                    | verification bounds;        |
-   |                                    | defines no types.           |
-   +------------------------------------+-----------------------------+
-   | oauth-mission-request-provenance   | Optional evidence type: a   |
-   |                                    | trusted intake's signed     |
-   |                                    | record of who originated    |
-   |                                    | the request behind an       |
-   |                                    | Intent, with a secret-keyed |
-   |                                    | request digest.             |
-   +------------------------------------+-----------------------------+
-   | oauth-mission-consent-evidence     | The consent_rendering_hash  |
-   |                                    | anchor and signed evidence  |
-   |                                    | of what the Approver was    |
-   |                                    | shown.                      |
-   +------------------------------------+-----------------------------+
-   | oauth-mission-approval             | Asynchronous approval over  |
-   |                                    | the deferred substrate.     |
-   +------------------------------------+-----------------------------+
-   | oauth-mission-device-authorization | Experimental: Mission       |
-   |                                    | Intent carriage on the RFC  |
-   |                                    | 8628 device grant, approved |
-   |                                    | on a second device, for a   |
-   |                                    | client with no redirect.    |
-   +------------------------------------+-----------------------------+
-   | mission-approval-governance        | The Approval Governance     |
-   |                                    | Record: authenticated       |
-   |                                    | assertions behind an        |
-   |                                    | approval, committed         |
-   |                                    | atomically with activation; |
-   |                                    | and the governed_policy     |
-   |                                    | basis it backs.             |
-   +------------------------------------+-----------------------------+
-   | oauth-mission-approval-revision    | Experimental: in-review     |
-   |                                    | narrowing revision of a     |
-   |                                    | deferred proposal.          |
-   +------------------------------------+-----------------------------+
-   | oauth-mission-template             | Experimental: one consent   |
-   |                                    | to a template's ceiling;    |
-   |                                    | each dispatch is an         |
-   |                                    | ordinary, policy-           |
-   |                                    | instantiated Mission.       |
-   +------------------------------------+-----------------------------+
+   +=============+======================================================+
+   |Document     |Role                                                  |
+   +=============+======================================================+
+   |oauth-       |One issuer-qualified approval with bounded            |
+   |mission-base |credentials, resource enforcement and independent     |
+   |             |withdrawal.  [I-D.draft-mcguinness-oauth-mission-base]|
+   +-------------+------------------------------------------------------+
+   |oauth-       |An optional work description with exact target and    |
+   |mission-     |lifetime ceilings and client confirmation.            |
+   |intent       |[I-D.draft-mcguinness-oauth-mission-intent]           |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Typed, issuer-bound commitments to JSON values.       |
+   |mission-     |[I-D.draft-mcguinness-oauth-mission-anchors]          |
+   |anchors      |                                                      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Accountable approval, presentation, authentication and|
+   |mission-     |standing activation.                                  |
+   |approval-    |[I-D.draft-mcguinness-oauth-mission-approval-ceremony]|
+   |ceremony     |                                                      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Approval event identity and commitments to approved   |
+   |mission-     |entries and the whole authority.                      |
+   |commitments  |[I-D.draft-mcguinness-oauth-mission-commitments]      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Submitted proposals and candidate authority from      |
+   |mission-     |verified inputs.                                      |
+   |derivation   |[I-D.draft-mcguinness-oauth-mission-derivation]       |
+   +-------------+------------------------------------------------------+
+   |oauth-       |The family composition of the base, Intent, Approval  |
+   |mission-     |Ceremony and Commitments.                             |
+   |binding-     |[I-D.draft-mcguinness-oauth-mission-binding-profile]  |
+   |profile      |                                                      |
+   +-------------+------------------------------------------------------+
+   |mission-     |Client-side shaping of a user request or upstream     |
+   |shaping      |trigger into a candidate Mission Intent, as untrusted |
+   |             |proposal.                                             |
+   +-------------+------------------------------------------------------+
+   |oauth-       |The Intent Submission Evidence framework: entry       |
+   |mission-     |convention, binding, and verification bounds; defines |
+   |submission-  |no types.                                             |
+   |evidence     |                                                      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Optional evidence type: a trusted intake's signed     |
+   |mission-     |record of who originated the request behind an Intent,|
+   |request-     |with a secret-keyed request digest.                   |
+   |provenance   |                                                      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |The consent_rendering_hash anchor and signed evidence |
+   |mission-     |of what the Approver was shown.                       |
+   |consent-     |                                                      |
+   |evidence     |                                                      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Asynchronous approval over the deferred substrate.    |
+   |mission-     |                                                      |
+   |approval     |                                                      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Experimental: Mission Intent carriage on the RFC 8628 |
+   |mission-     |device grant, approved on a second device, for a      |
+   |device-      |client with no redirect.                              |
+   |authorization|                                                      |
+   +-------------+------------------------------------------------------+
+   |mission-     |The Approval Governance Record: authenticated         |
+   |approval-    |assertions behind an approval, committed atomically   |
+   |governance   |with activation; and the governed_policy basis it     |
+   |             |backs.                                                |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Experimental: in-review narrowing revision of a       |
+   |mission-     |deferred proposal.                                    |
+   |approval-    |                                                      |
+   |revision     |                                                      |
+   +-------------+------------------------------------------------------+
+   |oauth-       |Experimental: one consent to a template's ceiling;    |
+   |mission-     |each dispatch is an ordinary, policy-instantiated     |
+   |template     |Mission.                                              |
+   +-------------+------------------------------------------------------+
 
-                                 Table 22
+                                  Table 22
 
    *Lifecycle:*
 
@@ -6429,6 +6494,9 @@ Appendix I.  Mission Document Map
 Appendix J.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  Map the independently usable OAuth base and its six layers and
+      profile documents (#2094).  No substrate requirement changes.
 
    *  Runtime-Enforced names its normative dependencies outside the
       family: two AuthZEN working-group drafts, and, with the OAuth

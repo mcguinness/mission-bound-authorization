@@ -1553,7 +1553,7 @@ Evidence (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref"
 otherwise. A string. The commitment to the normalized verified
 provenance the Mission records as <code>submission_evidence</code>: the
 issuance profile's anchor envelope with <code>typ</code>
-            <code>mission-submission-provenance</code> and <code>value</code> the
+            <code>mission-submission-evidence-v1</code> and <code>value</code> the
 <code>submission_evidence</code> array, canonicalized with JCS <span>[<a href="#RFC8785" class="cite xref">RFC8785</a>]</span>,
 hashed with SHA-256, and encoded like <code>consent_rendering_hash</code>
 (<a href="#consent-rendering-hash" class="auto internal xref">Section 5</a>). Raw evidence artifacts stay out of
@@ -3795,12 +3795,16 @@ encoding difference to resolve before interoperating.<a href="#appendix-B-9" cla
 <p id="appendix-C-1">[[ To be removed from the final specification ]]<a href="#appendix-C-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-C-2.1">
-          <p id="appendix-C-2.1.1">Editorial: the rung-check pointer in Rendering-Assurance Rungs Above
-the Floor cites steps 7 and 9 of Integrity and Verification. No
-requirement changes (#1957).<a href="#appendix-C-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-2.1.1">Changes requirements (#2094). Use the shared evidence-array anchor. Recompute
+affected disclosures before signing.<a href="#appendix-C-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-2.2">
-          <p id="appendix-C-2.2.1">Every decision's signed <code>mission</code> descriptor carries
+          <p id="appendix-C-2.2.1">Editorial: the rung-check pointer in Rendering-Assurance Rungs Above
+the Floor cites steps 7 and 9 of Integrity and Verification. No
+requirement changes (#1957).<a href="#appendix-C-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-C-2.3">
+          <p id="appendix-C-2.3.1">Every decision's signed <code>mission</code> descriptor carries
 <code>consent_rendering_hash</code>: the approved branch lists it without a
 condition, and a declined or narrowed descriptor carries the hash of
 the disclosure the decision was made on, still with no <code>id</code> or
@@ -3808,54 +3812,54 @@ the disclosure the decision was made on, still with no <code>id</code> or
 member on each branch and compares a reconstructed disclosure with it.
 A disclosure reference's paired hash is required to equal the
 descriptor's, and a verifier treats unequal values as an integrity
-failure without retrieving the disclosure (#1956).<a href="#appendix-C-2.2.1" class="pilcrow">¶</a></p>
+failure without retrieving the disclosure (#1956).<a href="#appendix-C-2.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-C-2.3">
-          <p id="appendix-C-2.3.1">Material Notice Requirements makes the high-risk notices and their
+        <li class="normal" id="appendix-C-2.4">
+          <p id="appendix-C-2.4.1">Material Notice Requirements makes the high-risk notices and their
 acknowledgments mandatory: each high-risk condition present gets its
 notice and an acknowledgment action, and <code>approved</code> waits for every
 high-risk acknowledgment, while other acknowledgments stay a <span class="bcp14">SHOULD</span>
 and a declined or narrowed decision is never blocked. The
 <code>approver_actions</code> member and the conformance floor reference it
-(#1945).<a href="#appendix-C-2.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-C-2.4">
-          <p id="appendix-C-2.4.1">Consent Disclosure states that re-verifying the submission's evidence
-renews the disclosure, since <code>submission_provenance_hash</code> commits
-each element's <code>verified_at</code> (#1927).<a href="#appendix-C-2.4.1" class="pilcrow">¶</a></p>
+(#1945).<a href="#appendix-C-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-2.5">
-          <p id="appendix-C-2.5.1">Editorial (#1176): examples of the canonical Mission follow one
-dated history; an example line too long for the page is folded per
-RFC 8792. No requirement changes.<a href="#appendix-C-2.5.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-2.5.1">Consent Disclosure states that re-verifying the submission's evidence
+renews the disclosure, since <code>submission_provenance_hash</code> commits
+each element's <code>verified_at</code> (#1927).<a href="#appendix-C-2.5.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-2.6">
-          <p id="appendix-C-2.6.1">The Consent Evidence <code>approver</code> correlates with the Mission record's
-<code>approval_basis.consent_principal</code> (#705).<a href="#appendix-C-2.6.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-2.6.1">Editorial (#1176): examples of the canonical Mission follow one
+dated history; an example line too long for the page is folded per
+RFC 8792. No requirement changes.<a href="#appendix-C-2.6.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-2.7">
-          <p id="appendix-C-2.7.1">Binding to Mission Approval and the conformance floor apply at each
-human approval: a Mission instance activated by policy under a
-standing consent has no disclosure of its own (#1078).<a href="#appendix-C-2.7.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-2.7.1">The Consent Evidence <code>approver</code> correlates with the Mission record's
+<code>approval_basis.consent_principal</code> (#705).<a href="#appendix-C-2.7.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-2.8">
-          <p id="appendix-C-2.8.1">Defined and registered the <code>mission_shaping_evidence_hash</code> request
-parameter, which carries a client-supplied <code>shaping_evidence_hash</code>
-in the pushed authorization request into the Consent Disclosure
-object, as a commitment that is never provenance or authority.<a href="#appendix-C-2.8.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-2.8.1">Binding to Mission Approval and the conformance floor apply at each
+human approval: a Mission instance activated by policy under a
+standing consent has no disclosure of its own (#1078).<a href="#appendix-C-2.8.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-2.9">
-          <p id="appendix-C-2.9.1">Removed the uncited Mission Deferred Approval reference; the
-Approval Governance Record is the cited home of approval-governance
-facts.<a href="#appendix-C-2.9.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-2.9.1">Defined and registered the <code>mission_shaping_evidence_hash</code> request
+parameter, which carries a client-supplied <code>shaping_evidence_hash</code>
+in the pushed authorization request into the Consent Disclosure
+object, as a commitment that is never provenance or authority.<a href="#appendix-C-2.9.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-2.10">
-          <p id="appendix-C-2.10.1">Layered Rendering adds non-normative practices for a large or varied
+          <p id="appendix-C-2.10.1">Removed the uncited Mission Deferred Approval reference; the
+Approval Governance Record is the cited home of approval-governance
+facts.<a href="#appendix-C-2.10.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-C-2.11">
+          <p id="appendix-C-2.11.1">Layered Rendering adds non-normative practices for a large or varied
 Authority Set, grouping and splitting, from the OAuth binding's
 Approval Comprehension, the split practice citing the architecture
 document's Mission Granularity; the evidence model cites the binding's
 rule that a committed approval surface covers the provenance facts.
-No requirement changes (#1892).<a href="#appendix-C-2.10.1" class="pilcrow">¶</a></p>
+No requirement changes (#1892).<a href="#appendix-C-2.11.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

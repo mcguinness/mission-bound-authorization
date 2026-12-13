@@ -1,0 +1,368 @@
+
+
+
+
+Web Authorization Protocol                                 K. McGuinness
+Internet-Draft                                               Independent
+Intended status: Standards Track                        13 December 2026
+Expires: 16 June 2027
+
+
+                       OAuth 2.0 Mission Anchors
+             draft-mcguinness-oauth-mission-anchors-latest
+
+Abstract
+
+   This document defines one construction for an anchor: a digest of a
+   JSON value, separated by object type and bound to an issuer, so that
+   specifications that commit facts of an OAuth 2.0 Mission produce the
+   same bytes for the same inputs.
+
+About This Document
+
+   This note is to be removed before publishing as an RFC.
+
+   The latest revision of this draft can be found at
+   https://mcguinness.github.io/mission-bound-authorization/draft-
+   mcguinness-oauth-mission-anchors.html.  Status information for this
+   document may be found at https://datatracker.ietf.org/doc/draft-
+   mcguinness-oauth-mission-anchors/.
+
+   Source for this draft and an issue tracker can be found at
+   https://github.com/mcguinness/mission-bound-authorization.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 16 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+     1.1.  Conventions and Terminology
+   2.  Anchors
+     2.1.  Canonicalization
+     2.2.  Input and Algorithm
+     2.3.  The mission- Namespace
+   3.  Security Considerations
+   4.  Privacy Considerations
+   5.  IANA Considerations
+   6.  References
+     6.1.  Normative References
+     6.2.  Informative References
+   Document History
+   Author's Address
+
+1.  Introduction
+
+   Specifications layered on OAuth 2.0 Mission
+   [I-D.draft-mcguinness-oauth-mission-base] commit facts of a Mission
+   by digest, such as the description of the work or the approved
+   authority.  This document defines the construction they share, so
+   that each computes the same anchor for the same inputs and none
+   depends on another or on the base.  It defines no Mission behavior: a
+   specification that uses it states what it commits, under which typ,
+   and where the anchor is carried.  The construction produces the same
+   bytes as the commitment construction of Mission-Bound Authorization
+   for OAuth 2.0 [I-D.draft-mcguinness-oauth-mission].
+
+1.1.  Conventions and Terminology
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in
+   BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+2.  Anchors
+
+   A party implements this construction when a specification it
+   implements uses it.
+
+   An anchor over a JSON value is computed as follows:
+
+   1.  Construct the envelope, where typ names the kind of object
+       committed, iss is the issuer identifier of the party that makes
+       the commitment, unless the specification using the construction
+       names another, such as the issuer an object's own format defines,
+       and value is the object:
+
+      { "typ": "<object type>", "iss": "<issuer>", "value": <object> }
+
+   2.  Canonicalize the envelope with JCS [RFC8785].
+
+   3.  Compute SHA-256 [RFC6234] over the canonical bytes.
+
+   4.  Encode the result as sha-256: followed by the base64url encoding
+       of the digest, without padding ([RFC4648]).
+
+   The typ value separates object types, so a digest of one kind of
+   object cannot stand for another.  The iss binding keeps a committed
+   object from being transplanted from one authorization server to
+   another.  A specification that commits an object defines its typ
+   value, which MUST be a collision-resistant name, for example a short
+   name prefixed within a namespace the defining specification controls,
+   following the Collision-Resistant Name guidance of Section 2 of
+   [RFC7519].  Values with the mission- prefix form a namespace that
+   this document lists (Section 2.3); there is no IANA registry of typ
+   values.
+
+2.1.  Canonicalization
+
+   JCS alone leaves gaps that two implementations could fill
+   differently.  These rules close them, for computing an anchor and for
+   comparing committed values:
+
+   *  The committed value is exactly the object the authorization server
+      recorded, so an auditor reproduces the anchor from the record
+      alone.
+
+   *  JCS does not reorder arrays, and no sorting is defined, so array
+      order is significant.  The authorization server presents each
+      committed array in its recorded order wherever it emits it.
+
+   *  URI values are committed and compared byte for byte, with no
+      normalization, unless a type defines a normalization for a
+      comparison of its own; anchor computation is always byte-exact
+      over the recorded values.
+
+2.2.  Input and Algorithm
+
+   Every committed value and its envelope are I-JSON [RFC7493] data, as
+   Section 3.1 of [RFC8785] requires.  The party computing or verifying
+   an anchor MUST reject input that is not I-JSON rather than adapt it,
+   and MUST parse received JSON with a parser that rejects duplicate
+   member names.  The anchor is over the parsed data, not the source
+   text, so a value that needs exact decimal or large-integer semantics
+   is carried as a string.
+
+   sha-256 is mandatory to implement for a party that computes anchors,
+   and is the only algorithm defined.  A new algorithm enters only
+   through a new prefix that a specification using this construction
+   defines, named from the Named Information Hash Algorithm Registry
+   [RFC6920], and there is no negotiation.  A verifier MUST reject an
+   anchor whose prefix it does not recognize, so a later algorithm
+   cannot be used to downgrade.  A specification that introduces a new
+   prefix defines where a parallel anchor is carried, how the old and
+   new values are shown to commit to the same object, producer and
+   verifier behavior while both are in use, and the transition; it never
+   changes an anchor already made, including an implied value.
+
+2.3.  The mission- Namespace
+
+   This document lists every value with the mission- prefix.  Each entry
+   gives the exact value, the specification that defines it, and the
+   object it commits.  A listed value never changes and is never reused
+   for another object, so anchors and test vectors computed under it
+   stay valid.  OAuth 2.0 Mission Intent and OAuth 2.0 Mission
+   Commitments use mission-intent, mission-authority-set, and mission-
+   authority-entry for the same objects as the specification that
+   defines them.
+
+   +===============+======================+============================+
+   | Value         | Defined by           | Committed object           |
+   +===============+======================+============================+
+   | mission-      | draft-mcguinness-    | an activation policy       |
+   | activation-   | mission-approval-    | snapshot: its media type   |
+   | policy        | governance           | and exact bytes            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the approval context       |
+   | approval-     | mission-approval-    | manifest                   |
+   | context-v1    | governance           |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | an approval policy         |
+   | approval-     | mission-approval-    | snapshot: its media type   |
+   | policy        | governance           | and exact bytes            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | an authority ceiling and   |
+   | authority-    | oauth-mission-       | its drawdown policy        |
+   | ceiling       | progressive          |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | one entry of the approved  |
+   | authority-    | oauth-mission-       | authority, as recorded     |
+   | entry         | commitments          |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the approved authority, as |
+   | authority-    | oauth-mission-       | recorded                   |
+   | set           | commitments          |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the consent disclosure     |
+   | consent-      | oauth-mission-       | object                     |
+   | disclosure    | consent-evidence     |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | a creation operation       |
+   | creation-     | oauth-mission-       | fingerprint                |
+   | fingerprint   | expansion            |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | an ordered chain of        |
+   | delegation-   | oauth-mission-cross- | compact JWS delegation     |
+   | chain         | org-delegation       | tokens                     |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the authorization_details  |
+   | derivation-   | mission-audit        | of an issued token         |
+   | entries       |                      |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the approved Mission       |
+   | intent        | oauth-mission-intent | Intent                     |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | one submission evidence    |
+   | intent-       | oauth-mission        | entry, as presented        |
+   | evidence      |                      |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | a materialized policy view |
+   | policy-view   | mission-runtime      | manifest                   |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the submitted              |
+   | proposed-     | oauth-mission-       | authorization_details, as  |
+   | authority     | derivation           | recorded                   |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | a shaping evidence object  |
+   | shaping-      | mission-shaping      |                            |
+   | evidence      |                      |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the context object of that |
+   | substrate-    | mission-substrate    | document's illustrative    |
+   | context       |                      | worked example             |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | the recorded               |
+   | submission-   | mission-approval-    | submission_evidence array  |
+   | evidence-v1   | governance           |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | a Mission Template         |
+   | template      | oauth-mission-       |                            |
+   |               | template             |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | a step's unwind plan       |
+   | unwind-plan   | mission-             |                            |
+   |               | orchestration        |                            |
+   +---------------+----------------------+----------------------------+
+   | mission-      | draft-mcguinness-    | a work product's           |
+   | work-         | oauth-mission-work-  | provenance object          |
+   | product-      | products             |                            |
+   | provenance    |                      |                            |
+   +---------------+----------------------+----------------------------+
+
+                  Table 1: Values with the mission- prefix
+
+   The change controller of this document, its author until a working
+   group adopts it, maintains this list.  A specification adds a value
+   by asking in the public issue tracker of this document's repository,
+   giving the value, its defining specification, and the committed
+   object, and the next revision of this document lists it.  A
+   specification that does not use this list names its typ values in a
+   namespace it controls (Section 2).
+
+3.  Security Considerations
+
+   The typ value separates object types, so a digest of one kind of
+   object cannot stand for another, and the iss value keeps a committed
+   object from being transplanted from one issuer to another
+   (Section 2).  An anchor commits bytes, not meaning: a party relies on
+   an anchor only for an object whose canonical form it reproduces, and
+   treats an anchor with a prefix it does not recognize as unverifiable
+   (Section 2.2).
+
+4.  Privacy Considerations
+
+   An anchor over an object with little entropy, such as a short
+   description of a task, can be reversed by guessing the object and
+   recomputing the anchor.  A specification that commits such an object
+   states who may see the anchor.
+
+5.  IANA Considerations
+
+   This document has no IANA actions.
+
+6.  References
+
+6.1.  Normative References
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/rfc/rfc2119>.
+
+   [RFC4648]  Josefsson, S., "The Base16, Base32, and Base64 Data
+              Encodings", RFC 4648, DOI 10.17487/RFC4648, October 2006,
+              <https://www.rfc-editor.org/rfc/rfc4648>.
+
+   [RFC6234]  Eastlake 3rd, D. and T. Hansen, "US Secure Hash Algorithms
+              (SHA and SHA-based HMAC and HKDF)", RFC 6234,
+              DOI 10.17487/RFC6234, May 2011,
+              <https://www.rfc-editor.org/rfc/rfc6234>.
+
+   [RFC6920]  Farrell, S., Kutscher, D., Dannewitz, C., Ohlman, B.,
+              Keranen, A., and P. Hallam-Baker, "Naming Things with
+              Hashes", RFC 6920, DOI 10.17487/RFC6920, April 2013,
+              <https://www.rfc-editor.org/rfc/rfc6920>.
+
+   [RFC7493]  Bray, T., Ed., "The I-JSON Message Format", RFC 7493,
+              DOI 10.17487/RFC7493, March 2015,
+              <https://www.rfc-editor.org/rfc/rfc7493>.
+
+   [RFC7519]  Jones, M., Bradley, J., and N. Sakimura, "JSON Web Token
+              (JWT)", RFC 7519, DOI 10.17487/RFC7519, May 2015,
+              <https://www.rfc-editor.org/rfc/rfc7519>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
+
+   [RFC8785]  Rundgren, A., Jordan, B., and S. Erdtman, "JSON
+              Canonicalization Scheme (JCS)", RFC 8785,
+              DOI 10.17487/RFC8785, June 2020,
+              <https://www.rfc-editor.org/rfc/rfc8785>.
+
+6.2.  Informative References
+
+   [I-D.draft-mcguinness-oauth-mission]
+              McGuinness, K., "Mission-Bound Authorization for OAuth
+              2.0", 2026, <https://datatracker.ietf.org/doc/draft-
+              mcguinness-oauth-mission/>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
+
+Document History
+
+   [[ To be removed from the final specification ]]
+
+   -00
+
+   *  Initial version: the anchor construction, separated from OAuth 2.0
+      Mission so that the base defines no construction it does not use,
+      and the list of values with the mission- prefix.
+
+Author's Address
+
+   Karl McGuinness
+   Independent
+   Email: public@karlmcguinness.com

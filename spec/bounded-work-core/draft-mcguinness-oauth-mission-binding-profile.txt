@@ -1,0 +1,621 @@
+
+
+
+
+Web Authorization Protocol                                 K. McGuinness
+Internet-Draft                                               Independent
+Intended status: Standards Track                        13 December 2026
+Expires: 16 June 2027
+
+
+              Mission-Bound Authorization Binding Profile
+         draft-mcguinness-oauth-mission-binding-profile-latest
+
+Abstract
+
+   OAuth 2.0 Mission defines a minimal Mission: one approval of
+   authorization details, identified, bounded, gated, and ended through
+   standard OAuth surfaces.  Independent layers add a description of the
+   work, an approval ceremony, and commitments, and each evolves on its
+   own.  This document composes the base and those layers into one
+   profile for clients that need all three layers.  Independent
+   specifications can cite the base directly.  It names the documents a
+   conforming party implements, fixes the choices they leave to a
+   profile, adds one metadata member with which a server shows that it
+   applies the profile, and maps each part of the composed contract to
+   the document that defines it.
+
+About This Document
+
+   This note is to be removed before publishing as an RFC.
+
+   The latest revision of this draft can be found at
+   https://mcguinness.github.io/mission-bound-authorization/draft-
+   mcguinness-oauth-mission-binding-profile.html.  Status information
+   for this document may be found at https://datatracker.ietf.org/doc/
+   draft-mcguinness-oauth-mission-binding-profile/.
+
+   Source for this draft and an issue tracker can be found at
+   https://github.com/mcguinness/mission-bound-authorization.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 16 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+     1.1.  Conventions and Terminology
+   2.  Composed Documents
+   3.  Profile Choices
+   4.  Conformance and Discovery
+   5.  Citation Map
+   6.  Parts Not Yet Composed
+   7.  Security Considerations
+   8.  Privacy Considerations
+   9.  IANA Considerations
+   10. References
+     10.1.  Normative References
+     10.2.  Informative References
+   Document History
+   Author's Address
+
+1.  Introduction
+
+   OAuth 2.0 Mission [I-D.draft-mcguinness-oauth-mission-base] is the
+   smallest Mission: the substrate for approved bounded work
+   [I-D.draft-liu-mcguinness-oauth-bounded-work] that others build on.
+   Layers extend it without changing it: OAuth 2.0 Mission Intent
+   [I-D.draft-mcguinness-oauth-mission-intent] records what the work is,
+   OAuth 2.0 Mission Approval Ceremony
+   [I-D.draft-mcguinness-oauth-mission-approval-ceremony] governs who
+   approves and how, and OAuth 2.0 Mission Commitments
+   [I-D.draft-mcguinness-oauth-mission-commitments] makes the approval
+   verifiable and citable.  A different description of the work, or a
+   different approval model, can replace a layer without touching the
+   base.
+
+   A specification that needs all of this, such as one that relies on
+   the approved task, the accountable approver, and the authority
+   commitment together, needs one stable target rather than a list of
+   documents that evolve separately.  This document is that target.  It:
+
+   *  names the documents a conforming party implements (Section 2);
+
+   *  fixes the choices those documents leave to a profile (Section 3);
+
+   *  defines one metadata member with which a server shows that it
+      applies the profile to every Mission (Section 4); and
+
+   *  maps each part of the composed contract to the document and
+      section that defines it, for specifications that cite it
+      (Section 5).
+
+   The composition is named after Mission-Bound Authorization for OAuth
+   2.0 [I-D.draft-mcguinness-oauth-mission], whose contract it re-
+   expresses as a base and layers.  The parts of that contract that no
+   layer defines yet are listed in Section 6.
+
+1.1.  Conventions and Terminology
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in
+   BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+   This document uses the terms Mission, Mission Record, Approved
+   Authority, and Mission-bound token from
+   [I-D.draft-mcguinness-oauth-mission-base], and Mission request from
+   [I-D.draft-mcguinness-oauth-mission-intent].
+
+   Composed document:  A document this profile requires a conforming
+      party to implement, or, for one the table marks optional, permits
+      it to (Section 2).
+
+2.  Composed Documents
+
+   A conforming authorization server implements all of these, except a
+   document the table marks optional:
+
+   +======================================================+===============+
+   |Document                                              |Role           |
+   +======================================================+===============+
+   |OAuth 2.0 Mission                                     |Base: the      |
+   |[I-D.draft-mcguinness-oauth-mission-base]             |Mission, its   |
+   |                                                      |record,        |
+   |                                                      |issuance by    |
+   |                                                      |code, refresh  |
+   |                                                      |and Token      |
+   |                                                      |Exchange, the  |
+   |                                                      |subset rule,   |
+   |                                                      |gating,        |
+   |                                                      |lifecycle, the |
+   |                                                      |Mission Record |
+   |                                                      |endpoint, and  |
+   |                                                      |resource server|
+   |                                                      |enforcement    |
+   +------------------------------------------------------+---------------+
+   |OAuth 2.0 Mission Intent                              |Layer: the     |
+   |[I-D.draft-mcguinness-oauth-mission-intent]           |Mission Intent,|
+   |                                                      |its ceiling on |
+   |                                                      |resources,     |
+   |                                                      |lifetime and   |
+   |                                                      |audiences, and |
+   |                                                      |its            |
+   |                                                      |confirmation   |
+   +------------------------------------------------------+---------------+
+   |OAuth 2.0 Mission Approval Ceremony                   |Layer: the     |
+   |[I-D.draft-mcguinness-oauth-mission-approval-ceremony]|Approver and   |
+   |                                                      |Subject,       |
+   |                                                      |approval       |
+   |                                                      |authentication,|
+   |                                                      |authority      |
+   |                                                      |sources,       |
+   |                                                      |presentation,  |
+   |                                                      |and the        |
+   |                                                      |recorded       |
+   |                                                      |approval       |
+   +------------------------------------------------------+---------------+
+   |OAuth 2.0 Mission Commitments                         |Layer: the     |
+   |[I-D.draft-mcguinness-oauth-mission-commitments]      |authority      |
+   |                                                      |commitment, the|
+   |                                                      |entry          |
+   |                                                      |commitment, and|
+   |                                                      |the approval   |
+   |                                                      |event          |
+   |                                                      |identifier     |
+   +------------------------------------------------------+---------------+
+   |OAuth 2.0 Mission Derivation                          |Optional layer:|
+   |[I-D.draft-mcguinness-oauth-mission-derivation]       |proposals and  |
+   |                                                      |derived        |
+   |                                                      |candidates     |
+   |                                                      |(Section 3)    |
+   +------------------------------------------------------+---------------+
+
+                  Table 1: Documents this profile composes
+
+   Intent and Commitments compute their anchors with OAuth 2.0 Mission
+   Anchors [I-D.draft-mcguinness-oauth-mission-anchors], which a
+   conforming authorization server therefore also implements.
+
+   A conforming client and a conforming resource server implement the
+   roles each required document gives them.  The roles of an optional
+   document apply when they use that layer.
+
+3.  Profile Choices
+
+   Where a composed document leaves a choice, this profile fixes it:
+
+   *  *Every Mission is Intent-bound.* A Mission request under this
+      profile MUST carry mission_intent
+      ([I-D.draft-mcguinness-oauth-mission-intent]), and the
+      authorization server MUST refuse one that does not with
+      invalid_request.  Another creation path qualifies only if it
+      carries the Intent as [I-D.draft-mcguinness-oauth-mission-intent]
+      requires, supplies the requested lifetime and authority under
+      [I-D.draft-mcguinness-oauth-mission-base], and preserves this
+      profile's approval, commitments and first token response
+      confirmations.
+
+   *  *Configured mapping under the Intent.* Where the authorization
+      server implements OAuth 2.0 Mission Derivation and advertises
+      mission_derivation_supported, an Intent-bound Mission request can
+      omit authorization_details.  The trusted mapping is keyed only on
+      structured inputs, such as the Intent's target_resources, never on
+      its goal, task_bounds, or purpose; the Intent's resource ceiling
+      bounds the candidates, an entry outside it is omitted, its
+      lifetime ceiling bounds the Mission's expiry, and the
+      authorization server presents the remaining entries for approval.
+      If none remain, it refuses with access_denied.  An explicit
+      proposal remains the ceiling.  An entry in it outside the Intent's
+      resource ceiling causes invalid_request.
+
+   *  *A Mission-governed client cannot drop the Mission.* An
+      authorization server that registers a client as Mission-governed
+      MUST refuse, with invalid_request, an authorization request from
+      it that carries authorization_details without mission_intent or
+      without mission_expires_in, so the client cannot drop the Intent
+      or the Mission from a request that still carries
+      authorization_details.
+
+   *  *Every Mission records the approval and its commitments.* The
+      Mission Record carries the facts of Mission Intent (intent,
+      intent_hash), of Mission Approval Ceremony (approver, subject,
+      authority_source, approver_authentication), and of Mission
+      Commitments (authority_hash, approval_event_id).
+
+   *  *The presentation shows the Intent with the approval.* The
+      Intent's goal, task_bounds, and target_resources are among the
+      facts the Approval Ceremony presents, so a change to any of them
+      before the decision requires the Approver's consent to the changed
+      context.
+
+   *  *High-risk content in the Intent raises the approval floor.* For
+      this profile, high-risk authority, as the Approval Ceremony
+      defines it, also includes a Mission Intent whose content marks the
+      work as high-risk, such as a cumulative consumption bound that an
+      Intent member defined by a profile the authorization server
+      implements expresses.  The Approval Ceremony's approval-
+      authentication floor therefore applies when either the Approved
+      Authority or the Mission Intent carries high-risk authority.
+
+   *  *The token response confirms both.* The response that first issues
+      tokens under a Mission carries mission_intent_hash and
+      mission_subject, and a client confirms each as its document
+      states.
+
+   The client that receives the first token response verifies both
+   confirmations, including when a different party submitted the
+   request.  Such a creation path binds the request to the receiving
+   client and defines how that client obtains the expected Intent and
+   account through an authenticated channel.  A client that cannot
+   establish the required values MUST NOT attach or use the result.
+
+   A direct approval uses the ceremony for that instance.  A standing
+   activation applies the activation requirements of
+   [I-D.draft-mcguinness-oauth-mission-approval-ceremony].  The exact
+   Intent must fit the disclosed class.  The instance carries its own
+   approval event and commitments.  An uncovered template, device or
+   deferred path precludes the profile declaration even when the
+   authorization-code path conforms.  Each composed document's error
+   responses, security considerations, and privacy considerations apply
+   unchanged.
+
+4.  Conformance and Discovery
+
+   An authorization server that applies this profile to every Mission it
+   issues MUST advertise this metadata member [RFC8414], and MUST NOT
+   advertise it otherwise:
+
+   mission_binding_profile_supported:  A boolean. true declares that the
+      authorization server implements every required composed document
+      and applies this profile's choices (Section 3) to every Mission it
+      issues.  Absent means false.
+
+   It also advertises each composed document's own member:
+   mission_supported, mission_intent_supported,
+   mission_approval_ceremony_supported, and
+   mission_commitments_supported.  Those four show only that the
+   documents are implemented, not that their choices apply to every
+   Mission: a server can implement all four and still issue Missions
+   without an Intent.  A client relies on this profile's promises only
+   at an authorization server that advertises
+   mission_binding_profile_supported, and still confirms each Mission
+   through mission_intent_hash and mission_subject (Section 3).  Those
+   confirmations establish the client's own task and Subject, not the
+   authorization server's policy for other Missions, which the metadata
+   member declares.
+
+   A conforming authorization server offers one operation that reads,
+   and one that revokes, a Mission by its identifier: the base's Mission
+   Record endpoint.
+
+   A resource server declares Mission-governed operations with
+   mission_required in its protected resource metadata [RFC9728], as the
+   base defines.
+
+   Apart from mission_binding_profile_supported, this profile defines no
+   parameter, claim, or error code.
+
+5.  Citation Map
+
+   A specification that builds on Mission-Bound Authorization cites this
+   profile, or the composed document and section the map names.  The map
+   lists the parts of Mission-Bound Authorization for OAuth 2.0 that the
+   family's specifications cite most, with the number of named-section
+   citations each received.
+
+     +===============+==============================================+
+     | Contract part | Defined in                                   |
+     | (citations)   |                                              |
+     +===============+==============================================+
+     | Resource      | Base, "Resource Server Enforcement" and      |
+     | Server        | "Challenge Attributes", in part:             |
+     | Enforcement   | mission_denial defines only mission_required |
+     | (16)          | here, and Mission-Bound Authorization's      |
+     |               | values, insufficient_user_authentication,    |
+     |               | and the rule against inferring the approved  |
+     |               | agent from client_id are not composed        |
+     +---------------+----------------------------------------------+
+     | Integrity     | Anchors, "Anchors"; Commitments, "The        |
+     | Anchors (15)  | Authority Commitment"; Intent, "The Intent   |
+     |               | Anchor"                                      |
+     +---------------+----------------------------------------------+
+     | Mission       | Base, "Approval and Creation"; Approval      |
+     | Approval (13) | Ceremony.  Activation requires a verified    |
+     |               | earlier ceremony                             |
+     +---------------+----------------------------------------------+
+     | Mission       | Base, "Approval and Creation"; Intent, "The  |
+     | Authority     | Intent Ceiling"                              |
+     | (13)          |                                              |
+     +---------------+----------------------------------------------+
+     | Mission       | Base, "Lifecycle" and "The Mission Record",  |
+     | Termination   | in part: termination when the Subject is     |
+     | (13)          | deprovisioned is not composed                |
+     +---------------+----------------------------------------------+
+     | Principals    | Approval Ceremony, "Principals" and "The     |
+     | and Approval  | Recorded Approval", in part: the Ceremony    |
+     | Basis (12)    | records a lighter approver, and              |
+     |               | approval_basis with its consent_principal is |
+     |               | not composed                                 |
+     +---------------+----------------------------------------------+
+     | Subset Rule   | Base, "The Subset Rule"                      |
+     | (12)          |                                              |
+     +---------------+----------------------------------------------+
+     | Issuance      | Base, "Issuance Gating", where mission_error |
+     | Gating (12)   | reports only an ended Mission and            |
+     |               | mission_refusal a refusal while it           |
+     |               | continues.  The minimum checks for issuance  |
+     |               | paths a companion defines are not composed   |
+     +---------------+----------------------------------------------+
+     | Mission       | Base, "The Mission Record", with the facts   |
+     | Record (10)   | each layer records; member names match       |
+     |               | Mission-Bound Authorization for OAuth 2.0    |
+     |               | (authority_set, created_at), and optional    |
+     |               | Derivation defines policy_version            |
+     +---------------+----------------------------------------------+
+     | Submitting a  | Intent, "Requesting an Intent-Bound Mission" |
+     | Mission       | and "The Submission Envelope"; Intent also   |
+     | Intent (9)    | sets the conditions for direct submission on |
+     |               | other creation paths                         |
+     +---------------+----------------------------------------------+
+     | Revocation    | Base, "Lifecycle" and "Mission Record        |
+     | (8)           | Endpoint": revoking a refresh token ends the |
+     |               | Mission, and an authorized operator ends one |
+     |               | at the record endpoint                       |
+     +---------------+----------------------------------------------+
+     | Binding the   | Base, "Mission Grant Lineage", in part: one  |
+     | Mission to    | lineage per Mission, started only by the     |
+     | the Grant (8) | grant that creates it; further grant         |
+     |               | bindings and the consent-reuse rule are not  |
+     |               | composed                                     |
+     +---------------+----------------------------------------------+
+     | Caller        | Base, "Disclosure of Mission Facts"; each    |
+     | Authorization | layer's "Disclosure" for its own members     |
+     | and           |                                              |
+     | Minimization  |                                              |
+     | (8)           |                                              |
+     +---------------+----------------------------------------------+
+     | Mission State | Base, "Mission Record Endpoint" (GET);       |
+     | via Token     | introspection reports activity, not the      |
+     | Introspection | Mission's state                              |
+     | (7)           |                                              |
+     +---------------+----------------------------------------------+
+     | Intent        | Intent, "The Submission Envelope", in part:  |
+     | Submission    | the evidence element shape and the required- |
+     | Evidence (7)  | evidence hook are not composed               |
+     +---------------+----------------------------------------------+
+     | Mission-Bound | Base, "Mission-Bound Tokens"                 |
+     | Token         |                                              |
+     | Issuance (6)  |                                              |
+     +---------------+----------------------------------------------+
+     | Mission       | Base, "Lifecycle"                            |
+     | Lifecycle (6) |                                              |
+     +---------------+----------------------------------------------+
+     | Commitment    | Commitments, "Other Commitments"; Anchors,   |
+     | Mechanisms    | "Anchors"                                    |
+     | (5)           |                                              |
+     +---------------+----------------------------------------------+
+     | Authority     | Approval Ceremony, "Authority Sources"       |
+     | Sources (5)   |                                              |
+     +---------------+----------------------------------------------+
+     | Consent       | Not composed: its citers rely on the         |
+     | Binding (5)   | authority_hash trust analysis, which no      |
+     |               | composed document carries; Approval          |
+     |               | Ceremony, "Presenting the Approval" and      |
+     |               | "Changes Before the Decision" carry only the |
+     |               | presentation rules                           |
+     +---------------+----------------------------------------------+
+     | Mission Claim | Base, "The mission Claim", in part: the      |
+     | (3)           | claim carries id and issuer, and its         |
+     |               | expires_at member is not composed            |
+     +---------------+----------------------------------------------+
+     | Self-Exchange | Base, "Token Exchange"                       |
+     | Down-Scoping  |                                              |
+     | (3)           |                                              |
+     +---------------+----------------------------------------------+
+     | Extensibility | Base, "Extension Points"; Commitments,       |
+     | (2)           | "Other Commitments"                          |
+     +---------------+----------------------------------------------+
+
+        Table 2: Where each cited part of the contract is defined
+
+   Several of these parts are re-expressed rather than copied, and their
+   details differ from Mission-Bound Authorization for OAuth 2.0; a
+   citing specification checks the composed section it cites.  In
+   particular, a specification that relies on the original proposal
+   requires the optional Derivation layer and a request that supplied a
+   proposal.
+
+   Other cited parts map as follows.  Authorization Server Metadata and
+   Protected Resource Metadata are the base's "Authorization Server
+   Metadata" and "Resource Server Enforcement", with the members renamed
+   mission_supported and mission_required.  Authority Proposal is
+   composed through the optional OAuth 2.0 Mission Derivation.
+   Delegation Constraints, Claim Reservation, and Error and Challenge
+   Mapping are not composed (Section 6).
+
+   The composed documents are the one home of the Mission wire contract:
+   the Mission request (mission_expires_in, with mission_intent under
+   this profile), the token response members, the mission claim, the
+   refusal signals (mission_error only for an ended Mission, and
+   mission_refusal with the error for the issuance path while it
+   continues), discovery (mission_supported, mission_required, and this
+   profile's mission_binding_profile_supported), and the registries.
+   They keep the names of Mission-Bound Authorization for OAuth 2.0
+   wherever the meaning survives.  That document keeps only the
+   capabilities this profile leaves there (Section 6) and cites the
+   composed documents for the rest.  A specification that moves its
+   citation here checks each composed section it cites.
+
+6.  Parts Not Yet Composed
+
+   No layer defines these parts of Mission-Bound Authorization for OAuth
+   2.0 yet, so this profile does not include them.  A specification that
+   needs one cites that document for it until a layer defines it:
+
+   *  *Standing consent management*: template issuance, policy
+      distribution and the wire representation of approval_basis.
+
+   *  *Declared transformation capabilities.* The authority proposal,
+      proposal_hash, and configured-mapping derivation are composed
+      through the optional OAuth 2.0 Mission Derivation (Section 3).
+
+   *  *Delegation*: designation, delegated exchange, instance context,
+      and delegation constraints.
+
+   *  *Cross-domain*: claim reservation, issuer-only members, and
+      introspected consumption.
+
+   *  *Scope projection.*
+
+   *  *Further termination reasons*, such as supersession, which a layer
+      registers in the base's termination reasons registry.
+
+   *  *Error and challenge mapping* as one table, and conformance roles.
+
+   *  *Guarantees no composed document carries*: termination when the
+      Subject is deprovisioned; the consent-reuse rule; the
+      mission_denial values insufficient_authority and
+      constraint_unrecognized, and insufficient_user_authentication; the
+      claim's expires_at; mission.state in an inactive introspection
+      response; the Mission Intent Members registry; the evidence
+      element shape and the required-evidence hook.  Specific back-
+      channel transports are defined by their creation paths.
+
+   When a layer for one of these exists, a revision of this profile can
+   compose it.
+
+7.  Security Considerations
+
+   This profile composes documents without relaxing any of them, so each
+   document's security considerations apply.  Requiring all four
+   documents together means every Mission carries a recorded description
+   of the work, which its client confirms, an authenticated and recorded
+   approval, and verifiable commitments; a deployment that implements
+   only some of them does not conform and gets only the guarantees of
+   the documents it implements.
+
+8.  Privacy Considerations
+
+   Each composed document's privacy considerations apply.  Composing
+   them records the Intent, the Approver, the Subject, and the
+   commitments for every Mission, so every record holds personal data
+   and every disclosure rule of the composed documents applies to it.
+
+9.  IANA Considerations
+
+   This document requests registration of
+   mission_binding_profile_supported in the "OAuth Authorization Server
+   Metadata" registry, Reference Section 4.
+
+10.  References
+
+10.1.  Normative References
+
+   [I-D.draft-mcguinness-oauth-mission-anchors]
+              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-anchors.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-approval-ceremony]
+              McGuinness, K., "OAuth 2.0 Mission Approval Ceremony",
+              2026, <https://mcguinness.github.io/mission-bound-
+              authorization/draft-mcguinness-oauth-mission-approval-
+              ceremony.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-commitments]
+              McGuinness, K., "OAuth 2.0 Mission Commitments", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-commitments.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-derivation]
+              McGuinness, K., "OAuth 2.0 Mission Derivation", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-derivation.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-intent]
+              McGuinness, K., "OAuth 2.0 Mission Intent", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-intent.html>.
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/rfc/rfc2119>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
+
+   [RFC8414]  Jones, M., Sakimura, N., and J. Bradley, "OAuth 2.0
+              Authorization Server Metadata", RFC 8414,
+              DOI 10.17487/RFC8414, June 2018,
+              <https://www.rfc-editor.org/rfc/rfc8414>.
+
+   [RFC9728]  Jones, M.B., Hunt, P., and A. Parecki, "OAuth 2.0
+              Protected Resource Metadata", RFC 9728,
+              DOI 10.17487/RFC9728, April 2025,
+              <https://www.rfc-editor.org/rfc/rfc9728>.
+
+10.2.  Informative References
+
+   [I-D.draft-liu-mcguinness-oauth-bounded-work]
+              Liu, D. and K. McGuinness, "OAuth 2.0 Bounded Work
+              Authorization", 2026,
+              <https://datatracker.ietf.org/doc/html/draft-liu-
+              mcguinness-oauth-bounded-work-00>.
+
+   [I-D.draft-mcguinness-oauth-mission]
+              McGuinness, K., "Mission-Bound Authorization for OAuth
+              2.0", 2026, <https://datatracker.ietf.org/doc/draft-
+              mcguinness-oauth-mission/>.
+
+Document History
+
+   [[ To be removed from the final specification ]]
+
+   -00
+
+   *  Initial version: Mission-Bound Authorization composed from OAuth
+      2.0 Mission and the Intent, Approval Ceremony, and Commitments
+      layers, with profile choices and a citation map.
+
+Author's Address
+
+   Karl McGuinness
+   Independent
+   Email: public@karlmcguinness.com
