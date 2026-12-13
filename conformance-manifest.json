@@ -25371,7 +25371,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.lifecycle.rfc7009-not-by-itself (no RFC 7009 revocation, a refresh token included, revoking a Mission), a clause the draft no longer states."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, whose RFC 7009 revocation of a refresh token does not end the Mission. Replaces status.lifecycle.rfc7009-not-by-itself (no RFC 7009 revocation, a refresh token included, revoking a Mission), a clause the draft no longer states."
   },
   {
    "id": "status.lifecycle.refresh-lineage-revocation-ends-mission",
@@ -25400,7 +25400,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.lifecycle.rfc7009-coupled-revoke-transition (a coupling only where a deployment's revocation policy chose it)."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, whose RFC 7009 revocation of a refresh token does not end the Mission. Replaces status.lifecycle.rfc7009-coupled-revoke-transition (a coupling only where a deployment's revocation policy chose it)."
   },
   {
    "id": "status.lifecycle.rfc7009-coupling-no-endpoint-or-scope",
@@ -25429,7 +25429,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. The ending is unconditional, so the row applies with the Lifecycle extension rather than a coupling capability."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, whose RFC 7009 revocation of a refresh token does not end the Mission. The ending is unconditional, so the row applies with the Lifecycle extension rather than a coupling capability."
   },
   {
    "id": "status.lifecycle.rfc7009-termination-as-delete",
@@ -61744,7 +61744,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path. It asserts a redemption with a failed proof is refused; a grant without `cnf` is not exercised."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path. It asserts a redemption with a failed proof is refused, without the `invalid_grant` code; a grant without `cnf` is not exercised."
   },
   {
    "id": "issuance-grant.token-issuance.lifetime-cap",
@@ -117116,9 +117116,15 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "starts the Mission lifetime at approval rather than at the request or redemption",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: the fixture never advances the clock between approval and redemption, so a lifetime counted from approval is not distinguished from one counted from redemption."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. With the clock advanced between request and approval and between approval and redemption, `mission_expires_at` and the record's `expires_at` are the approval instant plus the requested lifetime."
   },
   {
    "id": "base.decision.decision-facts",
@@ -117172,9 +117178,15 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "carries the mission claim, the granted entries and an exp within the Mission in each JWT",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: the cited test reads the Mission reference back through the resource server and never decodes the JWT to assert the `mission` claim or `authorization_details`. The `exp` bound is base.mission-claim.jwt-exp."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The decoded first, exchanged and refreshed JWTs carry the `mission` reference, and the first and exchanged ones their granted `authorization_details`. The `exp` bound is base.mission-claim.jwt-exp."
   },
   {
    "id": "base.mission-claim.opaque-reference",
@@ -117200,9 +117212,15 @@
      "name": "base isolates W1 and W2 with introspect validation",
      "level": "endpoint",
      "surface": "introspection"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "introspects a token past its own exp as inactive while its Mission is active",
+     "level": "endpoint",
+     "surface": "introspection"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An active opaque token's introspection response carries its `mission` reference and granted `authorization_details`."
   },
   {
    "id": "base.subset.immediate-source",
@@ -117256,9 +117274,15 @@
      "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses only the Mission an ending notification names",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a notice from the token's authorization server stops reliance under local validation and one from another issuer does not; learning through introspection or a Mission Record read is not exercised."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A notice from the token's authorization server stops reliance under local validation, one from another issuer does not, and a notice stops only the Mission it names (supporting); learning through introspection or a Mission Record read is not exercised."
   },
   {
    "id": "base.mission-claim.jwt-lifetime",
@@ -117400,9 +117424,15 @@
      "name": "preserves the first authenticated ending including before code exchange",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "answers a repeated DELETE with 204 and keeps the first termination",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: the repeated DELETE's HTTP 204 is not asserted; the test asserts that the recorded cause is unchanged."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A DELETE ends an active Mission `revoked` with HTTP 204; a repeated DELETE, after the Mission's expiry instant and by an operator, returns HTTP 204 and leaves the first termination unchanged."
   },
   {
    "id": "base.management.operator-delete",
@@ -117449,9 +117479,16 @@
     "normative": "A client requiring an extension rejects missing or inconsistent confirmation."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No test exercises a client refusing an absent or inconsistent confirmation; the previously cited profile test asserts only the server's confirmation members (#2095 review)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses to use a first token response without mission_id or without a consistent confirmation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The fixture's client refuses a first token response whose `mission_intent_hash` or `mission_subject` is absent or inconsistent under the profile."
   },
   {
    "id": "base.requesting.details-required",
@@ -117490,9 +117527,16 @@
     "normative": "A `mission_expires_in` that is not a positive integer, or one sent without `authorization_details` to a server with no derivation specification, is refused with `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No witness: the fixture's PAR refusal code differs from this sentence (#2095 review)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses a Mission request without authorization_details with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. It asserts both refusals: a `mission_expires_in` of 0, -60, 1.5 or 60s, and a request without `authorization_details` at a server with no derivation specification, each `invalid_request`."
   },
   {
    "id": "base.requesting.par",
@@ -117531,8 +117575,16 @@
     "normative": "A client that requested a Mission and receives a token response without `mission_id` does not use the issued tokens for that work."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses to use a first token response without mission_id or without a consistent confirmation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The fixture's client refuses a first token response without `mission_id`, with and without the profile."
   },
   {
    "id": "base.requesting.no-downgrade-revoke",
@@ -117618,9 +117670,15 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "returns the first outcome to a retried approval decision after the request expires",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a repeated approval returns the first response; a repeated refusal is not exercised."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, also after the request expires; a repeated decision and a contrary one after a refusal return the first refusal."
   },
   {
    "id": "base.approval.duplicate-delivery-no-second",
@@ -117639,8 +117697,16 @@
     "normative": "A repeated delivery of one approval decision creates no second Mission and yields no second lineage-starting grant."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "returns the first outcome to a retried approval decision after the request expires",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted."
   },
   {
    "id": "base.decision.disclosed-description",
@@ -117851,8 +117917,16 @@
     "normative": "A JWT access token issued under a Mission expires no later than the Mission's `expires_at`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "carries the mission claim, the granted entries and an exp within the Mission in each JWT",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The decoded first, exchanged and refreshed JWTs each expire no later than the Mission's `expires_at`."
   },
   {
    "id": "base.subset.conditions",
@@ -118839,8 +118913,16 @@
     "normative": "A Mission Record endpoint request carrying both an access token and client authentication receives HTTP 400 `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A DELETE carrying an endpoint access token and `client_secret_post` client authentication receives HTTP 400 `invalid_request`."
   },
   {
    "id": "base.management.scope-before-lookup",
@@ -118866,9 +118948,15 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a read-only token's DELETE receives 403 `insufficient_scope`; the refusal before lookup (an unknown identifier) is not exercised."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. For an existing and an unknown identifier alike, a GET under a `mission:end` token and a DELETE under a `mission:read` token receive HTTP 403 `insufficient_scope`."
   },
   {
    "id": "base.management.separate-authorization",
@@ -118907,9 +118995,16 @@
     "normative": "An endpoint operation succeeds only under a client-wide grant, a delegated policy decision, or an operator grant."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No witness: the fixture's record endpoint authorization does not follow these conditions (#2095 review)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. Refusals: the Mission's own client with no explicit grant (access token and client authentication), and an outsider without policy; successes: a read under a per-Mission policy and an operator's ending. The client-wide grant's success path is not exercised."
   },
   {
    "id": "base.management.uniform-404",
@@ -118928,8 +119023,16 @@
     "normative": "An unknown Mission Identifier and an unauthorized one receive the same HTTP 404."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An unknown identifier, and an existing one read by an outsider or by the Mission's own client without a grant, receive the same HTTP 404 body."
   },
   {
    "id": "base.management.get-members",
@@ -119080,8 +119183,16 @@
     "normative": "No Mission challenge attribute appears in a refusal of a token that fails validation, its sender constraint or its audience."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "challenges each resource refusal with the error code the base assigns and the metadata location",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A token that fails validation is refused with `invalid_token` and no Mission attribute; sender constraint and audience failures are not exercised."
   },
   {
    "id": "base.challenge.authenticated-source",
@@ -119100,8 +119211,16 @@
     "normative": "A resource server's `mission_error` or `mission_refusal` reflects an authenticated authorization server response, never an inactive introspection response."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "challenges each resource refusal with the error code the base assigns and the metadata location",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An inactive introspection response yields `invalid_token` with no `mission_error`; under local validation an ending notice from the token's issuer yields `mission_error=\"revoked\"`. The notice is an in-process call, so the authentication of the source is not exercised on the wire."
   },
   {
    "id": "base.challenge.unknown-denial-no-remedy",
@@ -121672,9 +121791,15 @@
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "applies the profile to every Mission by refusing a request without mission_intent",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The fixture checks only the advertisement: the member is present on the profile server and absent on the others. The refusal of a profile Mission request without mission_intent (fixture authority.ts) is never exercised, so the MUST NOT advertise otherwise is not witnessed. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The member is advertised by the profile server, which refuses a request without `mission_intent`, and absent on a base server, which accepts one. That every required choice applies to every Mission is not exercised."
   },
   {
    "id": "binding-profile.choices.intent-carried",
@@ -121714,9 +121839,16 @@
     "normative": "A Mission request without mission_intent at a profile server is refused with invalid_request and creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "applies the profile to every Mission by refusing a request without mission_intent",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A profile server refuses a request without `mission_intent` with `invalid_request` and a base server accepts it; that no Mission results is not separately asserted."
   },
   {
    "id": "binding-profile.choices.governed-client",
