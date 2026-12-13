@@ -109,9 +109,10 @@ of its rules:
 - the "reject, do not ignore" and "policy input, not authority" rules
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Intent Submission
   Evidence");
-- the `invalid_mission_intent_evidence` error code, which the OAuth
-  binding registers ({{I-D.draft-mcguinness-oauth-mission}}, Section
-  "OAuth Extensions Error Registration"); and
+- the `invalid_mission_intent_evidence` error code, which OAuth 2.0
+  Mission Intent registers, as the OAuth binding records
+  ({{I-D.draft-mcguinness-oauth-mission}}, Section "OAuth Extensions
+  Error Registration"); and
 - the Mission Record's `submission_evidence` member, which records
   the verified facts ({{I-D.draft-mcguinness-oauth-mission}}, Section
   "Mission Record").
