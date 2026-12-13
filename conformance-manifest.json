@@ -14947,6 +14947,12 @@
      "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a Mission another path already terminated keeps its own reason when its code is replayed or its replaced refresh token is presented again",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a Mission terminated while its lineage stays in place keeps its recorded termination and version when the replay then revokes the lineage",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated, whose recorded termination and version the replay leaves as they are. A delegation family's grant never ends the Mission. Proved by removing the termination, by answering the replay with the ended Mission's mission_error, and by overwriting a recorded termination. The independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
