@@ -306,18 +306,21 @@ The Intent bounds the authority a Mission can approve:
   whose candidates all fail as one whose mapping yields none.
 - **Lifetime.** The Mission's expiry MUST NOT be later than the
   Intent's `expires_at`, in addition to any bound its base sets. An
-  approval decision made after `expires_at` creates no Mission, and the
+  approval decision made at or after `expires_at` creates no Mission, and the
   authorization server refuses it with `access_denied`
   ({{Section 4.1.2.1 of RFC6749}}).
 - **Audiences.** The authorization server MUST NOT issue a resource
-  token for an Intent-bound Mission whose audience is not among the
-  recorded `target_resources`, at code redemption, refresh, or Token
+  token for an Intent-bound Mission unless its audience is among the
+  recorded `target_resources` or is the bound recipient below, at code redemption, refresh, or Token
   Exchange, wherever its base issues a resource token, and refuses such
   a request with `invalid_target` ({{Section 2 of RFC8707}},
   {{Section 2.2.2 of RFC8693}}), before the base's subset rule, so a
-  request that fails both is refused with `invalid_target`. An entry whose type makes it apply to
-  another audience therefore does not carry the Mission past the
-  resources the resource owner was shown.
+  request that fails both is refused with `invalid_target`. A type can explicitly bind a distinct service recipient to an
+  approved target. Only that recipient can represent that exact
+  target, and only when the relationship is disclosed, recorded in
+  the approved entry, committed wherever that entry is committed,
+  and enforced at issuance and use. A service root grants no access
+  to sibling targets. An issuer handoff is not a resource audience.
 
 The resource and lifetime bounds apply at approval. The audience bound
 applies at every issuance, alongside the base's subset rule against the
@@ -505,7 +508,7 @@ and the resource owner who approved, and leaves the work as described
 to an extension. With this document the record also fixes the work as
 described, and `intent_hash` commits it; with OAuth 2.0 Mission
 Commitments, `authority_hash` commits the authority separately. The other requirements are met as the base
-meets them.
+describes them, subject to the realization's obligations.
 
 # Example {#example}
 {:numbered="false"}

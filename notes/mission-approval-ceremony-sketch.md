@@ -186,6 +186,31 @@ base's `sub` names the Subject; and `approver` names the Approver
 authorization server authorizes the Approver, as it does the resource
 owner, to end the Mission at the base's Mission Record endpoint.
 
+## Activation under Standing Approval {#activation}
+
+An approval can authorize a class of later activations. The original
+ceremony establishes the Approver, Subject, source, disclosed class,
+bounds and authentication. Each activation is a separate decision
+for one instance under the base's creation rules.
+
+At activation the authorization server MUST verify that the standing
+approval still applies, the actor can activate it for this client
+and Subject, the selected entries and end conditions fit the
+disclosed class, and current policy permits the instance. It binds
+the instance to the actual prior decision, activation actor, time,
+policy version, selected authority and exact work approved. The
+activation specification defines how an authorized verifier obtains
+those immutable facts and distinguishes them from a direct approval.
+
+The original authentication time and strength remain those of the
+Approver. Activation MUST NOT advance that time. Evaluate requested
+strength, maximum age, account selection and the high-risk floor for
+this instance. Where any cannot be established, obtain a fresh
+ceremony or refuse before creating a Mission. A policy alone cannot
+supply missing evidence of a ceremony under this specification.
+The rules below apply to the underlying ceremony and to any fresh
+approval. Ending one instance leaves the standing basis unchanged.
+
 # Principals {#principals}
 
 The authorization server establishes the Subject at the approval:

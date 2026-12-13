@@ -176,6 +176,13 @@ keyed on inputs it has verified or authenticated:
   authorization server verifies it as that specification requires and
   trusts its issuer for that input.
 
+A mapping MUST NOT select authority from an instruction, goal,
+free-text task bounds or stated purpose. Where an external credential
+is used, its specification defines issuer trust, provenance, holder
+proof, revocation, expiry, any cumulative checks and how a client
+detects an ignored input. A verified signature alone cannot replace
+the authorization decision.
+
 The mapping is a lookup, not synthesis: no input grants authority by
 itself, and a key yields only the entries the mapping lists for it.
 The authorization server narrows the candidates under its policy. It

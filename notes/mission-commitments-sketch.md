@@ -333,7 +333,8 @@ introspection `mission` member and the endpoint's response, Reference
 This appendix is informative. The framework for approved bounded work
 {{I-D.draft-liu-mcguinness-oauth-bounded-work}} requires that what was
 approved is fixed (R2) and that a second party can relate a credential
-to its authorization (R7). The base meets both. With this document, an
+to its authorization (R7). The base fixes the approved entries and supplies the association.
+A realization also identifies the work and its accountable approver. With this document, an
 auditor can also verify the fixed authority against `authority_hash`,
 and a record can cite one approved entry by its entry commitment. The
 other requirements are met as the base meets them.

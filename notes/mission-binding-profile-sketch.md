@@ -104,8 +104,8 @@ authorization details, identified, bounded, gated, and ended through
 standard OAuth surfaces. Independent layers add a description of the
 work, an approval ceremony, and commitments, and each evolves on its
 own. This document composes the base and those layers into
-Mission-Bound Authorization, the full contract that a specification
-building on Missions cites as one target. It names the documents a
+one profile for clients that need all three layers. Independent
+specifications can cite the base directly. It names the documents a
 conforming party implements, fixes the choices they leave to a
 profile, adds one metadata member with which a server shows that it
 applies the profile, and maps each part of the composed contract to
@@ -231,7 +231,19 @@ Where a composed document leaves a choice, this profile fixes it:
   `mission_subject`, and a client confirms each as its document
   states.
 
-This profile adds no other requirement. Each composed document's
+The client that receives the first token response verifies both
+confirmations, including when a different party submitted the request.
+Such a creation path binds the request to the receiving client and
+defines how that client obtains the expected Intent and account
+through an authenticated channel. A client that cannot establish
+the required values MUST NOT attach or use the result.
+
+A direct approval uses the ceremony for that instance. A standing
+activation applies the activation requirements of
+{{MISSION-APPROVAL-CEREMONY}}. The exact Intent must fit the disclosed
+class. The instance carries its own approval event and commitments.
+An uncovered template, device or deferred path precludes the profile
+declaration even when the authorization-code path conforms. Each composed document's
 error responses, security considerations, and privacy considerations
 apply unchanged.
 
@@ -283,7 +295,7 @@ citations each received.
 |---|---|
 | Resource Server Enforcement (16) | Base, "Resource Server Enforcement" and "Challenge Attributes", in part: `mission_denial` defines only `mission_required` here, and Mission-Bound Authorization's values, `insufficient_user_authentication`, and the rule against inferring the approved agent from `client_id` are not composed |
 | Integrity Anchors (15) | Anchors, "Anchors"; Commitments, "The Authority Commitment"; Intent, "The Intent Anchor" |
-| Mission Approval (13) | Base, "Approval and Creation"; Approval Ceremony. Standing-consent approval is not composed |
+| Mission Approval (13) | Base, "Approval and Creation"; Approval Ceremony. Activation requires a verified earlier ceremony |
 | Mission Authority (13) | Base, "Approval and Creation"; Intent, "The Intent Ceiling" |
 | Mission Termination (13) | Base, "Lifecycle" and "The Mission Record", in part: termination when the Subject is deprovisioned is not composed |
 | Principals and Approval Basis (12) | Approval Ceremony, "Principals" and "The Recorded Approval", in part: the Ceremony records a lighter `approver`, and `approval_basis` with its `consent_principal` is not composed |
@@ -341,8 +353,8 @@ No layer defines these parts of Mission-Bound Authorization for OAuth
 2.0 yet, so this profile does not include them. A specification that
 needs one cites that document for it until a layer defines it:
 
-- **Standing consent and the approval basis**: activation under a
-  template or policy, and `approval_basis`.
+- **Standing consent management**: template issuance, policy
+  distribution and the wire representation of `approval_basis`.
 - **Declared transformation capabilities.** The authority proposal,
   `proposal_hash`, and configured-mapping derivation are composed
   through the optional OAuth 2.0 Mission Derivation ({{choices}}).
