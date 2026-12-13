@@ -67346,7 +67346,7 @@
    "id": "progressive.drawdown-derivation.exhaustion-refuses",
    "spec": "draft-mcguinness-oauth-mission-progressive.md",
    "anchor": "in-ceiling-expansion",
-   "text": "Where the carried-forward count plus that derivation would exceed the successor's `derivation_limit`, the Mission Issuer MUST refuse the drawdown request as Mission Derivation Limits refuses a derivation ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}, Section \"Enforcement at Issuance\"), with `invalid_request` and `mission_refusal` `derivations_exhausted`, as at any Token Exchange, except that where only the request's `requested_derivation_limit` brings the count over the limit, the refusal is because of the request and carries neither member, creating no successor, superseding no predecessor, and counting nothing",
+   "text": "Where the carried-forward count plus that derivation would exceed the successor's `derivation_limit`, the Mission Issuer MUST refuse the drawdown request as Mission Derivation Limits refuses a derivation ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}, Section \"Enforcement at Issuance\"), with `invalid_request` and `mission_refusal` `derivations_exhausted`, as at any Token Exchange, creating no successor, superseding no predecessor, and counting nothing",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -67357,7 +67357,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "with limit 10 and 10 committed derivations, or a tighter effective limit of 8 with 8, the drawdown request is refused invalid_request with mission_refusal derivations_exhausted (neither member when only a requested_derivation_limit is exceeded); no successor exists, the predecessor stays active, and neither count changes",
+    "normative": "with limit 10 and 10 committed derivations, or a tighter effective limit of 8 with 8, the drawdown request is refused invalid_request with mission_refusal derivations_exhausted; no successor exists, the predecessor stays active, and neither count changes",
     "local": "Limit 2 with 2 committed, and a tighter request of 1 with 1 committed, are refused invalid_request with mission_refusal derivations_exhausted inside the creation step, creating no successor and changing no count. Proved by removing the check (before D1371, when the code was invalid_grant); the D1371 code is asserted, not re-proved by mutation."
    },
    "level": "endpoint",
