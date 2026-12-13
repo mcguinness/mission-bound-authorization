@@ -117639,6 +117639,26 @@
    "tests": []
   },
   {
+   "id": "base.gating.client-stops-on-mission-error",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "A client that receives `mission_error` from the authorization server, even with an unknown value, stops the work and does not seek another credential for it.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client that receives `mission_error` from the authorization server, known or unknown, stops the work and seeks no further credential for it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
    "id": "base.gating.mission-refusal-member",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
@@ -117723,6 +117743,26 @@
    "notes": "Applies only where a specification registers a state."
   },
   {
+   "id": "base.gating.client-unknown-refusal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "For an unknown reason it stops automatic retries.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client that receives an unknown `mission_refusal` keeps its grant and stops automatic retries."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
    "id": "base.gating.code-refusal-ends-mission",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
@@ -117761,9 +117801,7 @@
     "kind": "capabilities",
     "any_of": [
      "device-authorization.carriage",
-     "deferred-approval.deferral",
-     "expansion.interactive-completion",
-     "child-delegation.interactive-completion"
+     "deferred-approval.deferral"
     ]
    },
    "profiles": [],
@@ -117774,7 +117812,8 @@
    },
    "level": "endpoint",
    "coverage": "todo",
-   "tests": []
+   "tests": [],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
   },
   {
    "id": "base.gating.represented-grant-protocol-rules",
@@ -117787,9 +117826,7 @@
     "kind": "capabilities",
     "any_of": [
      "device-authorization.carriage",
-     "deferred-approval.deferral",
-     "expansion.interactive-completion",
-     "child-delegation.interactive-completion"
+     "deferred-approval.deferral"
     ]
    },
    "profiles": [],
@@ -117800,7 +117837,8 @@
    },
    "level": "endpoint",
    "coverage": "todo",
-   "tests": []
+   "tests": [],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
   },
   {
    "id": "base.gating.represented-grant-single-issuance",
@@ -117813,9 +117851,7 @@
     "kind": "capabilities",
     "any_of": [
      "device-authorization.carriage",
-     "deferred-approval.deferral",
-     "expansion.interactive-completion",
-     "child-delegation.interactive-completion"
+     "deferred-approval.deferral"
     ]
    },
    "profiles": [],
@@ -117826,7 +117862,8 @@
    },
    "level": "endpoint",
    "coverage": "todo",
-   "tests": []
+   "tests": [],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
   },
   {
    "id": "base.gating.dpop-nonce-code-retry",
@@ -118262,6 +118299,26 @@
    "tests": []
   },
   {
+   "id": "base.challenge.unknown-denial-no-remedy",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "challenge",
+   "text": "A client treats a value it does not recognize as giving no remedy beyond the error code's.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "ignore",
+   "observation": {
+    "normative": "A client that receives an unrecognized `mission_denial` value acts only on the error code."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
    "id": "base.metadata.record-endpoint",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "metadata",
@@ -118309,6 +118366,48 @@
    "coverage": "todo",
    "tests": [],
    "notes": "Each limit restates a base duty; extension conformance is tracked by the extending specification's own rows."
+  },
+  {
+   "id": "base.extension-points.envelope-creation-authorized",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "extension-points",
+   "text": "An extension using the exchange envelope to create a different Mission MUST authenticate the source holder and independently authorize the resulting grant.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission created through the exchange envelope is created only for an authenticated source holder and under its own authorization decision."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own)."
+  },
+  {
+   "id": "base.extension-points.envelope-no-widening",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "extension-points",
+   "text": "It MUST NOT treat wider authority as a downscope or transfer an existing approval to a new client.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission created through the exchange envelope never receives wider authority as a downscope, nor an existing approval for a new client."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own)."
   },
   {
    "id": "intent.confirming.first-response",
