@@ -232,6 +232,8 @@ async function handoff(path: 'exchange' | 'direct') {
       typ: type,
       currentDate: at,
     });
+    // The run uses the fixed instant, not the host clock.
+    expect(checked.payload.iat).toBe(1768467600);
     expect(checked.payload.mission).toEqual({ issuer, id: 'W', expires_at: missionDeadline });
     expect(checked.payload.authority_hash).toBeUndefined();
     expect(checked.payload.exp).toBeLessThanOrEqual(Date.parse(missionDeadline) / 1000);

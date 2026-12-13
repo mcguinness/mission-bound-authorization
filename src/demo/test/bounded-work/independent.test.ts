@@ -707,6 +707,8 @@ it('starts the Mission lifetime at approval rather than at the request or redemp
       code_verifier: verifier,
     });
     expect(t).toMatchObject({ status: 200, mission_expires_at: iso(approvedAt + 600) });
+    // The run uses the fixed instant, not the host clock.
+    expect(t.mission_expires_at).toBe('2026-01-15T09:10:07.000Z');
     expect(await f.get(t.mission_id)).toMatchObject({
       created_at: iso(approvedAt),
       expires_at: iso(approvedAt + 600),
