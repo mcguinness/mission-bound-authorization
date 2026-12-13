@@ -118750,9 +118750,15 @@
      "name": "preserves the first authenticated ending including before code exchange",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "the child's JWT-bearer redemption under a parent whose stored lifecycle cannot be read (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > once the parent reads again as terminated, the same assertion is refused invalid_grant with mission_error parent_terminated and the child is recorded parent_terminated",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: refresh, exchange and code redemption after an ending carry `mission_error` `revoked`; `expired` is not exercised at the authorization server."
+   "notes": "Independent HTTP fixture, #2095. Partial: refresh, exchange and code redemption after an ending carry `mission_error` `revoked`; `expired` is not exercised at the authorization server. Reference AS (#2095, D1378): the child's JWT-bearer redemption under a parent terminated without its cascade carries `mission_error` `parent_terminated`, the reason the child is then recorded with."
   },
   {
    "id": "base.gating.no-mission-error-unless-terminated",
