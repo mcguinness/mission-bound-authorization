@@ -701,10 +701,10 @@ constrains their use and introduces none of its own.
 
 # Document History {#document-history}
 
-- Require an access token for cross-domain projection and prohibit
-  renewal authority at the receiving issuer.
-
 \[\[ To be removed from the final specification ]]
+
+- Cross-domain projection requires an access token, and the receiving
+  issuer holds no renewal authority.
 
 - The Identity Continuation Transport's refusals carry the base's
   members: `mission_error` only for a terminated Mission, and
