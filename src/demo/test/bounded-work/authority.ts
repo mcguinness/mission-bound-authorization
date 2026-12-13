@@ -130,6 +130,11 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     mint: true,
     online: true,
     opaque: false,
+    // The deployment's classification of the payment resource. While it is
+    // Mission-governed the server issues no token for it outside a Mission.
+    // A test clears it only to mint a credential issued before the
+    // classification, which the resource must still refuse.
+    governed: true,
     // Per-Mission policy for the Mission Record endpoint: the subjects or
     // operator clients that may read or end each Mission ('*' for all).
     policy: {
@@ -271,18 +276,6 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     });
     return c.json({ request_uri: uri, expires_in: 60 }, 201);
   });
-  app.post('/ordinary', async (c) => {
-    if (!auth(c, 'agent')) return c.body(null, 401);
-    const access_token = await new SignJWT({ client_id: 'agent', sub: 'alice' })
-      .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
-      .setIssuer(iss)
-      .setAudience(control.resource)
-      .setIssuedAt(clock())
-      .setJti(random())
-      .setExpirationTime(clock() + 60)
-      .sign(privateKey);
-    return c.json({ access_token });
-  });
   // The first outcome of each request: a retried delivery receives it again.
   const decisions = new Map<string, { id: string; code: string } | { error: string }>();
   // Trusted decision surface. The test principal reads the stored disclosure
@@ -360,9 +353,23 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     decisions.set(uri, { id, code });
     return c.json({ id, code });
   });
-  // A token for the Mission Record endpoint is not a Mission request.
-  async function endpointToken(c: Context, who: string, p: Record<string, string>) {
-    if (p.resource !== records) return c.json({ error: 'invalid_target' }, 400);
+  // Client credentials: an ordinary token for an unclassified resource, or a
+  // token for the Mission Record endpoint, which is not a Mission request.
+  async function clientToken(c: Context, who: string, p: Record<string, string>) {
+    if (p.resource !== records) {
+      if (p.resource !== control.resource || control.governed)
+        return c.json({ error: 'invalid_target' }, 400);
+      const access_token = await new SignJWT({ client_id: who })
+        .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
+        .setIssuer(iss)
+        .setSubject(who)
+        .setAudience(control.resource)
+        .setIssuedAt(clock())
+        .setJti(random())
+        .setExpirationTime(clock() + 60)
+        .sign(privateKey);
+      return c.json({ access_token, token_type: 'Bearer', expires_in: 60 });
+    }
     const scope = (p.scope ?? '').split(' ').filter(Boolean);
     if (!scope.length || scope.some((v) => !endpointScopes[who]?.includes(v)))
       return c.json({ error: 'invalid_scope' }, 400);
@@ -382,7 +389,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     if (!who) return c.json({ error: 'invalid_client' }, 401);
     const p = await parameters(c);
     if (!p) return c.json({ error: 'invalid_request' }, 400);
-    if (p.grant_type === 'client_credentials') return endpointToken(c, who, p);
+    if (p.grant_type === 'client_credentials') return clientToken(c, who, p);
     if (who !== 'agent') return c.json({ error: 'unauthorized_client' }, 400);
     const exchange = p.grant_type === 'urn:ietf:params:oauth:grant-type:token-exchange';
     const first = p.grant_type === 'authorization_code';

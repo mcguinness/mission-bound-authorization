@@ -288,11 +288,23 @@ it('stops immediately on knowledge, denies stale introspection and never extends
       if (mode === 'local') {
         await f.end(b.mission_id);
         f.rs.notify(f.as.url, b.mission_id);
-        const ordinary = await wire(`${f.as.url}/ordinary`, basic('agent'), {});
+        const ordinaryRequest = { grant_type: 'client_credentials' };
+        expect(await f.send(ordinaryRequest)).toMatchObject({
+          status: 400,
+          error: 'invalid_target',
+        });
+        // A credential issued before the deployment classified the resource.
+        f.as.control.governed = false;
+        const ordinary = await f.send(ordinaryRequest);
+        f.as.control.governed = true;
         const denied = await f.call(ordinary.access_token, 1);
         expect(denied.status).toBe(401);
         expect(denied.headers.get('WWW-Authenticate')).toContain(
           'mission_denial="mission_required"',
+        );
+        expect(denied.headers.get('WWW-Authenticate')).toContain('error="invalid_token"');
+        expect(denied.headers.get('WWW-Authenticate')).toContain(
+          `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`,
         );
       } else f.as.control.online = false;
       expect((await f.call(b.access_token, 1, b.work_id)).status).toBe(401);
@@ -573,5 +585,48 @@ it('ends a Mission when its client revokes the refresh token and not when it rev
     expect((await f.call(renewed.access_token, 1)).status).toBe(200);
   } finally {
     await f.close();
+  }
+});
+it('challenges each resource refusal with the error code and metadata location the base assigns', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, false);
+    try {
+      const location = `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`;
+      const challenge = async (request: Promise<Response>) => {
+        const res = await request;
+        return [res.status, res.headers.get('www-authenticate')];
+      };
+      expect(await challenge(fetch(`${f.rs.url}/pay`, { method: 'POST' }))).toEqual([
+        401,
+        `Bearer ${location}`,
+      ]);
+      expect(await challenge(f.call('not-a-token', 1))).toEqual([
+        401,
+        `Bearer error="invalid_token", ${location}`,
+      ]);
+      const w = await f.start();
+      expect(await challenge(f.call(w.access_token, 50001))).toEqual([
+        403,
+        `Bearer error="insufficient_scope", ${location}`,
+      ]);
+      expect((await f.end(w.mission_id)).status).toBe(204);
+      if (mode === 'local') {
+        f.rs.notify(f.as.url, w.mission_id, 'revoked');
+        // An ended Mission takes precedence over the authority check.
+        for (const amount of [1, 50001])
+          expect(await challenge(f.call(w.access_token, amount))).toEqual([
+            401,
+            `Bearer error="invalid_token", mission_error="revoked", ${location}`,
+          ]);
+      } else {
+        // An inactive response cannot say whether the credential or the Mission ended.
+        expect(await challenge(f.call(w.access_token, 1))).toEqual([
+          401,
+          `Bearer error="invalid_token", ${location}`,
+        ]);
+      }
+    } finally {
+      await f.close();
+    }
   }
 });
