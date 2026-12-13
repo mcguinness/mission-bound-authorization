@@ -467,9 +467,12 @@ The `mission` claim is a JSON object:
 : REQUIRED. A string: the Mission's `issuer`.
 
 A JWT access token {{RFC9068}} issued under a Mission MUST carry the
-`mission` claim and the `authorization_details` it grants, and its
-`exp` MUST NOT be later than the Mission's `expires_at`. An
-introspection response {{RFC7662}} for an opaque Mission-bound access
+`mission` claim and the `authorization_details` it grants. Its `exp`
+MUST NOT be later than the Mission's `expires_at`, and its lifetime
+(`exp` minus `iat`) MUST be shorter than the acceptance window
+({{window}}), since the authorization server cannot know whether a
+resource server validates the token locally. An introspection
+response {{RFC7662}} for an opaque Mission-bound access
 token carries the same `mission` member and `authorization_details`
 when the token is active. A Mission-bound token is active only while
 its Mission is active.
@@ -918,38 +921,51 @@ intent to abandon. Ending does not undo accepted effects.
 
 ## Acceptance Window {#window}
 
-Issuance stops at the ending. The acceptance window bounds subsequent
-resource access. It begins when the authorization server commits the
-ending, or at the approved deadline if earlier. For this protocol the
-maximum is 300 seconds. This limit includes propagation, reuse of
-observations and clock tolerance. A party that learns of an ending MUST
-refuse further reliance immediately. No acceptance window extends the
-approved deadline.
+Issuance stops when a Mission ends ({{gating}}). The acceptance
+window bounds resource access after that. It begins when the
+authorization server commits the Mission's termination, or at the
+Mission's `expires_at` if that is earlier, and for this protocol it
+lasts at most 300 seconds. The 300 seconds include propagation, the
+age of any reused observation of the Mission's state, and clock
+tolerance. No acceptance window extends the Mission's `expires_at`.
 
-An issuer and resource server MUST ensure that no operation is
-accepted at or after the earlier of the approved deadline and the
-end of that window. They use either of these methods:
+The authorization server keeps the lifetime of every JWT access token
+it issues under a Mission shorter than the window ({{mission-claim}}),
+and a token issued by exchange expires no later than its subject token
+({{exchange}}), so an exchange cannot start a fresh interval.
 
-- For local validation, limit a token's validity from the issuance
-  decision to at most the window, allowing for clock error. An
-  exchange cannot start a fresh interval beyond the source expiry.
-- For per-use introspection, use a current authenticated answer.
-  Where the required check is unavailable, deny the operation.
-  A party reusing a result needs a specification bounding its age
-  from the authoritative observation, including transit through
-  intermediate caches. A cache hit never resets that age.
+A resource server MUST refuse an operation under a Mission at or after
+the earlier of the Mission's `expires_at` and the end of the
+acceptance window. It meets this by one of these methods:
+
+- Local validation: it accepts a JWT access token until its `exp`,
+  allowing a clock tolerance no greater than the window less the
+  token's lifetime (`exp` minus `iat`).
+- Introspection: it relies on an authenticated introspection
+  response {{RFC7662}}. It can reuse a response only while the
+  response's age, counted from the authorization server's
+  observation and including transit through intermediate caches,
+  fits within the window; a cache hit never resets that age.
+
+A resource server MUST refuse further reliance on a Mission as soon as
+it learns, from the authorization server, that the Mission has ended,
+even when the token has time left. A resource server that cannot
+establish the Mission's state within these bounds, because
+introspection is unavailable or because it cannot bound delay or
+clock error, MUST refuse the operation.
 
 A specification selecting a shorter window defines how a client and
 resource server learn its value and applicable method before relying
 on it. Without such an agreement the client can rely only on the
-upper bound above. An issuer relationship accounts for every hop
-within the same limit. A deployment unable to bound delay or clock
-error MUST refuse reliance when it cannot establish freshness.
+upper bound above. A specification that defines an issuer
+relationship ({{other-issuers}}) keeps every hop within the same
+window.
 
 For example, with synchronized clocks and a 60-second profile, a
-local token expiring at 12:00:45 cannot be used at that instant.
-If work ends at 12:00:00 and the server learns this at 12:00:05,
-it refuses from 12:00:05 even though the token has time left.
+local token expiring at 12:00:45 cannot be used at that instant. If
+work ends at 12:00:00 and the resource server learns this at
+12:00:05, it refuses from 12:00:05 even though the token has time
+left.
 
 # Mission Record Endpoint {#management}
 
@@ -1348,9 +1364,12 @@ check does not separate them, and binding the refresh token to a
 proof-of-possession key {{RFC9449}} does. The
 security best current practice {{RFC9700}} applies.
 
-**Acceptance after ending.** Tokens already issued outlive the ending
-by up to their lifetime ({{lifecycle}}). Short access token lifetimes,
-or introspection on each use, bound that interval.
+**Acceptance after ending.** A resource server can accept a token
+issued before a Mission ended until the acceptance window closes: at
+most 300 seconds after the authorization server commits the ending,
+and never after the Mission's `expires_at` ({{window}}). A shorter
+window that a specification defines, or introspection on each use,
+narrows that interval.
 
 **Endpoint authority.** Reading and ending a Mission at the Mission
 Record endpoint require authorization independent of the Mission's
@@ -1553,7 +1572,7 @@ After approval and code redemption, the token response:
 {
   "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
   "token_type": "DPoP",
-  "expires_in": 300,
+  "expires_in": 240,
   "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
   "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
   "mission_expires_at": "2026-11-20T09:00:00Z",
@@ -1574,7 +1593,8 @@ The access token's claims include:
   "iss": "https://as.example.com",
   "aud": "https://pay.example.com",
   "client_id": "agent-7",
-  "exp": 1795079100,
+  "iat": 1795078800,
+  "exp": 1795079040,
   "mission": {
     "id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
     "issuer": "https://as.example.com"

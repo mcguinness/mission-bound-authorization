@@ -116410,7 +116410,7 @@
    "id": "base.window.stop",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "window",
-   "text": "A party that learns of an ending MUST refuse further reliance immediately. No acceptance window extends the approved deadline.",
+   "text": "A resource server MUST refuse further reliance on a Mission as soon as it learns, from the authorization server, that the Mission has ended, even when the token has time left.",
    "role": "RS",
    "strength": "MUST",
    "applicability": {
@@ -116420,7 +116420,7 @@
    "surface": "resource-operation",
    "assertion": "refusal",
    "observation": {
-    "normative": "RS stops immediately on knowledge and always by the approved deadline."
+    "normative": "A resource server refuses further reliance as soon as it learns from the authorization server that the Mission has ended, even while the token is unexpired."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -116432,7 +116432,123 @@
      "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. Partial: a notice from the token's authorization server stops reliance under local validation and one from another issuer does not; learning through introspection or a Mission Record read is not exercised."
+  },
+  {
+   "id": "base.mission-claim.jwt-lifetime",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "mission-claim",
+   "text": "its lifetime (`exp` minus `iat`) MUST be shorter than the acceptance window ({{window}})",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A JWT access token issued under a Mission has a lifetime (`exp` minus `iat`) shorter than the acceptance window: under 300 seconds, or under a shorter window a specification selects."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.window.rs-deadline",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "A resource server MUST refuse an operation under a Mission at or after the earlier of the Mission's `expires_at` and the end of the acceptance window.",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server refuses every operation under a Mission from the earlier of its `expires_at` and the end of the acceptance window."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: refusal at the Mission's `expires_at` under local validation and introspection; refusal at the end of the window after a committed ending is not exercised."
+  },
+  {
+   "id": "base.window.rs-clock-tolerance",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "Local validation: it accepts a JWT access token until its `exp`, allowing a clock tolerance no greater than the window less the token's lifetime (`exp` minus `iat`).",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A locally validating resource server refuses a JWT access token after its `exp` plus at most the window less the token's lifetime."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.window.rs-reuse-age",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "It can reuse a response only while the response's age, counted from the authorization server's observation and including transit through intermediate caches, fits within the window; a cache hit never resets that age.",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server reuses an introspection response only while its age from the authorization server's observation, including caching, fits within the window."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": []
+  },
+  {
+   "id": "base.window.rs-fail-closed",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "A resource server that cannot establish the Mission's state within these bounds, because introspection is unavailable or because it cannot bound delay or clock error, MUST refuse the operation.",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server that cannot establish the Mission's state within the window's bounds refuses the operation."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: an unavailable introspection endpoint yields refusal; an unbounded clock or delay is not exercised."
   },
   {
    "id": "base.management.end-once",
@@ -116868,7 +116984,7 @@
    "id": "base.mission-claim.jwt-exp",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "mission-claim",
-   "text": "its `exp` MUST NOT be later than the Mission's `expires_at`",
+   "text": "Its `exp` MUST NOT be later than the Mission's `expires_at`",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
