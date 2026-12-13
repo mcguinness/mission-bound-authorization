@@ -155,6 +155,22 @@ export interface PdpRemoteServerConfig {
    * function: a speculation never falls back to ordinary evaluation.
    */
   speculativeEvaluations?: boolean;
+  /**
+   * @spec authzen#security-considerations (#2067): optional deployment
+   * policy for the preview endpoint. Authorize each item before resolving
+   * its Mission. Count authorized items in a server-local window shared
+   * across PEPs for each (issuer, id). Replicas need a shared limit.
+   */
+  speculationPolicy?: {
+    authorize: (input: {
+      pepId: string;
+      subject: EvaluationRequest["subject"];
+      issuer: string;
+      missionId: string;
+    }) => boolean;
+    maxItems: number;
+    windowMs: number;
+  };
   /** Injectable in place of the real `speculate`, as `evaluateFn` is for `evaluate`. */
   speculateFn?: typeof speculate;
   /**
@@ -306,6 +322,37 @@ export async function createPdpHttpServer(config: PdpRemoteServerConfig): Promis
   if (config.history !== undefined) assertHistoryBinding(config.history);
   const evaluateImpl = config.evaluateFn ?? evaluate;
   const speculateImpl = config.speculateFn ?? speculate;
+  const policy = config.speculationPolicy;
+  if (policy && (!Number.isSafeInteger(policy.maxItems) || policy.maxItems < 1 ||
+      !Number.isSafeInteger(policy.windowMs) || policy.windowMs < 1)) {
+    throw new RangeError("speculationPolicy requires positive integer maxItems and windowMs");
+  }
+  const previewCounts = new Map<string, number>();
+  let windowStart = performance.now();
+
+  function admitPreview(pepId: string, shared: Record<string, unknown>, item: Record<string, unknown>): 403 | 429 | undefined {
+    if (!policy) return undefined;
+    const { issuer, id: missionId } = shared.mission as Record<string, unknown>;
+    const subject = item.subject as EvaluationRequest["subject"] | undefined;
+    if (typeof issuer !== "string" || !issuer || typeof missionId !== "string" || !missionId ||
+        typeof subject?.id !== "string" || !subject.id) return 403;
+    try {
+      if (policy.authorize({ pepId, subject, issuer, missionId }) !== true) return 403;
+    } catch {
+      return 403;
+    }
+    const now = performance.now();
+    if (now - windowStart >= policy.windowMs) {
+      previewCounts.clear();
+      windowStart = now;
+    }
+    const key = JSON.stringify([issuer, missionId]);
+    const used = previewCounts.get(key) ?? 0;
+    if (used >= policy.maxItems) return 429;
+    previewCounts.set(key, used + 1);
+    return undefined;
+  }
+
   const replayWindowMs = (config.replayWindowSeconds ?? 30) * 1000;
   const maxBodyBytes = config.maxBodyBytes ?? 65536;
   // pepId:nonce -> expiry ms. A reference adapter's in-memory replay guard;
@@ -615,6 +662,12 @@ export async function createPdpHttpServer(config: PdpRemoteServerConfig): Promis
       const target = resource?.properties?.operation_target;
       if (typeof target === "string" && !targetWithinRegistration(pep, scopes, target)) {
         results.push({ id, decision: false, context: { error: { status: 403, message: "operation_target_invalid" } } });
+        continue;
+      }
+      const status = admitPreview(authed.pepId, shared, item);
+      if (status !== undefined) {
+        const message = status === 429 ? "speculation_rate_limited" : "speculation_not_authorized";
+        results.push({ id, decision: false, context: { error: { status, message } } });
         continue;
       }
       const own = item.context !== null && typeof item.context === "object" ? (item.context as Record<string, unknown>) : {};

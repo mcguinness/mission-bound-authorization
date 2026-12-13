@@ -53334,9 +53334,16 @@
     "normative": "a deployment limits speculation to requesters authorized for the item's subject and the named Mission, and rate-limits speculative requests per Mission"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2067 (D1313). Todo: the reference authorizes speculation by the PEP's enforcement scope only; it implements no per-subject or per-Mission speculation authorization and no rate limit."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/speculative-evaluations.test.ts",
+     "name": "speculative evaluation over the reference decision channel (@spec authzen#speculative-evaluations, #2067) > limits previews by subject and qualified Mission before resolving options and counts each item",
+     "level": "endpoint",
+     "surface": "decision-request"
+    }
+   ],
+   "notes": "#2067. An optional server-side policy authorizes the authenticated requester for the subject and qualified Mission. The reference counts authorized items per Mission in a server-local window. The policy and window settings are deployment choices."
   },
   {
    "id": "authzen.iana.pdp-must-advertise-full-urn",

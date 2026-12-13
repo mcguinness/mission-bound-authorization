@@ -34,7 +34,7 @@ import {
 import type { Fga } from "../src/fga.js";
 import type { MissionView } from "../src/policy-view.js";
 import { relationForAction, stalenessBound } from "../src/policy.js";
-import { createPdpHttpServer, type PdpHttpServerHandle } from "../src/server.js";
+import { createPdpHttpServer, type PdpHttpServerHandle, type PdpRemoteServerConfig } from "../src/server.js";
 import {
   EVALUATION_CONTEXT_UNCLAIMED_FIXTURE,
   OPERATION_DECLARATIONS_NONE_FIXTURE,
@@ -304,6 +304,7 @@ describe("speculative evaluation over the reference decision channel (@spec auth
     emitter?: EvaluateOptions["evidence"];
     getOptions?: (req: EvaluationRequest) => DecisionOptions;
     scopes?: string[];
+    policy?: PdpRemoteServerConfig["speculationPolicy"];
   }): Promise<PdpHttpServerHandle> {
     handle = await createPdpHttpServer({
       peps: new Map([[PEP_ID, { secret: SECRET, scopes: o.scopes ?? [RESOURCE] }]]),
@@ -325,6 +326,7 @@ describe("speculative evaluation over the reference decision channel (@spec auth
       operationDeclarations: OPERATION_DECLARATIONS_NONE_FIXTURE,
       evaluationContextBinding: EVALUATION_CONTEXT_UNCLAIMED_FIXTURE,
       ...(o.speculative ? { speculativeEvaluations: true } : {}),
+      ...(o.policy ? { speculationPolicy: o.policy } : {}),
     });
     return handle;
   }
@@ -406,6 +408,42 @@ describe("speculative evaluation over the reference decision channel (@spec auth
     // The recognized Mission is previewed (control).
     const known = await speculateRemote({ context: shared(), items: [read("a")] }, client);
     expect("items" in known && known.items.map((i) => i.decision)).toEqual([true]);
+  });
+
+  it("limits previews by subject and qualified Mission before resolving options and counts each item", async () => {
+    const { calls } = counted();
+    const second = { issuer: "https://second.test", id: MISSION };
+    const getOptions = vi.fn((req: EvaluationRequest) =>
+      decisionOptions({ view: { ...VIEW, issuer: req.context.mission.issuer } }),
+    );
+    const server = await start({
+      speculative: true,
+      calls,
+      getOptions,
+      policy: {
+        authorize: ({ pepId, subject, issuer, missionId }) =>
+          pepId === PEP_ID && subject.id === "alice" && (issuer === ISSUER || issuer === second.issuer) && missionId === MISSION,
+        maxItems: 1,
+        windowMs: 60_000,
+      },
+    });
+    const client = { url: server.url, pepId: PEP_ID, secret: SECRET };
+    const ask = async (context: ReturnType<typeof shared>, items: SpeculativeEvaluationItem[]) => {
+      const response = await speculateRemote({ context, items }, client);
+      if (!("items" in response)) throw new Error("expected per-item answers");
+      return response.items.map((item) => item.decision ? 200 : (item.context.error as { status?: number } | undefined)?.status);
+    };
+    expect(await ask(shared({ issuer: "https://other.test", id: MISSION }), [read("foreign")])).toEqual([403]);
+    expect(await ask(shared({ issuer: ISSUER, id: "other" }), [read("wrong")])).toEqual([403]);
+    const other = { ...read("other"), subject: { id: "bob" } };
+    expect(await ask(shared(), [other, read("first"), read("second")])).toEqual([403, 200, 429]);
+    expect(await ask(shared(), [read("third")])).toEqual([429]);
+    expect(await ask(shared(second), [read("independent")])).toEqual([200]);
+    expect(await ask(shared(), [read("still-limited")])).toEqual([429]);
+    expect(getOptions).toHaveBeenCalledTimes(2);
+    expect(calls.speculate).toBe(2);
+    expect(calls.emitted).toBe(0);
+    expect(calls.refused).toBe(0);
   });
 
   it("the speculative endpoint answers only an authenticated requester, and only for items in its authorized scope", async () => {
