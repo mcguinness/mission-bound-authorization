@@ -14238,6 +14238,12 @@
      "surface": "token-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a new exchange on a suspended Mission is refused invalid_request with mission_refusal suspended, opening no family and counting no derivation; a proof under another key gets none",
      "level": "endpoint",
@@ -14258,6 +14264,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a refusal at the family's counted derivation rolls the family back and carries the Mission member in the response and in its replay: mission_error revoked for a lifecycle refusal, mission_refusal derivations_exhausted for the cap",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's counted derivation refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > %s is refused invalid_request with its Mission member, no token, and no count",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14743,6 +14755,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: an async-delegation exchange with 0.9 s of Mission left is refused invalid_request with mission_error expired and saves no family refresh token (@spec mission#mission-bound-tokens, mission#issuance-gating)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17763,6 +17781,12 @@
      "surface": "token-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: a family refresh token lives exactly until expires_at, and a family refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
      "level": "endpoint",
@@ -18186,6 +18210,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation issuance (@spec async-delegation) > confinement: an absent authorization_details confines to the full active Authority Set (the derived set, not the raw proposal)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > an absent authorization_details issues the presented token's full authority, which for this single-resource Mission is the Mission's active Authority Set",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -80058,6 +80088,12 @@
      "name": "async-delegation issuance (@spec async-delegation) > confinement: a requested entry carrying locations is refused invalid_authorization_details, opening no family and counting no derivation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > a requested entry carrying %s is refused invalid_authorization_details, with no token and no count; the same entry without it is issued",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "#1258 item 4; refusal approved in the #1277 review (D454), shape ruled in D457; implemented by #1278. One presence check (refusedEntryMember in @mission/core) backs every boundary: the published schema carries \"locations\": false (its top level closed to the supported set by #1399), validateMissionResourceAccessSchema covers PAR, device submission and the other proposal intakes, and the deferred, handoff and async-delegation exchanges check requested entries before projecting them. Proved by disabling each guard in turn: the validator's check (the PAR and device tests fail), and the deferred, handoff and async-delegation checks (each test fails). The config loaders (ConfigError naming the entry and locations), direct derivation (invalid_authorization_details) and the template admin plane are witnessed in locations-refused.test.ts and template-dispatch-endpoint.test.ts and are not cited, since their errors or level differ from this row. A capability_sources entry is still admitted at PAR. The RAS's intake, a different surface from PAR, applies the same presence rule to a carried entry through isAuthorityEntry, since its trusted issuers are configurable (the #1283 review): a trusted issuer's signed grant whose entry carries locations is refused invalid_grant, the RFC 7523 grant-level error rather than invalid_authorization_details, minting no local token, so SaaS never receives it (mapping-entitlement.test.ts, and cross-domain.test.ts end to end). Proved by disabling the isAuthorityEntry check: both tests fail, and SaaS posts the journal entry. The helper-level witness (authority-subset.test.ts: isAuthorityEntry and both narrowToCeiling operands) and the RAS local ceiling's startup refusal are not cited; a grant without locations, or carrying capability_sources, still mints. Case fc-08 runs (refusal.locations)."
@@ -80337,6 +80373,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation issuance (@spec async-delegation) > confinement: a requested entry whose delegate matcher carries an unrecognized member is refused invalid_authorization_details, opening no family and counting no derivation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > a requested entry whose delegate matcher carries an unrecognized member is refused invalid_authorization_details, with no token and no count; a well-formed matcher is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -94528,8 +94570,20 @@
      "surface": "token-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > each vector the projection cannot issue whole is refused invalid_authorization_details, with no token and no count; the whole request is issued",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "a requested family set the projection cannot issue whole is refused, never trimmed (@spec mission#subset, mission#error-mapping, #1513) > an entry the projection drops is refused beside an overlapping entry that is issued; the recorded binding is issued",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > an entry the projection drops is refused beside an overlapping entry that is issued; the recorded binding is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -95552,6 +95606,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation issuance (@spec async-delegation) > confinement: a requested entry carrying an unsupported member is refused invalid_authorization_details, opening no family and counting no derivation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > a requested entry carrying %s is refused invalid_authorization_details, with no token and no count; the same entry without it is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
     },

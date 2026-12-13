@@ -19,7 +19,9 @@ import { AUTHORITY_DEPENDENCIES, CANONICAL_RESOURCE, parseIdentityState, TOPOLOG
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
-import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs, SourceUnavailableError } from "../src/index.js";
+import { GateError } from "../src/kernel/kernel.js";
+import { delegationWithMatcher, MATCHER_LIST_CASES, MATCHER_REPRODUCTION, WELL_FORMED_MATCHER } from "./malformed-matcher.helper.js";
 import {
   asTokenSigningKeyPair,
   BARE_REFUSAL_MEMBERS,
@@ -65,10 +67,19 @@ let asTokenKey: CryptoKey;
 let asTokenJwk: JWK;
 const dpop = new Map<Client, Keys>();
 
+/** While set, the harness's authority source is unreachable with this reason (issuance-grant#effective-set-projection). */
+let sourceOutage: string | undefined;
+
 async function harness(port: number, options: Record<string, unknown>): Promise<Harness> {
   const issuer = `http://localhost:${port}`;
-  const as = await buildAuthorizationServer({
+  const as: BuiltAs = await buildAuthorizationServer({
     issuer,
+    authoritySource: {
+      effectiveAuthoritySet: (record: Parameters<BuiltAs["kernel"]["effectiveAuthoritySet"]>[0]) => {
+        if (sourceOutage !== undefined) throw new SourceUnavailableError(sourceOutage);
+        return as.kernel.effectiveAuthoritySet(record);
+      },
+    },
     testTokenSigningJwk: asTokenJwk,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
@@ -661,6 +672,169 @@ describe("the narrowing exchange's bound is the presented token's authority (@sp
     expect(reply.body.error_description).toMatch(/exceed the Mission authority/);
     expect(derivations(main, missionId)).toBe(before);
   });
+});
+
+/**
+ * @spec mission-base#subset, mission#subset, mission#error-mapping (#1399,
+ * #1513, D538, D625; #2095): a requested set is validated whole before any
+ * state is read, and issued whole or refused, never trimmed.
+ */
+describe("the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095)", () => {
+  it("an absent authorization_details issues the presented token's full authority, which for this single-resource Mission is the Mission's active Authority Set", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const reply = await narrow(main, accessToken);
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    expect(reply.body.authorization_details).toEqual(main.as.kernel.get(missionId)?.authority_set);
+    expect(claimsOf(reply.body.access_token as string).authorization_details).toEqual(reply.body.authorization_details);
+  });
+
+  it.each([
+    ["locations", [[], [RESOURCE]], /locations must be absent/],
+    ["an unsupported member", [["INV-7"], []], /invoice_ids is not a supported member/],
+  ] as const)(
+    "a requested entry carrying %s is refused invalid_authorization_details, with no token and no count; the same entry without it is issued",
+    async (label, values, description) => {
+      const { missionId, accessToken } = await baseMission(main);
+      const read = entriesWith(accessToken, "payments:invoice.read");
+      const member = label === "locations" ? "locations" : "invoice_ids";
+      for (const value of values) {
+        const before = derivations(main, missionId);
+        const reply = await narrow(main, accessToken, { details: read.map((e) => ({ ...e, [member]: value })) });
+        expectBareRefusal(reply, 400, "invalid_authorization_details", `${label} ${JSON.stringify(value)}`);
+        expect(reply.body.error_description).toMatch(description);
+        expect(derivations(main, missionId)).toBe(before);
+      }
+      expect((await narrow(main, accessToken, { details: read })).status).toBe(200);
+    },
+  );
+
+  it("a requested entry whose delegate matcher carries an unrecognized member is refused invalid_authorization_details, with no token and no count; a well-formed matcher is issued", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const read = entriesWith(accessToken, "payments:invoice.read");
+    for (const [list, description] of MATCHER_LIST_CASES) {
+      const before = derivations(main, missionId);
+      const reply = await narrow(main, accessToken, {
+        details: read.map((e) => ({ ...e, delegation: delegationWithMatcher(MATCHER_REPRODUCTION, list) })),
+      });
+      expectBareRefusal(reply, 400, "invalid_authorization_details", list);
+      expect(reply.body.error_description).toBe(description);
+      expect(derivations(main, missionId)).toBe(before);
+    }
+    const wellFormed = await narrow(main, accessToken, {
+      details: read.map((e) => ({ ...e, delegation: delegationWithMatcher(WELL_FORMED_MATCHER, "allowed_delegates") })),
+    });
+    expect(wellFormed.status, JSON.stringify(wellFormed.body)).toBe(200);
+  });
+
+  it("each vector the projection cannot issue whole is refused invalid_authorization_details, with no token and no count; the whole request is issued", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const [read] = entriesWith(accessToken, "payments:invoice.read") as [Body];
+    const [remit] = entriesWith(accessToken, "payments:remittance.send") as [Body];
+    const limits = remit.constraints as Body;
+    const WHOLE = "requested authorization_details cannot be issued whole";
+    const cases: Array<[Body, string]> = [
+      // A capability_sources binding the Mission does not record for the action.
+      [{ ...remit, capability_sources: [{ action: "payments:remittance.send" }] }, WHOLE],
+      // A max_amount that is not a decimal: the subset check against the presented token refuses it first.
+      [
+        { ...remit, constraints: { ...limits, max_amount: { amount: "abc", currency: "USD" } } },
+        "requested authorization_details exceed the presented token's authority",
+      ],
+      // An empty vendor list under the vendors-constrained grant.
+      [{ ...remit, constraints: { ...limits, vendors: [] } }, WHOLE],
+    ];
+    for (const [poisoned, description] of cases) {
+      const before = derivations(main, missionId);
+      const reply = await narrow(main, accessToken, { details: [read, poisoned] });
+      expectBareRefusal(reply, 400, "invalid_authorization_details", JSON.stringify(poisoned));
+      expect(reply.body.error_description).toBe(description);
+      expect(derivations(main, missionId)).toBe(before);
+    }
+    const whole = await narrow(main, accessToken, { details: [read, remit] });
+    expect(whole.status, JSON.stringify(whole.body)).toBe(200);
+    expect(actionsOf(whole.body.access_token as string)).toEqual(["payments:invoice.read", "payments:remittance.send"]);
+  });
+
+  it("an entry the projection drops is refused beside an overlapping entry that is issued; the recorded binding is issued", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const [read] = entriesWith(accessToken, "payments:invoice.read") as [Body];
+    const recorded = ((read.capability_sources as Body[]) ?? []).find((b) => b.action === "payments:invoice.read");
+    expect(recorded, "the token carries the recorded binding for the read action").toBeDefined();
+    const narrower = { ...(read.constraints as Body), max_amount: { amount: "100.00", currency: "USD" } };
+    const cases: Body[] = [
+      // The recorded binding with another definition's digest.
+      { ...read, constraints: narrower, capability_sources: [{ ...recorded, source_digest: `sha-256:${"A".repeat(43)}` }] },
+      // An empty vendor list, which the kept entry's vendors cover.
+      { ...read, constraints: { ...(read.constraints as Body), vendors: [] } },
+    ];
+    for (const poisoned of cases) {
+      for (const details of [[poisoned], [read, poisoned]]) {
+        const before = derivations(main, missionId);
+        const reply = await narrow(main, accessToken, { details });
+        expectBareRefusal(reply, 400, "invalid_authorization_details", JSON.stringify(details));
+        expect(reply.body.error_description).toBe("requested authorization_details cannot be issued whole");
+        expect(derivations(main, missionId)).toBe(before);
+      }
+    }
+    const named = { ...read, constraints: narrower, capability_sources: [recorded] };
+    const ok = await narrow(main, accessToken, { details: [read, named] });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.authorization_details).toHaveLength(2);
+  });
+
+  it("an authority source the AS cannot reach is refused 503 temporarily_unavailable with Retry-After and neither Mission member, counting nothing; the same request then succeeds", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    sourceOutage = "mission status source returned a rolled-back state version";
+    let reply: Reply;
+    try {
+      reply = await narrow(main, accessToken);
+    } finally {
+      sourceOutage = undefined;
+    }
+    expectBareRefusal(reply, 503, "temporarily_unavailable", "source outage");
+    expect(reply.body.error_description).toMatch(/rolled-back/);
+    expect(reply.headers.get("retry-after")).not.toBeNull();
+    expect(derivations(main, missionId)).toBe(before);
+    const retry = await narrow(main, accessToken);
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    expect(retry.body).not.toHaveProperty("refresh_token");
+  });
+});
+
+/**
+ * @spec mission-base#exchange, mission#issuance-gating (#2095, #1179, #935):
+ * a refusal at the narrowing's counted derivation carries the Mission member
+ * its cause names and leaves the count as it was.
+ */
+describe("the narrowing exchange's counted derivation refusals (@spec mission-base#gating, mission#issuance-gating, #2095)", () => {
+  it.each([
+    ["the derivation limit", "derivation_cap_exhausted", undefined, "mission_refusal", "derivations_exhausted"],
+    ["a revocation committed at the count", "mission_not_active", "revoke", "mission_error", "revoked"],
+    ["a suspension committed at the count", "mission_not_active", "suspend", "mission_refusal", "suspended"],
+  ] as const)(
+    "%s is refused invalid_request with its Mission member, no token, and no count",
+    async (_label, reason, transition, member, value) => {
+      const { missionId, accessToken } = await baseMission(main);
+      const before = derivations(main, missionId);
+      const gate = vi.spyOn(main.as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+        if (transition) main.as.kernel.transition(id, transition);
+        throw new GateError(reason, `injected at the count: ${reason}`);
+      });
+      try {
+        const reply = await narrow(main, accessToken);
+        expect(gate).toHaveBeenCalled();
+        expect(reply.status, JSON.stringify(reply.body)).toBe(400);
+        expect(reply.body.error).toBe("invalid_request");
+        expect(reply.body[member]).toBe(value);
+        expect(reply.body).not.toHaveProperty(member === "mission_error" ? "mission_refusal" : "mission_error");
+        expect(reply.body).not.toHaveProperty("access_token");
+      } finally {
+        gate.mockRestore();
+      }
+      expect(derivations(main, missionId)).toBe(before);
+    },
+  );
 });
 
 /** The narrowing exchange's own subject_token cases beyond the shared possession check's. */
