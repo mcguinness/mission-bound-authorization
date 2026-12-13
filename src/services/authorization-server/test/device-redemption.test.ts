@@ -17,6 +17,7 @@ import { type Server } from "node:http";
 import { intentHash, type JsonValue } from "@mission/core";
 import { DERIVATION_POLICY } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, type CryptoKey, type JWK, SignJWT } from "jose";
+import MemoryAdapter from "oidc-provider/lib/adapters/memory_adapter.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   ALL_PROVIDER_CAPABILITIES,
@@ -126,12 +127,31 @@ interface Session {
   uid: string;
 }
 
+/** A pending device session: its `device_code` and `user_code`. */
+interface Started {
+  deviceCode: string;
+  userCode: string;
+}
+
+/** A started session whose `user_code` the user entered and confirmed: its approval interaction, still undecided. */
+interface Entered extends Started {
+  uid: string;
+  jar: Jar;
+}
+
 /**
  * A device session the Approver approved: the device authorization request,
  * the `user_code` entered and confirmed in a second user agent, and Bob's
  * approval for Alice on the rendered approval page.
  */
 async function approvedSession(): Promise<Session> {
+  const entered = await enterUserCode(await startSession());
+  await approve(entered);
+  return { deviceCode: entered.deviceCode, uid: entered.uid };
+}
+
+/** The device authorization request. */
+async function startSession(): Promise<Started> {
   const da = await fetch(`${ISSUER}/device/auth`, {
     method: "POST",
     headers: FORM,
@@ -144,7 +164,12 @@ async function approvedSession(): Promise<Session> {
   });
   const authorized = (await da.json()) as Record<string, string>;
   expect(da.status, JSON.stringify(authorized)).toBe(200);
-  const userCode = authorized.user_code as string;
+  return { deviceCode: authorized.device_code as string, userCode: authorized.user_code as string };
+}
+
+/** The `user_code` entered and confirmed in a second user agent, reaching the undecided approval interaction. */
+async function enterUserCode(started: Started): Promise<Entered> {
+  const { userCode } = started;
   const jar: Jar = new Map();
   let res = await fetch(`${ISSUER}/device`, { redirect: "manual" });
   keep(jar, res);
@@ -168,7 +193,12 @@ async function approvedSession(): Promise<Session> {
   keep(jar, res);
   const location = res.headers.get("location") ?? "";
   expect(location).toMatch(/\/interaction\/[^/]+$/);
-  const uid = location.split("/interaction/")[1] as string;
+  return { ...started, uid: location.split("/interaction/")[1] as string, jar };
+}
+
+/** Bob's approval for Alice on the rendered approval page. */
+async function approve(entered: Entered): Promise<void> {
+  const { uid, jar } = entered;
   const headers = browserApprovalHeaders(SESSIONS, uid, ALICE_BY_BOB, cookieOf(jar));
   const render_revision = await renderedRevision(ISSUER, uid, headers);
   const decided = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
@@ -178,7 +208,6 @@ async function approvedSession(): Promise<Session> {
     body: JSON.stringify({ ...CONFIRMED, render_revision }),
   });
   expect(decided.status, await decided.text()).toBe(200);
-  return { deviceCode: authorized.device_code as string, uid };
 }
 
 const missionOf = (s: Session): string => {
@@ -399,5 +428,201 @@ describe("a device code presented again revokes the lineage, which ends the Miss
     expect(again.body.mission_refusal).toBeUndefined();
     expect(again.body.access_token).toBeUndefined();
     expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
+  });
+});
+
+/** Whether the Mission's grant lineage is intact: its approval grant still exists at the provider. */
+async function lineageIntact(missionId: string): Promise<boolean> {
+  const grantId = as.kernel.get(missionId)?.grant_id;
+  return typeof grantId === "string" && (await as.provider.Grant.find(grantId)) !== undefined;
+}
+
+/** The Mission's lifecycle: its state, version and any termination reason. */
+const lifecycleOf = (id: string) => {
+  const r = as.kernel.get(id);
+  return { state: r?.state, version: r?.version, terminated: r?.termination?.reason };
+};
+
+/** A pending poll's answer: `authorization_pending`, with no Mission member and no token. */
+function expectPending(res: Awaited<ReturnType<typeof poll>>, label: string): void {
+  expect(res.status, `${label}: ${JSON.stringify(res.body)}`).toBe(400);
+  expect(res.body.error, label).toBe("authorization_pending");
+  expect(res.body, label).not.toHaveProperty("mission_error");
+  expect(res.body, label).not.toHaveProperty("mission_refusal");
+  expect(res.body, label).not.toHaveProperty("access_token");
+}
+
+/** A deferred step: `wait` blocks until `release` runs, and `reached` resolves once a caller waits. */
+function barrier(): { wait: () => Promise<void>; release: () => void; reached: Promise<void> } {
+  let release!: () => void;
+  let arrive!: () => void;
+  const open = new Promise<void>((r) => {
+    release = r;
+  });
+  const reached = new Promise<void>((r) => {
+    arrive = r;
+  });
+  return {
+    wait: async () => {
+      arrive();
+      await open;
+    },
+    release,
+    reached,
+  };
+}
+
+describe("a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378)", () => {
+  it("a poll while the session is pending, before the user code is entered and while its approval is undecided, receives authorization_pending and revokes nothing; once approved the code redeems and the Mission stays active", async () => {
+    const started = await startSession();
+    const keys = await newKeys();
+    expectPending(await poll(started.deviceCode, keys), "before the user code is entered");
+    const entered = await enterUserCode(started);
+    expectPending(await poll(started.deviceCode, keys), "approval undecided");
+    expect(as.kernel.findByApprovalEvent(`apev_${entered.uid}`)).toBeUndefined();
+
+    await approve(entered);
+    const id = missionOf(entered);
+    const approved = lifecycleOf(id);
+    expect(approved).toEqual({ state: "active", version: approved.version, terminated: undefined });
+    expect(await lineageIntact(id)).toBe(true);
+    const redeemed = await poll(started.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(lifecycleOf(id)).toEqual(approved);
+    expect(await lineageIntact(id)).toBe(true);
+  });
+
+  it("a poll after the approval commits the Mission and before the device code records the approval receives authorization_pending and revokes nothing; the code then redeems", async () => {
+    const entered = await enterUserCode(await startSession());
+    const keys = await newKeys();
+    const held = barrier();
+    const save = as.provider.DeviceCode.prototype.save;
+    vi.spyOn(as.provider.DeviceCode.prototype, "save").mockImplementation(async function (
+      this: InstanceType<BuiltAs["provider"]["DeviceCode"]>,
+      ...args: Parameters<typeof save>
+    ) {
+      // The approval's own write of the device code: the Mission is committed.
+      if (this.accountId) await held.wait();
+      return save.apply(this, args);
+    });
+    const deciding = approve(entered);
+    await held.reached;
+    let id: string;
+    try {
+      id = missionOf(entered);
+      const committed = lifecycleOf(id);
+      expect(committed.state).toBe("active");
+      expectPending(await poll(entered.deviceCode, keys), "approved, not yet recorded on the code");
+      expect(lifecycleOf(id)).toEqual(committed);
+      expect(await lineageIntact(id)).toBe(true);
+    } finally {
+      held.release();
+    }
+    await deciding;
+    const redeemed = await poll(entered.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(lifecycleOf(id).state).toBe("active");
+  });
+
+  it("a code kept by a continuing refusal, presented again while the Mission stays suspended, is refused mission_refused again and revokes nothing; after resume it redeems", async () => {
+    const s = await approvedSession();
+    const id = missionOf(s);
+    as.kernel.transition(id, "suspend");
+    const suspended = lifecycleOf(id);
+    const keys = await newKeys();
+    for (const label of ["first", "presented again"]) {
+      const refused = await poll(s.deviceCode, keys);
+      expect(refused.status, `${label}: ${JSON.stringify(refused.body)}`).toBe(400);
+      expect(refused.body.error, label).toBe("mission_refused");
+      expect(refused.body.mission_refusal, label).toBe("suspended");
+      expect(refused.body, label).not.toHaveProperty("mission_error");
+    }
+    expect(lifecycleOf(id)).toEqual(suspended);
+    expect(await lineageIntact(id)).toBe(true);
+    as.kernel.transition(id, "resume");
+    const redeemed = await poll(s.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(lifecycleOf(id)).toMatchObject({ state: "active", terminated: undefined });
+    expect(await lineageIntact(id)).toBe(true);
+  });
+
+  it("a code kept by a transient refusal is presented again and redeems; nothing is revoked and the Mission stays active", async () => {
+    const s = await approvedSession();
+    const id = missionOf(s);
+    const before = lifecycleOf(id);
+    vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce(() => {
+      throw new MissionStateUnavailableError("the Mission's state could not be read");
+    });
+    const keys = await newKeys();
+    const unavailable = await poll(s.deviceCode, keys);
+    expect(unavailable.status, JSON.stringify(unavailable.body)).toBe(503);
+    expect(lifecycleOf(id)).toEqual(before);
+    expect(await lineageIntact(id)).toBe(true);
+    const redeemed = await poll(s.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(lifecycleOf(id)).toEqual(before);
+    expect(await lineageIntact(id)).toBe(true);
+  });
+
+  it("a poll while another redemption of the code is in flight is refused invalid_grant with neither Mission member and revokes nothing; the in-flight redemption delivers", async () => {
+    const s = await approvedSession();
+    const id = missionOf(s);
+    const before = lifecycleOf(id);
+    const held = barrier();
+    const drain = as.kernel.drainLifecycleOutbox.bind(as.kernel);
+    // The in-flight redemption pauses after its handler answered, with the code held.
+    vi.spyOn(as.kernel, "drainLifecycleOutbox").mockImplementationOnce(async () => {
+      await held.wait();
+      return drain();
+    });
+    const inFlight = poll(s.deviceCode, await newKeys());
+    await held.reached;
+    let concurrent: Awaited<ReturnType<typeof poll>>;
+    try {
+      concurrent = await poll(s.deviceCode, await newKeys());
+    } finally {
+      held.release();
+    }
+    const won = await inFlight;
+    expect(won.status, JSON.stringify(won.body)).toBe(200);
+    expect(concurrent.status, JSON.stringify(concurrent.body)).toBe(400);
+    expect(concurrent.body.error).toBe("invalid_grant");
+    expect(concurrent.body).not.toHaveProperty("mission_error");
+    expect(concurrent.body).not.toHaveProperty("mission_refusal");
+    expect(concurrent.body).not.toHaveProperty("access_token");
+    expect(lifecycleOf(id)).toEqual(before);
+    expect(await lineageIntact(id)).toBe(true);
+  });
+
+  it("a poll that reads the code after the in-flight redemption consumed it and before that redemption's response is decided is concurrent: refused invalid_grant, revoking nothing, and the in-flight redemption delivers", async () => {
+    const s = await approvedSession();
+    const id = missionOf(s);
+    const before = lifecycleOf(id);
+    const held = barrier();
+    const consume = MemoryAdapter.prototype.consume;
+    // The store's consumption of this code completes, then its acknowledgment pauses.
+    vi.spyOn(MemoryAdapter.prototype, "consume").mockImplementation(async function (this: MemoryAdapter, cid: string) {
+      await consume.call(this, cid);
+      if (cid === s.deviceCode) await held.wait();
+    });
+    const inFlight = poll(s.deviceCode, await newKeys());
+    await held.reached;
+    expect((await storedCode(s.deviceCode)).consumed).toBeUndefined();
+    let concurrent: Awaited<ReturnType<typeof poll>>;
+    try {
+      concurrent = await poll(s.deviceCode, await newKeys());
+    } finally {
+      held.release();
+    }
+    const won = await inFlight;
+    expect(won.status, JSON.stringify(won.body)).toBe(200);
+    expect(concurrent.status, JSON.stringify(concurrent.body)).toBe(400);
+    expect(concurrent.body.error).toBe("invalid_grant");
+    expect(concurrent.body).not.toHaveProperty("mission_error");
+    expect(concurrent.body).not.toHaveProperty("mission_refusal");
+    expect(lifecycleOf(id)).toEqual(before);
+    expect(await lineageIntact(id)).toBe(true);
+    // Once the in-flight redemption is answered, a presentation is replay.
+    expect((await storedCode(s.deviceCode)).consumed).toEqual(expect.any(Number));
   });
 });
