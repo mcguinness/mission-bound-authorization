@@ -378,6 +378,30 @@ export function firstIssuanceConfirmations(record: MissionRecord): {
   };
 }
 
+/**
+ * @spec mission-intent#confirming, mission-approval-ceremony#confirming,
+ * child-delegation#child-client-identity (#2095, D1378 ruling 4): by
+ * provider, the Child Missions under which a JWT-bearer redemption has
+ * released a token. The first redemption to release one is the first
+ * issuance under the Child Mission and carries the confirmations; a
+ * redemption refused, or failed before release, marks nothing, and a
+ * re-minted child-bound grant is a delivery of the grant that marks nothing
+ * either. In-process, like the provider's grants (D663).
+ */
+const releasedChildIssuances = new WeakMap<object, Set<string>>();
+
+/** The Child Mission a JWT-bearer redemption answered under, by request, until the release decides. */
+const childRedemptionOf = new WeakMap<object, string>();
+
+function releasedChildIssuancesOf(provider: object): Set<string> {
+  let released = releasedChildIssuances.get(provider);
+  if (!released) {
+    released = new Set();
+    releasedChildIssuances.set(provider, released);
+  }
+  return released;
+}
+
 /** The derivations a 200 counted without a reservation, by request, until the release decides (#2095). */
 const countedForRelease = new WeakMap<object, string[]>();
 
@@ -3351,6 +3375,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // this request was in flight (a write elsewhere, the request-path drain)
       // still refuses its response, here where nothing awaits after.
       refuseWhileUncertain(ctx);
+      // @spec mission-intent#confirming (#2095, D1378 ruling 4): a child
+      // redemption whose token is released here; later ones carry no
+      // confirmations.
+      const child = childRedemptionOf.get(ctx);
+      if (child && ctx.status === 200 && typeof (ctx.body as { access_token?: unknown } | undefined)?.access_token === "string") {
+        releasedChildIssuancesOf(provider).add(child);
+      }
     } finally {
       redemption.release();
     }
@@ -4312,6 +4343,11 @@ async function handleChildJwtBearerGrant(
   const jwt = await at.save();
 
   // 9. Response — mirror mintDeferredToken.
+  // @spec mission-intent#confirming, mission-approval-ceremony#confirming
+  // (#2095, D1378 ruling 4): the first redemption to release a token under
+  // the Child Mission confirms its Intent and Subject; the release records it.
+  const first = !releasedChildIssuancesOf(provider).has(record.id);
+  childRedemptionOf.set(ctx, record.id);
   ctx.status = 200;
   ctx.body = {
     access_token: jwt,
@@ -4320,6 +4356,7 @@ async function handleChildJwtBearerGrant(
     // @spec mission#scope-projection — the projected value save() decided.
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
+    ...(first ? firstIssuanceConfirmations(record) : {}),
   };
   ctx.set("cache-control", "no-store");
 }
