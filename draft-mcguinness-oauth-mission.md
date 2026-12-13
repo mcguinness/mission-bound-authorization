@@ -287,13 +287,15 @@ following layers for every Mission under this document:
   {{I-D.draft-mcguinness-oauth-mission-anchors}} define commitments
   to the approval and authority.
 
-An implementation of this document MUST apply that profile. It
-also applies {{I-D.draft-mcguinness-oauth-mission-derivation}} for
-proposal recording and, when supported, configured derivation. The
-rules below specialize those documents for this binding. A client
-or issuer implementing the base alone incurs none of these additional
-requirements. A resource server can enforce a supported type without
-processing the request that led to approval.
+An implementation of this document MUST apply the Binding Profile
+{{I-D.draft-mcguinness-oauth-mission-binding-profile}}. It also
+applies {{I-D.draft-mcguinness-oauth-mission-derivation}} for proposal
+recording and, when supported, configured derivation. The rules below
+specialize those documents for this binding. Where a rule in this
+document restates a rule of a document named above, that document
+governs. A client or issuer implementing the base alone incurs none of
+these additional requirements. A resource server can enforce a
+supported type without processing the request that led to approval.
 
 
 This binding uses a **Mission**: a durable authorization object
@@ -1034,10 +1036,11 @@ validate against that schema, and the AS MUST refuse a request
 carrying an entry that fails it with the
 `invalid_authorization_details` error code.
 
-Each proposed entry that carries a `resource` member MUST have it
-among the Intent's `target_resources`, compared as
-{{authorization-derivation}} states; the AS refuses a request
-violating this with the `invalid_request` error code.
+Each proposed entry is bounded by the Intent ceiling, which states
+the resources an entry can name and refuses an entry outside it with
+the `invalid_request` error code
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling").
 
 ### Deriving From a Proposal {#proposal-derivation}
 
@@ -1222,9 +1225,8 @@ names.
 3. Validate any authority proposal: refuse an entry of a type the AS
    does not support, or one that fails its type's definition or a
    schema advertised for it or established out of band, with
-   `invalid_authorization_details`, and a proposed entry that carries a
-   `resource` member whose value is not among the Intent's
-   `target_resources`, with `invalid_request` ({{proposal-validation}}).
+   `invalid_authorization_details`, and a proposed entry outside the
+   Intent ceiling, with `invalid_request` ({{proposal-validation}}).
 4. Compute the provisional `intent_hash` over the `intent` object
    ({{integrity-anchors}}).
 5. Apply any submission checks that configured admission policy or
@@ -1237,11 +1239,10 @@ names.
 6. Dispatch each presented entry on its `type`, and validate and
    verify it under that type's rules ({{intent-submission-evidence}}).
 7. Apply admission policy and derive the Authority Set independently
-   ({{authorization-derivation}}), including the `target_resources`
-   membership of each entry that carries a `resource` member
-   ({{derivation-modes}}) and, where a proposal was submitted, that
-   each derived entry is a same-type subset of a proposed entry
-   ({{proposal-derivation}}).
+   ({{authorization-derivation}}), including the Intent ceiling on
+   each entry ({{derivation-modes}}) and, where a proposal was
+   submitted, that each derived entry is a same-type subset of a
+   proposed entry ({{proposal-derivation}}).
 8. Render the Intent, the Authority Set, and the material verified
    provenance for approval; a change to any of them before the
    decision is re-rendered and approved over the changed context
@@ -1336,11 +1337,10 @@ Record is created, atomically with the approval decision
 ({{direct-approval-steps}}), under the derivation policy in force at
 the approval event.
 
-In both modes the AS bounds every Authority Set entry by the Mission
-Intent: each entry that carries a `resource` member MUST have it among
-the Intent's `target_resources` values, by exact string equality. This
-membership check applies to the Authority Set, and to a proposal at
-submission ({{proposal-validation}}).
+In both modes the AS bounds every Authority Set entry, and a proposal
+at submission ({{proposal-validation}}), by the Intent ceiling
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling").
 
 A later token issuance is bounded by the subset rule against the
 Authority Set ({{subset}}), not by the target list again. A type whose
@@ -2722,6 +2722,10 @@ codes). An order that a rule states still applies, including these:
   `actor_token` ({{delegated-exchange}}).
 - The revocation refusal applies at the AS's final decision to release
   the result (check 10).
+- At refresh and Token Exchange, the base's order applies: an ended
+  Mission takes precedence over the presented token's own expiry or
+  revocation ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+  "Issuance Gating").
 - A companion profile that sequences a check within a path keeps that
   sequence.
 
@@ -3842,7 +3846,10 @@ A resource server:
    the Mission Record ({{mission-record}}) at the issuer.
 5. MUST, when configured to require the `mission` claim for a
    Mission-governed resource, challenge with the `invalid_token` error
-   code a request whose token lacks it. The issuance-side duty that
+   code a request whose token lacks it, with the `resource_metadata`
+   parameter and the `mission_denial` value `mission_required` as the
+   base requires ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+   "Resource Server Enforcement"). The issuance-side duty that
    pairs with this challenge is stated in {{mission-governed}}, the
    downgrade it prevents in {{downgrade-by-omission}}, and the
    metadata that advertises the requirement in
@@ -3997,8 +4004,10 @@ applies by including, alongside `error` ({{RFC6750}}), the
   fresh approval: none of those makes a resource server enforce a
   constraint it does not implement.
 
-A value the client does not recognize is treated as
-`insufficient_authority`. A resource server SHOULD include the
+A client treats a value it does not recognize as the base requires,
+as giving no remedy beyond the error code's
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Challenge
+Attributes"). A resource server SHOULD include the
 attribute only in a response to a validly signed, audience-correct
 token whose holder its deployment permits to learn the distinction
 ({{denial-disclosure}}).
@@ -4495,10 +4504,15 @@ token endpoint. {{Section 2.3 of RFC9126}} permits an
 authorization-request error at PAR, and returning it there does not
 change which row applies.
 
-Where a token request fails more than one check, this document
+Where a token request fails more than one check, the base's order
+applies: it names the checks that precede its issuance gate, and at
+refresh and Token Exchange an ended Mission takes precedence over the
+presented token's own expiry or revocation
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Issuance
+Gating" and "Token Exchange"). Beyond that order this document
 defines no general precedence among the resulting errors; as under
 {{RFC6749}}, which defines none, the AS returns any applicable one.
-The orders this document does state still apply: a submission's
+The orders this document does state also apply: a submission's
 processing order ({{submission-processing}}), and the Mission-governed
 refusal, which applies only to an otherwise processable request
 ({{mission-governed}}). The choice relaxes neither client
@@ -4531,8 +4545,8 @@ exchange rows of the third table.
 |---|---|
 | PAR: malformed Submission envelope or Intent (schema, unknown member, invalid value), including a structurally invalid evidence entry ({{submission-envelope}}, {{intent-submission-evidence}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | PAR or authorization: malformed or unsupported actual RAR object (an entry of a submitted `authorization_details` proposal) ({{proposal-validation}}) | `invalid_authorization_details` ({{Section 5 of RFC9396}}). Detail: RAR-defined detail |
-| PAR: a proposed entry, valid for its type, whose `resource` is not among the Intent's `target_resources` ({{proposal-validation}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
-| PAR or authorization request from a client registered as Mission-governed: `authorization_details` without `mission_intent` ({{mission-governed}}) | `invalid_request` ({{Section 4.1.2.1 of RFC6749}}, {{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
+| PAR: a proposed entry, valid for its type, outside the Intent ceiling ({{proposal-validation}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
+| PAR or authorization request from a client registered as Mission-governed: `authorization_details` without `mission_intent` or without `mission_expires_in` ({{mission-governed}}) | `invalid_request` ({{Section 4.1.2.1 of RFC6749}}, {{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Token request, any grant type: an audience the token would carry, named or inferred, is a Mission-governed resource, and the request has no qualifying Mission binding ({{mission-governed}}) | `invalid_target` ({{Section 2 of RFC8707}}). Detail: safe `error_description` |
 | Authorization request: `scope` includes `openid` and the Approver is not the Subject ({{approval-openid-connect}}) | `invalid_scope` ({{Section 4.1.2.1 of RFC6749}}). Detail: safe `error_description` |
 | Authorization decision ({{direct-approval-steps}}, {{approval-authentication}}, {{derivation-modes}}, {{approval-commit}}): the Approver declines, approval authentication fails the floor or a requested `acr_values` or `max_age`, a well-formed request (including configured-mapping mode) is refused by AS policy, or the commit finds the effective expiry not later than the creation instant | `access_denied` ({{Section 4.1.2.1 of RFC6749}}). Detail: for a configured-mapping refusal, a safe `error_description` can say whether no mapping matched or policy narrowed the candidates to nothing; for an expiry at the commit, a safe `error_description` can say that the requested expiry has passed; otherwise none unless a defined extension applies |
@@ -4556,7 +4570,7 @@ exchange rows of the third table.
 
 | Surface / failing input | Base OAuth error and optional detail |
 |---|---|
-| Protected resource: a token lacking the `mission` claim, where the resource requires it ({{rs-enforcement}}) | `invalid_token` ({{Section 3.1 of RFC6750}}). Detail: none |
+| Protected resource: a token lacking the `mission` claim, where the resource requires it ({{rs-enforcement}}) | `invalid_token` ({{Section 3.1 of RFC6750}}) with `resource_metadata` ({{Section 5.1 of RFC9728}}). Detail: `mission_denial` with the value `mission_required` once the token is otherwise valid, addressed to the resource server and presented by its holder ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Resource Server Enforcement") |
 | Protected resource: weak or stale authentication of the token's Subject, where the deployment conveys it ({{rs-enforcement}}) | `insufficient_user_authentication` ({{Section 3 of RFC9470}}). Detail: `acr_values` or `max_age` |
 | Protected resource: DPoP proof missing, invalid, or mismatched ({{rs-enforcement}}) | `DPoP` `invalid_token` challenge ({{Section 7.1 of RFC9449}}). Detail: none |
 | Protected resource: DPoP nonce required, missing, or stale ({{rs-denials}}) | `DPoP` `use_dpop_nonce` challenge ({{Section 9 of RFC9449}}). Detail: fresh nonce |
@@ -5682,21 +5696,10 @@ which no IANA registry exists; no action is required for it.
 
 ## OAuth Extensions Error Registration {#oauth-extensions-error-registration}
 
-This document requests registration of the following in the "OAuth
-Extensions Error" registry {{RFC6749}}:
-
-- Error name: `invalid_mission_intent_evidence`
-- Error usage location: authorization code grant error response,
-  token error response
-- Related protocol extension: Intent Submission Evidence
-  ({{intent-submission-evidence}})
-- Change controller: IETF
-- Specification document(s): this document,
-  {{intent-submission-evidence}}
-
-A code distinct from `invalid_request` lets a client tell a malformed
-submission from missing or untrusted evidence, and remedy each
-differently.
+Intent registers `invalid_mission_intent_evidence` in the "OAuth
+Extensions Error" registry
+({{I-D.draft-mcguinness-oauth-mission-intent}}). This document uses
+that registration and requests none.
 
 ## JSON Web Token Claims Registration {#json-web-token-claims-registration}
 
@@ -6428,16 +6431,36 @@ resolve before interoperating.
 
 \[\[ To be removed from the final specification ]]
 
-- Changes requirements (#2094). Exclude purpose from mapping keys.
-  Show the requested lifetime and both first-response confirmations.
-
-- Changes requirements (#2094). Adopt the Binding Profile, base lifecycle,
-  discovery and first-response confirmations.
-
 -03
 
 **Behavior changes**
 
+- Composition: the binding applies OAuth 2.0 Mission and the Binding
+  Profile's layers, and a rule it restates yields to its source. The
+  base holds the lifecycle, termination reasons, `mission` claim and
+  shared parameters. `mission_bound_authorization_supported` and
+  `mission_bound_authorization_required` become
+  `mission_binding_profile_supported` and `mission_required`. The
+  binding's registrations of these, and of
+  `invalid_mission_intent_evidence`, move to the base, Intent and the
+  Binding Profile (#2094).
+- Refusals: `mission_error` is required for a terminated Mission (was
+  SHOULD) and, even with an unknown value, means stop. A refusal that
+  leaves the Mission running carries `mission_refusal`, with
+  `mission_refused` at refresh and `invalid_request` at Token Exchange.
+  Errors follow the base's precedence first (#2094).
+- Ending: a Mission-gate refusal of a validated authorization code
+  consumes the code and terminates the Mission; revoking the refresh
+  lineage ends the Mission (#2094).
+- Submission: `purpose` is no mapping key; a governed client's
+  `authorization_details` without `mission_expires_in` is refused;
+  Intent's ceiling bounds proposed and derived entries; the first
+  delivery returns `mission_intent_hash` and `mission_subject` (#2094).
+- Projection and resources: Cross-Domain projection omits
+  `authority_hash`. A token without `mission` at a governed operation
+  gets `resource_metadata` and `mission_denial="mission_required"`, and
+  an unknown `mission_denial` value gives no remedy beyond the error
+  code (#2094).
 - Approval: an implied-authority statement the AS holds for an entry
   is rendered with that entry as a disclosure of risk, apart from the
   derived Authority Set (#2046).

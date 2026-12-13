@@ -983,9 +983,10 @@ derivations:
   Mission Issuer MUST refuse the drawdown request as Mission Derivation
   Limits refuses a derivation
   ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}, Section
-  "Enforcement at Issuance"), with `invalid_grant` and its
-  `mission_error` diagnostic, creating no successor, superseding no
-  predecessor, and counting nothing.
+  "Enforcement at Issuance"), with `invalid_request` and
+  `mission_refusal` `derivations_exhausted`, as at any Token Exchange,
+  creating no successor, superseding no predecessor, and counting
+  nothing.
 - An exact creation retry MUST return the recorded result without
   repeating its accounting; returning the existing access token adds
   no derivation. A fresh delivery token minted on recovery is ordinary
@@ -1396,6 +1397,11 @@ Denial Reasons Registry"):
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- A drawdown past the successor's `derivation_limit` is refused with
+  `invalid_request` and `mission_refusal` `derivations_exhausted`, the
+  Token Exchange signal for a refusal that leaves the Mission running,
+  not `invalid_grant` with `mission_error`.
 
 - The `ceiling_drawdown` basis meets Approval Governance's Approval
   Basis Contract, and the drawdown policy reference, its verification
