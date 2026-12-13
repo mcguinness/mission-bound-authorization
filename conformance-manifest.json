@@ -118649,7 +118649,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; the async-delegation transport's exchange still returns a family refresh token."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; the async-delegation transport's exchange returns a family refresh token."
   },
   {
    "id": "base.exchange.check-order",
@@ -118695,13 +118695,13 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/scope-projection.test.ts",
-     "name": "unsupported actor context on the narrowing exchange (@spec mission-base#exchange, #2095) > refuses invalid_request a subject_token that already carries act, rather than stripping it",
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > an access token issued for resource access is not a designation, even presented by an eligible delegate",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and scope-projection.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (a subject token carrying `act` is refused for its actor context under another key too), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_grant` for a request the subset rule refuses); step 1 before steps 2 and 3 is not exercised."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_grant` for a request the subset rule refuses); step 1 before steps 2 and 3 is not exercised."
   },
   {
    "id": "base.exchange.issued-token-bounds",
