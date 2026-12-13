@@ -557,10 +557,9 @@ export async function pollMissionApprovalDeferral(
  * race). The token carries the Mission's effective Authority Set, is bound to
  * the poll's DPoP key, and never outlives the Mission; the response carries
  * `mission_id` and `mission_expires_at` from the committed record, and the
- * first-issuance confirmations. Its
- * audience is the resource the submission selected, as the authorization
- * code of a synchronous approval would carry it; with none, the first entry's
- * resource, as on the direct path.
+ * first-issuance confirmations. Its audience is the resource the submission
+ * selected, as the authorization code of a synchronous approval would carry
+ * it; with none, the first entry's resource, as on the direct path.
  */
 async function mintMissionToken(
   opts: AdapterOptions,
