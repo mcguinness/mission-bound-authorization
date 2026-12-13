@@ -118887,7 +118887,7 @@
     "normative": "The first reply confirms the submitted Intent anchor."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -118944,7 +118944,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on every path that first issues under a new Mission: code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown, with their lost-response recovery. A child's or a Dispatch Handoff's later jwt-bearer redemption is not the first issuance, #2095."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response delivers a child grant (token_type N_A), and the child's jwt-bearer redemption of it, which issues the first access token under the child Mission, carries neither member (#2095)."
   },
   {
    "id": "intent.request.par-carriage",
@@ -119789,7 +119789,7 @@
     "normative": "The first reply identifies the mapped subject."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -119846,7 +119846,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on every path that first issues under a new Mission: code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown, with their lost-response recovery. A child's or a Dispatch Handoff's later jwt-bearer redemption is not the first issuance, #2095."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response delivers a child grant (token_type N_A), and the child's jwt-bearer redemption of it, which issues the first access token under the child Mission, carries neither member (#2095)."
   },
   {
    "id": "approval-ceremony.reading.approver-ends",

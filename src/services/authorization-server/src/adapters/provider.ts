@@ -3059,14 +3059,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
     (ctx: unknown, grantId: unknown) => {
       const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
       if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
-      const record = kernel.findByGrant(grantId);
-      if (!record) return;
       try {
-        if (kernel.observedRecord(record.id)?.state === "terminated") return;
+        const record = kernel.findByGrant(grantId);
+        if (!record || kernel.observedRecord(record.id)?.state === "terminated") return;
         kernel.transition(record.id, "revoke");
       } catch {
-        // A transition that cannot commit leaves the refusal as it is: the
-        // destroyed Grant already refuses every credential of the lineage.
+        // A read or transition that cannot complete leaves the refusal as it
+        // is: the destroyed Grant already refuses every credential of the
+        // lineage.
       }
     },
   );
