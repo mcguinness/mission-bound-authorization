@@ -540,3 +540,38 @@ it('authorizes the Mission Record endpoint by endpoint token scope, per Mission,
     await f.close();
   }
 });
+it('ends a Mission when its client revokes the refresh token and not when it revokes an access token', async () => {
+  const f = await setup('introspect', false);
+  try {
+    expect(f.meta.revocation_endpoint).toBe(`${f.as.url}/revoke`);
+    const revoke = (token: string, who = 'agent') =>
+      wire(f.meta.revocation_endpoint, basic(who), { token });
+    const one = await f.start(),
+      two = await f.start();
+    expect(await revoke(two.refresh_token, 'record-reader')).toMatchObject({
+      status: 400,
+      error: 'invalid_request',
+    });
+    expect(await revoke(two.access_token)).toEqual({ status: 200 });
+    expect((await f.call(two.access_token, 1)).status).toBe(401);
+    expect((await f.get(two.mission_id)).state).toBe('active');
+    const renewed = await f.refresh(two.refresh_token);
+    expect(renewed).toMatchObject({ status: 200, mission_id: two.mission_id });
+    expect(await revoke(one.refresh_token)).toEqual({ status: 200 });
+    expect(await f.get(one.mission_id)).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked' },
+    });
+    expect(await f.refresh(one.refresh_token)).toMatchObject({
+      status: 400,
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    expect(await revoke('unknown')).toEqual({ status: 200 });
+    expect((await f.get(two.mission_id)).state).toBe('active');
+    expect((await f.call(renewed.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});

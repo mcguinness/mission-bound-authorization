@@ -222,6 +222,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       authorization_endpoint: `${iss}/authorize`,
       token_endpoint: `${iss}/token`,
       introspection_endpoint: `${iss}/introspect`,
+      revocation_endpoint: `${iss}/revoke`,
       authorization_details_types_supported: ['https://pay.example/types/fixed'],
     }),
   );
@@ -491,6 +492,22 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       authorization_details: [src.entry],
       work_id: src.mission.record.work_id,
     });
+  });
+  // RFC 7009. Revoking a refresh token revokes its lineage and ends the
+  // Mission; the token stays recognized so a later refresh reports the end.
+  // Revoking an access token alone leaves the Mission active.
+  app.post('/revoke', async (c) => {
+    const who = basicClient(c.req.header('authorization'));
+    if (!who) return c.json({ error: 'invalid_client' }, 401);
+    const p = await parameters(c);
+    if (!p?.token) return c.json({ error: 'invalid_request' }, 400);
+    const src = tokens.get(p.token);
+    if (!src) return c.body(null, 200);
+    // Every Mission credential here was issued to the agent.
+    if (who !== 'agent') return c.json({ error: 'invalid_request' }, 400);
+    if (src.grant === 'refresh_token') end(src.mission, 'lineage_revoked', who);
+    if (src.grant === 'urn:ietf:params:oauth:token-type:access_token') tokens.delete(p.token);
+    return c.body(null, 200);
   });
   app.get('/audit/:digest', (c) => {
     if (!auth(c, 'auditor')) return c.body(null, 403);
