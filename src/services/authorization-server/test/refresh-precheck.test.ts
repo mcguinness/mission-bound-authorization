@@ -265,8 +265,8 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     const before = derivations(m.missionId);
     const refused = await countingRefreshSaves(() => refresh(m.refreshToken, m.keys));
     expect(refused.result.status, JSON.stringify(refused.result.body)).toBe(400);
-    expect(refused.result.body.error).toBe("invalid_grant");
-    expect(refused.result.body.mission_error).toBe("suspended");
+    expect(refused.result.body.error).toBe("mission_refused");
+    expect(refused.result.body.mission_refusal).toBe("suspended");
     expect(refused.saved).toBe(0);
     expect(derivations(m.missionId)).toBe(before);
 
@@ -291,8 +291,8 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     await lifecycle(m.missionId, "suspend");
     const refused = await countingRefreshSaves(() => refresh(f.refreshToken, f.keys));
     expect(refused.result.status, JSON.stringify(refused.result.body)).toBe(400);
-    expect(refused.result.body.error).toBe("invalid_grant");
-    expect(refused.result.body.mission_error).toBe("suspended");
+    expect(refused.result.body.error).toBe("mission_refused");
+    expect(refused.result.body.mission_refusal).toBe("suspended");
     expect(refused.saved).toBe(0);
 
     await lifecycle(m.missionId, "resume");
@@ -314,10 +314,10 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     for (let attempt = 0; attempt < 2; attempt++) {
       const refused = await countingRefreshSaves(() => refresh(m.refreshToken, m.keys));
       expect(refused.result.status, JSON.stringify(refused.result.body)).toBe(400);
-      expect(refused.result.body.error).toBe("invalid_grant");
+      expect(refused.result.body.error).toBe("mission_refused");
       // The gate's own refusal both times: had the first attempt consumed the
       // token, the second would be reuse, which carries no mission_error.
-      expect(refused.result.body.mission_error).toBe("derivations_exhausted");
+      expect(refused.result.body.mission_refusal).toBe("derivations_exhausted");
       expect(refused.saved).toBe(0);
       expect(derivations(m.missionId)).toBe(1);
     }
@@ -331,7 +331,7 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     expect(derivations(m.missionId)).toBe(3);
     // The approval grant is out of derivations...
     const approval = await refresh(m.refreshToken, m.keys);
-    expect(approval.body.mission_error).toBe("derivations_exhausted");
+    expect(approval.body.mission_refusal).toBe("derivations_exhausted");
     // ...and the family's refreshes are not counted, so they continue.
     const refreshed = await refresh(f.refreshToken, f.keys);
     expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
@@ -351,7 +351,7 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     vi.restoreAllMocks();
     // The authoritative save-time gate still refuses: no token is issued.
     expect(raced.result.status, JSON.stringify(raced.result.body)).toBe(400);
-    expect(raced.result.body.error).toBe("invalid_grant");
+    expect(raced.result.body.error).toBe("mission_refused");
     expect(raced.result.body.access_token).toBeUndefined();
     // But the refusal came after rotation: the lineage is spent, so after a
     // resume the client's token is reuse. Only refusals detected before
@@ -380,16 +380,16 @@ describe("mission_error for Mission Status states (@spec status#mission-lifecycl
     expect(refused.body.mission_error).toBe("completed");
   });
 
-  it("the value names the Mission's own state: a lineage refusal while its own state is active carries none", () => {
+  it("the value names the Mission's own state: a lineage refusal while its own state is active identifies a suspended ancestor", () => {
     const terminated = (reason: string) => ({ state: "terminated", termination: { reason } });
     expect(gateErrorToMissionError("mission_not_active", { state: "suspended" })).toBe("suspended");
     expect(gateErrorToMissionError("mission_not_active", terminated("completed"))).toBe("completed");
     expect(gateErrorToMissionError("mission_not_active", terminated("revoked"))).toBe("revoked");
-    expect(gateErrorToMissionError("mission_not_active", { state: "active" })).toBeUndefined();
+    expect(gateErrorToMissionError("mission_not_active", { state: "active" })).toBe("ancestor_suspended");
     expect(gateErrorToMissionError("mission_not_active", undefined)).toBeUndefined();
   });
 
-  it("the value is the observed termination reason, unprefixed: superseded and parent_terminated map, an unknown reason carries none (@spec mission#termination)", () => {
+  it("the value is the observed termination reason, unprefixed: superseded and parent_terminated map, an unknown terminal reason survives (@spec mission#termination)", () => {
     const terminated = (reason: string) => ({ state: "terminated", termination: { reason } });
     expect(gateErrorToMissionError("mission_not_active", terminated("superseded"))).toBe("superseded");
     expect(gateErrorToMissionError("mission_not_active", terminated("parent_terminated"))).toBe("parent_terminated");
@@ -397,10 +397,9 @@ describe("mission_error for Mission Status states (@spec status#mission-lifecycl
     // recorded one, so a revoked Mission past its expires_at still says revoked.
     expect(gateErrorToMissionError("mission_not_active", terminated("expired"))).toBe("expired");
     expect(gateErrorToMissionError("mission_expired", terminated("expired"))).toBe("expired");
-    // Fail closed without a misleading diagnostic: an unrecognized reason, or
-    // a terminated Mission with no readable termination, gets plain invalid_grant.
-    expect(gateErrorToMissionError("mission_not_active", terminated("unknown"))).toBeUndefined();
-    expect(gateErrorToMissionError("mission_not_active", terminated("quantum_supervened"))).toBeUndefined();
+    // A future reason still ends work. A missing reason cannot be fabricated.
+    expect(gateErrorToMissionError("mission_not_active", terminated("unknown"))).toBe("unknown");
+    expect(gateErrorToMissionError("mission_not_active", terminated("quantum_supervened"))).toBe("quantum_supervened");
     expect(gateErrorToMissionError("mission_not_active", { state: "terminated" })).toBeUndefined();
     expect(gateErrorToMissionError("derivation_cap_exhausted", { state: "active" })).toBe("derivations_exhausted");
   });

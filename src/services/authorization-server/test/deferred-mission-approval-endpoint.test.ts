@@ -681,7 +681,7 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     // @spec mission#issuance-gating (#250): refused as issuance gating refuses
     // any grant other than a Token Exchange, with the Mission's mission_error.
     expect(r.status).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
+    expect(r.body.error).toBe("access_denied");
     expect(r.body.mission_error).toBe("revoked");
     expect(r.body).not.toHaveProperty("access_token");
   });
@@ -696,8 +696,8 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     as.kernel.transition(done.mission.id, "suspend");
     const r = await resolve(deferralCode, keys);
     expect(r.status).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
-    expect(r.body.mission_error).toBe("suspended");
+    expect(r.body.error).toBe("authorization_pending");
+    expect(r.body.mission_refusal).toBe("suspended");
     expect(r.body).not.toHaveProperty("access_token");
     expect(as.kernel.get(done.mission.id)?.derivation_count).toBe(counted);
     // The approval is left deliverable: once the Mission resumes, the poll delivers.
@@ -1372,7 +1372,7 @@ describe("the release fence on the Mission approval deferral's deferred grant (@
     expect(missionCount()).toBe(before + 1);
     expect(as.kernel.get(missionId)?.approval_event_id).toBe(as.missionApprovalDeferrals?.approvalEventId(deferralCode));
     expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
-    expectFenceRefusal(res, "invalid_grant");
+    expectFenceRefusal(res, "access_denied");
 
     // confirmDelivery ran after the mint and before the fence, so the
     // approval stays `approved` but is redeemed: spent, with no token sent.
@@ -1385,7 +1385,7 @@ describe("the release fence on the Mission approval deferral's deferred grant (@
     // issuance gating refuses, with the Mission's mission_error.
     const again = await resolve(deferralCode, keys);
     expect(again.status).toBe(400);
-    expect(again.body.error).toBe("invalid_grant");
+    expect(again.body.error).toBe("access_denied");
     expect(again.body.mission_error).toBe("revoked");
     expect(again.body).not.toHaveProperty("access_token");
     expect(missionCount()).toBe(before + 1);

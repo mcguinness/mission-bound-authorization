@@ -221,11 +221,9 @@ export function isTokenExchangeRequest(ctx: unknown): boolean {
 }
 
 /**
- * @spec mission#issuance-gating (#1154, D369): the token endpoint's refusal for
- * a Mission gate failure. A lifecycle refusal on a Token Exchange is
- * `invalid_request`; a limit or empty-authority refusal, and every refusal on
- * any other grant (authorization code, refresh, JWT bearer), is
- * `invalid_grant`. Both carry `mission_error` where a value applies.
+ * @spec mission-base#gating. Select the OAuth exception for a validated
+ * gate refusal. The response hook applies the protocol-specific code
+ * and the terminal or continuing member before the body is sent.
  */
 export function tokenEndpointGateRefusal(
   reason: GateError["reason"],
@@ -233,7 +231,7 @@ export function tokenEndpointGateRefusal(
   missionError: MissionErrorValue | undefined,
   exchange: boolean,
 ): Error {
-  return exchange && LIFECYCLE_GATE_REASONS.has(reason)
+  return exchange && (LIFECYCLE_GATE_REASONS.has(reason) || reason === "derivation_cap_exhausted")
     ? new MissionExchangeError(message, missionError)
     : new MissionGrantError(message, missionError);
 }
@@ -243,47 +241,25 @@ function mintSurface(ctx: unknown): "token-endpoint" | "token-exchange" {
   return isTokenExchangeRequest(ctx) ? "token-exchange" : "token-endpoint";
 }
 
-/**
- * The `mission_error` values this deployment emits: the OAuth binding's
- * `revoked`, `expired` and `superseded` (Expansion defines supersession),
- * Mission Status's `completed` and `suspended`, Child Delegation's
- * `parent_terminated`, and Derivation Limits' `derivations_exhausted`. Each
- * lifecycle value is the Mission's termination reason (or, for `suspended`,
- * its state); none carries a `mission_` prefix.
- */
-export type MissionErrorValue =
-  | "revoked"
-  | "expired"
-  | "superseded"
-  | "completed"
-  | "suspended"
-  | "parent_terminated"
-  | "derivations_exhausted";
+/** @spec mission-base#gating. Keep terminal reasons opaque, including future registrations. */
+export type MissionErrorValue = string;
 
-/** The termination reasons that are also `mission_error` values. */
-const TERMINATION_MISSION_ERRORS: ReadonlySet<string> = new Set([
-  "revoked",
-  "expired",
-  "superseded",
-  "completed",
-  "parent_terminated",
-]);
-
-/**
- * @spec mission#issuance-gating, mission#termination: the lifecycle
- * `mission_error` for an OBSERVED Mission: `suspended` for a suspended one,
- * the termination reason for a terminated one when it is a registered
- * `mission_error` value, and none otherwise (an active Mission, or a reason
- * this deployment does not recognize: the client still gets `invalid_grant`).
- */
 export function lifecycleMissionError(
   observed: { state: string; termination?: { reason: string } } | undefined,
 ): MissionErrorValue | undefined {
-  if (!observed) return undefined;
-  if (observed.state === "suspended") return "suspended";
-  if (observed.state !== "terminated") return undefined;
-  const reason = observed.termination?.reason;
-  return reason !== undefined && TERMINATION_MISSION_ERRORS.has(reason) ? (reason as MissionErrorValue) : undefined;
+  if (observed?.state === "suspended") return "suspended";
+  return observed?.state === "terminated" ? observed.termination?.reason : undefined;
+}
+
+/** Apply only after validation of the grant and the presenting party. */
+export function refusalMembers(reason: string, grant: unknown): Record<string, string> {
+  const continuing = reason === "suspended" || reason === "ancestor_suspended" || reason === "derivations_exhausted";
+  if (!continuing) {
+    return { mission_error: reason, ...(grant === DEFERRED_GRANT_TYPE ? { error: "access_denied" } : {}) };
+  }
+  const error = grant === TOKEN_EXCHANGE_GRANT_TYPE ? "invalid_request"
+    : grant === DEFERRED_GRANT_TYPE ? "authorization_pending" : "mission_refused";
+  return { error, mission_refusal: reason };
 }
 
 /**
@@ -376,7 +352,7 @@ function isRecoveryDiagnostic(ctx: { method: string; path: string }): boolean {
  * RECORDED cause (never `expired` over an earlier one), a child under a
  * terminated parent reports `parent_terminated`, and a lineage-refused
  * Mission whose own observed state is still `active` (under a suspended
- * ancestor) gets no `mission_error` rather than a misleading one. A child
+ * ancestor) gets the continuing refusal `ancestor_suspended`. A child
  * that a parent's suspension projects to `suspended` holds that state as its
  * own, so it gets `suspended`. `authority_contained` and
  * `authority_exhausted` are not `mission_error` values (the former rides the
@@ -392,7 +368,7 @@ export function gateErrorToMissionError(
     case "mission_expired":
       return "expired";
     case "mission_not_active":
-      return lifecycleMissionError(observed);
+      return observed?.state === "active" ? "ancestor_suspended" : lifecycleMissionError(observed);
     case "derivation_cap_exhausted":
       return "derivations_exhausted";
     default:
@@ -1671,6 +1647,18 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // due schedule whose transition could not be persisted fails closed as a
     // transient refusal, never as the pre-deadline state.
     if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+    // @spec mission-base#gating. Only a consumed creation code can strand
+    // its own approval. Never revoke an upstream Mission for a handoff.
+    const request = (ctx as { oidc?: { params?: { grant_type?: string }; entities?: { Grant?: { jti?: string } } } })?.oidc;
+    if (!observed && e instanceof GateError && request?.params?.grant_type === "authorization_code" &&
+        (LIFECYCLE_GATE_REASONS.has(e.reason) || e.reason === "derivation_cap_exhausted")) {
+      const grant = request.entities?.Grant?.jti;
+      if (grant && kernel.findByGrant(grant)?.id === missionId) {
+        const prior = kernel.observedRecord(missionId);
+        const ended = prior?.state === "terminated" ? prior : kernel.transition(missionId, "revoke");
+        return new MissionGrantError(e.message, lifecycleMissionError(ended));
+      }
+    }
     return e instanceof GateError
       ? tokenEndpointGateRefusal(
           e.reason,
@@ -3014,7 +3002,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
         err.missionError &&
         body?.error === (err instanceof MissionExchangeError ? "invalid_request" : "invalid_grant")
       ) {
-        body.mission_error = err.missionError;
+        const grant = (ctx as { oidc?: { params?: { grant_type?: string } } }).oidc?.params?.grant_type;
+        Object.assign(body, refusalMembers(err.missionError, grant));
       }
     },
   );
@@ -3098,7 +3087,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       ctx.body = {
         error: err.error,
         ...(err.error_description !== undefined ? { error_description: err.error_description } : {}),
-        ...(err.missionError ? { mission_error: err.missionError } : {}),
+        ...(err.missionError ? refusalMembers(err.missionError, ctx.oidc.params?.grant_type) : {}),
       };
     }
     ctx.set("cache-control", "no-store");
@@ -3455,6 +3444,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // effective expiry is read back from the record, never recomputed while
     // rendering, so a replayed or recovered completion returns the same string.
     body.mission_expires_at = record.expires_at;
+    // @spec mission-intent#confirming, mission-approval-ceremony#confirming
+    body.mission_intent_hash = resolvedAnchors(record).intent_hash;
+    body.mission_subject = { iss: record.issuer, sub: record.subject.sub };
   });
 
   // @spec control-plane#fanout — the request-path drain. Durable subscriber

@@ -80,11 +80,11 @@ const POLICY = {
     [ISSUER]: "governed",
   },
   authenticated_metadata: {
-    [DECLARED]: { mission_bound_authorization_required: true },
-    [LOCALLY_UNGOVERNED]: { mission_bound_authorization_required: true },
-    [CLASSIFIED_METADATA_FALSE]: { mission_bound_authorization_required: false },
+    [DECLARED]: { mission_required: true },
+    [LOCALLY_UNGOVERNED]: { mission_required: true },
+    [CLASSIFIED_METADATA_FALSE]: { mission_required: false },
     [CLASSIFIED_METADATA_OMITS]: {},
-    [METADATA_FALSE]: { mission_bound_authorization_required: false },
+    [METADATA_FALSE]: { mission_required: false },
   },
 } as const;
 
@@ -370,7 +370,7 @@ describe("governed-resource classification (@spec mission#authority-proposal, #1
 
   it("the shipped policy classifies the payments resource governed, by classification and by its published metadata, and the MAS Join route's own resource not governed", () => {
     expect(GOVERNED_RESOURCES.classification[CANONICAL_RESOURCE]).toBe("governed");
-    expect(GOVERNED_RESOURCES.authenticated_metadata[CANONICAL_RESOURCE]).toEqual({ mission_bound_authorization_required: true });
+    expect(GOVERNED_RESOURCES.authenticated_metadata[CANONICAL_RESOURCE]).toEqual({ mission_required: true });
     expect(isMissionGovernedResource(GOVERNED_RESOURCES, CANONICAL_RESOURCE)).toBe(true);
     expect(GOVERNED_RESOURCES.classification[MAS_JOIN.join_resource]).toBe("not_governed");
     expect(isMissionGovernedResource(GOVERNED_RESOURCES, MAS_JOIN.join_resource)).toBe(false);
@@ -450,7 +450,7 @@ describe("a Mission-governed resource gets no token outside a Mission, on every 
 });
 
 describe("authenticated metadata classifies a resource, and neither source weakens the other (@spec mission#authority-proposal, #1531)", () => {
-  it("a resource the deployment does not classify, whose authenticated metadata declares mission_bound_authorization_required true, is refused like a classified one", async () => {
+  it("a resource the deployment does not classify, whose authenticated metadata declares mission_required true, is refused like a classified one", async () => {
     expectGovernedRefusal(await tokenRequest(ccParams(DECLARED), CC_CLIENT), DECLARED);
     const { code } = await ordinaryCode(PUBLIC_CLIENT, DECLARED);
     expectGovernedRefusal(await tokenRequest(redeemParams(code, DECLARED), PUBLIC_CLIENT), DECLARED);
@@ -542,6 +542,8 @@ describe("the refusal is invalid_target once the request is otherwise processabl
     const answer = await tokenRequest(redeemParams(code, PLAIN), "ap-agent", { dpop: await newKeys() });
     expect(answer.status, JSON.stringify(answer.body)).toBe(400);
     expect(answer.body.error).toBe("invalid_grant");
+    expect(answer.body.mission_error).toBe("revoked");
+    expect(as.kernel.get(missionId as string)?.state).toBe("terminated");
     expect(answer.body).not.toHaveProperty("access_token");
   });
 
@@ -559,7 +561,7 @@ describe("the refusal is invalid_target once the request is otherwise processabl
     const refreshToken = (refreshed.body.refresh_token ?? redeemed.body.refresh_token) as string;
     const answer = await tokenRequest(refreshParams(refreshToken, PLAIN), "ap-agent", { dpop: keys });
     expect(answer.status, JSON.stringify(answer.body)).toBe(400);
-    expect(answer.body.error).toBe("invalid_grant");
+    expect(answer.body.error).toBe("mission_refused");
     expect(answer.body).not.toHaveProperty("access_token");
   });
 });

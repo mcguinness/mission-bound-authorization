@@ -788,7 +788,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     // code, with Mission Status's value for a suspended Mission.
     expect(refusedBody.error).toBe("unauthorized_client");
     expect(refusedBody.error_description).toMatch(/gate refused issuance/);
-    expect(refusedBody.mission_error).toBe("suspended");
+    expect(refusedBody.mission_refusal).toBe("suspended");
 
     // Nothing was issued, so nothing was consumed: the assertion is still
     // single-use-unspent. (Recording at validation, the prior behavior, burned
@@ -846,7 +846,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_grant");
     expect(body.error_description).toMatch(/derivation_cap_exhausted/);
-    expect(body.mission_error).toBe("derivations_exhausted");
+    expect(body.mission_refusal).toBe("derivations_exhausted");
   });
 
   it("(b4) a revoked Mission whose hop the store has not yet ended -> invalid_continuation at the gate, not unauthorized_client", async () => {

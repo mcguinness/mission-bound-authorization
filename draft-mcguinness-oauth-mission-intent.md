@@ -26,9 +26,9 @@ author:
     email: public@karlmcguinness.com
 
 normative:
-  MISSION-ANCHORS:
+  I-D.draft-mcguinness-oauth-mission-anchors:
     title: "OAuth 2.0 Mission Anchors"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-anchors-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
     author:
       -
         ins: K. McGuinness
@@ -46,9 +46,9 @@ normative:
   RFC9101:
   RFC9126:
   RFC9396:
-  MISSION-BASE:
+  I-D.draft-mcguinness-oauth-mission-base:
     title: "OAuth 2.0 Mission"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-base-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness
@@ -56,9 +56,9 @@ normative:
     date: 2026
 
 informative:
-  MISSION-COMMITMENTS:
+  I-D.draft-mcguinness-oauth-mission-commitments:
     title: "OAuth 2.0 Mission Commitments"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-commitments-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-commitments.html
     author:
       -
         ins: K. McGuinness
@@ -74,7 +74,7 @@ informative:
     date: 2026
   I-D.draft-liu-mcguinness-oauth-bounded-work:
     title: "OAuth 2.0 Bounded Work Authorization"
-    target: https://datatracker.ietf.org/doc/draft-liu-mcguinness-oauth-bounded-work/
+    target: https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00
     author:
       -
         ins: D. Liu
@@ -102,7 +102,7 @@ without relaxing any.
 
 # Introduction {#introduction}
 
-OAuth 2.0 Mission {{MISSION-BASE}}, the Mission base this
+OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}, the Mission base this
 document extends, records one approval of authorization details
 {{RFC9396}} as a Mission and governs every token issued under it
 through a refresh token lineage and a Mission Record endpoint. It records
@@ -136,7 +136,7 @@ This document defines the Mission Intent and the Submission envelope
 with the members and meaning they have in Mission-Bound Authorization
 for OAuth 2.0 {{I-D.draft-mcguinness-oauth-mission}}, and computes
 `intent_hash` with the construction of OAuth 2.0 Mission Anchors
-{{MISSION-ANCHORS}} ({{intent-hash}}). A Mission created under this
+{{I-D.draft-mcguinness-oauth-mission-anchors}} ({{intent-hash}}). A Mission created under this
 document has its base's record, lifecycle, and tokens, and the names
 it shares with that document have the same meaning.
 
@@ -149,7 +149,7 @@ owner, and access token from {{RFC6749}}, and authorization details
 from {{RFC9396}}.
 
 Mission base:
-: OAuth 2.0 Mission {{MISSION-BASE}}. This document uses its
+: OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}. This document uses its
   terms Mission, Mission Identifier, Mission Record, Approved Authority,
   and Mission-bound token, and its extension points for a request
   parameter recorded at approval, record members, token response
@@ -157,7 +157,7 @@ Mission base:
   response members.
 
 Mission request:
-: A request that asks the base to create a Mission ({{MISSION-BASE}}):
+: A request that asks the base to create a Mission ({{I-D.draft-mcguinness-oauth-mission-base}}):
   an authorization request carrying `mission_expires_in`, or the
   request a creation path defines.
 
@@ -195,13 +195,13 @@ use a pushed `request_uri`, and ignores one on the request that redeems
 a `request_uri`. It MUST refuse, with `invalid_request`, a request that
 carries `mission_intent` but is not a Mission request of its base, or
 that carries no `authorization_details` where the authorization server
-implements no derivation specification ({{MISSION-BASE}}, Section
+implements no derivation specification ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
 "Derived Authority"); a derivation specification states the refusal
 when its mapping yields no candidates.
 
 ## Other Creation Paths {#other-paths}
 
-A specification defining another creation path under {{MISSION-BASE}}
+A specification defining another creation path under {{I-D.draft-mcguinness-oauth-mission-base}}
 MAY define direct submission of the same envelope at the path's
 back-channel endpoint. It MUST specify how support is advertised,
 how the server binds the envelope, requested lifetime and authority
@@ -370,14 +370,14 @@ Mission is created:
   verified evidence facts that the evidence type's specification
   defines.
 
-These facts are members of the Mission Record ({{MISSION-BASE}}). OAuth 2.0 Mission
-Commitments {{MISSION-COMMITMENTS}} can commit the authority
+These facts are members of the Mission Record ({{I-D.draft-mcguinness-oauth-mission-base}}). OAuth 2.0 Mission
+Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} can commit the authority
 separately from the task.
 
 ## The Intent Anchor {#intent-hash}
 
 `intent_hash` is the anchor that OAuth 2.0 Mission Anchors defines
-{{MISSION-ANCHORS}}, with `typ` `mission-intent`,
+{{I-D.draft-mcguinness-oauth-mission-anchors}}, with `typ` `mission-intent`,
 `iss` the Mission's issuer identifier, and `value` the recorded
 `intent`. The authorization server MUST reject a Submission envelope
 that is not I-JSON, or that has duplicate member names, rather than
@@ -414,7 +414,7 @@ An introspection response {{RFC7662}} for a Mission-bound token MAY
 carry `intent_hash` as a member of its `mission` member, and the
 Mission Record endpoint's `GET` response MAY carry `intent_hash` and
 `intent`, each under the base's rule for disclosing Mission facts
-({{MISSION-BASE}}).
+({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 # Authorization Server Metadata {#metadata}
 
@@ -492,7 +492,7 @@ one registration.
 
 This document requests registration of `intent`, `intent_hash`, and
 `submission_evidence` in the "OAuth Mission Members" registry
-({{MISSION-BASE}}), as Mission Record members, `intent_hash` also in
+({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record members, `intent_hash` also in
 the introspection `mission` member and the endpoint's response,
 Reference {{record}}.
 

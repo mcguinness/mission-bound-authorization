@@ -173,9 +173,8 @@ none of its rules:
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Extensibility");
 - a Mission Record member, `derivation_limit`, under the open record
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission Record");
-- an issuance gate at the token endpoint, refused with the
-  `invalid_grant` error code and a value of the OAuth binding's
-  `mission_error` diagnostic
+- an issuance gate at the token endpoint with the OAuth binding's
+  `mission_refusal` signal
   ({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance Gating");
 - a companion-defined member of the introspection `mission` member,
   `derivations_remaining`, under member-scoped disclosure
@@ -434,7 +433,7 @@ consuming Authorization Servers issue from them.
 The derivation limit is an issuance gate beside those of the OAuth
 binding ({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance
 Gating"). When the Mission's `derivation_limit` ({{record-member}}) is
-established, the AS MUST refuse, with the `invalid_grant` error code,
+established, the AS MUST refuse
 any derivation that would make the number of **derivations** under
 the Mission exceed it. Where the derivation is a Mission Authority
 Server's minting of a grant, the refusal is that profile's
@@ -450,17 +449,11 @@ against presenting a rendered bound as enforced when no party
 enforces it ({{I-D.draft-mcguinness-oauth-mission}}, Section
 "Mission Approval").
 
-`invalid_grant` alone does not tell a client which gate refused. On a
-refusal under this section the AS SHOULD include, alongside `error`,
-the `mission_error` token-error-response member
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance Gating")
-with the value `derivations_exhausted`. The OAuth binding's rules for
-that member apply: it is diagnostic only, it grants nothing, an
-unrecognized value is ignored, and it is returned only to the
-authenticated client presenting the Mission's grant. The refusal is
-`invalid_grant` ({{Section 5.2 of RFC6749}}) on every derivation path,
-a Token Exchange included, with `mission_error` as the optional
-detail.
+For a continuing Mission the AS returns `mission_refusal` with
+value `derivations_exhausted`. The error is `mission_refused` at
+refresh and `invalid_request` at Token Exchange. Preserve a usable
+grant and never charge the refusal. A refused initial authorization
+code follows the OAuth binding's terminal first-code rule.
 
 The following is an example of a token error response refusing a
 derivation under an exhausted limit:
@@ -471,8 +464,8 @@ Content-Type: application/json
 Cache-Control: no-store
 
 {
-  "error": "invalid_grant",
-  "mission_error": "derivations_exhausted"
+  "error": "mission_refused",
+  "mission_refusal": "derivations_exhausted"
 }
 ~~~
 
@@ -705,12 +698,12 @@ and {{enforcement}} meet it, which a Designated Expert confirms before
 the `stable` registration ({{I-D.draft-mcguinness-oauth-mission}},
 Section "Mission Intent Members Registry").
 
-`derivation_limit` is a Mission Record member and
-`derivations_remaining` a member of the introspection `mission`
-member, each under an extension point of the OAuth binding, and
-`derivations_exhausted` is a value of the OAuth binding's
-`mission_error` member. None of these has an IANA registry, so this
-document requests no further registration.
+This document requests registration of `derivations_exhausted`
+in the OAuth Mission Refusal Reasons registry for a continuing
+Mission whose issuance limit has been reached ({{enforcement}}).
+Register `derivation_limit` for the Mission Record and
+`derivations_remaining` for introspection in the OAuth Mission
+Members registry.
 
 --- back
 
@@ -752,6 +745,8 @@ intent_hash = sha-256:r--mF07yZfWRGV6N28A2u_8rUzIG-bNhpvFSS5FhoBk
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Use the continuing refusal for exhausted limits.
 
 - Standing-consent bases are cited from Approval Governance's Approval
   Basis Contract, which states the same requirements the OAuth binding

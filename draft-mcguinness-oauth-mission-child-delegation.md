@@ -1792,6 +1792,12 @@ its own transition (below), the refusal's `mission_error` value is
 `parent_terminated` ({{I-D.draft-mcguinness-oauth-mission}}, Section
 "Issuance Gating").
 
+For an otherwise active child gated by a suspended ancestor, use
+`mission_refusal` with `ancestor_suspended`. Do not disclose the
+ancestor's identity. A reusable grant remains valid until its
+original deadline. Retry requires all ancestors active and the
+child's own gate satisfied. Termination takes precedence.
+
 Where a deployment also runs the Entry Discharge companion's
 completion machinery ({{I-D.draft-mcguinness-oauth-mission-discharge}}),
 discharge propagates entry-wise: when a parent Authority Set
@@ -2365,6 +2371,11 @@ restrict child delegation evidence to authorized audit consumers.
 
 # IANA Considerations {#iana}
 
+This document requests registration of `ancestor_suspended` in
+the OAuth Mission Refusal Reasons registry. It means a suspended
+ancestor prevents issuance under an otherwise active child.
+
+
 This document registers two parameters in the "OAuth Parameters"
 registry. For each: Parameter Usage Location token request; Change
 Controller IETF; Reference this document, {{child-creation}}.
@@ -2518,6 +2529,8 @@ apply unchanged.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Distinguish a suspended ancestor from termination.
 
 - Interactive Completion: interactive child creation uses Mission
   Expansion's interactive handoff by reference, with

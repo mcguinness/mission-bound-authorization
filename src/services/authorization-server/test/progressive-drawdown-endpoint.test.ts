@@ -1910,10 +1910,10 @@ describe("derivation limits through the drawdown (@spec progressive#in-ceiling-e
     const refused = await tokenRequest(
       expansionParams(body.access_token, crypto.randomUUID(), [...READ_LIST, "payments:payment.schedule"]),
     );
-    const rb = (await refused.json()) as { error?: string; mission_error?: string };
+    const rb = (await refused.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(refused.status, JSON.stringify(rb)).toBe(400);
-    expect(rb.error).toBe("invalid_grant");
-    expect(rb.mission_error).toBe("derivations_exhausted");
+    expect(rb.error).toBe("invalid_request");
+    expect(rb.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(successor.id)?.state).toBe("active");
     expect(as.kernel.get(successor.id)?.derivation_count).toBe(2);
@@ -1934,10 +1934,10 @@ describe("derivation limits through the drawdown (@spec progressive#in-ceiling-e
     const refused = await tokenRequest(
       expansionParams(other.accessToken, crypto.randomUUID(), READ_LIST, "Widen", { requested_derivation_limit: 1 }),
     );
-    const rb = (await refused.json()) as { error?: string; mission_error?: string };
+    const rb = (await refused.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(refused.status, JSON.stringify(rb)).toBe(400);
-    expect(rb.error).toBe("invalid_grant");
-    expect(rb.mission_error).toBe("derivations_exhausted");
+    expect(rb.error).toBe("invalid_request");
+    expect(rb.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(other.missionId)?.state).toBe("active");
     expect(as.kernel.get(other.missionId)?.derivation_count).toBe(1);
@@ -1962,10 +1962,10 @@ describe("derivation limits through the drawdown (@spec progressive#in-ceiling-e
     });
     const before = as.kernel.allMissions().length;
     const gated = await tokenRequest(expansionParams(root.accessToken, crid, READ_LIST));
-    const gb = (await gated.json()) as { error?: string; mission_error?: string };
+    const gb = (await gated.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(gated.status, JSON.stringify(gb)).toBe(400);
-    expect(gb.error).toBe("invalid_grant");
-    expect(gb.mission_error).toBe("derivations_exhausted");
+    expect(gb.error).toBe("invalid_request");
+    expect(gb.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(first.mission_id)?.derivation_count).toBe(2);
   });

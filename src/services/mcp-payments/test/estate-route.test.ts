@@ -147,7 +147,7 @@ describe("estate route: ordinary credentials only (@spec authority-server#limita
   it("publishes the estate issuer as its authorization server and does not advertise Mission-bound-only acceptance", () => {
     const metadata = server(true).protectedResourceMetadata();
     expect(metadata.authorization_servers).toEqual([ESTATE]);
-    expect(metadata).not.toHaveProperty("mission_bound_authorization_required");
-    expect(server(false).protectedResourceMetadata().mission_bound_authorization_required).toBe(true);
+    expect(metadata).not.toHaveProperty("mission_required");
+    expect(server(false).protectedResourceMetadata().mission_required).toBe(true);
   });
 });

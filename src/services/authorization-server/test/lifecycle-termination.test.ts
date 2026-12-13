@@ -300,9 +300,9 @@ describe("legacy rows read fail closed and normalized (#705 witness 3)", () => {
       expect(gateReason(() => kernel.gateActive(record.id))).toBe("mission_not_active");
       expect(kernel.observedRecord(record.id)?.state).toBe("terminated");
     }
-    // An unrecognized or unreadable reason carries no mission_error.
-    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(unknown.id))).toBeUndefined();
-    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(malformed.id))).toBeUndefined();
+    // Preserve an unrecognized terminal reason and fail closed on unreadable evidence.
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(unknown.id))).toBe("quantum_supervened");
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(malformed.id))).toBe("unknown");
   });
 
   it("reads a legacy tombstone's terminal state as terminated with that reason", () => {

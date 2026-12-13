@@ -26,9 +26,9 @@ author:
     email: public@karlmcguinness.com
 
 normative:
-  MISSION-ANCHORS:
+  I-D.draft-mcguinness-oauth-mission-anchors:
     title: "OAuth 2.0 Mission Anchors"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-anchors-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
     author:
       -
         ins: K. McGuinness
@@ -38,9 +38,9 @@ normative:
   RFC7662:
   RFC8414:
   RFC9396:
-  MISSION-BASE:
+  I-D.draft-mcguinness-oauth-mission-base:
     title: "OAuth 2.0 Mission"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-base-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness
@@ -59,7 +59,7 @@ informative:
     date: 2026
   I-D.draft-liu-mcguinness-oauth-bounded-work:
     title: "OAuth 2.0 Bounded Work Authorization"
-    target: https://datatracker.ietf.org/doc/draft-liu-mcguinness-oauth-bounded-work/
+    target: https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00
     author:
       -
         ins: D. Liu
@@ -87,7 +87,7 @@ any.
 
 # Introduction {#introduction}
 
-OAuth 2.0 Mission {{MISSION-BASE}}, the Mission base this
+OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}, the Mission base this
 document extends, records one approval of authorization details
 {{RFC9396}} and governs every token issued under it. It fixes the
 Approved Authority when the Mission is created, but gives no party a compact value to check the
@@ -124,7 +124,7 @@ This document uses the terms authorization server and client from
 {{RFC6749}}, and authorization details from {{RFC9396}}.
 
 Mission base:
-: OAuth 2.0 Mission {{MISSION-BASE}}. This document uses its
+: OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}. This document uses its
   terms Mission, Mission Identifier, Mission Record, Approved
   Authority, and Mission-bound token, and its extension points for
   record members, introspection `mission` members, and Mission Record
@@ -141,7 +141,7 @@ Anchor:
 # The Commitment Construction {#construction}
 
 This document computes its anchors with the construction of OAuth 2.0
-Mission Anchors {{MISSION-ANCHORS}}, under its canonicalization,
+Mission Anchors {{I-D.draft-mcguinness-oauth-mission-anchors}}, under its canonicalization,
 input, and algorithm rules. An authorization server
 that implements this document MUST refuse `authorization_details` that
 is not I-JSON {{RFC7493}}, or that has duplicate member names, with
@@ -206,7 +206,7 @@ recognizes a retried or duplicate delivery of one approval decision,
 such as a replayed callback or a double-submitted consent form, by it,
 and answers as its base requires, with the outcome of the first
 decision and never a second Mission or a second grant that starts its lineage
-({{MISSION-BASE}}).
+({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 The authorization server:
 
@@ -223,7 +223,7 @@ The authorization server:
 
 A specification can commit other objects with the construction of
 {{construction}}. It defines a new `typ` value under the naming rule
-of {{MISSION-ANCHORS}}, which lists every value with the `mission-`
+of {{I-D.draft-mcguinness-oauth-mission-anchors}}, which lists every value with the `mission-`
 prefix.
 
 A commitment can take one of three forms, and a specification that
@@ -241,7 +241,7 @@ defines one states which:
   sequence the specification defines, such as an artifact as
   exchanged.
 
-The input and algorithm rules of {{MISSION-ANCHORS}} bind all three
+The input and algorithm rules of {{I-D.draft-mcguinness-oauth-mission-anchors}} bind all three
 forms, including
 its rules for a new algorithm prefix, and its I-JSON rule binds the two
 JSON forms ({{construction}}).
@@ -258,7 +258,7 @@ An introspection response {{RFC7662}} for a Mission-bound token MAY
 carry `authority_hash` and `approval_event_id` as members of its
 `mission` member, and the Mission Record endpoint's `GET` response MAY
 carry them, each under the base's rule for disclosing Mission facts
-({{MISSION-BASE}}). A party that holds the Mission's recorded Approved Authority
+({{I-D.draft-mcguinness-oauth-mission-base}}). A party that holds the Mission's recorded Approved Authority
 verifies `authority_hash` by recomputing it.
 
 # Use by Other Layers {#composition}
@@ -321,7 +321,7 @@ in the "OAuth Authorization Server Metadata" registry, Reference
 
 This document requests registration of `authority_hash` and
 `approval_event_id` in the "OAuth Mission Members" registry
-({{MISSION-BASE}}), as Mission Record members that also appear in the
+({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record members that also appear in the
 introspection `mission` member and the endpoint's response, Reference
 {{authority-commitment}}. It defines no registry of `typ` values.
 

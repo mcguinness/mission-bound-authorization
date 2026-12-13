@@ -252,7 +252,7 @@ describe("the approval decision's order of writes (@spec mission#approval-event,
     expect(as.kernel.get(missionId)?.derivation_count).toBe(1);
     const refused = await token({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.mission_error).toBe("derivations_exhausted");
+    expect(refused.body.mission_refusal).toBe("derivations_exhausted");
     const bound = as.kernel.get(missionId)?.grant_id;
     expect(bound).toBe(grantIdFor(flow.uid));
 
@@ -264,7 +264,7 @@ describe("the approval decision's order of writes (@spec mission#approval-event,
     expect(boundGrantsOf(missionId)).toEqual([bound]);
     const again = await token({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
     expect(again.status, JSON.stringify(again.body)).toBe(400);
-    expect(again.body.mission_error).toBe("derivations_exhausted");
+    expect(again.body.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.get(missionId)?.derivation_count).toBe(1);
   });
 

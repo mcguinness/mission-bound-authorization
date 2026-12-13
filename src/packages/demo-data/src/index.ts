@@ -1779,9 +1779,7 @@ export const DESIGNABLE_CLIENTS: readonly string[] = loadDesignableClients();
  */
 export interface GovernedResourcePolicy {
   classification: Readonly<Record<string, "governed" | "not_governed">>;
-  authenticated_metadata: Readonly<
-    Record<string, { mission_bound_authorization_required?: boolean }>
-  >;
+  authenticated_metadata: Readonly<Record<string, { mission_required?: boolean }>>;
 }
 
 /**
@@ -1810,8 +1808,7 @@ export function parseGovernedResources(file: string, raw: unknown): GovernedReso
       );
     classification[resource] = value;
   }
-  const authenticated_metadata: Record<string, { mission_bound_authorization_required?: boolean }> =
-    {};
+  const authenticated_metadata: Record<string, { mission_required?: boolean }> = {};
   const metadata = asObject(
     file,
     root.authenticated_metadata ?? {},
@@ -1821,20 +1818,19 @@ export function parseGovernedResources(file: string, raw: unknown): GovernedReso
     absolute(resource, "governed-resources.authenticated_metadata");
     const record = asObject(file, raw, `governed-resources.authenticated_metadata.${resource}`);
     for (const key of Object.keys(record)) {
-      if (key !== "mission_bound_authorization_required")
+      if (key !== "mission_required")
         throw new ConfigError(
           file,
           `governed-resources.authenticated_metadata.${resource} has unknown member ${key}`,
         );
     }
-    const declared = record.mission_bound_authorization_required;
+    const declared = record.mission_required;
     if (declared !== undefined && typeof declared !== "boolean")
       throw new ConfigError(
         file,
-        `governed-resources.authenticated_metadata.${resource}.mission_bound_authorization_required must be a boolean`,
+        `governed-resources.authenticated_metadata.${resource}.mission_required must be a boolean`,
       );
-    authenticated_metadata[resource] =
-      declared === undefined ? {} : { mission_bound_authorization_required: declared };
+    authenticated_metadata[resource] = declared === undefined ? {} : { mission_required: declared };
   }
   return { classification, authenticated_metadata };
 }

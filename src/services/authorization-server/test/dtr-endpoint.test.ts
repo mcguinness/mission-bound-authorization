@@ -915,19 +915,19 @@ describe("the release fence on the AROP deferral's deferred grant (@spec mission
     }
     expect(committed.missionId()).toBe(own.missionId);
     expect(as.kernel.get(own.missionId)?.termination?.reason).toBe("revoked");
-    expectFenceRefusal({ status: res.status, body: (await res.json()) as Record<string, unknown> }, "invalid_grant");
+    expectFenceRefusal({ status: res.status, body: (await res.json()) as Record<string, unknown> }, "access_denied");
 
     // The deferral was redeemed before the mint, so the refused poll spent it.
     const again = await poll(code);
     const againBody = (await again.json()) as { error?: string; access_token?: string };
     expect(again.status).toBe(400);
-    expect(againBody.error).toBe("invalid_grant");
+    expect(againBody.error).toBe("access_denied");
     expect(againBody.access_token).toBeUndefined();
   });
 });
 
 describe("the AROP deferred grant against a Mission that is not active (@spec mission#issuance-gating, #250)", () => {
-  type PollBody = { error?: string; mission_error?: string; access_token?: string };
+  type PollBody = { error?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
   /** A deferral for invoice.read on a Mission of its own (the shared base Mission stays active); approved when `approve` is set. */
   const openOn = async (approve: boolean): Promise<{ id: string; code: string }> => {
     const own = await issueBaseMissionToken();
@@ -959,8 +959,9 @@ describe("the AROP deferred grant against a Mission that is not active (@spec mi
     as.kernel.transition(id, op);
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
-    expect(r.body.mission_error).toBe(state);
+    expect(r.body.error).toBe(state === "suspended" ? "authorization_pending" : "access_denied");
+    expect(r.body.mission_error).toBe(state === "suspended" ? undefined : state);
+    expect(r.body.mission_refusal).toBe(state === "suspended" ? state : undefined);
     expect(r.body.access_token).toBeUndefined();
     expect(count(id)).toBe(before);
   });
@@ -969,7 +970,7 @@ describe("the AROP deferred grant against a Mission that is not active (@spec mi
     const { id, code } = await openOn(true);
     const before = count(id);
     as.kernel.transition(id, "suspend");
-    expect((await pollBody(code)).body.error).toBe("invalid_grant");
+    expect((await pollBody(code)).body.error).toBe("authorization_pending");
     as.kernel.transition(id, "resume");
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -985,15 +986,16 @@ describe("the AROP deferred grant against a Mission that is not active (@spec mi
     as.kernel.transition(id, op);
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
-    expect(r.body.mission_error).toBe(state);
+    expect(r.body.error).toBe(state === "suspended" ? "authorization_pending" : "access_denied");
+    expect(r.body.mission_error).toBe(state === "suspended" ? undefined : state);
+    expect(r.body.mission_refusal).toBe(state === "suspended" ? state : undefined);
     expect(r.body.access_token).toBeUndefined();
   });
 
   it("a pending deferral refused under a suspended Mission pends again after resume", async () => {
     const { id, code } = await openOn(false);
     as.kernel.transition(id, "suspend");
-    expect((await pollBody(code)).body.error).toBe("invalid_grant");
+    expect((await pollBody(code)).body.error).toBe("authorization_pending");
     as.kernel.transition(id, "resume");
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(400);
@@ -1012,7 +1014,7 @@ describe("the AROP deferral initiation on a Mission that is not active (@spec mi
   type Body = {
     error?: string;
     error_description?: string;
-    mission_error?: string;
+    mission_error?: string; mission_refusal?: string;
     deferral_code?: string;
     access_token?: string;
   };

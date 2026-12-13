@@ -585,7 +585,7 @@ describe("expansion idempotency (@spec expansion#creation-idempotency)", () => {
     expect(poll.status, JSON.stringify(polled)).toBe(200);
     const successorId = polled.mission_id as string;
     expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
-    type Refusal = { error?: string; error_description?: string; mission_error?: string; access_token?: string };
+    type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
 
     // A new creation_request_id reaches the predecessor's own lifecycle check.
     const fresh = await tokenRequest(expansionParams(pred.accessToken, crypto.randomUUID(), widened));
@@ -607,7 +607,7 @@ describe("expansion idempotency (@spec expansion#creation-idempotency)", () => {
       expect(retry.status, JSON.stringify(rb)).toBe(400);
       expect(rb.error).toBe("invalid_request");
       expect(rb.error_description).toBe(`recorded successor mission is ${state}`);
-      expect(rb.mission_error).toBe(missionError);
+      expect(rb.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(rb.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(rb.access_token).toBeUndefined();
     }
     expect(activatingCommits(successorId)).toHaveLength(1);

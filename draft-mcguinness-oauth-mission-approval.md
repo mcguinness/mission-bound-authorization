@@ -538,6 +538,20 @@ conformance ({{I-D.draft-mcguinness-mission-approval-governance}}).
 A client conforming to this profile MUST treat every pending response
 as unapproved and poll the `deferral_code` per the deferred substrate.
 
+# A Decision Awaiting Issuance {#approved-pending}
+
+An approved creation awaiting release under a continuing Mission
+refusal returns `authorization_pending` with `mission_refusal`.
+Keep the decision final and the grant usable until its deadline.
+Observe the polling interval and backoff. Ending resolves the poll
+with `access_denied` and `mission_error`. A failed state lookup
+releases nothing and asserts no cause.
+
+Serialize cancellation with final release. If cancellation wins,
+end any otherwise unreachable Mission created for this request.
+Leave an existing Mission intact. Never reverse a committed issuance
+when a later cancellation arrives.
+
 # Security Considerations {#security-considerations}
 
 The deferred substrate's security considerations apply in full,
@@ -578,6 +592,8 @@ the deferred grant type are registered by the deferred substrate
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Keep approved polling recoverable until final release.
 
 - A policy-decided deferral cites Approval Governance's Approval Basis
   Contract for what a standing consent supplies, which states the same

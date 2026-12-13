@@ -25,6 +25,62 @@ author:
     email: public@karlmcguinness.com
 
 informative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-intent:
+    title: "OAuth 2.0 Mission Intent"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-anchors:
+    title: "OAuth 2.0 Mission Anchors"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-approval-ceremony:
+    title: "OAuth 2.0 Mission Approval Ceremony"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-approval-ceremony.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-commitments:
+    title: "OAuth 2.0 Mission Commitments"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-commitments.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-derivation:
+    title: "OAuth 2.0 Mission Derivation"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-derivation.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-binding-profile:
+    title: "Mission-Bound Authorization Binding Profile"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-binding-profile.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   A2A:
     title: "Agent2Agent (A2A) Protocol Specification, Version 1.0"
     target: https://a2a-protocol.org/v1.0.0/specification/
@@ -5021,6 +5077,13 @@ coordinated-extension rules of the evidence objects. An experimental
 profile that stabilizes crosses the boundary by reclassification, not
 by a stable document absorbing a dependency.
 
+For an OAuth deployment needing only a work identity, bounded
+authority, enforcement and withdrawal, start with
+{{I-D.draft-mcguinness-oauth-mission-base}}. Other specifications
+can supply their own descriptions, decisions and entry types. The
+Binding Profile composes the family's choices. An implementation
+of the base alone cannot claim the family's Baseline Issuance level.
+
 Within Lifecycle, Status is the OAuth lifecycle suite's root
 document, with Signals (the push channel) and Management (the
 operator plane) as its satellites; AAuth keeps its native lifecycle,
@@ -5051,6 +5114,13 @@ with no `suspended` state and its own termination reasons, served by
 
 | Document | Role |
 |---|---|
+| `oauth-mission-base` | One issuer-qualified approval with bounded credentials, resource enforcement and independent withdrawal. {{I-D.draft-mcguinness-oauth-mission-base}} |
+| `oauth-mission-intent` | An optional work description with exact target and lifetime ceilings and client confirmation. {{I-D.draft-mcguinness-oauth-mission-intent}} |
+| `oauth-mission-anchors` | Typed, issuer-bound commitments to JSON values. {{I-D.draft-mcguinness-oauth-mission-anchors}} |
+| `oauth-mission-approval-ceremony` | Accountable approval, presentation, authentication and standing activation. {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} |
+| `oauth-mission-commitments` | Approval event identity and commitments to approved entries and the whole authority. {{I-D.draft-mcguinness-oauth-mission-commitments}} |
+| `oauth-mission-derivation` | Submitted proposals and candidate authority from verified inputs. {{I-D.draft-mcguinness-oauth-mission-derivation}} |
+| `oauth-mission-binding-profile` | The family composition of the base, Intent, Approval Ceremony and Commitments. {{I-D.draft-mcguinness-oauth-mission-binding-profile}} |
 | `mission-shaping` | Client-side shaping of a user request or upstream trigger into a candidate Mission Intent, as untrusted proposal. |
 | `oauth-mission-submission-evidence` | The Intent Submission Evidence framework: entry convention, binding, and verification bounds; defines no types. |
 | `oauth-mission-request-provenance` | Optional evidence type: a trusted intake's signed record of who originated the request behind an Intent, with a secret-keyed request digest. |
@@ -5133,6 +5203,9 @@ with no `suspended` state and its own termination reasons, served by
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Map the independently usable OAuth base and its six layers and
+  profile documents (#2094). No substrate requirement changes.
 
 - Runtime-Enforced names its normative dependencies outside the
   family: two AuthZEN working-group drafts, and, with the OAuth

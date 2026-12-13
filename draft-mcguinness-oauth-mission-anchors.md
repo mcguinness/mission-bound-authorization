@@ -35,9 +35,9 @@ normative:
   RFC8785:
 
 informative:
-  MISSION-BASE:
+  I-D.draft-mcguinness-oauth-mission-base:
     title: "OAuth 2.0 Mission"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-base-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness
@@ -63,7 +63,7 @@ same bytes for the same inputs.
 
 # Introduction
 
-Specifications layered on OAuth 2.0 Mission {{MISSION-BASE}} commit
+Specifications layered on OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}} commit
 facts of a Mission by digest, such as the description of the work or
 the approved authority. This document defines the construction they
 share, so that each computes the same anchor for the same inputs and
@@ -73,7 +73,7 @@ which `typ`, and where the anchor is carried. The construction produces
 the same bytes as the commitment construction of Mission-Bound
 Authorization for OAuth 2.0 {{I-D.draft-mcguinness-oauth-mission}}.
 
-## Conventions and Terminology
+## Conventions and Terminology {#terminology}
 
 {::boilerplate bcp14-tagged}
 
@@ -165,16 +165,16 @@ that defines them.
 | `mission-approval-context-v1` | draft-mcguinness-mission-approval-governance | the approval context manifest |
 | `mission-approval-policy` | draft-mcguinness-mission-approval-governance | an approval policy snapshot: its media type and exact bytes |
 | `mission-authority-ceiling` | draft-mcguinness-oauth-mission-progressive | an authority ceiling and its drawdown policy |
-| `mission-authority-entry` | draft-mcguinness-oauth-mission | one entry of the approved authority, as recorded |
-| `mission-authority-set` | draft-mcguinness-oauth-mission | the approved authority, as recorded |
+| `mission-authority-entry` | draft-mcguinness-oauth-mission-commitments | one entry of the approved authority, as recorded |
+| `mission-authority-set` | draft-mcguinness-oauth-mission-commitments | the approved authority, as recorded |
 | `mission-consent-disclosure` | draft-mcguinness-oauth-mission-consent-evidence | the consent disclosure object |
 | `mission-creation-fingerprint` | draft-mcguinness-oauth-mission-expansion | a creation operation fingerprint |
 | `mission-delegation-chain` | draft-mcguinness-oauth-mission-cross-org-delegation | an ordered chain of compact JWS delegation tokens |
 | `mission-derivation-entries` | draft-mcguinness-mission-audit | the `authorization_details` of an issued token |
-| `mission-intent` | draft-mcguinness-oauth-mission | the approved Mission Intent |
+| `mission-intent` | draft-mcguinness-oauth-mission-intent | the approved Mission Intent |
 | `mission-intent-evidence` | draft-mcguinness-oauth-mission | one submission evidence entry, as presented |
 | `mission-policy-view` | draft-mcguinness-mission-runtime | a materialized policy view manifest |
-| `mission-proposed-authority` | draft-mcguinness-oauth-mission | the submitted `authorization_details`, as recorded |
+| `mission-proposed-authority` | draft-mcguinness-oauth-mission-derivation | the submitted `authorization_details`, as recorded |
 | `mission-shaping-evidence` | draft-mcguinness-mission-shaping | a shaping evidence object |
 | `mission-substrate-context` | draft-mcguinness-mission-substrate | the context object of that document's illustrative worked example |
 | `mission-submission-evidence-v1` | draft-mcguinness-mission-approval-governance | the recorded `submission_evidence` array |

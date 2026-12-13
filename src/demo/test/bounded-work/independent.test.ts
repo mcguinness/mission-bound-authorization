@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { authority } from './authority.js';
 import { payments } from './resource.js';
 
@@ -152,97 +152,106 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     },
   };
 }
-for (const [schema, profile] of [
-  [false, false],
-  [true, false],
-  [false, true],
-] as const)
-  for (const mode of ['local', 'introspect'] as const) {
-    describe(`Independent OAuth ${schema ? 'schema' : profile ? 'profile' : 'base'} ${mode}`, () => {
-      it('isolates W1 from W2 and bounds each use by the immediate source', async () => {
-        const f = await setup(mode, schema, profile);
-        try {
-          const one = await f.start(),
-            two = await f.start();
-          const id = one.mission_id;
-          expect(id).not.toEqual(two.mission_id);
-          const before = await f.get(id);
-          expect(before.state).toBe('active');
-          if (schema) {
-            expect(before.decision).toEqual({
-              approver: 'manager',
-              work: 'Pay approved invoices',
-              completion: 'Agent reports that filing succeeded',
-            });
-            expect((await f.call(one.access_token, 100, two.work_id)).status).toBe(403);
-            expect((await f.call(one.access_token, 100)).status).toBe(403);
-          }
-          const link = { id, issuer: f.as.url };
-          expect(await (await f.call(one.access_token, 100, one.work_id)).json()).toMatchObject({
-            mission: link,
-          });
-          expect(await f.audit(one.access_token)).toMatchObject(link);
-          expect(await f.narrow(two.access_token, 60000)).toMatchObject({
-            error: 'invalid_authorization_details',
-          });
-          for (const extra of [{ currency: 'EUR' }, { merchant: 'other' }, { unknown: true }]) {
-            expect(await f.narrow(two.access_token, 20000, extra)).toMatchObject({
-              error: 'invalid_authorization_details',
-            });
-          }
-          const t = await f.narrow(two.access_token, 25000);
-          expect(t.mission_id).toBe(two.mission_id);
-          expect(t.refresh_token).toBeUndefined();
-          expect(await f.narrow(t.access_token, 40000)).toMatchObject({
-            error: 'invalid_authorization_details',
-          });
-          expect((await f.call(t.access_token, 25001, two.work_id)).status).toBe(403);
-          expect((await f.call(t.access_token, 25000, two.work_id)).status).toBe(200);
-          const second = await f.get(two.mission_id);
-          const third = await f.start(300, 60000);
-          expect(third.mission_id).not.toBe(two.mission_id);
-          expect((await f.get(third.mission_id)).authority_set[0].max_minor).toBe(60000);
-          expect(await f.get(two.mission_id)).toEqual(second);
-          expect(await f.end(id, reader)).toMatchObject({
-            status: 403,
-            error: 'insufficient_scope',
-          });
-          f.as.control.mint = false;
-          expect((await f.end(id)).status).toBe(204);
-          f.as.control.mint = true;
-          expect(await f.refresh(one.refresh_token)).toMatchObject({
-            error: 'invalid_grant',
-            mission_error: 'revoked',
-          });
-          expect(await f.narrow(one.access_token, 1)).toMatchObject({
-            error: 'invalid_request',
-            mission_error: 'revoked',
-          });
-          const after = await f.get(id);
-          expect(after).toMatchObject({
-            state: 'terminated',
-            decision: before.decision,
-            authority_set: before.authority_set,
-            termination: { cause: 'terminated' },
-          });
-          f.advance(1);
-          await f.end(id);
-          expect(await f.get(id)).toEqual(after);
-          expect((await f.call(one.access_token, 1, one.work_id)).status).toBe(
-            mode === 'introspect' ? 401 : 200,
-          );
-          f.advance(59);
-          expect((await f.call(one.access_token, 1, one.work_id)).status).toBe(401);
-          expect(await f.audit(one.access_token)).toMatchObject(link);
-          const live = await f.refresh(two.refresh_token);
-          expect(live.mission_id).toBe(two.mission_id);
-          expect((await f.call(live.access_token, 1, two.work_id)).status).toBe(200);
-        } finally {
-          await f.close();
-        }
+async function isolation(mode: 'local' | 'introspect', schema: boolean, profile: boolean) {
+  const f = await setup(mode, schema, profile);
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    const id = one.mission_id;
+    expect(id).not.toEqual(two.mission_id);
+    const before = await f.get(id);
+    expect(before.state).toBe('active');
+    if (schema) {
+      expect(before.decision).toEqual({
+        approver: 'manager',
+        work: 'Pay approved invoices',
+        completion: 'Agent reports that filing succeeded',
       });
+      expect((await f.call(one.access_token, 100, two.work_id)).status).toBe(403);
+      expect((await f.call(one.access_token, 100)).status).toBe(403);
+    }
+    const link = { id, issuer: f.as.url };
+    expect(await (await f.call(one.access_token, 100, one.work_id)).json()).toMatchObject({
+      mission: link,
     });
+    expect(await f.audit(one.access_token)).toMatchObject(link);
+    expect(await f.narrow(two.access_token, 60000)).toMatchObject({
+      error: 'invalid_authorization_details',
+    });
+    for (const extra of [{ currency: 'EUR' }, { merchant: 'other' }, { unknown: true }]) {
+      expect(await f.narrow(two.access_token, 20000, extra)).toMatchObject({
+        error: 'invalid_authorization_details',
+      });
+    }
+    const t = await f.narrow(two.access_token, 25000);
+    expect(t.mission_id).toBe(two.mission_id);
+    expect(t.refresh_token).toBeUndefined();
+    expect(await f.narrow(t.access_token, 40000)).toMatchObject({
+      error: 'invalid_authorization_details',
+    });
+    expect((await f.call(t.access_token, 25001, two.work_id)).status).toBe(403);
+    expect((await f.call(t.access_token, 25000, two.work_id)).status).toBe(200);
+    const second = await f.get(two.mission_id);
+    const third = await f.start(300, 60000);
+    expect(third.mission_id).not.toBe(two.mission_id);
+    expect((await f.get(third.mission_id)).authority_set[0].max_minor).toBe(60000);
+    expect(await f.get(two.mission_id)).toEqual(second);
+    expect(await f.end(id, reader)).toMatchObject({
+      status: 403,
+      error: 'insufficient_scope',
+    });
+    f.as.control.mint = false;
+    expect((await f.end(id)).status).toBe(204);
+    f.as.control.mint = true;
+    expect(await f.refresh(one.refresh_token)).toMatchObject({
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect(await f.narrow(one.access_token, 1)).toMatchObject({
+      error: 'invalid_request',
+      mission_error: 'revoked',
+    });
+    const after = await f.get(id);
+    expect(after).toMatchObject({
+      state: 'terminated',
+      decision: before.decision,
+      authority_set: before.authority_set,
+      termination: { cause: 'terminated' },
+    });
+    f.advance(1);
+    await f.end(id);
+    expect(await f.get(id)).toEqual(after);
+    expect((await f.call(one.access_token, 1, one.work_id)).status).toBe(
+      mode === 'introspect' ? 401 : 200,
+    );
+    f.advance(59);
+    expect((await f.call(one.access_token, 1, one.work_id)).status).toBe(401);
+    expect(await f.audit(one.access_token)).toMatchObject(link);
+    const live = await f.refresh(two.refresh_token);
+    expect(live.mission_id).toBe(two.mission_id);
+    expect((await f.call(live.access_token, 1, two.work_id)).status).toBe(200);
+  } finally {
+    await f.close();
   }
+}
+it('base isolates W1 and W2 with local validation', async () => {
+  await isolation('local', false, false);
+});
+it('base isolates W1 and W2 with introspect validation', async () => {
+  await isolation('introspect', false, false);
+});
+it('schema isolates W1 and W2 with local validation', async () => {
+  await isolation('local', true, false);
+});
+it('schema isolates W1 and W2 with introspect validation', async () => {
+  await isolation('introspect', true, false);
+});
+it('profile isolates W1 and W2 with local validation', async () => {
+  await isolation('local', false, true);
+});
+it('profile isolates W1 and W2 with introspect validation', async () => {
+  await isolation('introspect', false, true);
+});
 it('stops immediately on knowledge, denies stale introspection and never extends the approved deadline', async () => {
   for (const mode of ['local', 'introspect'] as const) {
     const f = await setup(mode, true);

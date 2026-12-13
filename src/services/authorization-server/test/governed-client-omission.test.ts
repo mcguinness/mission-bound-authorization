@@ -438,8 +438,8 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
     // A Mission that is not active issues nothing.
     as.kernel.transition(m.missionId, "suspend");
     const suspended = await refresh(GOVERNED, m.refreshToken, m.keys, details(NARROWED));
-    expectRefused(suspended, "invalid_grant");
-    expect(suspended.body.mission_error).toBe("suspended");
+    expectRefused(suspended, "mission_refused");
+    expect(suspended.body.mission_refusal).toBe("suspended");
   });
 
   it("a self-exchange without mission_intent issues the delegation handle and opens a family narrowed to exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details", async () => {

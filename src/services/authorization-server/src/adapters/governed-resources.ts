@@ -2,7 +2,7 @@
  * @spec mission#authority-proposal (#1531, D741): the governed-resource
  * classification. A resource is Mission-governed when the deployment
  * classifies it so, or when protected resource metadata the AS has
- * authenticated (RFC 9728) declares `mission_bound_authorization_required`
+ * authenticated (RFC 9728) declares `mission_required`
  * as `true`. The two sources are joined by OR, so neither can clear the
  * other: metadata that omits the member or sets it to `false` leaves a
  * `governed` classification in force, and a `not_governed` classification
@@ -19,7 +19,7 @@ export type { GovernedResourcePolicy };
 /** Whether `resource` is Mission-governed under `policy`. */
 export function isMissionGovernedResource(policy: GovernedResourcePolicy, resource: string): boolean {
   const classified = policy.classification[resource] === "governed";
-  const declared = policy.authenticated_metadata[resource]?.mission_bound_authorization_required === true;
+  const declared = policy.authenticated_metadata[resource]?.mission_required === true;
   return classified || declared;
 }
 

@@ -40,9 +40,9 @@ normative:
     author:
       - org: OpenID Foundation
     date: 2023
-  MISSION-BASE:
+  I-D.draft-mcguinness-oauth-mission-base:
     title: "OAuth 2.0 Mission"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-base-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness
@@ -59,9 +59,9 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  MISSION-INTENT:
+  I-D.draft-mcguinness-oauth-mission-intent:
     title: "OAuth 2.0 Mission Intent"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-intent-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html
     author:
       -
         ins: K. McGuinness
@@ -69,7 +69,7 @@ informative:
     date: 2026
   I-D.draft-liu-mcguinness-oauth-bounded-work:
     title: "OAuth 2.0 Bounded Work Authorization"
-    target: https://datatracker.ietf.org/doc/draft-liu-mcguinness-oauth-bounded-work/
+    target: https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00
     author:
       -
         ins: D. Liu
@@ -96,7 +96,7 @@ parties, and adds requirements to its base without relaxing any.
 
 # Introduction {#introduction}
 
-OAuth 2.0 Mission {{MISSION-BASE}}, the Mission base this
+OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}, the Mission base this
 document extends, records one approval of authorization details
 {{RFC9396}} and governs every token issued under it. In it the
 resource owner approves, the authorization server authenticates them,
@@ -135,7 +135,7 @@ Mission-Bound Authorization for OAuth 2.0
 {{I-D.draft-mcguinness-oauth-mission}}. A Mission created under this
 document is not a Mission of that document. Facts another layer adds
 to the approval, such as the description of the work that OAuth 2.0
-Mission Intent {{MISSION-INTENT}} adds, fall under the same
+Mission Intent {{I-D.draft-mcguinness-oauth-mission-intent}} adds, fall under the same
 presentation and change rules ({{presentation}}, {{changes}}).
 
 ## Conventions and Terminology {#terminology}
@@ -147,7 +147,7 @@ owner, and access token from {{RFC6749}}, and authorization details
 from {{RFC9396}}.
 
 Mission base:
-: OAuth 2.0 Mission {{MISSION-BASE}}. This document uses its
+: OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}. This document uses its
   terms Mission, Mission Record, Approved Authority, and Mission-bound
   token, and its extension points for approval by a party other than
   the resource owner, record members, token response members,
@@ -408,7 +408,7 @@ fixed like the base's other facts:
   `amr`:
   : OPTIONAL. An array of strings: the authentication methods used.
 
-These are members of the Mission Record ({{MISSION-BASE}}).
+These are members of the Mission Record ({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 These facts are provenance. They never grant or widen authority, and a
 resource server does not consult them. A consumer preserves an
@@ -448,7 +448,7 @@ An introspection response {{RFC7662}} for a Mission-bound token MAY
 carry `approver`, `subject`, `authority_source`, and
 `approver_authentication` as members of its `mission` member, and the
 Mission Record endpoint's `GET` response MAY carry them, each under the
-base's rule for disclosing Mission facts ({{MISSION-BASE}}).
+base's rule for disclosing Mission facts ({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 # Error Responses {#errors}
 
@@ -535,7 +535,7 @@ This document requests registration of:
 
 This document requests registration of `approver`, `subject`,
 `authority_source`, and `approver_authentication` in the "OAuth
-Mission Members" registry ({{MISSION-BASE}}), as Mission Record
+Mission Members" registry ({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record
 members that also appear in the introspection `mission` member and the
 endpoint's response, Reference {{record}}.
 

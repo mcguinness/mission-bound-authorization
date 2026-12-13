@@ -313,9 +313,9 @@ async function forgeGrant(
   );
 }
 
-const err = async (res: Response): Promise<{ status: number; error?: string; error_description?: string; mission_error?: string }> => ({
+const err = async (res: Response): Promise<{ status: number; error?: string; error_description?: string; mission_error?: string; mission_refusal?: string }> => ({
   status: res.status,
-  ...((await res.json()) as { error?: string; error_description?: string; mission_error?: string }),
+  ...((await res.json()) as { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string }),
 });
 const actionsOf = (details: unknown): string[] =>
   ((details ?? []) as Array<{ actions: string[] }>).flatMap((e) => e.actions);
@@ -617,12 +617,12 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       const body = (await res.json()) as {
         error?: string;
         error_description?: string;
-        mission_error?: string;
+        mission_error?: string; mission_refusal?: string;
         access_token?: string;
       };
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
-      expect(body.mission_error).toBe(missionError);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.error_description).toContain(`dispatched instance is ${lifecycleState}`);
       expect(body.access_token).toBeUndefined();
     },
@@ -634,7 +634,7 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       .prepare("UPDATE missions SET expires_at = ? WHERE id = ?")
       .run(new Date(Date.now() - 1000).toISOString(), instance.missionId);
     const res = await handoff(instance.token);
-    const body = (await res.json()) as { error?: string; mission_error?: string; access_token?: string };
+    const body = (await res.json()) as { error?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_request");
     expect(body.mission_error).toBe("expired");
@@ -945,8 +945,8 @@ describe("Dispatch Handoff: redemption refusals (@spec mission-template#dispatch
     const grant = await grantFor(instance);
     as.kernel.transition(instance.missionId, "suspend");
     const res = await err(await redeem(grant));
-    expect(res.error).toBe("invalid_grant");
-    expect(res.mission_error).toBe("suspended");
+    expect(res.error).toBe("mission_refused");
+    expect(res.mission_refusal).toBe("suspended");
     as.kernel.transition(instance.missionId, "resume");
     expect((await redeem(grant)).status).toBe(200);
   });
@@ -1163,8 +1163,8 @@ describe("Dispatch Handoff: a redemption that issues no token leaves the grant r
     const grant = await grantOf(instance);
     as.kernel.db.prepare("UPDATE missions SET derivation_limit = derivation_count WHERE id = ?").run(instance.missionId);
     const refused = await err(await redeem(grant));
-    expect(refused.error).toBe("invalid_grant");
-    expect(refused.mission_error).toBe("derivations_exhausted");
+    expect(refused.error).toBe("mission_refused");
+    expect(refused.mission_refusal).toBe("derivations_exhausted");
     expect(takenRow(grant), "the reservation was released").toBeUndefined();
     as.kernel.db.prepare("UPDATE missions SET derivation_limit = NULL WHERE id = ?").run(instance.missionId);
     expect((await redeem(grant)).status).toBe(200);
@@ -1194,7 +1194,7 @@ describe("Dispatch Handoff: a redemption that issues no token leaves the grant r
     }
     expect(injected, "the issuance-time gate ran after the derivation was reserved").toBe(true);
     expect(refused.status).toBe(400);
-    expect(refused.error).toBe("invalid_grant");
+    expect(refused.error).toBe("mission_refused");
     expect(takenRow(grant), "the reservation was released").toBeUndefined();
     // The failed attempt reserved its derivation; the retry replays it.
     expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before + 1);
@@ -1611,12 +1611,12 @@ describe("self-dispatch: a Dispatcher that is its instance's selected Agent skip
       const body = (await res.json()) as {
         error?: string;
         error_description?: string;
-        mission_error?: string;
+        mission_error?: string; mission_refusal?: string;
         access_token?: string;
       };
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
-      expect(body.mission_error).toBe(missionError);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.error_description).toBe(`mission ${instance.missionId} is ${lifecycleState}`);
       expect(body.access_token).toBeUndefined();
       expect(countOf(instance.missionId)).toBe(before);
@@ -1728,7 +1728,7 @@ describe("Dispatch Handoff: the exchange is one counted derivation (@spec deriva
     as.kernel.transition(instance.missionId, "suspend");
     const suspended = await err(await handoff(instance.token));
     expect(suspended.error).toBe("invalid_request");
-    expect(suspended.mission_error).toBe("suspended");
+    expect(suspended.mission_refusal).toBe("suspended");
     expect(countOf(instance.missionId)).toBe(c0);
   });
 
@@ -1737,10 +1737,10 @@ describe("Dispatch Handoff: the exchange is one counted derivation (@spec deriva
     const c0 = countOf(instance.missionId);
     as.kernel.db.prepare("UPDATE missions SET derivation_limit = derivation_count WHERE id = ?").run(instance.missionId);
     const res = await handoff(instance.token);
-    const body = (await res.json()) as { error?: string; mission_error?: string; access_token?: string };
+    const body = (await res.json()) as { error?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
-    expect(body.error).toBe("invalid_grant");
-    expect(body.mission_error).toBe("derivations_exhausted");
+    expect(body.error).toBe("invalid_request");
+    expect(body.mission_refusal).toBe("derivations_exhausted");
     expect(body.access_token).toBeUndefined();
     expect(countOf(instance.missionId)).toBe(c0);
     as.kernel.db.prepare("UPDATE missions SET derivation_limit = derivation_count + 1 WHERE id = ?").run(instance.missionId);

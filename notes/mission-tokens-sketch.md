@@ -45,7 +45,7 @@ normative:
 informative:
   I-D.draft-liu-mcguinness-oauth-bounded-work:
     title: "OAuth 2.0 Bounded Work Authorization"
-    target: https://datatracker.ietf.org/doc/draft-liu-mcguinness-oauth-bounded-work/
+    target: https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00
     author:
       -
         ins: D. Liu
@@ -73,7 +73,7 @@ informative:
   RFC9700:
   MISSION-BASE:
     title: "OAuth 2.0 Mission"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-base-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness

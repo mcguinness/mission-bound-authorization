@@ -25,9 +25,9 @@ author:
     email: public@karlmcguinness.com
 
 normative:
-  MISSION-ANCHORS:
+  I-D.draft-mcguinness-oauth-mission-anchors:
     title: "OAuth 2.0 Mission Anchors"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-anchors-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
     author:
       -
         ins: K. McGuinness
@@ -35,41 +35,41 @@ normative:
     date: 2026
   RFC8414:
   RFC9728:
-  MISSION-BASE:
+  I-D.draft-mcguinness-oauth-mission-base:
     title: "OAuth 2.0 Mission"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-base-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  MISSION-INTENT:
+  I-D.draft-mcguinness-oauth-mission-intent:
     title: "OAuth 2.0 Mission Intent"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-intent-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html
     author:
       -
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  MISSION-DERIVATION:
+  I-D.draft-mcguinness-oauth-mission-derivation:
     title: "OAuth 2.0 Mission Derivation"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-derivation-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-derivation.html
     author:
       -
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  MISSION-APPROVAL-CEREMONY:
+  I-D.draft-mcguinness-oauth-mission-approval-ceremony:
     title: "OAuth 2.0 Mission Approval Ceremony"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-approval-ceremony-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-approval-ceremony.html
     author:
       -
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  MISSION-COMMITMENTS:
+  I-D.draft-mcguinness-oauth-mission-commitments:
     title: "OAuth 2.0 Mission Commitments"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-commitments-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-commitments.html
     author:
       -
         ins: K. McGuinness
@@ -87,7 +87,7 @@ informative:
     date: 2026
   I-D.draft-liu-mcguinness-oauth-bounded-work:
     title: "OAuth 2.0 Bounded Work Authorization"
-    target: https://datatracker.ietf.org/doc/draft-liu-mcguinness-oauth-bounded-work/
+    target: https://datatracker.ietf.org/doc/html/draft-liu-mcguinness-oauth-bounded-work-00
     author:
       -
         ins: D. Liu
@@ -115,13 +115,13 @@ the document that defines it.
 
 # Introduction {#introduction}
 
-OAuth 2.0 Mission {{MISSION-BASE}} is the smallest Mission:
+OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}} is the smallest Mission:
 the substrate for approved bounded work
 {{I-D.draft-liu-mcguinness-oauth-bounded-work}} that others build on.
 Layers extend it without changing it: OAuth 2.0 Mission Intent
-{{MISSION-INTENT}} records what the work is, OAuth 2.0 Mission Approval
-Ceremony {{MISSION-APPROVAL-CEREMONY}} governs who approves and how,
-and OAuth 2.0 Mission Commitments {{MISSION-COMMITMENTS}} makes the
+{{I-D.draft-mcguinness-oauth-mission-intent}} records what the work is, OAuth 2.0 Mission Approval
+Ceremony {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} governs who approves and how,
+and OAuth 2.0 Mission Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} makes the
 approval verifiable and citable. A different description of the work,
 or a different approval model, can replace a layer without touching
 the base.
@@ -148,8 +148,8 @@ layer defines yet are listed in {{not-composed}}.
 {::boilerplate bcp14-tagged}
 
 This document uses the terms Mission, Mission Record, Approved
-Authority, and Mission-bound token from {{MISSION-BASE}}, and Mission
-request from {{MISSION-INTENT}}.
+Authority, and Mission-bound token from {{I-D.draft-mcguinness-oauth-mission-base}}, and Mission
+request from {{I-D.draft-mcguinness-oauth-mission-intent}}.
 
 Composed document:
 : A document this profile requires a conforming party to implement,
@@ -162,15 +162,15 @@ document the table marks optional:
 
 | Document | Role |
 |---|---|
-| OAuth 2.0 Mission {{MISSION-BASE}} | Base: the Mission, its record, issuance by code, refresh and Token Exchange, the subset rule, gating, lifecycle, the Mission Record endpoint, and resource server enforcement |
-| OAuth 2.0 Mission Intent {{MISSION-INTENT}} | Layer: the Mission Intent, its ceiling on resources, lifetime and audiences, and its confirmation |
-| OAuth 2.0 Mission Approval Ceremony {{MISSION-APPROVAL-CEREMONY}} | Layer: the Approver and Subject, approval authentication, authority sources, presentation, and the recorded approval |
-| OAuth 2.0 Mission Commitments {{MISSION-COMMITMENTS}} | Layer: the authority commitment, the entry commitment, and the approval event identifier |
-| OAuth 2.0 Mission Derivation {{MISSION-DERIVATION}} | Optional layer: proposals and derived candidates ({{choices}}) |
+| OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}} | Base: the Mission, its record, issuance by code, refresh and Token Exchange, the subset rule, gating, lifecycle, the Mission Record endpoint, and resource server enforcement |
+| OAuth 2.0 Mission Intent {{I-D.draft-mcguinness-oauth-mission-intent}} | Layer: the Mission Intent, its ceiling on resources, lifetime and audiences, and its confirmation |
+| OAuth 2.0 Mission Approval Ceremony {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} | Layer: the Approver and Subject, approval authentication, authority sources, presentation, and the recorded approval |
+| OAuth 2.0 Mission Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} | Layer: the authority commitment, the entry commitment, and the approval event identifier |
+| OAuth 2.0 Mission Derivation {{I-D.draft-mcguinness-oauth-mission-derivation}} | Optional layer: proposals and derived candidates ({{choices}}) |
 {: title="Documents this profile composes"}
 
 Intent and Commitments compute their anchors with OAuth 2.0 Mission
-Anchors {{MISSION-ANCHORS}}, which a conforming authorization server
+Anchors {{I-D.draft-mcguinness-oauth-mission-anchors}}, which a conforming authorization server
 therefore also implements.
 
 A conforming client and a conforming resource server implement the
@@ -182,11 +182,11 @@ document apply when they use that layer.
 Where a composed document leaves a choice, this profile fixes it:
 
 - **Every Mission is Intent-bound.** A Mission request under this
-  profile MUST carry `mission_intent` ({{MISSION-INTENT}}), and the
+  profile MUST carry `mission_intent` ({{I-D.draft-mcguinness-oauth-mission-intent}}), and the
   authorization server MUST refuse one that does not with
   `invalid_request`. Another creation path qualifies only if it
-  carries the Intent as {{MISSION-INTENT}} requires, supplies the
-  requested lifetime and authority under {{MISSION-BASE}}, and
+  carries the Intent as {{I-D.draft-mcguinness-oauth-mission-intent}} requires, supplies the
+  requested lifetime and authority under {{I-D.draft-mcguinness-oauth-mission-base}}, and
   preserves this profile's approval, commitments and first token
   response confirmations.
 - **Configured mapping under the Intent.** Where the authorization
@@ -240,7 +240,7 @@ the required values MUST NOT attach or use the result.
 
 A direct approval uses the ceremony for that instance. A standing
 activation applies the activation requirements of
-{{MISSION-APPROVAL-CEREMONY}}. The exact Intent must fit the disclosed
+{{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}. The exact Intent must fit the disclosed
 class. The instance carries its own approval event and commitments.
 An uncovered template, device or deferred path precludes the profile
 declaration even when the authorization-code path conforms. Each composed document's

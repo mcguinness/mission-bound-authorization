@@ -450,11 +450,11 @@ describe("expansion wire: a predecessor that is not active (@spec expansion#pred
       as.kernel.transition(pred.missionId, transition);
       const actions = ["payments:invoice.read", "payments:remittance.send"];
       const res = await expandViaExchange(pred.accessToken, "Widen to add remittance", actions);
-      const body = (await res.json()) as { error?: string; error_description?: string; mission_error?: string };
+      const body = (await res.json()) as { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string };
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`predecessor mission is ${state}`);
-      expect(body.mission_error).toBe(missionError);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
 
       // Possession fails before the lifecycle check: no Mission state is disclosed.
       const wrongKey = await tokenRequestWithDpop(carryDpop, {
@@ -468,7 +468,7 @@ describe("expansion wire: a predecessor that is not active (@spec expansion#pred
         creation_request_id: crypto.randomUUID(),
         completion_mode: "deferred",
       });
-      const wrongBody = (await wrongKey.json()) as { error?: string; error_description?: string; mission_error?: string };
+      const wrongBody = (await wrongKey.json()) as { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string };
       expect(wrongKey.status, JSON.stringify(wrongBody)).toBe(400);
       expect(wrongBody.error_description).toContain("does not match the subject_token confirmation key");
       expect(wrongBody.mission_error).toBeUndefined();
@@ -1372,7 +1372,7 @@ describe("expansion acting-agent authorization (@spec expansion#verification-ord
     creation_request_id: creationRequestId,
     completion_mode: "deferred",
   });
-  type Refusal = { error?: string; error_description?: string; deferral_code?: string; mission_error?: string; access_token?: string };
+  type Refusal = { error?: string; error_description?: string; deferral_code?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
 
   it("an unrelated client holding the predecessor's token and key is refused invalid_request at initiation, opening no deferral or reservation and leaving the predecessor active; the predecessor's own client's request defers", async () => {
     const pred = await issuePredecessor(["payments:invoice.read"]);
@@ -1835,7 +1835,7 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
       requested_token_type: JWT_TOKEN_TYPE,
       carryover_replacement: completion.carryover_replacements[0]?.mission_id as string,
     };
-    type Refusal = { error?: string; error_description?: string; mission_error?: string; access_token?: string };
+    type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
     for (const [transition, state, missionError] of [
       ["suspend", "suspended", "suspended"],
       ["revoke", "terminated", "revoked"],
@@ -1846,7 +1846,7 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`replacement mission is ${state}`);
-      expect(body.mission_error).toBe(missionError);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.access_token).toBeUndefined();
 
       // Another authenticated client is refused as unauthorized before the lifecycle check.
@@ -1874,7 +1874,7 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
       creation_request_id: crypto.randomUUID(),
       completion_mode: "deferred",
     });
-    type Refusal = { error?: string; error_description?: string; mission_error?: string; access_token?: string };
+    type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
 
     // Possession of the token's key does not make the presenter the predecessor's acting agent.
     const unrelated = await requestAs(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey, dpopKeys, params("Unrelated client expansion"));
@@ -2532,7 +2532,7 @@ describe("the release fence on the expansion deferral's deferred grant and its r
     expect(as.kernel.get(successorId)?.termination?.reason).toBe("revoked");
     // The activation committed, so the predecessor stays superseded.
     expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
-    expectFenceRefusal(res, "invalid_grant");
+    expectFenceRefusal(res, "access_denied");
 
     // Neither a later poll nor a recovering retry releases a token.
     const again = await read(await pollExpansion(code));

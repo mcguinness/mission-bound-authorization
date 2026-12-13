@@ -334,16 +334,16 @@ describe("M1 tracer slice", () => {
     let res = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
     let body = (await res.json()) as {
       error?: string;
-      mission_error?: string;
+      mission_error?: string; mission_refusal?: string;
       refresh_token?: string;
       access_token?: string;
     };
     expect(res.status).toBe(400);
-    expect(body.error).toBe("invalid_grant");
+    expect(body.error).toBe("mission_refused");
     // @spec status#mission-lifecycle-endpoint — a suspended Mission's refusal
     // carries Mission Status's `suspended`, never `revoked`, so the client
     // can tell a `resume` lifts it (@see gateErrorToMissionError).
-    expect(body.mission_error).toBe("suspended");
+    expect(body.mission_refusal).toBe("suspended");
 
     expect(await lifecycle("resume")).toBe("active");
     res = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
@@ -376,7 +376,7 @@ describe("M1 tracer slice", () => {
     // is satisfied either way; @see mission#error-mapping.mission-error-wire-carrier
     // for the path that does carry it, exercised where the Mission's own
     // `derivation_limit` gates a still-valid grant).
-    const res2Body = (await res2.json()) as { error?: string; mission_error?: string };
+    const res2Body = (await res2.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(res2Body.error).toBe("invalid_grant");
 
     const res3 = await fetch(`${ISSUER}/introspect`, {
@@ -521,9 +521,9 @@ describe("mission_error wire carriage: derivations_exhausted (@spec mission#erro
       grant_type: "refresh_token",
       refresh_token: firstBody.refresh_token as string,
     });
-    const secondBody = (await second.json()) as { error?: string; mission_error?: string };
+    const secondBody = (await second.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(second.status, JSON.stringify(secondBody)).toBe(400);
-    expect(secondBody.error).toBe("invalid_grant");
-    expect(secondBody.mission_error).toBe("derivations_exhausted");
+    expect(secondBody.error).toBe("mission_refused");
+    expect(secondBody.mission_refusal).toBe("derivations_exhausted");
   });
 });

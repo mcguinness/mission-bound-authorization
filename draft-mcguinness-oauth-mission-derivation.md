@@ -30,17 +30,17 @@ normative:
   RFC6749:
   RFC8414:
   RFC9396:
-  MISSION-BASE:
+  I-D.draft-mcguinness-oauth-mission-base:
     title: "OAuth 2.0 Mission"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-base-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  MISSION-ANCHORS:
+  I-D.draft-mcguinness-oauth-mission-anchors:
     title: "OAuth 2.0 Mission Anchors"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-anchors-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
     author:
       -
         ins: K. McGuinness
@@ -48,9 +48,9 @@ normative:
     date: 2026
 
 informative:
-  MISSION-INTENT:
+  I-D.draft-mcguinness-oauth-mission-intent:
     title: "OAuth 2.0 Mission Intent"
-    target: https://github.com/mcguinness/mission-bound-authorization/blob/main/notes/mission-intent-sketch.md
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html
     author:
       -
         ins: K. McGuinness
@@ -79,7 +79,7 @@ presents concrete authority for approval and fixes it at the decision.
 
 # Introduction
 
-OAuth 2.0 Mission {{MISSION-BASE}} answers how a Mission's authority
+OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}} answers how a Mission's authority
 is approved, bounded, and ended. Its Approved Authority comes from the
 `authorization_details` a client requests, narrowed under policy and
 by the resource owner, and its "Derived Authority" hook lets another
@@ -108,12 +108,12 @@ This document keeps the names Mission-Bound Authorization for OAuth
 2.0 {{I-D.draft-mcguinness-oauth-mission}} uses for the same facts:
 `proposed_authority`, `proposal_hash`, and `policy_version`.
 
-## Conventions and Terminology
+## Conventions and Terminology {#terminology}
 
 {::boilerplate bcp14-tagged}
 
 This document uses the terms Mission, Mission request, Approved
-Authority, and Mission Record from OAuth 2.0 Mission {{MISSION-BASE}},
+Authority, and Mission Record from OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}},
 and authorization details from {{RFC9396}}.
 
 Proposal:
@@ -132,7 +132,7 @@ Derivation mapping:
 A Mission request that carries `authorization_details` submits a
 proposal. The base's rules apply to it unchanged: each entry of the
 Approved Authority is of the same type as a proposed entry and grants
-no more than it ({{MISSION-BASE}}). The authorization server refuses a
+no more than it ({{I-D.draft-mcguinness-oauth-mission-base}}). The authorization server refuses a
 proposal with an entry of a type it does not support, or one that
 fails its type's definition, with `invalid_authorization_details`
 ({{Section 5 of RFC9396}}), and never repairs a proposal by omitting
@@ -147,7 +147,7 @@ commits it:
 
 `proposal_hash`:
 : OPTIONAL. A string: the anchor of OAuth 2.0 Mission Anchors
-  {{MISSION-ANCHORS}} with `typ` `mission-proposed-authority`, `iss`
+  {{I-D.draft-mcguinness-oauth-mission-anchors}} with `typ` `mission-proposed-authority`, `iss`
   the Mission's issuer, and `value` the recorded `proposed_authority`.
   A Mission that records a proposal and not this member has the
   implied value computed over it. A recorded value MUST equal the
@@ -168,7 +168,7 @@ keyed on inputs it has verified or authenticated:
 - the client's registration;
 - the structured members of a recorded task description another
   specification defines, such as the `target_resources` of a Mission
-  Intent ({{MISSION-INTENT}}), never its free text, nor a member that
+  Intent ({{I-D.draft-mcguinness-oauth-mission-intent}}), never its free text, nor a member that
   specification limits to refusals or stricter treatment, such as a
   Mission Intent's `purpose`; or
 - the members of a verified task description that another
@@ -201,7 +201,7 @@ A Mission derived from a mapping records which mapping applied:
 
 On both paths, the authorization server presents the candidate
 entries, after its policy narrowing, as the authority it will grant,
-in terms the resource owner can understand ({{MISSION-BASE}}). It
+in terms the resource owner can understand ({{I-D.draft-mcguinness-oauth-mission-base}}). It
 never presents the inputs of a derivation mapping, or a proposal it
 will narrow, in their place. The approval decision fixes the Approved
 Authority; a change to the candidates before the decision requires
@@ -214,7 +214,7 @@ JWT access token. An introspection response for a Mission-bound token
 MAY carry `proposal_hash` as a member of its `mission` member, and the
 Mission Record endpoint's `GET` response MAY carry
 `proposed_authority`, `proposal_hash`, and `policy_version`, each under
-the base's rule for disclosing Mission facts ({{MISSION-BASE}}).
+the base's rule for disclosing Mission facts ({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 # Authorization Server Metadata {#metadata}
 
@@ -228,7 +228,7 @@ This document defines one authorization server metadata parameter
 
 A client sends a Mission request without `authorization_details` only
 to an authorization server that advertises this member, since one that
-does not refuses it ({{MISSION-BASE}}). Which inputs a deployment's
+does not refuses it ({{I-D.draft-mcguinness-oauth-mission-base}}). Which inputs a deployment's
 mappings accept is deployment documentation.
 
 # Security Considerations {#security}
@@ -261,7 +261,7 @@ This document requests registration of `mission_derivation_supported`
 in the "OAuth Authorization Server Metadata" registry, Reference
 {{metadata}}, and of `proposed_authority`, `proposal_hash`, and
 `policy_version` in the "OAuth Mission Members" registry
-({{MISSION-BASE}}), as Mission Record members, `proposal_hash` also in
+({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record members, `proposal_hash` also in
 the introspection `mission` member, Reference {{proposal}} and
 {{mapping}}.
 

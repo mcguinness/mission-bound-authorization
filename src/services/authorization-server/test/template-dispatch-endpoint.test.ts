@@ -1128,7 +1128,7 @@ describe("a Dispatch retry recovers its delivery (@spec mission-template#grant-t
     mission_expires_at?: string;
     authorization_details?: Array<{ resource: string; actions: string[] }>;
     error?: string;
-    mission_error?: string;
+    mission_error?: string; mission_refusal?: string;
   };
   const send = async (templateId: string, dispatchEventId: string): Promise<{ status: number; body: TokenBody; cacheControl: string | null }> => {
     const res = await dispatch({ templateId, intent: readOnlyIntent(), dispatchEventId });
@@ -1212,8 +1212,8 @@ describe("a Dispatch retry recovers its delivery (@spec mission-template#grant-t
 
     const [retry, issued] = await issuedDuring(() => send(templateId, evt));
     expect(retry.status, JSON.stringify(retry.body)).toBe(400);
-    expect(retry.body.error).toBe("invalid_grant");
-    expect(retry.body.mission_error).toBe(missionError);
+    expect(retry.body.error).toBe(missionError === "suspended" ? "mission_refused" : "invalid_grant");
+    expect(retry.body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);    expect(retry.body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
     expect(retry.body.access_token).toBeUndefined();
     expect(issued).toBe(0);
     expect(as.kernel.get(id)?.derivation_count).toBe(1);

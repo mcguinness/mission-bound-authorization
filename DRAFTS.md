@@ -49,9 +49,9 @@ own Introduction and carry no Status section.
 
 <!-- generated:family-counts:start -->
 
-52 documents: 1 core, 5 adapter-binding, 43 companion, 3 guide.
-Spec maturity: 1 candidate, 44 experimental, 4 sketch, 3 not applicable (guide documents; protocol maturity does not apply).
-Conformance ledger (`conformance-manifest.json`): 3088 requirement rows across 41 audited specs (1669 tested, 350 partial, 1066 todo, 3 blocked); 11 documents carry no rows in the audited set yet.
+59 documents: 1 core, 5 adapter-binding, 50 companion, 3 guide.
+Spec maturity: 1 candidate, 44 experimental, 11 sketch, 3 not applicable (guide documents; protocol maturity does not apply).
+Conformance ledger (`conformance-manifest.json`): 3088 requirement rows across 41 audited specs (1669 tested, 350 partial, 1066 todo, 3 blocked); 18 documents carry no rows in the audited set yet.
 
 <!-- generated:family-counts:end -->
 
@@ -105,12 +105,19 @@ Conformance ledger (`conformance-manifest.json`): 3088 requirement rows across 4
 | [Mission Status List for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-status-list.html) | companion | experimental | not in the ledger | active | govern | Lifecycle | Profiles a Mission Status List, a signed, compressed OAuth Status List bit array a consumer relying on many Missions at once fetches once per freshness window and reads locally per action, as a `status_list` extension member on the Status profile's response and introspection surfaces. | A consumer relies on many Missions concurrently and per-Mission status reads do not scale. | Mission-Bound Authorization for OAuth 2.0; Mission Status and Lifecycle for OAuth 2.0 |
 | [Mission Template for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-template.html) | companion | experimental | 85 rows: 73 tested, 7 partial, 5 todo | lab-best-effort | approve | Approval time | An Approver consents once to a task template (a ceiling of resources, actions, and constraints plus a dispatch policy), and each dispatch then instantiates an ordinary, independently gated Mission from it at machine speed. | Machine-speed dispatch makes per-run approval infeasible; consent once to a ceiling. | Mission Approval Governance; Mission-Bound Runtime Enforcement; Mission-Bound Authorization for OAuth 2.0; Mission Consent Evidence for OAuth 2.0; Mission Expansion for OAuth 2.0; conditionally, Mission Intent Submission Evidence for OAuth 2.0 (when the submission carries Intent Submission Evidence or policy requires it); Mission Derivation Limits for OAuth 2.0 (when the deployment also adopts Mission Derivation Limits) |
 | [Mission Work Products for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-work-products.html) | companion | experimental | not in the ledger | lab-best-effort | prove | Security model | Keeps information from carrying authority: a policy-free work-product provenance object attributes an artifact to the approved work that produced it, and a non-transitive handoff rule makes the receiving Mission re-evaluate any proposed action under its own Authority Set. | Artifacts cross into another Mission and must carry provenance, never authority. | Mission-Bound Authorization for OAuth 2.0 |
-| [Mission-Bound Authorization for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission.html) | adapter-binding | experimental | 347 rows: 231 tested, 43 partial, 73 todo | active | approve | The substrate and the bindings | The OAuth 2.0 binding of the Mission model, the issuance profile to its OAuth companions: defines the OAuth realization of the Mission, the Mission Intent and Authority Set, the approval event and its `intent_hash` / `authority_hash` anchors, the `mission` token claim, the subset rule, and state-gated issuance. | Start here for OAuth issuance: any agent's approval must bind durably to the tokens it later uses. | nothing beyond its listed references |
+| [Mission-Bound Authorization for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission.html) | adapter-binding | experimental | 347 rows: 231 tested, 43 partial, 73 todo | active | approve | The substrate and the bindings | The OAuth 2.0 binding of the Mission model, the issuance profile to its OAuth companions: defines the OAuth realization of the Mission, the Mission Intent and Authority Set, the approval event and its `intent_hash` / `authority_hash` anchors, the `mission` token claim, the subset rule, and state-gated issuance. | Start here for OAuth issuance: any agent's approval must bind durably to the tokens it later uses. | OAuth 2.0 Mission Anchors; OAuth 2.0 Mission Approval Ceremony; OAuth 2.0 Mission; Mission-Bound Authorization Binding Profile; OAuth 2.0 Mission Commitments; OAuth 2.0 Mission Derivation; OAuth 2.0 Mission Intent |
 | [Mission Derivation Limits for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-derivation-limits.html) | companion | experimental | 13 rows: 7 tested, 4 partial, 1 todo, 1 blocked | active | govern | Lifecycle | Bounds how many derivations the issuer performs under a Mission: an optional requested ceiling, an AS-established effective limit, atomic counting across code exchange, refresh, and Token Exchange (the refreshes of an async delegation family are not counted), refusal at the cap, and remaining-count disclosure through introspection. | A deployment wants a cap on counted derivations under one Mission, independent of authority and lifetime; the refreshes of an async delegation family are not counted. | Mission-Bound Authorization for OAuth 2.0; conditionally, Mission Consent Evidence for OAuth 2.0 (when Consent Evidence is recorded); Mission Approval Governance (when a Mission is created under a standing-consent basis) |
 | [Mission Intent Submission Evidence for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-submission-evidence.html) | companion | experimental | 4 rows: 4 tested | active | propose | Approval time | Defines how typed evidence presented with a Mission Intent is processed: the entry convention, required evidence resolved before derivation, binding to one exact Intent, agreement with the authenticated presenter, bounded verification cost, and where refusals are returned. | A deployment supports any Intent Submission Evidence type, or an applicable profile or policy requires submission evidence. | Mission-Bound Authorization for OAuth 2.0 |
 | [Mission Request Provenance for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-request-provenance.html) | companion | experimental | 35 rows: 32 tested, 3 todo | active | propose | Approval time | Defines an optional Intent Submission Evidence type: a trusted request intake's signed assertion of who originated the instruction behind a Mission Intent, through which authenticated channel, and when, bound to one AS, one exact Intent, and one presenter, carrying only a secret-keyed digest of the instruction. | A deployment's admission policy needs authenticated evidence of where the request behind a Mission Intent came from, from an intake isolated from the shaper. | Mission-Bound Authorization for OAuth 2.0; Mission Intent Submission Evidence for OAuth 2.0 |
 | [Mission Approved-Set Verification for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-approved-set-verification.html) | companion | experimental | 4 rows: 3 tested, 1 todo | active | prove | Proof and portability | Lets a verifying Resource Server or policy decision point check a token's carried authority against the complete committed Authority Set: authenticated complete-set retrieval, recomputation of authority_hash, a subset check, optional independent pinning, and fail-closed handling. | A Resource Server must not rely on the issuer's subset assertion alone for high-consequence authority. | Mission-Bound Authorization for OAuth 2.0 |
 | [Mission Device Authorization for OAuth 2.0](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-device-authorization.html) | companion | experimental | 30 rows: 29 tested, 1 partial | lab-best-effort | approve | Approval time | Carries a Mission Intent and authority proposal on the OAuth 2.0 Device Authorization Grant for a client with no redirect: explicit discovery with no fallback to an ordinary device grant, whole-request validation, a session bound to the exact proposal and client, a direct approval on a second device with user-code confirmation, one-time issuance with the required Mission response members, and the device grant as the root of the Mission's grant lineage. | An agent with no redirect-capable user agent, such as a command-line agent on a remote host, must create a Mission its user approves on another device. | Mission-Bound Authorization for OAuth 2.0 |
+| [OAuth 2.0 Mission](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-base.html) | companion | sketch | not in the ledger | lab-best-effort | govern | Approval time | One issuer-qualified approval with bounded credentials, resource enforcement and independent withdrawal. | An OAuth client and resource server need to identify and stop one piece of approved work. | nothing beyond its listed references |
+| [OAuth 2.0 Mission Intent](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-intent.html) | companion | sketch | not in the ledger | lab-best-effort | propose | Approval time | An optional work description with exact target and lifetime ceilings and client confirmation. | The client needs to bind its own description to the approved work. | OAuth 2.0 Mission Anchors; OAuth 2.0 Mission |
+| [OAuth 2.0 Mission Anchors](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-anchors.html) | companion | sketch | not in the ledger | lab-best-effort | prove | Approval time | Typed, issuer-bound commitments to JSON values. | Independent parties must reproduce the same integrity anchor. | nothing beyond its listed references |
+| [OAuth 2.0 Mission Approval Ceremony](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-approval-ceremony.html) | companion | sketch | not in the ledger | lab-best-effort | approve | Approval time | Accountable approval, presentation, authentication and standing activation. | The deployment needs a ceremony with distinct Approver and Subject roles. | OAuth 2.0 Mission |
+| [OAuth 2.0 Mission Commitments](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-commitments.html) | companion | sketch | not in the ledger | lab-best-effort | prove | Approval time | Approval event identity and commitments to approved entries and the whole authority. | A verifier needs to identify the decision and verify approved permission data. | OAuth 2.0 Mission Anchors; OAuth 2.0 Mission |
+| [OAuth 2.0 Mission Derivation](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-derivation.html) | companion | sketch | not in the ledger | lab-best-effort | propose | Approval time | Submitted proposals and candidate authority from verified inputs. | The issuer derives permissions under an explicit mapping or retains the submitted ceiling. | OAuth 2.0 Mission Anchors; OAuth 2.0 Mission |
+| [Mission-Bound Authorization Binding Profile](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-binding-profile.html) | companion | sketch | not in the ledger | lab-best-effort | approve | Approval time | The family composition of the base, Intent, Approval Ceremony and Commitments. | An application requires all three layers and their first-response checks. | OAuth 2.0 Mission Anchors; OAuth 2.0 Mission Approval Ceremony; OAuth 2.0 Mission; OAuth 2.0 Mission Commitments; OAuth 2.0 Mission Intent; conditionally, OAuth 2.0 Mission Derivation (when An issuer supports configured mapping or proposal recording.) |
 
 <!-- generated:drafts-index:end -->
 
@@ -206,6 +213,48 @@ no binding and no new mechanism.
 [Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-mission-aam.html)
 
 ### Approval time
+
+#### OAuth 2.0 Mission
+
+One issuer-qualified approval with bounded credentials, resource enforcement and independent withdrawal.
+
+[Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-base.html)
+
+#### OAuth 2.0 Mission Intent
+
+An optional work description with exact target and lifetime ceilings and client confirmation.
+
+[Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-intent.html)
+
+#### OAuth 2.0 Mission Anchors
+
+Typed, issuer-bound commitments to JSON values.
+
+[Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-anchors.html)
+
+#### OAuth 2.0 Mission Approval Ceremony
+
+Accountable approval, presentation, authentication and standing activation.
+
+[Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-approval-ceremony.html)
+
+#### OAuth 2.0 Mission Commitments
+
+Approval event identity and commitments to approved entries and the whole authority.
+
+[Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-commitments.html)
+
+#### OAuth 2.0 Mission Derivation
+
+Submitted proposals and candidate authority from verified inputs.
+
+[Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-derivation.html)
+
+#### Mission-Bound Authorization Binding Profile
+
+The family composition of the base, Intent, Approval Ceremony and Commitments.
+
+[Editor's Copy](https://mcguinness.github.io/mission-bound-authorization/#go.draft-mcguinness-oauth-mission-binding-profile.html)
 
 #### Mission Intent Shaping
 

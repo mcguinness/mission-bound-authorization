@@ -240,7 +240,7 @@ The resources this AS treats as Mission-governed (`@spec
 mission#authority-proposal`, #1531, D741). `classification` is the
 deployment's own classification of a resource, `governed` or
 `not_governed`. `authenticated_metadata` holds the RFC 9728
-`mission_bound_authorization_required` member of each resource's protected
+`mission_required` member of each resource's protected
 resource metadata that the AS has authenticated; the reference fetches no
 metadata, so these records are configured. A resource is governed when
 either source says so, and neither source clears the other: metadata that

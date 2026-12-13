@@ -316,7 +316,7 @@ deployment requires Mission governance for the protected operation and
 neither reference is established, the PEP MUST refuse. An external
 reference never substitutes for the claim where the protected resource
 requires Mission-bound tokens: a resource that advertises
-`mission_bound_authorization_required` rejects a token that lacks the
+`mission_required` rejects a token that lacks the
 `mission` claim ({{I-D.draft-mcguinness-oauth-mission}}, Section
 "Protected Resource Metadata"), whatever reference the deployment could
 establish externally.
@@ -732,6 +732,8 @@ The Mission-bound token claims this document maps are registered by
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Use the base resource declaration.
 
 - Mission State Sources follows the runtime core's Credential-lifetime
   freshness rule: token-lifetime expiry and state-gated refresh

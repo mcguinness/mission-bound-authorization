@@ -139,6 +139,7 @@ import { EXPANSION_SELECTORS, handleDelegatedExchange, handleDesignationExchange
 import {
   childErrorCode,
   gateErrorToMissionError,
+  refusalMembers,
   intentErrorToOidc,
   InvalidAuthorizationDetails,
   lifecycleMissionError,
@@ -259,7 +260,12 @@ export function refuseContinuationGate(
   }
   txError(ctx, 400, error, `continuation Mission gate refused issuance (${reason})`);
   const missionError = gateErrorToMissionError(reason, observed);
-  if (missionError) (ctx.body as Record<string, unknown>).mission_error = missionError;
+  if (missionError) {
+    const response = ctx.body as Record<string, unknown>;
+    const code = response.error;
+    Object.assign(response, refusalMembers(missionError, TOKEN_EXCHANGE_GRANT_TYPE));
+    response.error = code;
+  }
 }
 
 /**
@@ -273,7 +279,12 @@ export function refuseContinuationGate(
 function refuseInactiveMission(ctx: KoaContextWithOIDC, observed: MissionRecord, description: string): void {
   txError(ctx, 400, "invalid_request", description);
   const missionError = lifecycleMissionError(observed);
-  if (missionError) (ctx.body as Record<string, unknown>).mission_error = missionError;
+  if (missionError) {
+    const response = ctx.body as Record<string, unknown>;
+    const code = response.error;
+    Object.assign(response, refusalMembers(missionError, TOKEN_EXCHANGE_GRANT_TYPE));
+    response.error = code;
+  }
 }
 
 /**
@@ -1492,7 +1503,7 @@ export async function handleAsyncDelegationExchange(
       const body = {
         error: lifecycle ? "invalid_request" : "invalid_grant",
         error_description: e.message,
-        ...(missionError ? { mission_error: missionError } : {}),
+        ...(missionError ? refusalMembers(missionError, TOKEN_EXCHANGE_GRANT_TYPE) : {}),
       };
       idem.failReserved(client.clientId, creationRequestId, { status: 400, body });
       ctx.status = 400;

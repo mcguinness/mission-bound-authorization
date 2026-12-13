@@ -174,7 +174,7 @@ parameter {{RFC8414}}:
 A client MUST NOT send `mission_intent` in a device authorization
 request unless the AS's metadata, obtained and validated as
 {{Section 3 of RFC8414}} specifies, advertises both
-`mission_bound_authorization_supported` and
+`mission_binding_profile_supported` and
 `mission_device_authorization_supported` as `true` and names the
 `device_authorization_endpoint` the client uses. Advertised support
 for the device grant ({{Section 4 of RFC8628}}) or for the OAuth
@@ -372,6 +372,15 @@ binding requires for an unredeemed authorization code
 to the Grant").
 
 ## Issuance {#issuance}
+
+For a valid approved code a continuing Mission refusal returns
+`mission_refused` with `mission_refusal` and preserves the code
+until its original deadline. Stop polling. A user can initiate one
+further attempt after the required interval while the code remains
+valid. An expired code takes precedence. For an ended Mission
+return `invalid_grant` with `mission_error`. A successful first
+delivery includes the profile's Intent and Subject confirmations.
+
 
 The success response is a token response ({{Section 5.1 of RFC6749}})
 carrying the Mission-bound access token, the granted
@@ -582,6 +591,8 @@ A further request presenting the same `device_code` receives
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Preserve approved codes on a continuing refusal.
 
 -00
 

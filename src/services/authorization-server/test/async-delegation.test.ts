@@ -1199,7 +1199,7 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
     expect(againBody.mission_id).toBe(firstBody.mission_id);
   });
 
-  type RecoveryRefusal = { error?: string; error_description?: string; mission_error?: string; access_token?: string };
+  type RecoveryRefusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
 
   it("a retry recovering a recorded child that is no longer active carries the child's mission_error only for a token that admits the child (@spec mission#issuance-gating, #1179)", async () => {
     const { missionId, broad, narrow } = await tokens();
@@ -1219,7 +1219,7 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
       expect(admitted.status, JSON.stringify(admittedBody)).toBe(400);
       expect(admittedBody.error).toBe("invalid_request");
       expect(admittedBody.error_description).toBe(`recorded child mission is ${state}`);
-      expect(admittedBody.mission_error).toBe(missionError);
+      expect(admittedBody.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(admittedBody.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(admittedBody.access_token).toBeUndefined();
 
       // A narrower token from the same client and key gets the same refusal, with no state.
@@ -1853,7 +1853,7 @@ describe("async-delegation terminal paths (@spec async-delegation)", () => {
     const res = await asyncDelegate(handle, { rawSubject: true });
     const body = (await res.json()) as { error?: string; refresh_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
-    expect(body.error).toBe("invalid_grant");
+    expect(body.error).toBe("invalid_request");
     expect(body.refresh_token).toBeUndefined();
     // The provisional family is rolled back: none resolves as live.
     for (const grantId of as.delegationFamilyStore.familiesForMission(missionId)) {
@@ -1924,7 +1924,7 @@ describe("async-delegation terminal paths (@spec async-delegation)", () => {
     const { result: res, saved } = await refreshTokensSavedAt(expiry.ms - 900, () =>
       asyncDelegate(handle, { rawSubject: true }),
     );
-    const body = (await res.json()) as { error?: string; mission_error?: string; refresh_token?: string };
+    const body = (await res.json()) as { error?: string; mission_error?: string; mission_refusal?: string; refresh_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
     // A Token Exchange refuses a Mission that is not active with invalid_request
     // (RFC 8693 Section 2.2.2, #1154); the family refresh below keeps invalid_grant.
@@ -1950,7 +1950,7 @@ describe("async-delegation terminal paths (@spec async-delegation)", () => {
     // 0.9 s before expires_at the presented token is still valid, so the
     // refresh reaches rotation: the rotated token would have under a second.
     const { result: res, saved } = await refreshTokensSavedAt(expiry.ms - 900, () => refreshFamily(family.refresh_token));
-    const body = (await res.json()) as { error?: string; mission_error?: string; refresh_token?: string };
+    const body = (await res.json()) as { error?: string; mission_error?: string; mission_refusal?: string; refresh_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_grant");
     expect(body.mission_error).toBe("expired");
@@ -2658,7 +2658,7 @@ describe("the delegation-handle request (@spec continuation#transport-async, mis
     const { missionId, baseAccessToken } = await issueBaseMission();
     as.kernel.transition(missionId, "revoke");
     const res = await delegationHandleRequest(baseAccessToken);
-    const body = (await res.json()) as { error?: string; error_description?: string; mission_error?: string };
+    const body = (await res.json()) as { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
     // @spec mission#issuance-gating (#1154, D369): a Token Exchange refuses an
     // inactive Mission with invalid_request, keeping mission_error.
@@ -2705,7 +2705,7 @@ describe("the delegation-handle request (@spec continuation#transport-async, mis
         throw new GateError("mission_expired", `mission ${missionId} is expired`);
       });
       const lifecycle = await delegationHandleRequest(baseAccessToken);
-      const lifecycleBody = (await lifecycle.json()) as { error?: string; mission_error?: string; access_token?: string };
+      const lifecycleBody = (await lifecycle.json()) as { error?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
       expect(lifecycle.status, JSON.stringify(lifecycleBody)).toBe(400);
       expect(lifecycleBody.error).toBe("invalid_request");
       expect(lifecycleBody.mission_error).toBe("expired");
@@ -2717,7 +2717,7 @@ describe("the delegation-handle request (@spec continuation#transport-async, mis
       const capped = await delegationHandleRequest(baseAccessToken);
       const cappedBody = (await capped.json()) as { error?: string };
       expect(capped.status, JSON.stringify(cappedBody)).toBe(400);
-      expect(cappedBody.error).toBe("invalid_grant");
+      expect(cappedBody.error).toBe("invalid_request");
 
       // A Mission revoked between the early check and the count: the
       // diagnostic is read from the Mission as observed at the refusal.
@@ -2726,7 +2726,7 @@ describe("the delegation-handle request (@spec continuation#transport-async, mis
         throw new GateError("mission_not_active", `mission ${missionId} is terminated`);
       });
       const revoked = await delegationHandleRequest(baseAccessToken);
-      const revokedBody = (await revoked.json()) as { error?: string; mission_error?: string };
+      const revokedBody = (await revoked.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
       expect(revoked.status, JSON.stringify(revokedBody)).toBe(400);
       expect(revokedBody.error).toBe("invalid_request");
       expect(revokedBody.mission_error).toBe("revoked");
@@ -3049,7 +3049,7 @@ describe("a fully contained family is refused before rotation, within the owner'
 });
 
 describe("mission_error on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179)", () => {
-  type Refusal = { error?: string; error_description?: string; mission_error?: string; access_token?: string; refresh_token?: string };
+  type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; access_token?: string; refresh_token?: string };
 
   for (const [transition, state, missionError] of [
     ["suspend", "suspended", "suspended"],
@@ -3065,7 +3065,7 @@ describe("mission_error on the async-delegation exchange's explicit lifecycle re
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`mission ${missionId} is ${state}`);
-      expect(body.mission_error).toBe(missionError);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.refresh_token).toBeUndefined();
       expect(as.delegationFamilyStore.familiesForMission(missionId)).toEqual([]);
       expect(as.kernel.get(missionId)?.derivation_count).toBe(countBefore);
@@ -3097,8 +3097,8 @@ describe("mission_error on the async-delegation exchange's explicit lifecycle re
       const capRes = await asyncDelegate(handle, { rawSubject: true, creationRequestId: capRequestId });
       capped = (await capRes.json()) as Refusal;
       expect(capRes.status, JSON.stringify(capped)).toBe(400);
-      expect(capped.error).toBe("invalid_grant");
-      expect(capped.mission_error).toBe("derivations_exhausted");
+      expect(capped.error).toBe("invalid_request");
+      expect(capped.mission_refusal).toBe("derivations_exhausted");
 
       // The Mission is revoked after the exchange's early check and before its
       // counted transaction, so the real derivation gate refuses it.
@@ -3155,7 +3155,7 @@ describe("mission_error on the async-delegation exchange's explicit lifecycle re
       expect(retry.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`recorded mission is ${state}`);
-      expect(body.mission_error).toBe(missionError);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.access_token).toBeUndefined();
       expect(body.refresh_token).toBeUndefined();
     }
@@ -3164,7 +3164,7 @@ describe("mission_error on the async-delegation exchange's explicit lifecycle re
 });
 
 describe("child creation acting-agent authorization (@spec child-delegation#request-processing step 4, #1326)", () => {
-  type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_id?: string; access_token?: string };
+  type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; mission_id?: string; access_token?: string };
 
   /**
    * The child-creation exchange presenting `subjectToken` under `actingDpop`,
@@ -3322,7 +3322,7 @@ describe("child creation acting-agent authorization (@spec child-delegation#requ
 });
 
 describe("successor remediation (@spec expansion#verification-order step 4, #1349)", () => {
-  type Refusal = { error?: string; mission_error?: string; access_token?: string };
+  type Refusal = { error?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
   const readOnlyAuthority = () => [
     {
       type: "mission_resource_access",

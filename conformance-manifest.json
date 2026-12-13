@@ -6285,7 +6285,7 @@
    "id": "core.authority-proposal.governed-client-omission-refused",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "authority-proposal",
-   "text": "If a client registered as Mission-governed sends an authorization request, through PAR or at the authorization endpoint, that carries `authorization_details` but no `mission_intent`, the AS MUST refuse the request with the `invalid_request` error code",
+   "text": "If a client registered as Mission-governed sends an authorization request, through PAR or at the authorization endpoint, that carries `authorization_details` but lacks `mission_intent` or `mission_expires_in`, the AS MUST refuse the request with the `invalid_request` error code",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -6297,8 +6297,7 @@
    "surface": "par",
    "assertion": "refusal",
    "observation": {
-    "normative": "an authorization request from a client registered as Mission-governed that carries authorization_details without mission_intent fails invalid_request, through PAR, at the authorization endpoint and on resuming the request; the same request from an ungoverned client, or with mission_intent, is not refused by this rule",
-    "local": "the deployment requires PAR, so the authorization endpoint reads a request only from a pushed request: a direct request is refused invalid_request for every client (\"Pushed Authorization Request must be used\") before this rule, and the endpoint applies the rule again to the pushed request it reads"
+    "normative": "A governed client carrying authorization_details must supply both the lifetime and the Intent. Missing either yields invalid_request."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -6340,7 +6339,7 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "D585 (#1448). PAR: the governed refusal with its ungoverned and with-Intent controls (rar-carriage). Authorization endpoint: the endpoint's own check refuses a governed client's stored pushed request carrying the omission, witnessed by storing the pushed request directly so that PAR's check does not run, with ungoverned and with-Intent controls. The direct-request test in the same file (\"a direct authorization request without PAR is refused invalid_request for a governed and an ungoverned client alike\") records the PAR requirement, not this rule, and is not cited. Resume: no refusal witness, so the row stays partial. oidc-provider 9.10.0 does not run the RAR validate hook on the resume route, which restores the parameters the authorization endpoint admitted under the same static registration, so a client cannot present the omission there; the witnesses show a refused request starts no interaction and a governed request with mission_intent completes through its resume."
+   "notes": "The missing Intent case is covered. The lifetime case still needs a service witness."
   },
   {
    "id": "core.authority-proposal.governed-client-token-request-not-reached",
@@ -6517,7 +6516,7 @@
    "id": "core.authority-proposal.governed-resource-metadata-classifies",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "authority-proposal",
-   "text": "A resource is Mission-governed (a Mission-governed resource) when the deployment classifies it so, or when protected resource metadata the AS has authenticated ({{RFC9728}}) declares `mission_bound_authorization_required` as `true`",
+   "text": "A resource is Mission-governed (a Mission-governed resource) when the deployment classifies it so, or when protected resource metadata the AS has authenticated ({{RFC9728}}) declares `mission_required` as `true`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -6529,7 +6528,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a resource the deployment does not classify, whose authenticated protected resource metadata declares `mission_bound_authorization_required` as `true`, is treated as Mission-governed: its token request with no qualifying Mission binding is refused `invalid_target`",
+    "normative": "a resource the deployment does not classify, whose authenticated protected resource metadata declares `mission_required` as `true`, is treated as Mission-governed: its token request with no qualifying Mission binding is refused `invalid_target`",
     "local": "The reference's authenticated metadata is configured (`config/governed-resources.json`, `authenticated_metadata`); the AS fetches no RFC 9728 document."
    },
    "level": "endpoint",
@@ -6537,7 +6536,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/governed-resource-gate.test.ts",
-     "name": "authenticated metadata classifies a resource, and neither source weakens the other (@spec mission#authority-proposal, #1531) > a resource the deployment does not classify, whose authenticated metadata declares mission_bound_authorization_required true, is refused like a classified one",
+     "name": "authenticated metadata classifies a resource, and neither source weakens the other (@spec mission#authority-proposal, #1531) > a resource the deployment does not classify, whose authenticated metadata declares mission_required true, is refused like a classified one",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -7470,7 +7469,7 @@
    "id": "core.cross-domain.reference-and-hash-intact",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "optional-capabilities",
-   "text": "the Mission reference (`mission.id`, `mission.issuer`) and the `authority_hash` the projection carries, intact",
+   "text": "the Mission reference (`mission.id`, `mission.issuer`) intact, without placing `authority_hash` on the credential",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -7481,12 +7480,12 @@
    "surface": "derivation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a Mission projection carries `mission.id` and `mission.issuer` equal to the Mission's and `authority_hash` equal to the Mission Record's, and no step across the hop alters them: the values the authorization server in the other trust domain receives and relies on are the Mission's own"
+    "normative": "Preserve the issuer and identifier at each hop and omit authority_hash."
    },
    "level": "cross-component",
    "coverage": "todo",
    "tests": [],
-   "notes": "#1795 (D919, D181): one property of the OAuth binding's Cross-Domain bar, under its own capability core.cross-domain, which no published baseline selects and no deployment claims. The companion Mission Cross-Domain Projection profile specifies the interoperable mechanism, and its rows sit under cross-domain.projection. A companion test supports this row only where it proves the row's complete assertion at the relevant surface; none is cited."
+   "notes": "D1376, #2095. Requires an integrated endpoint witness."
   },
   {
    "id": "core.cross-domain.authority-only-narrows",
@@ -13214,7 +13213,7 @@
    "id": "derivation-limits.enforcement.derivation-cap-exhaustion",
    "spec": "draft-mcguinness-oauth-mission-derivation-limits.md",
    "anchor": "enforcement",
-   "text": "the AS MUST refuse, with the `invalid_grant` error code, any derivation that would make the number of **derivations** under the Mission exceed it",
+   "text": "the AS MUST refuse any derivation that would make the number of **derivations** under the Mission exceed it.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -13225,8 +13224,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "derivation past the established derivation_limit fails invalid_grant at the token endpoint",
-    "local": "covered at the kernel gate, and observed at the wire as invalid_grant on the async-delegation exchange (#1154); the refresh and code-exchange paths are not observed at the wire"
+    "normative": "An attempt past the approved count cannot release a credential."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -13243,13 +13241,14 @@
      "level": "endpoint",
      "surface": "token-endpoint"
     }
-   ]
+   ],
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "derivation-limits.enforcement.cap-refusal-code-every-path",
    "spec": "draft-mcguinness-oauth-mission-derivation-limits.md",
    "anchor": "enforcement",
-   "text": "The refusal is `invalid_grant` ({{Section 5.2 of RFC6749}}) on every derivation path, a Token Exchange included, with `mission_error` as the optional detail.",
+   "text": "For a continuing Mission the AS returns `mission_refusal` with value `derivations_exhausted`. The error is `mission_refused` at refresh and `invalid_request` at Token Exchange. Preserve a usable grant and never charge the refusal.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -13260,8 +13259,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a derivation refused at the derivation limit is `invalid_grant` on a Token Exchange as on any other grant, never the exchange's lifecycle `invalid_request`",
-    "local": "observed at the wire on the async-delegation exchange; the shared refusal mapping is pinned by unit test; the refresh and code-exchange paths are not observed at the wire"
+    "normative": "An exhausted count yields mission_refusal derivations_exhausted with the error for the grant and no count."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -13274,12 +13272,12 @@
     },
     {
      "file": "src/services/authorization-server/test/token-exchange-refusal-codes.test.ts",
-     "name": "token-endpoint Mission gate refusal by grant (@spec mission#issuance-gating, #1154) > a limit or empty-authority refusal stays invalid_grant on a Token Exchange",
+     "name": "token-endpoint Mission gate refusal by grant (@spec mission#issuance-gating, #1154) > an exhausted limit is a continuing exchange refusal, unlike empty authority",
      "level": "unit",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1154 (D369)."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.lifecycle.effective-active-before-reliance",
@@ -14100,9 +14098,9 @@
    "id": "core.lifecycle.mission-error-diagnostic",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "issuance-gating",
-   "text": "the AS SHOULD include, alongside `error`, the `mission_error` token-error-response member",
+   "text": "An authenticated `mission_error` from the AS always means the Mission ended. Stop even on an unknown reason.",
    "role": "AS",
-   "strength": "SHOULD",
+   "strength": "stated",
    "applicability": {
     "kind": "unconditional"
    },
@@ -14113,8 +14111,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "lifecycle refusals carry mission_error with one of revoked, expired, superseded, derivations_exhausted, or a value a companion defines (Mission Status's suspended and completed, Child Delegation's parent_terminated)",
-    "local": "oidc-provider 9.10's err_out.js copies only error, error_description, scope and state from a thrown error, so MissionGrantError and MissionExchangeError plus a grant.error listener splice mission_error into the body wherever the Mission gate (the refresh pre-check, gateDerivation or gateActive) refuses a still-valid grant. The Token Exchange handlers that write their own refusal body (the async-delegation exchange, its family rollback and recovery, carryover retrieval, child-creation recovery, and the expansion predecessor and recovery checks) add it from the refused Mission's observed record, after client authentication and possession (#1179). The rollback stores the member with the refusal, so a replay to the same client and key repeats it. Possession of a Mission's token does not authorize the presenter, so the expansion predecessor check, expansion recovery and child-creation recovery name the Mission's state only to the predecessor's or parent's own client, the acting agent this deployment authorizes; an unrelated client holding the token and its key gets the refusal without it. Since #1326 the step-4 acting-client check refuses such a client earlier, before the creation lookup on both exchanges and before redeem at the deferred poll, so these three client gates are unreachable at the endpoint and stay as defense in depth; the cross-client expansion test now witnesses that the earlier refusal carries no mission_error. Child-creation recovery also requires the presented token's authority, actor and depth to admit the recorded child; a narrower token from the same client and key gets the same invalid_request without the state. These disclosure tests are local choices. Endpoint witnesses cited here: suspended on a refresh (tracer); derivations_exhausted on a capped Mission's second derivation (tracer) and on the async-delegation family rollback; superseded on a refresh of a predecessor's own refresh token after a deferred expansion activated its successor, with nothing issued, saved or counted (refresh-precheck, #1065), and on a new expansion of that superseded predecessor; expired on a Token Exchange, whose lifecycle refusal is invalid_request (#1154); suspended and revoked on the async-delegation exchange, its recovery, carryover retrieval, child-creation recovery, the expansion predecessor check and expansion recovery, and revoked on the family rollback and its replay; and parent_terminated on child-creation recovery after the parent's revocation (#1179). The shared mapper gateErrorToMissionError, which passes each termination reason through (superseded, parent_terminated, expired) and gives no value for an unrecognized one, is cited as a unit witness, not as an endpoint refusal. Partial: completed is not cited here as an endpoint refusal. This demo's own /lifecycle route destroys the underlying OAuth Grant on a terminal transition (provider.ts), so a refresh after it fails at oidc-provider's grant lookup with no mission_error; a raw kernel transition, natural expiry or supersession leaves the grant for the Mission gate."
+    "normative": "Any mission_error from the AS stops work, including an unknown reason."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -14139,7 +14136,7 @@
     },
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "mission_error for Mission Status states (@spec status#mission-lifecycle-endpoint) > the value is the observed termination reason, unprefixed: superseded and parent_terminated map, an unknown reason carries none (@spec mission#termination)",
+     "name": "mission_error for Mission Status states (@spec status#mission-lifecycle-endpoint) > the value is the observed termination reason, unprefixed: superseded and parent_terminated map, an unknown terminal reason survives (@spec mission#termination)",
      "level": "unit",
      "surface": "token-endpoint"
     },
@@ -14216,15 +14213,15 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1740 (D863): the AROP deferral initiation carries no mission_error, since it presents mission_id, requested authority, client authentication and DPoP but no Mission grant; its inactive-Mission refusal is witnessed on core.issuance-gating.inactive-refused-by-grant."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.issuance-gating.reversible-state-not-termination",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "issuance-gating",
-   "text": "A Mission in a state from which it can return to `active` MUST NOT be reported with a termination reason.",
+   "text": "Use `mission_refusal` only for a continuing Mission and retain its usable grant.",
    "role": "AS",
-   "strength": "MUST NOT",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -14233,11 +14230,10 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a derivation refused because the Mission is in a state from which it can return to active carries no termination reason as its mission_error; a value the defining companion gives that state can appear",
-    "local": "Mission Status's suspended is the only such state the reference AS implements; lifecycleMissionError reports Status's suspended for it, never revoked, expired, superseded or completed."
+    "normative": "A continuing refusal discloses no terminal reason and preserves the valid grant."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/tracer.test.ts",
@@ -14252,7 +14248,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1721 item 3 (D845). Scoped to status.lifecycle, the companion that gives this AS a state from which a Mission returns to active. Proved by mutation: making lifecycleMissionError report revoked for a suspended Mission fails both cited tests on mission_error. Takes MUST NOT under #1871 (D1005); applicability unchanged."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.revocation.revoke-by-mission-id",
@@ -14489,7 +14485,7 @@
    "id": "core.revocation.token-revocation-not-mission",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "revocation",
-   "text": "Revoking a token does not by itself revoke a Mission.",
+   "text": "Revoking an access token alone leaves the Mission intact. Revoking its refresh lineage under {{RFC7009}} ends it.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -14502,8 +14498,7 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "unless the deployment documents a coupling of token revocation to Mission revocation, revoking a token issued under the Mission, an access token or a refresh token, does not itself cause a Mission lifecycle transition",
-    "local": "the reference does not couple token revocation to Mission revocation: its RFC 7009 route revokes the token and its grant, and its revocation hooks cancel only deferral codes, never committing a Mission lifecycle transition"
+    "normative": "Only revoking the refresh lineage ends the Mission under the token revocation procedure."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -14515,7 +14510,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1892 ruling 9 (iv) (D1026). Shares its witness with status.lifecycle.rfc7009-not-by-itself, Mission Status's statement of the same rule. The witness revokes, at the RFC 7009 endpoint, the refresh token of an async-delegation family under the Mission (a Token Exchange refresh lineage), asserts the 200 and the family's grant destroyed, and asserts the Mission's state is still active: no transition, for an active Mission. Partial: it runs with the delegation capability on, and no test revokes an access token or a code-redemption refresh token, or a token of a suspended or terminated Mission, and then checks that the Mission's state is unchanged. #1893 review: the observation states no lifecycle transition rather than an active Mission, since a suspended or terminated Mission keeps its state."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.revocation.state-beyond-token-lifetime",
@@ -14550,11 +14545,11 @@
   },
   {
    "id": "core.issuance-gating.inactive-refused-by-grant",
-   "spec": "draft-mcguinness-oauth-mission.md",
-   "anchor": "issuance-gating",
-   "text": "Unless the referenced Mission is `active`, the AS MUST refuse a request to derive a token at the token endpoint: a Token Exchange ({{RFC8693}}) with the `invalid_request` error code ({{Section 2.2.2 of RFC8693}}), and any other grant, refresh included, with the `invalid_grant` error code.",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "The authorization server MUST NOT issue a token under a Mission, at any issuance path, unless the Mission is `active` at the instant of issuance.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "MUST NOT",
    "applicability": {
     "kind": "unconditional"
    },
@@ -14565,11 +14560,10 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a derivation from a Mission that is not `active` issues nothing: a Token Exchange is refused `invalid_request` and a refresh `invalid_grant`, on the explicit state checks and on the save-time gate and lifetime clamp alike",
-    "local": "Token Exchange witnessed on async delegation (explicit check and lifetime clamp), expansion and child creation; refresh on the async-delegation family; the deferred grant on the AROP poll, pending or approved, and the Mission approval poll, each with the Mission's own mission_error and the deferral left pollable after a resume; and the AROP deferral initiation by the Mission's own client on a revoked, expired or suspended Mission, with no mission_error, since the initiation presents no Mission grant (D863), opening no deferral, issuing no token and counting no derivation, with the same initiation opening one after a resume (#1740, D862). Another client, or any client naming an unknown Mission, gets the indistinguishable invalid_request before the state check, and an unauthenticated client invalid_client first, each with no mission_error, no deferral, no token and no derivation counted; those witnesses in the same describe are regression witnesses of the reference's disclosure choice and are not cited. The authorization-code and JWT-bearer paths keep invalid_grant through the same refusal mapping, pinned by its unit test."
+    "normative": "All issuance paths refuse when the Mission is inactive."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
@@ -14662,13 +14656,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1154 (D369). Deferred polls aligned to invalid_grant (#250). #1740 (D862, D863): the AROP deferral initiation answered its own client invalid_request for a Mission that is not active; it answers invalid_grant, with no mission_error. Mutation-proved: answering it invalid_request again (the handleDeferredGrant catch in adapters/provider.ts) fails every cited initiation witness and the D859 separation witness; adding the Mission's mission_error to that refusal (the pre-D863 lifecycleMissionError argument, from the expiry-applied record) fails the same witnesses on the absent member; reducing the pre-open ownership check to an existence check fails the other-client witnesses (not cited) and the #1348 ownership witness."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.issuance-gating.after-acknowledged-revocation",
-   "spec": "draft-mcguinness-oauth-mission.md",
-   "anchor": "issuance-gating",
-   "text": "The AS MUST refuse a derivation request it answers after it has acknowledged a revocation of the Mission, with the same error code.",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "The authorization server MUST refuse an issuance that it releases after it has acknowledged a revocation of the Mission, as it refuses one under an ended Mission.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -14681,11 +14675,10 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "after a revocation is acknowledged, a Token Exchange is refused `invalid_request` and any other grant, refresh included, `invalid_grant`, and nothing is issued",
-    "local": "the reference re-reads Mission state at release (the release fence, #1498), after the save-time gate, the signature and the request-path drain, on every 200 that releases an access token naming a Mission this AS issues, a stored result served again included; it orders a revocation against an issuance within one process only (#641). Every fenced path is witnessed with the fence disabled delivering a token: the code exchange, refresh and the async family's refresh, the device code grant, the deferred grant (AROP, Mission approval and expansion deferrals), the JWT-bearer grant (child and Dispatch Handoff redemption), the Mission dispatch grant, the delegation-handle, async-delegation, designation, delegated-redemption, child-creation, ceiling-drawdown and Dispatch Handoff exchanges, and the async-delegation, expansion and Mission dispatch stored results. A refusal carries mission_error with the released Mission's own termination reason (parent_terminated for a child whose parent was revoked). The ICA continuation exchange answers ICA's codes (core.issuance-gating.profile-code-override) and the transaction endpoint access_denied. Work committed before the fence stays spent: the Dispatch Handoff redemption's counted derivation and consumed grant, the designation and delegated redemption's counted derivation, the AROP and Mission approval deferrals' redemption, and an expansion successor's recorded delivery, which recovery never serves because it refuses the terminated successor first (#250)"
+    "normative": "A revocation committed before release prevents release."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
@@ -14868,13 +14861,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Release fence #1498 (D663); witnesses on every fenced path, #250. Single-process only (#641); counter settlement for work spent before the fence stays with #935. #1892 ruling 2 (D1031): an acknowledged revocation is the AS's commit of the termination with reason revoked (core.issuance-gating.acknowledged-at-termination-commit)."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.issuance-gating.acknowledged-at-termination-commit",
-   "spec": "draft-mcguinness-oauth-mission.md",
-   "anchor": "issuance-gating",
-   "text": "The AS acknowledges a revocation when it commits the Mission's termination with reason `revoked` ({{termination}}), whether a revocation request or the deployment's policy caused it ({{revocation}}). Receiving or queuing a revocation request does not acknowledge it, and acknowledgment does not wait for an HTTP response to complete or an event to be delivered. The refusal at release re-checks only an acknowledged revocation; it is not a general re-check of Mission state.",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "It acknowledges a revocation when it commits the Mission's termination with reason `revoked`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -14887,7 +14880,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "the AS acknowledges a revocation when it commits the Mission's termination with reason revoked, whether a revocation request or the deployment's policy caused it; receiving or queuing a revocation request does not acknowledge it; acknowledgment does not wait for an HTTP response to complete or an event to be delivered; and the refusal at release re-checks only an acknowledged revocation, not Mission state in general"
+    "normative": "Revocation takes effect at commitment even if the reply is lost."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -14905,13 +14898,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1892 ruling 2 (D1031). Partial: the release-fence witnesses commit a revocation by request after the save-time gate and the signature, and assert the code exchange and the refresh refused at release with nothing issued. Not witnessed: a policy-initiated termination with reason revoked, that receiving or queuing a request alone does not acknowledge it, and that the refusal at release re-checks no other Mission state."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "issuance-gating",
-   "text": "Where a profile of a Token Exchange that the AS implements assigns its own error code to either refusal, such as a continuation profile's code for an ended chain, the AS uses that profile's code instead",
+   "text": "Where a companion specifies a protocol-specific exchange error, the AS uses that code and retains the applicable Mission signal.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -14922,11 +14915,10 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "at the ICA continuation exchange a lifecycle refusal carries ICA's code (`invalid_continuation` for a terminal Mission, `unauthorized_client` for a suspended one), never the issuance profile's `invalid_request`",
-    "local": "the reference's only Token Exchange profile that assigns its own codes is the ICA transport; its refusal-codes witnesses are reused"
+    "normative": "A profile-specific exchange code preserves the distinction between a continuing and a terminal refusal."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/continuation-grant.test.ts",
@@ -14977,15 +14969,15 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1154 (D369)."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "core.issuance-gating.derived-tokens-short-lived",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "issuance-gating",
-   "text": "Derived tokens SHOULD be short-lived so that a transition to `terminated` takes effect promptly without per-request revocation checks",
+   "text": "The acceptance window in {{I-D.draft-mcguinness-oauth-mission-base}} bounds exposure after ending. The AS limits a locally enforced token accordingly. A shorter profile limit and any earlier applicable deadline still apply.",
    "role": "AS",
-   "strength": "SHOULD",
+   "strength": "stated",
    "applicability": {
     "kind": "unconditional"
    },
@@ -14996,12 +14988,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a derived token's lifetime (exp less iat) is within the termination latency the deployment accepts at a resource server that does not check Mission state per request"
+    "normative": "Every token enforced locally fits the acceptance bound and all earlier deadlines."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#1720 item 6 (D845): the binding sets no universal bound; a deployment profile can. A runner cannot decide short-lived without the deployment's accepted termination latency, and a justified departure is recorded, not failed. The reference takes an access token's lifetime from the resource server's configuration, or one hour, capped at the Mission's expires_at (the AccessToken ttl in adapters/provider.ts), and documents no accepted termination latency to compare it with."
+   "notes": "D1376, #2095. Requires an integrated endpoint witness."
   },
   {
    "id": "core.termination.present-exactly-when-terminated",
@@ -25644,9 +25636,9 @@
    "id": "status.lifecycle.refresh-suspension-precheck",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "After validating a refresh request and before consuming or rotating its refresh token, the AS SHOULD check whether the Mission, or another Mission whose state a companion profile makes gate its derivation, is suspended.",
+   "text": "The AS MUST serialize suspension with refresh issuance and rotation.",
    "role": "AS",
-   "strength": "SHOULD",
+   "strength": "MUST",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -25655,8 +25647,7 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "before consuming or rotating a refresh token, the AS checks whether the Mission, or an ancestor whose state gates its derivation, is suspended",
-    "local": "The reference AS runs this check in rotateRefreshToken (preCheckRefreshMissionState, #929), after client authentication and the token's own checks and before consume(). The tests witness a suspended Mission for a rotating approval grant and a delegation family. A suspended ancestor (a Child Mission's parent) is checked by the same gateDerivable/gateActive lineage walk but has no test yet, so coverage is partial."
+    "normative": "Concurrent refresh and suspension have one serial outcome. The precheck alone is insufficient."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -25674,15 +25665,15 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": " Re-quoted when Status came to cite only its dependencies (the companion pointer left the sentence)."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "status.lifecycle.refresh-suspension-no-consume",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "When this check detects suspension, the AS SHOULD refuse the request without consuming the refresh token or invalidating its otherwise-valid grant solely because of that suspension",
+   "text": "If suspension wins, preserve the otherwise usable token without rotation. If refresh wins, preserve its successor.",
    "role": "AS",
-   "strength": "SHOULD",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -25691,11 +25682,10 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "a refresh refused because the check detected suspension consumes no refresh token and leaves the grant valid, so the same token refreshes after resume",
-    "local": "Witnessed for a rotating approval grant and a delegation family: zero refresh tokens saved on the refused attempt, the same token succeeds after resume, and replay of the pre-rotation token is still reuse. A suspension landing after the check is refused by the issuance-time gate after rotation; that window is #250's, outside this SHOULD."
+    "normative": "A suspension preserves the otherwise valid member of the lineage in either order."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
@@ -25709,15 +25699,16 @@
      "level": "endpoint",
      "surface": "token-endpoint"
     }
-   ]
+   ],
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "status.lifecycle.mission-error-diagnostic",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "When the issuance profile's gating refuses a derivation because the Mission is `suspended`, or `terminated` with reason `completed`, the AS SHOULD include, alongside `error`, the `mission_error` token-error-response member",
+   "text": "After grant validation, suspension at refresh yields `mission_refused` with `mission_refusal` set to `suspended`. At exchange use `invalid_request` with the same member. Completion yields the terminal response with `mission_error` set to `completed`.",
    "role": "AS",
-   "strength": "SHOULD",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -25726,11 +25717,10 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a derivation the issuance gate refuses because the Mission's own state is suspended carries mission_error suspended, and one refused because it is terminated with reason completed carries completed",
-    "local": "Witnessed at the wire for suspended on the approval-grant refresh, the delegation-family refresh, and the ICA continuation exchange (under that profile's unauthorized_client), and for completed on the approval-grant refresh. This demo's /lifecycle route destroys the OAuth grant on a terminal transition, so a completed Mission's refresh through the route fails at the grant lookup before the gate, outside this clause; the completed witness drives the raw kernel transition to reach the gate. A lineage refusal while the Mission's own state is active carries no value (unit witness)."
+    "normative": "Suspension returns mission_refusal while completion returns mission_error."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
@@ -25758,11 +25748,12 @@
     },
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "mission_error for Mission Status states (@spec status#mission-lifecycle-endpoint) > the value names the Mission's own state: a lineage refusal while its own state is active carries none",
+     "name": "mission_error for Mission Status states (@spec status#mission-lifecycle-endpoint) > the value names the Mission's own state: a lineage refusal while its own state is active identifies a suspended ancestor",
      "level": "unit",
      "surface": "token-endpoint"
     }
-   ]
+   ],
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "status.response.termination-version",
@@ -89524,7 +89515,7 @@
    "surface": "commitment",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a disclosure for a submission that carried Intent Submission Evidence carries submission_provenance_hash, the envelope anchor with typ mission-submission-provenance over the Mission's submission_evidence array (JCS, SHA-256, integrity-anchor encoding); a disclosure for a submission without such evidence has no such member"
+    "normative": "a disclosure for a submission that carried Intent Submission Evidence carries submission_provenance_hash, the envelope anchor with typ mission-submission-evidence-v1 over the Mission's submission_evidence array (JCS, SHA-256, integrity-anchor encoding); a disclosure for a submission without such evidence has no such member"
    },
    "level": "unit",
    "coverage": "todo",
@@ -107006,7 +106997,7 @@
    "id": "device-authorization.discovery.explicit-support-before-sending",
    "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
    "anchor": "discovery",
-   "text": "A client MUST NOT send `mission_intent` in a device authorization request unless the AS's metadata, obtained and validated as {{Section 3 of RFC8414}} specifies, advertises both `mission_bound_authorization_supported` and `mission_device_authorization_supported` as `true`",
+   "text": "A client MUST NOT send `mission_intent` in a device authorization request unless the AS's metadata, obtained and validated as {{Section 3 of RFC8414}} specifies, advertises both `mission_binding_profile_supported` and `mission_device_authorization_supported` as `true` and names the `device_authorization_endpoint` the client uses.",
    "role": "client",
    "strength": "MUST NOT",
    "applicability": {
@@ -107017,10 +107008,10 @@
    "surface": "device-authorization-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "Against an AS whose validated metadata does not advertise both members as true, including one that advertises only RFC 8628 device-grant metadata, or that names a different device_authorization_endpoint, the client sends no device authorization request carrying mission_intent."
+    "normative": "The validated metadata must name the endpoint and advertise both the Binding Profile and device support."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/device-mission-client.test.ts",
@@ -107089,7 +107080,7 @@
      "surface": "device-authorization-endpoint"
     }
    ],
-   "notes": "#1202: the reference client (demo/src/device-mission-client.ts) reads metadata at the configured issuer, refuses it unless its issuer equals that issuer, and sends a device authorization request only when both support members are the boolean true and the metadata names the device_authorization_endpoint the client is configured to use. Witnessed against stub authorization servers that record every request, since the reference AS never serves the refused metadata: device-grant metadata alone, either support member alone, a non-boolean member, another endpoint, no endpoint, another issuer and a document that is not a JSON object each leave the metadata read as the only request; the control, with both members and the configured endpoint, sends one request carrying mission_intent. The reference AS's default assembly, which leaves the profile off, gets no device request and creates no Mission. Proved by dropping each of the two member checks, the endpoint match and the issuer check: a stub then receives the request. Without the JSON-object check, a null document throws instead of reporting unsupported."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
    "id": "device-authorization.discovery.no-ordinary-fallback",
@@ -116769,6 +116760,384 @@
     }
    ],
    "notes": "#1988. The AS establishes the presenter through the containing exchange and hands it to the evidence type. At Template Dispatch the presenter carries the DPoP key the dispatch exchange's proof established (cnf.jkt), so an entry naming that key verifies and one naming another key is refused invalid_mission_intent_evidence, with no Mission. Mutation: handing the type only the client, as before #1988, refuses the entry naming the established key. At PAR, which establishes the client and no confirmation key, mission-request-provenance refuses a presenter naming another client and one carrying cnf (D1119 Q3). #939 slice 3a (#2070 review ruling 7): at child creation and at expansion, which establish the client and the exchange's DPoP key, mission-request-provenance naming that key verifies and its facts are recorded, and one naming another key, or carrying no cnf, is refused invalid_mission_intent_evidence, creating nothing and opening no deferral. Mutation: an exchange presenter without cnf fails all four exchange witnesses: both acceptances are refused, and an assertion carrying no cnf is accepted. Scope: this row is the AS's presenter comparison at those carriers. It does not enable request-provenance at Template Dispatch, where the type is still refused (the dispatch witness uses a stub type); it does not settle device authorization's acceptance point (#1989); and it does not claim the client's request-provenance.replay.creation-recovery-original-evidence, which stays todo."
+  },
+  {
+   "id": "base.requesting.duration",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "requesting",
+   "text": "A positive integer: the requested maximum lifetime of the Mission, in seconds from approval. Its presence requests a Mission.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Each explicit lifetime starts at approval."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "base.decision.decision-facts",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "decision",
+   "text": "The server MUST bind the decision to the approved entries, the applicable end conditions and the decision maker at creation.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Approval records the entries, end conditions and accountable party."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "schema isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "base.mission-claim.jwt-reference",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "mission-claim",
+   "text": "A JWT access token {{RFC9068}} issued under a Mission MUST carry the `mission` claim and the `authorization_details` it grants, and its `exp` MUST NOT be later than the Mission's `expires_at`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "JWT reference, entries and expiration are bound to the decision."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "base.mission-claim.opaque-reference",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "mission-claim",
+   "text": "An introspection response {{RFC7662}} for an opaque Mission-bound access token carries the same `mission` member and `authorization_details` when the token is active.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "introspection",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An active opaque token resolves to its own reference and entries."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with introspect validation",
+     "level": "endpoint",
+     "surface": "introspection"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "base.subset.immediate-source",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "subset",
+   "text": "At Token Exchange, the bound is the subject token's `authorization_details`, so an exchange never restores authority the subject token does not carry, and a chain of exchanges only narrows.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A second exchange cannot restore authority removed by the first."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "base.window.stop",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "A party that learns of an ending MUST refuse further reliance immediately. No acceptance window extends the approved deadline.",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "RS stops immediately on knowledge and always by the approved deadline."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "base.management.end-once",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "`DELETE` moves a Mission that has not ended to `terminated` with reason `revoked` and returns HTTP 204. A `DELETE` for a Mission that has already ended changes nothing and returns HTTP 204.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "Repeated revocation preserves the first terminal cause."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "preserves the first authenticated ending including before code exchange",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "base.token-response.no-downgrade",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "token-response",
+   "text": "If that confirmation is absent or inconsistent, the client MUST NOT use the result for the work.",
+   "role": "client",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client requiring an extension rejects missing or inconsistent confirmation."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "intent.confirming.first-response",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "confirming",
+   "text": "The token response that first issues tokens under an Intent-bound Mission carries: `mission_intent_hash`: : A string: the Mission's `intent_hash`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The first reply confirms the submitted Intent anchor."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "approval-ceremony.confirming.first-response",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "confirming",
+   "text": "The token response that first issues tokens under a Mission MUST carry: `mission_subject`: : An object with `iss` and `sub`: the Subject as the authorization server identifies it to clients.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The first reply identifies the mapped subject."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "anchors.anchors.envelope",
+   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "anchor": "anchors",
+   "text": "Construct the envelope, where `typ` names the kind of object committed, `iss` is the issuer identifier of the party that makes the commitment, unless the specification using the construction names another, such as the issuer an object's own format defines, and `value` is the object",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The digest binds the object type, issuer and value."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "commitments.authority-commitment.approved-array",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "authority-commitment",
+   "text": "`authority_hash` is the anchor with `typ` `mission-authority-set` and `value` the Approved Authority, as the JSON array of entries the Mission records.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Only the approved array contributes to the authority commitment."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
+  },
+  {
+   "id": "binding-profile.conformance.profile-claim",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "conformance",
+   "text": "An authorization server that applies this profile to every Mission it issues MUST advertise this metadata member {{RFC8414}}, and MUST NOT advertise it otherwise",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Only an issuer applying all required choices to every Mission advertises the profile."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+  },
+  {
+   "id": "derivation.mapping.trusted-mapping",
+   "spec": "draft-mcguinness-oauth-mission-derivation.md",
+   "anchor": "mapping",
+   "text": "It derives candidate entries from a derivation mapping it is configured to trust, keyed on inputs it has verified or authenticated",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "derivation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Unverified request inputs cannot supply mapping keys."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer."
   }
  ]
 }
