@@ -5,11 +5,14 @@
  * so a Mission that ended meanwhile is refused `invalid_grant` with its
  * `mission_error`, and otherwise the derivation the response counted is
  * returned. A replaced refresh token presented again is reuse, refused
- * `invalid_grant` with neither Mission member.
+ * `invalid_grant` with neither Mission member. The authorization code
+ * exchange that first issues tokens confirms the Intent and the Subject; a
+ * refresh carries neither confirmation.
  *
  * The file runs on a controlled clock (D1091).
  */
 import { type Server } from "node:http";
+import { intentHash, type JsonValue } from "@mission/core";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -255,5 +258,25 @@ describe("a replaced refresh token presented again is reuse (@spec mission-base#
     expect(after.status).toBe(400);
     expect(after.body.error).toBe("invalid_grant");
     expect(after.body.access_token).toBeUndefined();
+  });
+});
+
+describe("the code exchange confirms the Intent and the Subject, and a refresh does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)", () => {
+  it("carries mission_intent_hash over the submitted Intent and mission_subject on the code exchange, and neither on a refresh, rotating or not", async () => {
+    const m = await issue();
+    expect(m.exchanged.mission_intent_hash).toBe(intentHash(ISSUER, INTENT as unknown as JsonValue));
+    expect(m.exchanged.mission_subject).toEqual({ iss: ISSUER, sub: "alice" });
+
+    const kept = await refresh(m.refreshToken, m.keys);
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+    expect(kept.body).not.toHaveProperty("mission_intent_hash");
+    expect(kept.body).not.toHaveProperty("mission_subject");
+
+    pastSeventyPercent();
+    const rotated = await refresh((kept.body.refresh_token as string | undefined) ?? m.refreshToken, m.keys);
+    expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+    expect(rotated.body.refresh_token).toBeDefined();
+    expect(rotated.body).not.toHaveProperty("mission_intent_hash");
+    expect(rotated.body).not.toHaveProperty("mission_subject");
   });
 });

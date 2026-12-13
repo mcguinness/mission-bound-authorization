@@ -337,6 +337,22 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
   }
 }
 
+/**
+ * @spec mission-intent#confirming, mission-approval-ceremony#confirming
+ * (#2095): the members the token response that first issues tokens under a
+ * Mission carries, on every creation path and never on a refresh: the
+ * Mission's `intent_hash`, and its Subject as this AS identifies it.
+ */
+export function firstIssuanceConfirmations(record: MissionRecord): {
+  mission_intent_hash: string;
+  mission_subject: { iss: string; sub: string };
+} {
+  return {
+    mission_intent_hash: resolvedAnchors(record).intent_hash,
+    mission_subject: { iss: record.issuer, sub: record.subject.sub },
+  };
+}
+
 /** The derivations a 200 counted without a reservation, by request, until the release decides (#2095). */
 const countedForRelease = new WeakMap<object, string[]>();
 
@@ -3487,8 +3503,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // rendering, so a replayed or recovered completion returns the same string.
     body.mission_expires_at = record.expires_at;
     // @spec mission-intent#confirming, mission-approval-ceremony#confirming
-    body.mission_intent_hash = resolvedAnchors(record).intent_hash;
-    body.mission_subject = { iss: record.issuer, sub: record.subject.sub };
+    Object.assign(body, firstIssuanceConfirmations(record));
   });
 
   // @spec control-plane#fanout — the request-path drain. Durable subscriber
@@ -7756,6 +7771,7 @@ async function handleMissionDispatchGrant(
     // effective expiry, verbatim from the record, never recomputed here.
     mission_expires_at: record.expires_at,
     authorization_details: carried,
+    ...firstIssuanceConfirmations(record),
   };
   ctx.set("cache-control", "no-store");
 }
@@ -7793,6 +7809,8 @@ function replayDispatchDelivery(
     // @spec mission#grant-binding: the committed effective expiry, verbatim.
     mission_expires_at: record.expires_at,
     authorization_details: carriedNow,
+    // The first delivery's confirmations, as that response carried them.
+    ...firstIssuanceConfirmations(record),
   };
   ctx.set("cache-control", "no-store");
   return true;
