@@ -1645,8 +1645,9 @@ HTTP/1.1 204 No Content
   built from Rich Authorization Requests and the refresh token
   lineage, with the `mission` claim, the subset rule, Token Exchange,
   issuance gating and refusal signals, the refusal of tokens for
-  Mission-governed resources outside a Mission, a lifecycle, a Mission
-  Record endpoint, one disclosure rule, challenge attributes, a hook
-  for derived authority, and extension points bounded by limits no
-  extension crosses, with registries for states, termination and
+  Mission-governed resources outside a Mission, a lifecycle, an
+  acceptance window of at most 300 seconds, a Mission Record endpoint
+  with an operator path, one disclosure rule, challenge attributes, a
+  hook for derived authority, and extension points bounded by limits
+  no extension crosses, with registries for states, termination and
   refusal reasons, and members.
