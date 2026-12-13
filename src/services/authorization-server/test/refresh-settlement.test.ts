@@ -445,6 +445,31 @@ describe("revoking the lineage ends the Mission revoked (@spec mission-base#gati
     expect({ termination: afterRefresh?.termination, version: afterRefresh?.version }).toEqual(refreshEnded);
   });
 
+  it("a Mission terminated while its lineage stays in place keeps its recorded termination and version when the replay then revokes the lineage", async () => {
+    const ended = (missionId: string) => {
+      const record = as.kernel.get(missionId);
+      return { termination: record?.termination, version: record?.version };
+    };
+    const byCode = await issue();
+    as.kernel.transition(byCode.missionId, "complete");
+    const codeEnded = ended(byCode.missionId);
+    const code = await redeemCode(byCode.code, await newKeys());
+    expect(code.status).toBe(400);
+    expect(code.body.error).toBe("invalid_grant");
+    expect(ended(byCode.missionId)).toEqual(codeEnded);
+
+    const byRefresh = await issue();
+    pastSeventyPercent();
+    const rotated = await refresh(byRefresh.refreshToken, byRefresh.keys);
+    expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+    as.kernel.transition(byRefresh.missionId, "complete");
+    const refreshEnded = ended(byRefresh.missionId);
+    const replay = await refresh(byRefresh.refreshToken, byRefresh.keys);
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(ended(byRefresh.missionId)).toEqual(refreshEnded);
+  });
+
   it("RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked", async () => {
     const m = await issue();
     expect(await revokeAtAdvertisedEndpoint(m.refreshToken)).toBe(200);
