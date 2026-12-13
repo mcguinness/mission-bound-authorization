@@ -31,6 +31,7 @@ import {
 } from "@mission/core";
 import { type AmountBindingCandidate, amountBearingBindingError } from "@mission/demo-data";
 import {
+  type DeploymentDefinedTypes,
   SUPPORTED_AUTHORIZATION_DETAILS_TYPES,
   validateMissionResourceAccessSchema,
 } from "./authorization-details-metadata.js";
@@ -316,10 +317,25 @@ export class SubmissionAdmission {
 /**
  * @spec request-provenance#replay (#939 slice 2a-2, D1119 Q1): a later step of
  * a submission the carrier already accepted, named by the carrier's
- * reference for it (`par:<jti>` for a pushed authorization request).
+ * reference for it: `par:<jti>` for a pushed authorization request, and
+ * {@link creationAcceptanceRef} for a child-creation or expansion exchange.
  */
 export interface IntentSubmissionAcceptedReference {
   ref: string;
+}
+
+/**
+ * @spec request-provenance#replay (#939 slice 3a, D1315 ruling 4): the
+ * reference under which a child-creation or expansion exchange commits its
+ * admission scope: the operation, the client and its `creation_request_id`,
+ * which together name one creation operation (expansion#creation-idempotency).
+ * A JSON array after the `creation:` prefix, so no client identifier or
+ * creation_request_id can make two operations' references equal, and none is
+ * confusable with `par:<jti>`. Deterministic: a deferral the exchange opens
+ * stages the same reference its admission commits under.
+ */
+export function creationAcceptanceRef(op: "child-creation" | "expansion", clientId: string, creationRequestId: string): string {
+  return `creation:${JSON.stringify([op, clientId, creationRequestId])}`;
 }
 
 /**
@@ -810,6 +826,87 @@ export async function verifyIntentSubmissionEvidence(
 }
 
 /**
+ * @spec request-provenance#replay (#939 slice 3a, D1119 Q1, D1315): a later
+ * step of an accepted submission whose carrier kept, with the pending
+ * operation, the entries as presented and the facts verified at acceptance
+ * (a deferred expansion's activation). An entry whose type defines `resume`
+ * relies on its acceptance record under `ctx.accepted`, and is refused when
+ * the step names no accepted submission or no record matches. Every other
+ * entry of a type this server accepts keeps the fact recorded at acceptance,
+ * as the carrier always did, and is not verified again. Returns the facts the
+ * step records: the resumed fact for a resumable entry, the recorded one
+ * otherwise.
+ *
+ * An entry or kept fact of a type this server does not accept (never
+ * registered, or withdrawn since acceptance) refuses
+ * `invalid_mission_intent_evidence`, in both branches: whether it relies on
+ * an acceptance record cannot be known, and a record it requires is not
+ * waived because the implementation that checks it is gone (#2070 review).
+ *
+ * The kept entries and facts must agree, entry by entry, by type and
+ * `artifact_hash`; a disagreement, or a resumable fact kept with no entry,
+ * refuses `invalid_mission_intent_evidence`. No verification work is charged,
+ * since nothing is verified.
+ */
+export async function resumeRecordedIntentSubmissionEvidence(
+  evidence: IntentSubmissionEvidenceEntry[] | undefined,
+  recorded: IntentSubmissionEvidenceFact[] | undefined,
+  ctx: Omit<IntentSubmissionEvidenceResumeInput, "entry" | "accepted"> & { accepted?: IntentSubmissionAcceptedReference },
+  types?: IntentSubmissionEvidenceTypes,
+): Promise<IntentSubmissionEvidenceFact[] | undefined> {
+  const refused = (message: string) => new IntentError("invalid_mission_intent_evidence", message);
+  if (!evidence?.length) {
+    // A pending operation kept facts alone: each must be of a type this
+    // server accepts, and none of a type relying on an acceptance record.
+    for (const fact of recorded ?? []) {
+      const impl = evidenceTypeFor(fact.type, types);
+      if (impl === undefined) {
+        throw refused(`unknown evidence type: ${fact.type}`);
+      }
+      if (impl.resume !== undefined) {
+        throw refused(`evidence acceptance record refused (${fact.type}): the pending operation kept no evidence entry to resume`);
+      }
+    }
+    return recorded;
+  }
+  if (recorded?.length !== evidence.length) {
+    throw refused("the pending operation's evidence entries and recorded facts do not agree");
+  }
+  const facts: IntentSubmissionEvidenceFact[] = [];
+  for (const [i, entry] of evidence.entries()) {
+    const fact = recorded[i] as IntentSubmissionEvidenceFact;
+    if (fact.type !== entry.type || computeAnchor(MISSION_INTENT_EVIDENCE_TYP, ctx.issuer, entry as never) !== fact.artifact_hash) {
+      throw refused("the pending operation's evidence entries and recorded facts do not agree");
+    }
+    const impl = evidenceTypeFor(entry.type, types);
+    if (impl === undefined) {
+      throw refused(`unknown evidence type: ${entry.type}`);
+    }
+    if (impl.resume === undefined) {
+      facts.push(fact);
+      continue;
+    }
+    if (ctx.accepted === undefined) {
+      throw refused(`evidence acceptance record refused (${entry.type}): the pending operation names no accepted submission`);
+    }
+    let resumed: IntentSubmissionEvidenceResumed;
+    try {
+      resumed = await impl.resume({ ...ctx, entry, accepted: ctx.accepted });
+    } catch (e) {
+      if (e instanceof IntentError) throw e;
+      throw refused(`evidence acceptance record refused (${entry.type}): ${e instanceof Error ? e.message : "verifier error"}`);
+    }
+    facts.push({
+      type: entry.type,
+      artifact_hash: fact.artifact_hash,
+      verified_at: resumed.verified_at,
+      ...(Object.keys(resumed.facts).length ? { facts: resumed.facts } : {}),
+    });
+  }
+  return facts;
+}
+
+/**
  * Compute the PROVISIONAL `intent_hash` for evidence verification (processing
  * order: validate the intent, compute the provisional hash, then verify).
  * Identical to the commitment the approval later records.
@@ -984,7 +1081,11 @@ function validateMissionIntentObject(
  * deployment catalog marks not amount-bearing is refused
  * `invalid_authorization_details` (#743).
  */
-export function validateAuthorityProposal(raw: string, targetResources: string[]): AuthorityEntry[] {
+export function validateAuthorityProposal(
+  raw: string,
+  targetResources: string[],
+  deploymentTypes?: DeploymentDefinedTypes,
+): AuthorityEntry[] {
   if (Buffer.byteLength(raw, "utf8") > MAX_INTENT_BYTES) {
     throw new IntentError("invalid_request", "authorization_details exceeds size bound");
   }
@@ -1001,12 +1102,12 @@ export function validateAuthorityProposal(raw: string, targetResources: string[]
     throw new IntentError("invalid_request", "authorization_details must be a JSON array");
   }
   for (const entry of parsed) {
-    validateProposedEntry(entry, targetResources);
+    validateProposedEntry(entry, targetResources, deploymentTypes);
   }
   return parsed as unknown as AuthorityEntry[];
 }
 
-function validateProposedEntry(entry: JsonValue, targetResources: string[]): void {
+function validateProposedEntry(entry: JsonValue, targetResources: string[], deploymentTypes?: DeploymentDefinedTypes): void {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new IntentError("invalid_request", "authorization_details entries must be objects");
   }
@@ -1017,6 +1118,27 @@ function validateProposedEntry(entry: JsonValue, targetResources: string[]): voi
   // SUPPORTED_AUTHORIZATION_DETAILS_TYPES is that SAME key set (single source of
   // truth), so this can never drift from what the metadata endpoint publishes. An
   // unadvertised type is refused here, never silently carried into derivation.
+  // @spec mission#other-types, mission#proposal-validation (#2019): a
+  // deployment-defined type the server is configured with is supported too,
+  // and an entry of it is validated against that type's own documented
+  // definition alone; the rules below are mission_resource_access's.
+  const deploymentType =
+    typeof e.type === "string" && deploymentTypes && Object.hasOwn(deploymentTypes, e.type)
+      ? deploymentTypes[e.type]
+      : undefined;
+  if (deploymentType) {
+    const violation = deploymentType.validate(e);
+    if (violation) {
+      throw new IntentError(
+        "invalid_authorization_details",
+        `authorization_details entry fails the definition of its type: ${violation}`,
+      );
+    }
+    if (typeof e.resource === "string" && !targetResources.includes(e.resource)) {
+      throw new IntentError("invalid_request", `authorization_details resource not among Intent target_resources: ${e.resource}`);
+    }
+    return;
+  }
   if (typeof e.type !== "string" || !SUPPORTED_AUTHORIZATION_DETAILS_TYPES.has(e.type)) {
     throw new IntentError("invalid_authorization_details", `unsupported authorization details type: ${String(e.type)}`);
   }
