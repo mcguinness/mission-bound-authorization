@@ -822,7 +822,12 @@ it('refuses a signed read whose nonce is not 16 to 128 ASCII letters, digits, hy
       fetch(f.path(id), {
         headers: { authorization: f.reader, accept: mime, 'Mission-Nonce': nonce },
       });
-    for (const nonce of ['a'.repeat(15), 'a'.repeat(129), `${'a'.repeat(15)}é`, `${'a'.repeat(15)}.`]) {
+    for (const nonce of [
+      'a'.repeat(15),
+      'a'.repeat(129),
+      `${'a'.repeat(15)}é`,
+      `${'a'.repeat(15)}.`,
+    ]) {
       const res = await read(nonce);
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: 'invalid_request' });
