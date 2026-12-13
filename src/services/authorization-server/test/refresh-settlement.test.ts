@@ -353,21 +353,29 @@ describe("a concurrent presentation of the current refresh token is transient (@
   });
 });
 
-describe("a stored lifecycle the AS cannot read is refused without an invented reason (@spec mission-base#gating, mission-base#lifecycle, #2095)", () => {
-  it("a refresh under a Mission whose stored termination is malformed, or whose stored state this AS never writes, is refused invalid_grant with neither mission_error nor mission_refusal", async () => {
+describe("a stored lifecycle the AS cannot read is transient at the token endpoint (@spec mission-base#gating, mission-base#lifecycle, #2095)", () => {
+  it("a refresh under a Mission whose stored termination is malformed, or whose stored state this AS never writes, is refused 503 temporarily_unavailable with Retry-After and neither Mission member; nothing is counted, and once the lifecycle reads again the same refresh token refreshes", async () => {
     const malformed = await issue();
     const unrecognized = await issue();
     const raw = (id: string, sets: string, ...args: unknown[]) =>
       as.kernel.db.prepare(`UPDATE missions SET ${sets} WHERE id = ?`).run(...args, id);
     raw(malformed.missionId, "state = 'terminated', termination_json = ?", "{not json");
     raw(unrecognized.missionId, "state = 'quantum_supervened'");
+    pastSeventyPercent();
     for (const m of [malformed, unrecognized]) {
+      const before = derivations(m.missionId);
       const refused = await refresh(m.refreshToken, m.keys);
-      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-      expect(refused.body.error).toBe("invalid_grant");
+      expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+      expect(refused.body.error).toBe("temporarily_unavailable");
+      expect(refused.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
       expect(refused.body).not.toHaveProperty("mission_error");
       expect(refused.body).not.toHaveProperty("mission_refusal");
       expect(refused.body.access_token).toBeUndefined();
+      expect(derivations(m.missionId)).toBe(before);
+      raw(m.missionId, "state = 'active', termination_json = NULL");
+      const kept = await refresh(m.refreshToken, m.keys);
+      expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+      expect(as.kernel.get(m.missionId)?.state).toBe("active");
     }
   });
 });

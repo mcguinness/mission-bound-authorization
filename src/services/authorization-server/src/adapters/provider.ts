@@ -257,6 +257,26 @@ export function lifecycleMissionError(
   return reason === UNKNOWN_TERMINATION_REASON ? undefined : reason;
 }
 
+/**
+ * @spec mission-base#gating (#2095): a stored lifecycle the AS cannot read
+ * (the kernel's sentinel) establishes no state, so the token endpoint refuses
+ * it as transient: 503 `temporarily_unavailable`, neither Mission member, and
+ * the presented grant kept.
+ */
+export function unreadableLifecycle(observed: { state: string; termination?: { reason: string } } | undefined): boolean {
+  return observed?.state === "terminated" && observed.termination?.reason === UNKNOWN_TERMINATION_REASON;
+}
+
+/** The token endpoint's refusal of a grant whose Mission is not active. */
+export function inactiveMissionRefusal(
+  message: string,
+  observed: { state: string; termination?: { reason: string } } | undefined,
+): Error {
+  return unreadableLifecycle(observed)
+    ? sourceUnavailableError("the Mission's stored lifecycle could not be read")
+    : new MissionGrantError(message, lifecycleMissionError(observed));
+}
+
 /** Apply only after validation of the grant and the presenting party. */
 export function refusalMembers(reason: string, grant: unknown): Record<string, string> {
   const continuing = reason === "suspended" || reason === "ancestor_suspended" || reason === "derivations_exhausted";
@@ -1720,6 +1740,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // due schedule whose transition could not be persisted fails closed as a
     // transient refusal, never as the pre-deadline state.
     if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+    // @spec mission-base#gating (#2095): an unreadable stored lifecycle is
+    // never ended or answered as an ending here.
+    if (e instanceof GateError && unreadableLifecycle(observed ?? kernel.observedRecord(missionId))) {
+      return sourceUnavailableError("the Mission's stored lifecycle could not be read");
+    }
     // @spec mission-base#gating. Only a consumed creation code can strand
     // its own approval. Never revoke an upstream Mission for a handoff.
     const request = (ctx as { oidc?: { params?: { grant_type?: string }; entities?: { Grant?: { jti?: string } } } })?.oidc;
@@ -3189,6 +3214,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
         ...(err.error_description !== undefined ? { error_description: err.error_description } : {}),
         ...(err.missionError ? refusalMembers(err.missionError, ctx.oidc.params?.grant_type) : {}),
       };
+      // @spec mission-base#gating (#2095): a transient refusal counts nothing,
+      // and carries the Retry-After the inner wrapper cannot add after the fence.
+      if (err.statusCode === 503) {
+        refundUndelivered(kernel, ctx);
+        ctx.set("Retry-After", String(opts.stateRecoveryRetryAfter ?? 5));
+      }
     }
     ctx.set("cache-control", "no-store");
   }
@@ -3247,6 +3278,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ctx.set("cache-control", "no-store");
         }
       }
+      // @spec mission-base#gating (#2095): the fence decides before a held
+      // code settles, so a transient refusal at release keeps the code; the
+      // check after the settle stays the last one before the response.
+      fenceRelease(ctx);
       await redemption.settle(leavesGrantUsable(ctx));
       fenceRelease(ctx);
       // @spec control-plane#rollback (#250 step 3): uncertainty that began while
@@ -3867,7 +3902,7 @@ async function handleDeferredGrant(
         case "mission_not_active":
           // @spec mission#issuance-gating: refused as any grant other than a
           // Token Exchange is, with the Mission's own mission_error.
-          throw new MissionGrantError("mission is not active", lifecycleMissionError(r.observed));
+          throw inactiveMissionRefusal("mission is not active", r.observed);
         default:
           throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
       }

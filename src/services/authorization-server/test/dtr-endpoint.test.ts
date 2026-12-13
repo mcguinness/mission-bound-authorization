@@ -440,6 +440,29 @@ describe("AS deferred grant on /token (AROP Deferred Token Response, DTR -00, D4
     // longer gates. Before O-36 this delta was 2.
     expect(count() - before).toBe(1);
   });
+
+  it("11. a poll under a Mission whose stored lifecycle is unreadable -> 503 temporarily_unavailable with neither Mission member, counting nothing; the approved deferral then redeems (@spec mission-base#gating, #2095)", async () => {
+    const count = () => (as.kernel.get(missionId) as { derivation_count: number }).derivation_count;
+    const initBody = (await (await initiate(subset(["payments:invoice.read"]))).json()) as { deferral_code: string };
+    as.deferrals.approve(initBody.deferral_code, new Date((Math.floor(Date.now() / 1000) + 120) * 1000).toISOString());
+    const before = count();
+    as.kernel.db.prepare("UPDATE missions SET state = 'quantum_supervened' WHERE id = ?").run(missionId);
+    try {
+      const res = await poll(initBody.deferral_code);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, JSON.stringify(body)).toBe(503);
+      expect(body.error).toBe("temporarily_unavailable");
+      expect(res.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+      expect(body).not.toHaveProperty("mission_error");
+      expect(body).not.toHaveProperty("mission_refusal");
+      expect(body).not.toHaveProperty("access_token");
+    } finally {
+      as.kernel.db.prepare("UPDATE missions SET state = 'active' WHERE id = ?").run(missionId);
+    }
+    expect(count()).toBe(before);
+    const ok = await poll(initBody.deferral_code);
+    expect(ok.status, JSON.stringify(await ok.clone().json())).toBe(200);
+  });
 });
 
 describe("requested scope on the deferred grant (@spec mission#scope-projection)", () => {

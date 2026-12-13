@@ -7,7 +7,8 @@
  * the request names `authorization_details`, otherwise `invalid_target`) and
  * neither Mission member. The code stays unconsumed with its original
  * expiry, the Mission is unchanged, and repeated presentations of one code
- * still yield at most one success.
+ * still yield at most one success. A stored lifecycle the AS cannot read is
+ * transient: 503 `temporarily_unavailable`, the code kept and nothing counted.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -68,7 +69,7 @@ async function dpopProof(keys: Keys, extra: Json = {}): Promise<string> {
     .sign(keys.privateKey);
 }
 
-async function token(params: Record<string, string>, keys: Keys): Promise<{ status: number; body: Json }> {
+async function token(params: Record<string, string>, keys: Keys): Promise<{ status: number; body: Json; headers: Headers }> {
   const send = async (extra: Json = {}) =>
     fetch(`${ISSUER}/token`, {
       method: "POST",
@@ -82,7 +83,7 @@ async function token(params: Record<string, string>, keys: Keys): Promise<{ stat
   let res = await send();
   const nonce = res.headers.get("dpop-nonce");
   if (res.status === 400 && nonce) res = await send({ nonce });
-  return { status: res.status, body: (await res.json()) as Json };
+  return { status: res.status, body: (await res.json()) as Json, headers: res.headers };
 }
 
 /** PAR over the Mission entry and its approval: an unredeemed code and its Mission. */
@@ -277,5 +278,47 @@ describe("a refusal at the first code redemption because of what the request ask
       expect(r.body.error).toBe("invalid_grant");
       expect(r.body).not.toHaveProperty("access_token");
     }
+  });
+});
+
+describe("a stored lifecycle the AS cannot read is transient at the first code redemption (@spec mission-base#gating, mission-base#lifecycle, #2095)", () => {
+  const unreadable = (missionId: string) =>
+    as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", missionId);
+  const readable = (missionId: string) =>
+    as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(missionId);
+
+  function expectTransient(res: { status: number; body: Json; headers: Headers }): void {
+    expect(res.status, JSON.stringify(res.body)).toBe(503);
+    expect(res.body.error).toBe("temporarily_unavailable");
+    expect(res.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+    expect(res.body).not.toHaveProperty("mission_error");
+    expect(res.body).not.toHaveProperty("mission_refusal");
+    expect(res.body).not.toHaveProperty("access_token");
+  }
+
+  it("a code whose Mission's stored termination is malformed is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the code stays unconsumed, the Mission is neither ended nor counted, and once the lifecycle reads again the same code redeems", async () => {
+    const { code, missionId } = await approvedCode();
+    const counted = as.kernel.get(missionId)?.derivation_count;
+    const { exp } = await storedCode(code);
+    unreadable(missionId);
+    expectTransient(await redeem(code));
+    expect(await storedCode(code)).toEqual({ consumed: undefined, exp });
+    expect(as.kernel.db.prepare("SELECT termination_json FROM missions WHERE id = ?").get(missionId)).toEqual({ termination_json: "{not json" });
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(counted);
+    readable(missionId);
+    const redeemed = await redeem(code);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  });
+
+  it("a lifecycle that becomes unreadable after the save-time gate is refused at release 503 temporarily_unavailable; the derivation it counted is returned and the code stays unconsumed", async () => {
+    const { code, missionId } = await approvedCode();
+    const counted = as.kernel.get(missionId)?.derivation_count;
+    as.provider.once("access_token.issued", () => unreadable(missionId));
+    expectTransient(await redeem(code));
+    expect((await storedCode(code)).consumed).toBeUndefined();
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(counted);
+    readable(missionId);
+    const redeemed = await redeem(code);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   });
 });

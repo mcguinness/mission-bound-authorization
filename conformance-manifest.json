@@ -107767,7 +107767,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "A poll presenting a valid approved device_code whose Mission has ended receives invalid_grant with mission_error carrying the termination reason, no mission_refusal and no token.",
-    "local": "A Mission whose stored lifecycle this AS cannot read (a malformed termination, or a state value it never writes) reads as ended but has no recorded reason: the poll receives invalid_grant with neither mission_error nor mission_refusal, and the code is spent (#2095 S-5; device-redemption.test.ts > a device code survives a non-ending refusal > a Mission whose stored termination is unreadable is refused invalid_grant with neither Mission member, and the code is spent)."
+    "local": "A Mission whose stored lifecycle this AS cannot read (a malformed termination, or a state value it never writes) has no recorded reason and is not answered as ended: the poll receives 503 temporarily_unavailable with neither mission_error nor mission_refusal, the device code stays unconsumed, and once the lifecycle reads again the next poll redeems it (#2095; device-redemption.test.ts > a device code survives a non-ending refusal > a Mission whose stored termination is unreadable is refused 503 temporarily_unavailable with neither Mission member; the device code stays unconsumed with its original expiry, and once the lifecycle reads again the next poll redeems it)."
    },
    "level": "endpoint",
    "coverage": "tested",

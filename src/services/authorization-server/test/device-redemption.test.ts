@@ -290,18 +290,24 @@ describe("a device code survives a non-ending refusal (@spec device-authorizatio
     expect(refused.body.access_token).toBeUndefined();
   });
 
-  it("a Mission whose stored termination is unreadable is refused invalid_grant with neither Mission member, and the code is spent", async () => {
+  it("a Mission whose stored termination is unreadable is refused 503 temporarily_unavailable with neither Mission member; the device code stays unconsumed with its original expiry, and once the lifecycle reads again the next poll redeems it", async () => {
     const s = await approvedSession();
-    as.kernel.db
-      .prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?")
-      .run("{not json", missionOf(s));
-    const refused = await poll(s.deviceCode, await newKeys());
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_grant");
+    const id = missionOf(s);
+    const before = await storedCode(s.deviceCode);
+    const counted = derivations(id);
+    as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", id);
+    const keys = await newKeys();
+    const refused = await poll(s.deviceCode, keys);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+    expect(refused.body.error).toBe("temporarily_unavailable");
     expect(refused.body).not.toHaveProperty("mission_error");
     expect(refused.body).not.toHaveProperty("mission_refusal");
     expect(refused.body.access_token).toBeUndefined();
-    expect((await storedCode(s.deviceCode)).consumed).toBeTruthy();
+    expect(await storedCode(s.deviceCode)).toEqual({ consumed: undefined, exp: before.exp });
+    expect(derivations(id)).toBe(counted);
+    as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(id);
+    const redeemed = await poll(s.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   });
 
   it("an expired device code takes precedence over a continuing refusal: the poll receives expired_token", async () => {
