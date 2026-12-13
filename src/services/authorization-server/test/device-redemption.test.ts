@@ -23,6 +23,7 @@ import {
   ApprovalSessionStore,
   buildAuthorizationServer,
   type BuiltAs,
+  GateError,
   MissionStateUnavailableError,
   type ProviderCapability,
 } from "../src/index.js";
@@ -314,6 +315,49 @@ describe("a device code survives a non-ending refusal (@spec device-authorizatio
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(refused.body.error).toBe("expired_token");
     expect(refused.body.mission_refusal).toBeUndefined();
+  });
+});
+
+describe("a refusal at the first device redemption because of the authority, or a dependency the gate cannot establish, keeps the device code (@spec device-authorization#issuance, mission-base#gating, #2095)", () => {
+  it("a device code whose Mission's authority is fully contained is refused invalid_target with neither Mission member; the code stays unconsumed with its original expiry and the Mission unchanged", async () => {
+    const s = await approvedSession();
+    const id = missionOf(s);
+    as.kernel.contain(id, {
+      event: { type: "test.narrowing", source: "device-redemption.test", observed_at: new Date().toISOString(), event_id: crypto.randomUUID() },
+      remove: [{ resource: RESOURCE }],
+    });
+    const record = as.kernel.get(id);
+    const before = await storedCode(s.deviceCode);
+    const refused = await poll(s.deviceCode, await newKeys());
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_target");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
+    expect(refused.body.access_token).toBeUndefined();
+    expect(await storedCode(s.deviceCode)).toEqual({ consumed: undefined, exp: before.exp });
+    const after = as.kernel.get(id);
+    expect({ state: after?.state, version: after?.version, count: after?.derivation_count }).toEqual({
+      state: "active",
+      version: record?.version,
+      count: record?.derivation_count,
+    });
+  });
+
+  it("an authority dependency the gate cannot establish is refused 503 temporarily_unavailable with neither Mission member, and the next poll redeems the same device code", async () => {
+    const s = await approvedSession();
+    const before = await storedCode(s.deviceCode);
+    vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+      throw new GateError("authority_dependency", `mission ${id}: its declared authority dependency is not established`);
+    });
+    const keys = await newKeys();
+    const unavailable = await poll(s.deviceCode, keys);
+    expect(unavailable.status, JSON.stringify(unavailable.body)).toBe(503);
+    expect(unavailable.body.error).toBe("temporarily_unavailable");
+    expect(unavailable.body).not.toHaveProperty("mission_error");
+    expect(unavailable.body).not.toHaveProperty("mission_refusal");
+    expect(await storedCode(s.deviceCode)).toEqual({ consumed: undefined, exp: before.exp });
+    const redeemed = await poll(s.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   });
 });
 

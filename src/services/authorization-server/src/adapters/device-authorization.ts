@@ -206,7 +206,7 @@ function keepDenial(id: string, payload: AdapterPayload): AdapterPayload {
   return { ...payload, error: "access_denied", errorDescription: ended.description };
 }
 
-/** Device codes a token request holds unconsumed until its response is decided. In-process, like the memory adapter. */
+/** Codes a token request holds unconsumed until its response is decided. In-process, like the memory adapter. */
 const redeeming = new Set<string>();
 
 const redemptions = new AsyncLocalStorage<DeviceRedemption>();
@@ -223,6 +223,11 @@ const redemptions = new AsyncLocalStorage<DeviceRedemption>();
  * spends nothing, and the code keeps its original expiry; a suspension that
  * lands after the gate leaves its decision standing. A concurrent
  * presentation is refused `invalid_grant`, as a later one is.
+ *
+ * @spec mission-base#gating (#2095): an authorization code is held the same
+ * way (lib/actions/grants/authorization_code.js 9.10.0 L89 consumes it before
+ * the resource, authority and save-time checks), so a refusal that keeps it
+ * usable spends nothing.
  */
 export class DeviceRedemption {
   private held?: { id: string; consume: () => Promise<void> };
@@ -233,13 +238,13 @@ export class DeviceRedemption {
   }
 
   /** The consumption oidc-provider requested, made provisional. */
-  async hold(inner: Adapter, id: string): Promise<void> {
-    if (this.held || redeeming.has(id)) throw new errors.InvalidGrant("device code already in use");
+  async hold(inner: Adapter, id: string, label = "device code"): Promise<void> {
+    if (this.held || redeeming.has(id)) throw new errors.InvalidGrant(`${label} already in use`);
     redeeming.add(id);
     this.held = { id, consume: async () => inner.consume(id) };
     // A request that found the code before another consumed it.
     const current = await inner.find(id);
-    if (!current || current.consumed) throw new errors.InvalidGrant("device code already consumed");
+    if (!current || current.consumed) throw new errors.InvalidGrant(`${label} already consumed`);
   }
 
   /** Consume the held code, unless the response leaves it usable. */
@@ -251,6 +256,15 @@ export class DeviceRedemption {
   release(): void {
     if (this.held) redeeming.delete(this.held.id);
   }
+}
+
+/**
+ * A single-use code's consumption: held by the token request in scope, where
+ * there is one, and otherwise immediate.
+ */
+export function consumeOrHold(inner: Adapter, id: string, label: string): Promise<void> {
+  const redemption = redemptions.getStore();
+  return redemption ? redemption.hold(inner, id, label) : inner.consume(id);
 }
 
 /**
@@ -271,10 +285,7 @@ export function terminalDeviceCodes(inner: Adapter): Adapter {
       return stored && typeof stored.jti === "string" ? keepDenial(stored.jti, stored) : stored;
     },
     findByUid: (uid) => inner.findByUid(uid),
-    consume: (id) => {
-      const redemption = redemptions.getStore();
-      return redemption ? redemption.hold(inner, id) : inner.consume(id);
-    },
+    consume: (id) => consumeOrHold(inner, id, "device code"),
     destroy: async (id) => {
       endedSessions.delete(id);
       await inner.destroy(id);

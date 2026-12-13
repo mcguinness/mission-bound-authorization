@@ -7,9 +7,11 @@
  * delegation to the Mission's client, governing user-delegated Missions) and
  * an identity-state resolver over a controlled source and clock. A disabled
  * Subject's approval is refused `access_denied`; a derivation under a
- * Mission whose dependency is not established (a code redemption, a refresh
- * before its refresh token is consumed, a token exchange) is refused
- * `invalid_grant`, with no `mission_error`. An approver's departure leaves the
+ * Mission whose dependency is not established is refused with no
+ * `mission_error`: a code redemption 503 `temporarily_unavailable`, the code
+ * kept for a retry once the dependency is established again (#2095), and a
+ * refresh before its refresh token is consumed, or a token exchange,
+ * `invalid_grant`. An approver's departure leaves the
  * Subject's Missions alone, a stale observation fails closed, and an outage
  * with a still-valid cached observation keeps issuing.
  */
@@ -234,9 +236,22 @@ describe("the issuance gates consult the declared authority dependency beside th
     await observe(SHIPPED);
     const { missionId, code } = await approvedCode("Read the quarterly reports (withdrawn before redemption)");
     await observe([{ sub: "alice", withdrawn_delegations: ["ap-agent"] }, { sub: "bob" }, { sub: "dana" }]);
-    expectDependencyRefusal(await redeem(code, await newKeys()), "withdrawn");
+    // @spec mission-base#gating (#2095): an unestablished dependency is
+    // transient at the first code redemption, which keeps the code.
+    const before = as.kernel.get(missionId);
+    const withdrawn = await redeem(code, await newKeys());
+    expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(503);
+    expect(withdrawn.body.error).toBe("temporarily_unavailable");
+    expect(withdrawn.body).not.toHaveProperty("mission_error");
+    expect(withdrawn.body).not.toHaveProperty("mission_refusal");
+    expect(withdrawn.body).not.toHaveProperty("access_token");
     expect(evidence.entries().at(-1)).toMatchObject({ enforcer: "as", failure: "withdrawn", mission: { id: missionId }, action: "derivation" });
+    const after = as.kernel.get(missionId);
+    expect([after?.state, after?.version, after?.derivation_count]).toEqual([before?.state, before?.version, before?.derivation_count]);
     await observe(SHIPPED);
+    const recovered = await redeem(code, await newKeys());
+    expect(recovered.status, JSON.stringify(recovered.body)).toBe(200);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
   it("refuses a refresh invalid_grant once the Subject is disabled, before the refresh token is spent; re-enabled, the same refresh token redeems", async () => {

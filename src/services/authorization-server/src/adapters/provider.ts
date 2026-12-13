@@ -374,12 +374,32 @@ function refundUndelivered(kernel: MissionKernel, ctx: object): void {
 
 /**
  * @spec mission-base#gating (#2095): whether a token response is a refusal
- * that leaves the presented grant usable: a continuing Mission refusal, or a
+ * that leaves the presented grant usable: a continuing Mission refusal, a
+ * refusal because of the audience or authority the request asks for, or a
  * transient one, since an unavailable check establishes no state.
  */
 function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
   const error = (ctx.body as { error?: unknown } | undefined)?.error;
-  return (ctx.status === 400 && error === "mission_refused") || (ctx.status === 503 && error === "temporarily_unavailable");
+  if (ctx.status === 503) return error === "temporarily_unavailable";
+  return ctx.status === 400 && (error === "mission_refused" || REQUEST_LEVEL_ERRORS.has(error as string));
+}
+
+/** @spec mission-base#gating (#2095): the error codes of a refusal because of what the request asks for. */
+const REQUEST_LEVEL_ERRORS: ReadonlySet<string> = new Set(["invalid_target", "invalid_authorization_details"]);
+
+/** A first issuance through a code: an authorization code or a device code. */
+function isCodeRedemption(ctx: unknown): boolean {
+  const grant = (ctx as { oidc?: { params?: { grant_type?: unknown } } } | undefined)?.oidc?.params?.grant_type;
+  return grant === "authorization_code" || grant === DEVICE_CODE_GRANT_TYPE;
+}
+
+/**
+ * @spec mission-base#gating (#2095): at a first issuance through a code,
+ * authority the request cannot carry refuses the request, with the error
+ * code its own parameter names and neither Mission member.
+ */
+function requestLevelAuthorityRefusal(ctx: unknown, message: string): Error {
+  return namesRequestedRar(ctx) ? new InvalidAuthorizationDetails(message) : new errors.InvalidTarget(message);
 }
 
 /** A request that reads no Mission state: discovery metadata or the key set (#250 step 3). */
@@ -1517,7 +1537,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // cache and published staleness bound, so two resolutions in one token
   // response are that source's concern, not this adapter's.
   const authoritySource: EffectiveAuthoritySource = opts.authoritySource ?? kernel;
-  const rarThroughEffectiveSet = (grant?: { jti?: string; rar?: unknown }): unknown => {
+  const rarThroughEffectiveSet = (
+    grant?: { jti?: string; rar?: unknown },
+    collapsedRefusal: (message: string) => Error = (message) => new errors.InvalidGrant(message),
+  ): unknown => {
     const rar = grant?.rar;
     if (!Array.isArray(rar) || !grant?.jti) return rar;
     let record = kernel.findByGrant(grant.jti);
@@ -1542,9 +1565,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       record = indexed;
     }
     const { projected, collapsed } = projectMissionRar(record, rar as AuthorityEntry[]);
-    if (collapsed) {
-      throw new errors.InvalidGrant("mission-bound credential authority is fully contained");
-    }
+    if (collapsed) throw collapsedRefusal("mission-bound credential authority is fully contained");
     return projected;
   };
 
@@ -1710,6 +1731,16 @@ export function buildProvider(opts: AdapterOptions): Provider {
         const ended = prior?.state === "terminated" ? prior : kernel.transition(missionId, "revoke");
         return new MissionGrantError(e.message, lifecycleMissionError(ended));
       }
+    }
+    // @spec mission-base#gating, runtime#input-authority-dependency (#2095):
+    // at a first issuance through a code, authority left empty is the
+    // request's refusal, and an unestablished dependency is transient (#830).
+    // Both leave the code usable and the Mission unchanged.
+    if (e instanceof GateError && isCodeRedemption(ctx)) {
+      if (e.reason === "authority_contained" || e.reason === "authority_exhausted") {
+        return requestLevelAuthorityRefusal(ctx, e.message);
+      }
+      if (e.reason === "authority_dependency") return sourceUnavailableError(e.message);
     }
     return e instanceof GateError
       ? tokenEndpointGateRefusal(
@@ -2439,8 +2470,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // limit it to the entries approved for the token's audience
         // (oidc-provider passes the access token's resource server), so the
         // token, the response and the issuance record carry the same set.
+        // @spec mission-base#gating (#2095): a first code whose authority is
+        // fully contained refuses the request, never the code.
         rarForCodeResponse: (ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } }, resourceServer?: { audience?: unknown }) =>
-          rarForAudience(ctx, resourceServer, narrowToRequestedRar(ctx, rarThroughEffectiveSet(ctx.oidc.grant))) as never,
+          rarForAudience(
+            ctx,
+            resourceServer,
+            narrowToRequestedRar(ctx, rarThroughEffectiveSet(ctx.oidc.grant, (m) => requestLevelAuthorityRefusal(ctx, m))),
+          ) as never,
         rarForRefreshTokenResponse: (
           ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } },
           resourceServer?: { audience?: unknown },
@@ -2761,7 +2798,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
         minted.rar = audienceCarriedEntries(
           target.record,
           typeof deviceAud === "string" ? [deviceAud] : Array.isArray(deviceAud) ? (deviceAud as string[]) : [],
-          (rarThroughEffectiveSet(grant) as unknown[] | undefined) ?? [],
+          (rarThroughEffectiveSet(grant, (m) => requestLevelAuthorityRefusal(_ctx, m)) as unknown[] | undefined) ?? [],
         );
       }
       if (!target.counted) {
