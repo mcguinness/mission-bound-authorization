@@ -259,6 +259,21 @@ export class DeviceRedemption {
 }
 
 /**
+ * @spec device-authorization#issuance (#2095, D1378 ruling 3): a code a token
+ * request holds reads unconsumed to every other reader until that request
+ * releases its hold, after its response is decided. A presentation that
+ * arrives while a redemption is in flight is therefore concurrent: the hold
+ * refuses it `invalid_grant`, and it is never taken for a replay of a
+ * delivered success, which would revoke the lineage.
+ */
+function whileHeld(id: string, payload: AdapterPayload): AdapterPayload {
+  if (!redeeming.has(id) || payload.consumed === undefined) return payload;
+  const copy = { ...payload };
+  delete copy.consumed;
+  return copy;
+}
+
+/**
  * A single-use code's consumption: held by the token request in scope, where
  * there is one, and otherwise immediate.
  */
@@ -271,14 +286,15 @@ export function consumeOrHold(inner: Adapter, id: string, label: string): Promis
  * @spec device-authorization#outcomes (#1202, D1181): the device-code store,
  * every write and read of a session the AS ended keeping its denial, so no
  * later save, whatever copy it writes, makes the session pending again.
- * Inside a {@link DeviceRedemption}, consumption is held until the response.
+ * Inside a {@link DeviceRedemption}, consumption is held until the response,
+ * and a held code reads unconsumed to every other request until then.
  */
 export function terminalDeviceCodes(inner: Adapter): Adapter {
   return {
     upsert: (id, payload, expiresIn) => inner.upsert(id, keepDenial(id, payload), expiresIn),
     find: async (id) => {
       const stored = await inner.find(id);
-      return stored ? keepDenial(id, stored) : stored;
+      return stored ? whileHeld(id, keepDenial(id, stored)) : stored;
     },
     findByUserCode: async (userCode) => {
       const stored = await inner.findByUserCode(userCode);

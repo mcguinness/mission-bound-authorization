@@ -649,9 +649,13 @@ export class GateError extends Error {
       | "operation_refunded"
       // @spec runtime#input-authority-dependency (#830, D798): a declared
       // authority dependency the Mission relies on is not established. It
-      // refuses `invalid_grant` with no `mission_error`.
+      // carries no `mission_error`. `failure` names the kind (#2095, D1378):
+      // known state (`withdrawn`, `invalidated`) refuses `invalid_grant`, and
+      // state the gate cannot establish refuses 503 at the token endpoint.
       | "authority_dependency",
     message: string,
+    /** @spec runtime#input-authority-dependency: the dependency failure kind, on an `authority_dependency` refusal. */
+    readonly failure?: string,
   ) {
     super(message);
   }
@@ -921,9 +925,11 @@ export interface KernelOptions {
    * ({@link gateActive}, {@link gateDerivation}, {@link checkDerivation}),
    * before any count is written. It reads a cached observation and does no
    * I/O, so it never holds a transaction across a source read. A refusal
-   * names its cause, which the caller retains; the wire refusal is the
-   * gate's own (`access_denied` at the approval, `invalid_grant` at a
-   * derivation), with no new identifier. Absent, no dependency is gated.
+   * names its cause, which the caller retains and the derivation gate
+   * carries on its {@link GateError}; the wire refusal is the gate's own
+   * (`access_denied` at the approval; at a derivation, `invalid_grant` for
+   * known state and 503 `temporarily_unavailable` for state the gate cannot
+   * establish), with no new identifier. Absent, no dependency is gated.
    */
   authorityDependencyGate?: (
     candidate: {
@@ -5088,7 +5094,11 @@ export class MissionKernel {
       "derivation",
     );
     if (dependency) {
-      throw new GateError("authority_dependency", `mission ${id}: its declared authority dependency is not established`);
+      throw new GateError(
+        "authority_dependency",
+        `mission ${id}: its declared authority dependency is not established`,
+        dependency.failure,
+      );
     }
     return record;
   }

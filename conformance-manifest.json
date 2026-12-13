@@ -108370,9 +108370,21 @@
      "name": "a device code presented again revokes the lineage, which ends the Mission (@spec device-authorization#issuance, mission-base#lifecycle, #2095) > a device code presented again after its success is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll while another redemption of the code is in flight is refused invalid_grant with neither Mission member and revokes nothing; the in-flight redemption delivers",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll that reads the code after the in-flight redemption consumed it and before that redemption's response is decided is concurrent: refused invalid_grant, revoking nothing, and the in-flight redemption delivers",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. #2095: the response that releases the token spends the code, a suspension committed after the save-time gate included, so a later poll is refused invalid_grant. Proved by removing oidc-provider's device_code consumption check together with the device redemption hold's re-read of the stored code, and (the #2095 witness) by never consuming the held code. That revocation ends the Mission revoked (mission-base#lifecycle, #2095), proved by removing the termination on the revoked grant."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. #2095: the response that releases the token spends the code, a suspension committed after the save-time gate included, so a later poll is refused invalid_grant. Proved by removing oidc-provider's device_code consumption check together with the device redemption hold's re-read of the stored code, and (the #2095 witness) by never consuming the held code. That revocation ends the Mission revoked (mission-base#lifecycle, #2095), proved by removing the termination on the revoked grant. #2095 (D1378 ruling 3): a poll concurrent with an in-flight redemption is refused invalid_grant too, revoking nothing."
   },
   {
    "id": "device-authorization.issuance.at-most-one-success",
@@ -108390,7 +108402,7 @@
    "assertion": "concurrency",
    "observation": {
     "normative": "Concurrent device access token requests presenting one approved device_code yield exactly one success response.",
-    "local": "Single process: the reference AS holds oidc-provider's consumption of the code from the point it is requested until the response is decided (DeviceRedemption, #2095). A concurrent request presenting the code while it is held is refused invalid_grant and revokes nothing; one after the code is spent is oidc-provider's reuse, whose refusal also revokes the grant's tokens."
+    "local": "Single process: the reference AS holds oidc-provider's consumption of the code from the point it is requested until the response is decided (DeviceRedemption, #2095), and a held code reads unconsumed to every other request until then. A concurrent request presenting the code while it is held is refused invalid_grant and revokes nothing, a request that read the code in the window between its consumption and the response included; one after the hold is released is oidc-provider's reuse, whose refusal also revokes the grant's tokens."
    },
    "level": "concurrency",
    "coverage": "tested",
@@ -108400,9 +108412,93 @@
      "name": "Mission Device Authorization issuance (@spec device-authorization#issuance, #1202) > yields exactly one success response to concurrent requests presenting one approved device_code",
      "level": "concurrency",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll while another redemption of the code is in flight is refused invalid_grant with neither Mission member and revokes nothing; the in-flight redemption delivers",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll that reads the code after the in-flight redemption consumed it and before that redemption's response is decided is concurrent: refused invalid_grant, revoking nothing, and the in-flight redemption delivers",
+     "level": "concurrency",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. Six concurrent polls on one approved code yield one success and invalid_grant for the rest. Proved (#2095) by removing the hold's reservation (more than one poll then succeeds)."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. Six concurrent polls on one approved code yield one success and invalid_grant for the rest. Proved (#2095) by removing the hold's reservation (more than one poll then succeeds). #2095 (D1378 ruling 3): with one redemption held in flight, a second poll is refused invalid_grant and the held one delivers, at the handler and in the consumption window; proved by removing the hold's reservation and, for the window, its masking of the held code's consumption."
+  },
+  {
+   "id": "device-authorization.issuance.replay-versus-recovery",
+   "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
+   "anchor": "issuance",
+   "text": "A presentation after that response is a replay; a pending poll, a presentation of a code that a refusal left unconsumed, and a request concurrent with one not yet answered are not.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "device-authorization.carriage"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "A device_code presented after its successful token response is handled as a replay. A poll while the session is pending, a presentation of a device_code that an earlier refusal left unconsumed, and a request concurrent with one not yet answered are not handled as a replay: none revokes the lineage or changes the Mission, and the code redeems once the session is approved and the refusal no longer applies.",
+    "local": "The reference AS handles a replay as oidc-provider's reuse branch does: the refusal is invalid_grant with neither Mission member, the grant's tokens are revoked, and the revoked grant ends the Mission revoked (mission-base#gating replay revocation). A code a token request holds (DeviceRedemption) reads unconsumed to every other reader until that request's response is decided, so a request that reads the code in that window is refused as concurrent by the hold and revokes nothing. RFC 8628's slow_down is not produced on this path, so the pending witnesses are authorization_pending polls."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code presented again revokes the lineage, which ends the Mission (@spec device-authorization#issuance, mission-base#lifecycle, #2095) > a device code presented again after its success is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll while the session is pending, before the user code is entered and while its approval is undecided, receives authorization_pending and revokes nothing; once approved the code redeems and the Mission stays active",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll after the approval commits the Mission and before the device code records the approval receives authorization_pending and revokes nothing; the code then redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a code kept by a continuing refusal, presented again while the Mission stays suspended, is refused mission_refused again and revokes nothing; after resume it redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a code kept by a transient refusal is presented again and redeems; nothing is revoked and the Mission stays active",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll while another redemption of the code is in flight is refused invalid_grant with neither Mission member and revokes nothing; the in-flight redemption delivers",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a re-presentation the device flow permits is not replay: it revokes nothing and the Mission continues (@spec device-authorization#issuance, mission-base#gating, #2095, D1378) > a poll that reads the code after the in-flight redemption consumed it and before that redemption's response is decided is concurrent: refused invalid_grant, revoking nothing, and the in-flight redemption delivers",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a device code under a withdrawn delegation is refused invalid_grant with neither Mission member; the device code stays unconsumed with its original expiry and the Mission unchanged, and once the delegation is restored the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1378 (3): replay is a presentation after a delivered success; the re-presentations the device flow permits are recovery. Each recovery witness checks the Mission's state, version and termination unchanged, its approval grant still found at the provider, and the code redeeming afterwards. Mutation-proved: removing the hold's masking of a held code's consumption failed the consumption-window witness (the concurrent poll took the reuse branch, ended the Mission, and the in-flight success was refused at release); removing the hold's reservation failed both concurrency witnesses; spending the code on a continuing refusal, or on a 503, failed the matching re-presentation witnesses. The pending-poll witnesses rest on oidc-provider's pending check, which precedes consumption; there is no reference code to mutate. The replay witness polls under a new DPoP key; a poll under the redeeming key after the success is a replay too (measured: invalid_grant, the Mission ends revoked)."
   },
   {
    "id": "device-authorization.issuance.lineage-root",
@@ -118870,9 +118966,21 @@
      "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a device code under a withdrawn delegation is refused invalid_grant with neither Mission member; the device code stays unconsumed with its original expiry and the Mission unchanged, and once the delegation is restored the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a device code whose source is unavailable past the observation's validity is refused 503 temporarily_unavailable with neither Mission member; the device code stays unconsumed, and a fresh observation redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here. Reference AS (#2095): the device code stays unconsumed with its original expiry after mission_refused, a 503 (an unavailable state read or an unestablished authority dependency) and a fully contained authority (invalid_target), and then redeems. Partial: the deferral code's witness shows the code redeeming after a non-ending refusal, not its expiry."
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here. Reference AS (#2095): the device code stays unconsumed with its original expiry after mission_refused, a 503 (an unavailable state read or an authority dependency the gate cannot establish, a real unavailable source included), a known dependency refusal (invalid_grant with neither Mission member, D1378 ruling 5) and a fully contained authority (invalid_target), and then redeems. Partial: the deferral code's witness shows the code redeeming after a non-ending refusal, not its expiry."
   },
   {
    "id": "base.gating.represented-grant-protocol-rules",
@@ -119604,9 +119712,33 @@
      "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries neither",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and the next redemption that releases a token is the first: it carries both members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a redemption that fails after its handler answered releases nothing, so the next redemption that releases a token carries both members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response and the carryover retrieval each deliver a child grant (token_type N_A), and the child's jwt-bearer redemption of that grant, which issues the first access token under the child Mission, carries neither member (#2095)."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp, mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption. Partial: the carryover replacement's child grant is redeemed by the same handler, but no test redeems it (the carryover test actor is not registered for jwt-bearer), so that first redemption is unwitnessed (#2095)."
   },
   {
    "id": "intent.request.par-carriage",
@@ -120506,9 +120638,33 @@
      "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries neither",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and the next redemption that releases a token is the first: it carries both members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a redemption that fails after its handler answered releases nothing, so the next redemption that releases a token carries both members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response and the carryover retrieval each deliver a child grant (token_type N_A), and the child's jwt-bearer redemption of that grant, which issues the first access token under the child Mission, carries neither member (#2095)."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp, mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption. Partial: the carryover replacement's child grant is redeemed by the same handler, but no test redeems it (the carryover test actor is not registered for jwt-bearer), so that first redemption is unwitnessed (#2095)."
   },
   {
    "id": "approval-ceremony.reading.approver-ends",

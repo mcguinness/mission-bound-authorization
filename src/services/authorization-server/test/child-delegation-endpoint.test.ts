@@ -26,7 +26,7 @@
  */
 
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { ApprovalSessionStore } from "../src/index.js";
+import { ApprovalSessionStore, GateError } from "../src/index.js";
 const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 
@@ -1399,5 +1399,203 @@ describe("the child-creation response confirms the child's Intent and Subject, a
     expect(recovered.mission_id).toBe(created.mission_id);
     expect(recovered.mission_intent_hash).toBe(created.mission_intent_hash);
     expect(recovered.mission_subject).toEqual(created.mission_subject);
+  });
+});
+
+describe("the child's JWT-bearer redemption answers a dependency refusal by its kind and keeps the child-bound grant (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)", () => {
+  /** A Child Mission under a fresh parent, and its child-bound assertion. */
+  async function freshChild(): Promise<{ missionId: string; assertion: string }> {
+    const p = await issueParentMission();
+    const res = await createChildViaExchange({
+      subjectToken: p.accessToken,
+      parent: p.missionId,
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    });
+    const body = (await res.json()) as { mission_id?: string; access_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    return { missionId: body.mission_id as string, assertion: body.access_token as string };
+  }
+  const lifecycleOf = (missionId: string) => {
+    const r = as.kernel.get(missionId);
+    return { state: r?.state, version: r?.version, count: r?.derivation_count };
+  };
+  const redeemChild = async (assertion: string) => {
+    const res = await childTokenRequest({ grant_type: CHILD_GRANT_TYPE, assertion });
+    return { status: res.status, retryAfter: res.headers.get("retry-after"), body: (await res.json()) as Record<string, unknown> };
+  };
+  const dependencyFailure = (failure: string) =>
+    vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+      throw new GateError("authority_dependency", `mission ${id}: its declared authority dependency is not established`, failure);
+    });
+
+  it("a known withdrawal is refused invalid_grant with neither Mission member and the Child Mission unchanged; the same assertion redeems once the dependency holds again", async () => {
+    const child = await freshChild();
+    const lifecycle = lifecycleOf(child.missionId);
+    const gate = dependencyFailure("withdrawn");
+    try {
+      const refused = await redeemChild(child.assertion);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("invalid_grant");
+      expect(refused.body).not.toHaveProperty("mission_error");
+      expect(refused.body).not.toHaveProperty("mission_refusal");
+      expect(refused.body).not.toHaveProperty("access_token");
+    } finally {
+      gate.mockRestore();
+    }
+    expect(lifecycleOf(child.missionId)).toEqual(lifecycle);
+    const redeemed = await redeemChild(child.assertion);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(as.kernel.get(child.missionId)?.derivation_count).toBe(1);
+  });
+
+  it("a dependency the gate cannot establish is refused 503 temporarily_unavailable with Retry-After and neither Mission member, the Child Mission unchanged; the same assertion then redeems", async () => {
+    const child = await freshChild();
+    const lifecycle = lifecycleOf(child.missionId);
+    const gate = dependencyFailure("stale");
+    try {
+      const refused = await redeemChild(child.assertion);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+      expect(refused.body.error).toBe("temporarily_unavailable");
+      expect(refused.retryAfter).toMatch(/^[1-9][0-9]*$/);
+      expect(refused.body).not.toHaveProperty("mission_error");
+      expect(refused.body).not.toHaveProperty("mission_refusal");
+      expect(refused.body).not.toHaveProperty("access_token");
+    } finally {
+      gate.mockRestore();
+    }
+    expect(lifecycleOf(child.missionId)).toEqual(lifecycle);
+    const redeemed = await redeemChild(child.assertion);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  });
+
+  it("a Child Mission whose stored termination is unreadable is refused 503 temporarily_unavailable with neither Mission member; once the lifecycle reads again the same assertion redeems", async () => {
+    const child = await freshChild();
+    as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", child.missionId);
+    let refused: Awaited<ReturnType<typeof redeemChild>>;
+    try {
+      refused = await redeemChild(child.assertion);
+    } finally {
+      as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(child.missionId);
+    }
+    expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+    expect(refused.body.error).toBe("temporarily_unavailable");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
+    expect(refused.body).not.toHaveProperty("access_token");
+    expect(as.kernel.get(child.missionId)?.derivation_count).toBe(0);
+    const redeemed = await redeemChild(child.assertion);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  });
+});
+
+describe("the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)", () => {
+  /** The child-creation exchange's parameters under `parentToken`, for one fixed creation_request_id. */
+  const creation = (parentToken: string, parentId: string, intent: Record<string, unknown>, creationRequestId: string) => ({
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: parentToken,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: JWT_TOKEN_TYPE,
+    creation_request_id: creationRequestId,
+    login_hint: "alice",
+    mission_intent: JSON.stringify({ intent }),
+    authorization_details: JSON.stringify(childAuthority()),
+    child_actor: JSON.stringify({ sub: "subagent-invoice-extractor", sub_profile: "ai_agent" }),
+    parent: parentId,
+  });
+  const intentFor = (goal: string) => ({ goal, target_resources: [RESOURCE], expires_at: PARENT_EXP });
+  async function createChild(goal: string) {
+    const p = await issueParentMission();
+    const intent = intentFor(goal);
+    const params = creation(p.accessToken, p.missionId, intent, crypto.randomUUID());
+    const res = await tokenRequest(params);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    return { parent: p, intent, params, missionId: body.mission_id as string, assertion: body.access_token as string };
+  }
+  const redeemChild = async (assertion: string) => {
+    const res = await childTokenRequest({ grant_type: CHILD_GRANT_TYPE, assertion });
+    const text = await res.text();
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      body = { text };
+    }
+    return { status: res.status, body };
+  };
+  const expectConfirmed = (body: Record<string, unknown>, missionId: string, intent: unknown, label: string) => {
+    const child = as.kernel.get(missionId);
+    expect(body.mission_intent_hash, label).toBe(intentHash(ISSUER, intent as JsonValue));
+    expect(body.mission_subject, label).toEqual({ iss: ISSUER, sub: child?.subject.sub });
+  };
+  const expectUnconfirmed = (body: Record<string, unknown>, label: string) => {
+    expect(body, label).not.toHaveProperty("mission_intent_hash");
+    expect(body, label).not.toHaveProperty("mission_subject");
+  };
+
+  it("the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries neither", async () => {
+    const c = await createChild("Extract Acme invoices for the redemption confirmation witness");
+    const first = await redeemChild(c.assertion);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expectConfirmed(first.body, c.missionId, c.intent, "first");
+    const parentIntent = as.kernel.get(c.parent.missionId)?.intent;
+    expect(first.body.mission_intent_hash).not.toBe(intentHash(ISSUER, parentIntent as unknown as JsonValue));
+    const later = await redeemChild(c.assertion);
+    expect(later.status, JSON.stringify(later.body)).toBe(200);
+    expectUnconfirmed(later.body, "later");
+  });
+
+  it("a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and the next redemption that releases a token is the first: it carries both members", async () => {
+    const c = await createChild("Extract Acme invoices (suspended at the first redemption)");
+    as.kernel.transition(c.missionId, "suspend");
+    const refused = await redeemChild(c.assertion);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.mission_refusal).toBe("suspended");
+    expectUnconfirmed(refused.body, "refused");
+    expect(as.kernel.get(c.missionId)?.grant_id).toBeTruthy();
+    as.kernel.transition(c.missionId, "resume");
+    const first = await redeemChild(c.assertion);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expectConfirmed(first.body, c.missionId, c.intent, "first released");
+    expectUnconfirmed((await redeemChild(c.assertion)).body, "later");
+  });
+
+  it("a redemption that fails after its handler answered releases nothing, so the next redemption that releases a token carries both members", async () => {
+    const c = await createChild("Extract Acme invoices (the first response fails late)");
+    vi.spyOn(as.kernel, "drainLifecycleOutbox").mockImplementationOnce(async () => {
+      throw new Error("the request-path drain failed");
+    });
+    let failed: Awaited<ReturnType<typeof redeemChild>>;
+    try {
+      failed = await redeemChild(c.assertion);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(failed.status, JSON.stringify(failed.body)).toBe(500);
+    expect(failed.body).not.toHaveProperty("access_token");
+    const first = await redeemChild(c.assertion);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expectConfirmed(first.body, c.missionId, c.intent, "first released");
+  });
+
+  // Last in the file: it moves the controlled clock past the child-bound grant's lifetime.
+  it("a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member", async () => {
+    const c = await createChild("Extract Acme invoices (re-minted after the first redemption)");
+    const first = await redeemChild(c.assertion);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expectConfirmed(first.body, c.missionId, c.intent, "first");
+    // The original grant expires; the parent's access token is renewed by refresh.
+    controlledClock.advance(301_000);
+    const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: c.parent.refreshToken, resource: RESOURCE });
+    const renewed = (await refreshed.json()) as Record<string, unknown>;
+    expect(refreshed.status, JSON.stringify(renewed)).toBe(200);
+    const retry = await tokenRequest({ ...c.params, subject_token: renewed.access_token as string });
+    const reminted = (await retry.json()) as Record<string, unknown>;
+    expect(retry.status, JSON.stringify(reminted)).toBe(200);
+    expect(reminted.mission_id).toBe(c.missionId);
+    expect(reminted.access_token).not.toBe(c.assertion);
+    const later = await redeemChild(reminted.access_token as string);
+    expect(later.status, JSON.stringify(later.body)).toBe(200);
+    expectUnconfirmed(later.body, "re-minted grant");
   });
 });

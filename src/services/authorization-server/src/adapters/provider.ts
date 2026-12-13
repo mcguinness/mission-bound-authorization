@@ -378,6 +378,30 @@ export function firstIssuanceConfirmations(record: MissionRecord): {
   };
 }
 
+/**
+ * @spec mission-intent#confirming, mission-approval-ceremony#confirming,
+ * child-delegation#child-client-identity (#2095, D1378 ruling 4): by
+ * provider, the Child Missions under which a JWT-bearer redemption has
+ * released a token. The first redemption to release one is the first
+ * issuance under the Child Mission and carries the confirmations; a
+ * redemption refused, or failed before release, marks nothing, and a
+ * re-minted child-bound grant is a delivery of the grant that marks nothing
+ * either. In-process, like the provider's grants (D663).
+ */
+const releasedChildIssuances = new WeakMap<object, Set<string>>();
+
+/** The Child Mission a JWT-bearer redemption answered under, by request, until the release decides. */
+const childRedemptionOf = new WeakMap<object, string>();
+
+function releasedChildIssuancesOf(provider: object): Set<string> {
+  let released = releasedChildIssuances.get(provider);
+  if (!released) {
+    released = new Set();
+    releasedChildIssuances.set(provider, released);
+  }
+  return released;
+}
+
 /** The derivations a 200 counted without a reservation, by request, until the release decides (#2095). */
 const countedForRelease = new WeakMap<object, string[]>();
 
@@ -396,12 +420,65 @@ function refundUndelivered(kernel: MissionKernel, ctx: object): void {
  * @spec mission-base#gating (#2095): whether a token response is a refusal
  * that leaves the presented grant usable: a continuing Mission refusal, a
  * refusal because of the audience or authority the request asks for, or a
- * transient one, since an unavailable check establishes no state.
+ * transient one, since an unavailable check establishes no state. A known
+ * dependency refusal at a first code redemption keeps the code too
+ * ({@link knownDependencyRefusals}); no other `invalid_grant` does.
  */
 function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
-  const error = (ctx.body as { error?: unknown } | undefined)?.error;
+  const body = ctx.body as { error?: unknown; mission_error?: unknown; mission_refusal?: unknown } | undefined;
+  const error = body?.error;
   if (ctx.status === 503) return error === "temporarily_unavailable";
-  return ctx.status === 400 && (error === "mission_refused" || REQUEST_LEVEL_ERRORS.has(error as string));
+  if (ctx.status !== 400) return false;
+  if (error === "mission_refused" || REQUEST_LEVEL_ERRORS.has(error as string)) return true;
+  return (
+    error === "invalid_grant" &&
+    body?.mission_error === undefined &&
+    body?.mission_refusal === undefined &&
+    knownDependencyRefusals.has(ctx)
+  );
+}
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095,
+ * D1378 ruling 5): the dependency failures that are known state, a
+ * withdrawal or an observed invalidation such as a disabled Subject. Every
+ * other kind (stale, unavailable, unresolved, an overdue reconciliation, or
+ * none named) is state the gate cannot establish.
+ */
+const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
+
+/**
+ * @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
+ * grants whose dependency refusal the token endpoint answers by its kind:
+ * the authorization code, the device code, refresh, and the JWT-bearer
+ * redemption.
+ */
+const DEPENDENCY_CLASSIFIED_GRANTS: ReadonlySet<unknown> = new Set([
+  "authorization_code",
+  DEVICE_CODE_GRANT_TYPE,
+  "refresh_token",
+  CHILD_JWT_BEARER_GRANT_TYPE,
+]);
+
+/** Token requests refused for a known dependency state at a first code redemption: the code stays usable. */
+const knownDependencyRefusals = new WeakSet<object>();
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095,
+ * D1378 ruling 5): the token endpoint's refusal of a declared authority
+ * dependency on the grants it classifies. Known state refuses
+ * `invalid_grant`, and state the gate cannot establish refuses 503
+ * `temporarily_unavailable`; neither carries a Mission member, and neither
+ * changes the Mission. At a first code redemption both leave the code
+ * usable. Undefined for any other refusal or grant.
+ */
+function dependencyRefusal(e: unknown, ctx: unknown): Error | undefined {
+  if (!(e instanceof GateError) || e.reason !== "authority_dependency") return undefined;
+  const grant = (ctx as { oidc?: { params?: { grant_type?: unknown } } } | undefined)?.oidc?.params?.grant_type;
+  if (!DEPENDENCY_CLASSIFIED_GRANTS.has(grant)) return undefined;
+  if (e.failure === undefined || !KNOWN_DEPENDENCY_FAILURES.has(e.failure)) return sourceUnavailableError(e.message);
+  if (isCodeRedemption(ctx)) knownDependencyRefusals.add(ctx as object);
+  return new MissionGrantError(e.message);
 }
 
 /** @spec mission-base#gating (#2095): the error codes of a refusal because of what the request asks for. */
@@ -1732,8 +1809,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * A {@link GateError} as the token endpoint's refusal
    * ({@link tokenEndpointGateRefusal}): `invalid_request` for a lifecycle
    * refusal on a Token Exchange, otherwise `invalid_grant`, with
-   * `mission_error` where a value applies. `ctx` is the token request; the
-   * refresh pre-check passes none, so it refuses `invalid_grant`.
+   * `mission_error` where a value applies. `ctx` is the token request, the
+   * refresh pre-check's included; a dependency refusal on a grant
+   * {@link dependencyRefusal} classifies is answered by its kind.
    */
   function missionGateRefusal(e: unknown, missionId: string, ctx?: unknown, observed?: MissionRecord): unknown {
     // @spec status#mission-lifecycle-endpoint ("Operations") (#1659, D771): a
@@ -1757,15 +1835,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
         return new MissionGrantError(e.message, lifecycleMissionError(ended));
       }
     }
-    // @spec mission-base#gating, runtime#input-authority-dependency (#2095):
-    // at a first issuance through a code, authority left empty is the
-    // request's refusal, and an unestablished dependency is transient (#830).
-    // Both leave the code usable and the Mission unchanged.
+    // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): a
+    // dependency refusal by its kind, the Mission unchanged.
+    const dependency = dependencyRefusal(e, ctx);
+    if (dependency) return dependency;
+    // @spec mission-base#gating (#2095): at a first issuance through a code,
+    // authority left empty is the request's refusal. It leaves the code
+    // usable and the Mission unchanged.
     if (e instanceof GateError && isCodeRedemption(ctx)) {
       if (e.reason === "authority_contained" || e.reason === "authority_exhausted") {
         return requestLevelAuthorityRefusal(ctx, e.message);
       }
-      if (e.reason === "authority_dependency") return sourceUnavailableError(e.message);
     }
     return e instanceof GateError
       ? tokenEndpointGateRefusal(
@@ -1782,8 +1862,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * Refuse known inactive state before any rotation work. If state or
    * remaining capacity changes before issuance, the save-time gate
    * refuses and the rotation adapter drops its provisional successor.
+   * `ctx` is the refresh request, so a dependency refusal is answered by
+   * its kind (#2095).
    */
-  function preCheckRefreshMissionState(grantId: string | undefined): void {
+  function preCheckRefreshMissionState(grantId: string | undefined, ctx: unknown): void {
     if (!grantId) return;
     const target = missionGateTarget(grantId);
     if (!target) return;
@@ -1791,7 +1873,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     try {
       missionGate(target, "precheck");
     } catch (e) {
-      throw missionGateRefusal(e, target.record.id);
+      throw missionGateRefusal(e, target.record.id, ctx);
     }
   }
 
@@ -1834,12 +1916,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * minted at the authorization endpoint's resume, whose response RFC 6749
    * Section 4.1.2.1 defines without `invalid_grant`, so it refuses
    * `access_denied` (@spec mission#error-mapping: an authorization decision
-   * refused by AS policy).
+   * refused by AS policy). `ctx`, the token request, answers a dependency
+   * refusal by its kind ({@link dependencyRefusal}).
    */
   function clampToMission(
     configured: number,
     grantId: string | undefined,
     surface: "token-endpoint" | "token-exchange" | "authorization-endpoint" = "token-endpoint",
+    ctx?: unknown,
   ): number {
     const authorization = surface === "authorization-endpoint";
     const exchange = surface === "token-exchange";
@@ -1888,6 +1972,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
         if (authorization) {
           throw e.reason === "mission_expired" ? expiring() : new errors.AccessDenied("the Mission is not active");
         }
+        // @spec runtime#input-authority-dependency (#2095): as at the gate.
+        const dependency = dependencyRefusal(e, ctx);
+        if (dependency) throw dependency;
         throw tokenEndpointGateRefusal(
           e.reason,
           e.message,
@@ -2931,7 +3018,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (decided) preCheckRefreshProjection(ctx, decided.issued);
       // @spec mission#issuance-gating (#914) — the Mission state, lineage,
       // effective-set and cap refusals, before staging the replacement.
-      preCheckRefreshMissionState(rt?.grantId);
+      preCheckRefreshMissionState(rt?.grantId, ctx);
       // @spec mission#authority-proposal (#1531, D741): the governed-resource
       // refusal, decided before consumption over every audience the refresh
       // would issue for. getResourceServerInfo applies the same rule only
@@ -3006,7 +3093,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // The resource server's lifetime (resourceServerInfoFor), or 1 hour.
       AccessToken: function AccessTokenTTL(_ctx, token) {
         const t = token as { grantId?: string; resourceServer?: { accessTokenTTL?: number } };
-        return clampToMission(t.resourceServer?.accessTokenTTL || 60 * 60, t.grantId, mintSurface(_ctx));
+        return clampToMission(t.resourceServer?.accessTokenTTL || 60 * 60, t.grantId, mintSurface(_ctx), _ctx);
       },
       // Minted at the authorization endpoint's resume: its refusal is an
       // authorization-response error, never invalid_grant.
@@ -3019,7 +3106,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       IdToken: function IdTokenTTL(ctx) {
         const at = (ctx as { oidc?: { entities?: { AccessToken?: { grantId?: string } } } } | undefined)?.oidc
           ?.entities?.AccessToken;
-        return clampToMission(60 * 60, at?.grantId, mintSurface(ctx));
+        return clampToMission(60 * 60, at?.grantId, mintSurface(ctx), ctx);
       },
       // @spec async-delegation — absolute-lifetime clamp. A per-delegation family
       // refresh token lives exactly until its Mission's expires_at (no
@@ -3032,7 +3119,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // Uncapped only when the family's Mission resolves, so the clamp always
         // bounds it; otherwise the ordinary 14-day value applies.
         const familyBound = fam !== undefined && kernel.get(fam.missionId) !== undefined;
-        return clampToMission(familyBound ? Number.POSITIVE_INFINITY : 14 * 24 * 60 * 60, grantId, mintSurface(_ctx));
+        return clampToMission(familyBound ? Number.POSITIVE_INFINITY : 14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx);
       },
       // The interaction's lifetime bounds every decision on it, so the kernel
       // prunes approval reservations past it (#1922): one value for both.
@@ -3288,6 +3375,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // this request was in flight (a write elsewhere, the request-path drain)
       // still refuses its response, here where nothing awaits after.
       refuseWhileUncertain(ctx);
+      // @spec mission-intent#confirming (#2095, D1378 ruling 4): a child
+      // redemption whose token is released here; later ones carry no
+      // confirmations.
+      const child = childRedemptionOf.get(ctx);
+      if (child && ctx.status === 200 && typeof (ctx.body as { access_token?: unknown } | undefined)?.access_token === "string") {
+        releasedChildIssuancesOf(provider).add(child);
+      }
     } finally {
       redemption.release();
     }
@@ -4249,6 +4343,11 @@ async function handleChildJwtBearerGrant(
   const jwt = await at.save();
 
   // 9. Response — mirror mintDeferredToken.
+  // @spec mission-intent#confirming, mission-approval-ceremony#confirming
+  // (#2095, D1378 ruling 4): the first redemption to release a token under
+  // the Child Mission confirms its Intent and Subject; the release records it.
+  const first = !releasedChildIssuancesOf(provider).has(record.id);
+  childRedemptionOf.set(ctx, record.id);
   ctx.status = 200;
   ctx.body = {
     access_token: jwt,
@@ -4257,6 +4356,7 @@ async function handleChildJwtBearerGrant(
     // @spec mission#scope-projection — the projected value save() decided.
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
+    ...(first ? firstIssuanceConfirmations(record) : {}),
   };
   ctx.set("cache-control", "no-store");
 }
