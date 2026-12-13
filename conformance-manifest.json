@@ -118966,9 +118966,21 @@
      "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a device code under a withdrawn delegation is refused invalid_grant with neither Mission member; the device code stays unconsumed with its original expiry and the Mission unchanged, and once the delegation is restored the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a device code whose source is unavailable past the observation's validity is refused 503 temporarily_unavailable with neither Mission member; the device code stays unconsumed, and a fresh observation redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here. Reference AS (#2095): the device code stays unconsumed with its original expiry after mission_refused, a 503 (an unavailable state read or an unestablished authority dependency) and a fully contained authority (invalid_target), and then redeems. Partial: the deferral code's witness shows the code redeeming after a non-ending refusal, not its expiry."
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here. Reference AS (#2095): the device code stays unconsumed with its original expiry after mission_refused, a 503 (an unavailable state read or an authority dependency the gate cannot establish, a real unavailable source included), a known dependency refusal (invalid_grant with neither Mission member, D1378 ruling 5) and a fully contained authority (invalid_target), and then redeems. Partial: the deferral code's witness shows the code redeeming after a non-ending refusal, not its expiry."
   },
   {
    "id": "base.gating.represented-grant-protocol-rules",
