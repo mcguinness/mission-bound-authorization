@@ -848,7 +848,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(body.error_description).toMatch(/authority_contained/);
   });
 
-  it("(b3) an exhausted derivation cap -> invalid_grant with mission_error (a limit, ICA -02 5.5.6)", async () => {
+  it("(b3) an exhausted derivation cap -> invalid_grant with mission_refusal derivations_exhausted (a limit, ICA -02 5.5.6)", async () => {
     const { handle } = newLineage("apev-b3", {}, MISSION_EXP, { requested_derivation_limit: 1 });
     const first = await tokenExchange({ subjectToken: await mintICA(handle) });
     expect(first.status, await first.clone().text()).toBe(200);

@@ -1843,7 +1843,7 @@ describe("async-delegation terminal paths (@spec async-delegation)", () => {
     expect(as.kernel.get(missionId)?.derivation_count).toBe(countBefore);
   });
 
-  it("a Mission at its derivation limit refuses a new async-delegation exchange with invalid_grant, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)", async () => {
+  it("a Mission at its derivation limit refuses a new async-delegation exchange with invalid_request, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)", async () => {
     const { missionId, baseAccessToken } = await issueBaseMission();
     // The handle request is itself a counted derivation, so the limit is set
     // after it: the async exchange is the derivation the limit refuses.
@@ -3048,14 +3048,14 @@ describe("a fully contained family is refused before rotation, within the owner'
   });
 });
 
-describe("mission_error on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179)", () => {
+describe("the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179)", () => {
   type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; access_token?: string; refresh_token?: string };
 
-  for (const [transition, state, missionError] of [
-    ["suspend", "suspended", "suspended"],
-    ["revoke", "terminated", "revoked"],
+  for (const [transition, state, missionError, member] of [
+    ["suspend", "suspended", "suspended", "mission_refusal"],
+    ["revoke", "terminated", "revoked", "mission_error"],
   ] as const) {
-    it(`a new exchange on a ${missionError} Mission is refused invalid_request with mission_error ${missionError}, opening no family and counting no derivation; a proof under another key gets none`, async () => {
+    it(`a new exchange on a ${missionError} Mission is refused invalid_request with ${member} ${missionError}, opening no family and counting no derivation; a proof under another key gets none`, async () => {
       const { missionId, baseAccessToken } = await issueBaseMission();
       const handle = await delegationHandle(baseAccessToken);
       as.kernel.transition(missionId, transition);
@@ -3079,7 +3079,7 @@ describe("mission_error on the async-delegation exchange's explicit lifecycle re
     });
   }
 
-  it("a refusal at the family's counted derivation rolls the family back and carries mission_error in the response and in its replay: revoked for a lifecycle refusal, derivations_exhausted for the cap", async () => {
+  it("a refusal at the family's counted derivation rolls the family back and carries the Mission member in the response and in its replay: mission_error revoked for a lifecycle refusal, mission_refusal derivations_exhausted for the cap", async () => {
     const { missionId, baseAccessToken } = await issueBaseMission();
     const handle = await delegationHandle(baseAccessToken);
     const countBefore = as.kernel.get(missionId)?.derivation_count;
@@ -3138,7 +3138,7 @@ describe("mission_error on the async-delegation exchange's explicit lifecycle re
     expect(wrongBody.mission_error).toBeUndefined();
   });
 
-  it("a retry of a completed family is refused invalid_request with mission_error once its Mission is suspended, then revoked, counting nothing", async () => {
+  it("a retry of a completed family is refused invalid_request with mission_refusal once its Mission is suspended and mission_error once revoked, counting nothing", async () => {
     const { missionId, baseAccessToken } = await issueBaseMission();
     const handle = await delegationHandle(baseAccessToken);
     const creationRequestId = crypto.randomUUID();

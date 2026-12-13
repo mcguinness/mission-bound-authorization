@@ -609,7 +609,7 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
     ["revoked", "revoke", "revoked", "terminated"],
     ["completed", "complete", "completed", "terminated"],
   ] as const)(
-    "an instance %s is refused invalid_request with its mission_error, and no handoff grant is issued (D369)",
+    "an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handoff grant is issued (D369)",
     async (_label, operation, missionError, lifecycleState) => {
       const instance = await dispatchInstance();
       as.kernel.transition(instance.missionId, operation);
@@ -1602,7 +1602,7 @@ describe("self-dispatch: a Dispatcher that is its instance's selected Agent skip
     ["revoked", "revoke", "revoked", "terminated"],
     ["completed", "complete", "completed", "terminated"],
   ] as const)(
-    "inactive Mission: an instance %s is refused invalid_request with its mission_error, and no handle is issued or counted (D369)",
+    "inactive Mission: an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handle is issued or counted (D369)",
     async (_label, operation, missionError, lifecycleState) => {
       const instance = await selfDispatchInstance();
       as.kernel.transition(instance.missionId, operation);
@@ -1732,7 +1732,7 @@ describe("Dispatch Handoff: the exchange is one counted derivation (@spec deriva
     expect(countOf(instance.missionId)).toBe(c0);
   });
 
-  it("at the instance's limit the exchange is refused invalid_grant with mission_error derivations_exhausted, issuing no grant and counting nothing; below it the same request succeeds", async () => {
+  it("at the instance's limit the exchange is refused invalid_request with mission_refusal derivations_exhausted, issuing no grant and counting nothing; below it the same request succeeds", async () => {
     const instance = await dispatchInstance();
     const c0 = countOf(instance.missionId);
     as.kernel.db.prepare("UPDATE missions SET derivation_limit = derivation_count WHERE id = ?").run(instance.missionId);

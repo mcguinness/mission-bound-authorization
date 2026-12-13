@@ -13248,7 +13248,7 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > a Mission at its derivation limit refuses a new async-delegation exchange with invalid_grant, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)",
+     "name": "async-delegation terminal paths (@spec async-delegation) > a Mission at its derivation limit refuses a new async-delegation exchange with invalid_request, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -13277,7 +13277,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > a Mission at its derivation limit refuses a new async-delegation exchange with invalid_grant, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)",
+     "name": "async-delegation terminal paths (@spec async-delegation) > a Mission at its derivation limit refuses a new async-delegation exchange with invalid_request, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14159,25 +14159,25 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "mission_error on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a new exchange on a suspended Mission is refused invalid_request with mission_error suspended, opening no family and counting no derivation; a proof under another key gets none",
+     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a new exchange on a suspended Mission is refused invalid_request with mission_refusal suspended, opening no family and counting no derivation; a proof under another key gets none",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "mission_error on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a new exchange on a revoked Mission is refused invalid_request with mission_error revoked, opening no family and counting no derivation; a proof under another key gets none",
+     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a new exchange on a revoked Mission is refused invalid_request with mission_error revoked, opening no family and counting no derivation; a proof under another key gets none",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "mission_error on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a refusal at the family's counted derivation rolls the family back and carries mission_error in the response and in its replay: revoked for a lifecycle refusal, derivations_exhausted for the cap",
+     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a refusal at the family's counted derivation rolls the family back and carries the Mission member in the response and in its replay: mission_error revoked for a lifecycle refusal, mission_refusal derivations_exhausted for the cap",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "mission_error on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a retry of a completed family is refused invalid_request with mission_error once its Mission is suspended, then revoked, counting nothing",
+     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a retry of a completed family is refused invalid_request with mission_refusal once its Mission is suspended and mission_error once revoked, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14984,7 +14984,7 @@
     },
     {
      "file": "src/services/authorization-server/test/continuation-grant.test.ts",
-     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b3) an exhausted derivation cap -> invalid_grant with mission_error (a limit, ICA -02 5.5.6)",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b3) an exhausted derivation cap -> invalid_grant with mission_refusal derivations_exhausted (a limit, ICA -02 5.5.6)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63148,7 +63148,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > an instance %s is refused invalid_request with its mission_error, and no handoff grant is issued (D369)",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handoff grant is issued (D369)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63183,7 +63183,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > an instance %s is refused invalid_request with its mission_error, and no handoff grant is issued (D369)",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handoff grant is issued (D369)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63747,7 +63747,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the exchange is one counted derivation (@spec derivation-limits#refresh-and-exchange, mission-template#handoff-request, #1648) > at the instance's limit the exchange is refused invalid_grant with mission_error derivations_exhausted, issuing no grant and counting nothing; below it the same request succeeds",
+     "name": "Dispatch Handoff: the exchange is one counted derivation (@spec derivation-limits#refresh-and-exchange, mission-template#handoff-request, #1648) > at the instance's limit the exchange is refused invalid_request with mission_refusal derivations_exhausted, issuing no grant and counting nothing; below it the same request succeeds",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64021,7 +64021,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > inactive Mission: an instance %s is refused invalid_request with its mission_error, and no handle is issued or counted (D369)",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > inactive Mission: an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handle is issued or counted (D369)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -70524,7 +70524,7 @@
     },
     {
      "file": "src/services/authorization-server/test/continuation-grant.test.ts",
-     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b3) an exhausted derivation cap -> invalid_grant with mission_error (a limit, ICA -02 5.5.6)",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b3) an exhausted derivation cap -> invalid_grant with mission_refusal derivations_exhausted (a limit, ICA -02 5.5.6)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -70613,7 +70613,7 @@
     },
     {
      "file": "src/services/authorization-server/test/continuation-grant.test.ts",
-     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b3) an exhausted derivation cap -> invalid_grant with mission_error (a limit, ICA -02 5.5.6)",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b3) an exhausted derivation cap -> invalid_grant with mission_refusal derivations_exhausted (a limit, ICA -02 5.5.6)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
