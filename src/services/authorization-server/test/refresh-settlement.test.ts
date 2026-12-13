@@ -7,7 +7,10 @@
  * returned. A replaced refresh token presented again is reuse, refused
  * `invalid_grant` with neither Mission member. The authorization code
  * exchange that first issues tokens confirms the Intent and the Subject; a
- * refresh carries neither confirmation.
+ * refresh carries neither confirmation. A presentation of the current token
+ * while another request rotates it is refused as transient, and a stored
+ * lifecycle the AS cannot read is refused without a reason it never
+ * recorded.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -65,7 +68,7 @@ async function dpopProof(keys: Keys, extra: Json = {}): Promise<string> {
     .sign(keys.privateKey);
 }
 
-async function token(params: Record<string, string>, keys: Keys): Promise<{ status: number; body: Json }> {
+async function token(params: Record<string, string>, keys: Keys): Promise<{ status: number; body: Json; headers: Headers }> {
   const send = async (extra: Json = {}) =>
     fetch(`${ISSUER}/token`, {
       method: "POST",
@@ -79,7 +82,7 @@ async function token(params: Record<string, string>, keys: Keys): Promise<{ stat
   let res = await send();
   const nonce = res.headers.get("dpop-nonce");
   if (res.status === 400 && nonce) res = await send({ nonce });
-  return { status: res.status, body: (await res.json()) as Json };
+  return { status: res.status, body: (await res.json()) as Json, headers: res.headers };
 }
 
 /** PAR, approval and the code exchange: an active Mission's code exchange response and its tokens. */
@@ -278,5 +281,69 @@ describe("the code exchange confirms the Intent and the Subject, and a refresh d
     expect(rotated.body.refresh_token).toBeDefined();
     expect(rotated.body).not.toHaveProperty("mission_intent_hash");
     expect(rotated.body).not.toHaveProperty("mission_subject");
+  });
+});
+
+describe("a concurrent presentation of the current refresh token is transient (@spec mission-base#gating, #2095)", () => {
+  it("while one refresh rotates the token, a second presentation of it is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the rotation completes and its successor refreshes", async () => {
+    const m = await issue();
+    pastSeventyPercent();
+    const before = derivations(m.missionId) as number;
+    // Hold the winning refresh after it reserved the presented token, at its access token's save.
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let entered!: () => void;
+    const saving = new Promise<void>((r) => {
+      entered = r;
+    });
+    const proto = as.provider.AccessToken.prototype as unknown as { save(...args: unknown[]): Promise<unknown> };
+    const save = proto.save;
+    vi.spyOn(proto, "save").mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
+      entered();
+      await held;
+      return save.apply(this, args);
+    });
+    const winner = refresh(m.refreshToken, m.keys);
+    await saving;
+
+    const loser = await refresh(m.refreshToken, m.keys);
+    release();
+    expect(loser.status, JSON.stringify(loser.body)).toBe(503);
+    expect(loser.body.error).toBe("temporarily_unavailable");
+    expect(loser.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+    expect(loser.body.mission_error).toBeUndefined();
+    expect(loser.body.mission_refusal).toBeUndefined();
+    expect(loser.body.access_token).toBeUndefined();
+
+    const won = await winner;
+    expect(won.status, JSON.stringify(won.body)).toBe(200);
+    const successor = won.body.refresh_token as string;
+    expect(successor).not.toBe(m.refreshToken);
+    // The refused presentation counted nothing and left the Mission as it was.
+    expect(derivations(m.missionId)).toBe(before + 1);
+    expect(as.kernel.get(m.missionId)?.state).toBe("active");
+    const next = await refresh(successor, m.keys);
+    expect(next.status, JSON.stringify(next.body)).toBe(200);
+  });
+});
+
+describe("a stored lifecycle the AS cannot read is refused without an invented reason (@spec mission-base#gating, mission-base#lifecycle, #2095)", () => {
+  it("a refresh under a Mission whose stored termination is malformed, or whose stored state this AS never writes, is refused invalid_grant with neither mission_error nor mission_refusal", async () => {
+    const malformed = await issue();
+    const unrecognized = await issue();
+    const raw = (id: string, sets: string, ...args: unknown[]) =>
+      as.kernel.db.prepare(`UPDATE missions SET ${sets} WHERE id = ?`).run(...args, id);
+    raw(malformed.missionId, "state = 'terminated', termination_json = ?", "{not json");
+    raw(unrecognized.missionId, "state = 'quantum_supervened'");
+    for (const m of [malformed, unrecognized]) {
+      const refused = await refresh(m.refreshToken, m.keys);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("invalid_grant");
+      expect(refused.body).not.toHaveProperty("mission_error");
+      expect(refused.body).not.toHaveProperty("mission_refusal");
+      expect(refused.body.access_token).toBeUndefined();
+    }
   });
 });

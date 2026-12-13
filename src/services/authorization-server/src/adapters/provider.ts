@@ -249,7 +249,12 @@ export function lifecycleMissionError(
   observed: { state: string; termination?: { reason: string } } | undefined,
 ): MissionErrorValue | undefined {
   if (observed?.state === "suspended") return "suspended";
-  return observed?.state === "terminated" ? observed.termination?.reason : undefined;
+  if (observed?.state !== "terminated") return undefined;
+  // @spec mission-base#gating (#2095): `mission_error` is the reason the
+  // record holds. The kernel's sentinel for an unreadable stored lifecycle is
+  // none, so that refusal carries neither Mission member.
+  const reason = observed.termination?.reason;
+  return reason === UNKNOWN_TERMINATION_REASON ? undefined : reason;
 }
 
 /** Apply only after validation of the grant and the presenting party. */
@@ -599,6 +604,7 @@ import {
   type StatusObservation,
 } from "../kernel/kernel.js";
 import { resolvedAnchors } from "../kernel/anchors.js";
+import { UNKNOWN_TERMINATION_REASON } from "../kernel/termination.js";
 import {
   STATUS_LIST_ID,
   STATUS_LIST_MEDIA_TYPE,

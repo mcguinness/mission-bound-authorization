@@ -289,6 +289,20 @@ describe("a device code survives a non-ending refusal (@spec device-authorizatio
     expect(refused.body.access_token).toBeUndefined();
   });
 
+  it("a Mission whose stored termination is unreadable is refused invalid_grant with neither Mission member, and the code is spent", async () => {
+    const s = await approvedSession();
+    as.kernel.db
+      .prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?")
+      .run("{not json", missionOf(s));
+    const refused = await poll(s.deviceCode, await newKeys());
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_grant");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
+    expect(refused.body.access_token).toBeUndefined();
+    expect((await storedCode(s.deviceCode)).consumed).toBeTruthy();
+  });
+
   it("an expired device code takes precedence over a continuing refusal: the poll receives expired_token", async () => {
     const s = await approvedSession();
     as.kernel.transition(missionOf(s), "suspend");

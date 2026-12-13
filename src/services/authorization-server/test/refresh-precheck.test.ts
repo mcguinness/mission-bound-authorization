@@ -411,8 +411,11 @@ describe("mission_error for Mission Status states (@spec status#mission-lifecycl
     // recorded one, so a revoked Mission past its expires_at still says revoked.
     expect(gateErrorToMissionError("mission_not_active", terminated("expired"))).toBe("expired");
     expect(gateErrorToMissionError("mission_expired", terminated("expired"))).toBe("expired");
-    // A future reason still ends work. A missing reason cannot be fabricated.
-    expect(gateErrorToMissionError("mission_not_active", terminated("unknown"))).toBe("unknown");
+    // A recorded reason this issuer does not recognize still ends work and
+    // is sent as recorded. A missing reason cannot be fabricated: the
+    // kernel's sentinel for an unreadable stored lifecycle is no reason, so
+    // no mission_error carries it (#2095).
+    expect(gateErrorToMissionError("mission_not_active", terminated("unknown"))).toBeUndefined();
     expect(gateErrorToMissionError("mission_not_active", terminated("quantum_supervened"))).toBe("quantum_supervened");
     expect(gateErrorToMissionError("mission_not_active", { state: "terminated" })).toBeUndefined();
     expect(gateErrorToMissionError("derivation_cap_exhausted", { state: "active" })).toBe("derivations_exhausted");

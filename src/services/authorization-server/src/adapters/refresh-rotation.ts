@@ -1,6 +1,21 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { type Adapter, type AdapterPayload, errors } from "oidc-provider";
 
+/**
+ * @spec mission-base#gating (#2095): a presentation of the current refresh
+ * token while another request rotates it. The token is not judged, so the
+ * refusal is transient: 503 `temporarily_unavailable` (the provider stamps
+ * `Retry-After`), never `invalid_grant`, which a client reads as a dead
+ * lineage. Only a replaced token is reuse.
+ */
+function rotationInProgress(): errors.OIDCProviderError {
+  const err = new errors.TemporarilyUnavailable("refresh already in progress");
+  err.status = 503;
+  err.statusCode = 503;
+  err.expose = true;
+  return err;
+}
+
 type Rotation = {
   enabled?: boolean;
   presented?: string;
@@ -40,7 +55,8 @@ export class RefreshRotations {
       consume: async (id) => {
         const rotation = this.request.getStore();
         if (!rotation?.enabled) return inner.consume(id);
-        if (rotation.presented || this.reserved.has(id)) throw new errors.InvalidGrant("refresh already in progress");
+        if (rotation.presented) throw new errors.InvalidGrant("refresh already in progress");
+        if (this.reserved.has(id)) throw rotationInProgress();
         this.reserved.add(id);
         rotation.presented = id;
         const current = await inner.find(id);
