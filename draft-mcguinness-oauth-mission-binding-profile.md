@@ -248,9 +248,9 @@ when a returned value differs from the value it expects.
 A direct approval uses the ceremony for that instance. A standing
 activation applies the activation requirements of
 {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}. Under this profile the disclosed class
-includes the Intent, so the activation check that the instance fits
-the class also covers its exact Intent. The instance carries its own
-approval event and commitments.
+also bounds each instance's Intent, so the activation check that the
+instance fits the class covers its exact Intent. The instance carries
+its own approval event and commitments.
 
 An authorization server that offers a creation path that does not
 apply this profile's choices, such as a template, device, or deferred

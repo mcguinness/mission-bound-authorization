@@ -116837,7 +116837,7 @@
    "id": "intent.ceiling.candidate-omitted",
    "spec": "draft-mcguinness-oauth-mission-intent.md",
    "anchor": "ceiling",
-   "text": "It omits a candidate entry that fails this way, and treats a request whose candidates all fail as one whose mapping yields none.",
+   "text": "It omits a candidate entry that fails this way, and treats a request whose candidates all fail as one whose mapping yields no candidates.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -116847,7 +116847,7 @@
    "surface": "derivation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A derived candidate outside target_resources is never presented or approved; when every candidate fails, the request is refused as one whose mapping yields none."
+    "normative": "A derived candidate outside target_resources is never presented or approved; when every candidate fails, the request is refused as one whose mapping yields no candidates."
    },
    "level": "endpoint",
    "coverage": "todo",
@@ -118752,16 +118752,9 @@
     "normative": "A repeated delivery of one approval decision receives the first outcome, and no second Mission or code exists."
    },
    "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "profile isolates W1 and W2 with local validation",
-     "level": "endpoint",
-     "surface": "approval-ceremony"
-    }
-   ],
-   "notes": "Independent test fixture, not the reference AS (#2095): the profile run submits one approval decision twice and gets the same response; a replay after the code is redeemed, and a second Mission count, are not exercised."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Requires an independent witness for this layer. The independent fixture repeats one decision and gets the first outcome, but it recognizes the repeat by request_uri, which this document forbids, so it does not witness recognition by approval_event_id."
   },
   {
    "id": "commitments.approval-event.allocate-self",
@@ -119180,7 +119173,7 @@
    "id": "binding-profile.choices.activation-intent",
    "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
    "anchor": "choices",
-   "text": "Under this profile the disclosed class includes the Intent, so the activation check that the instance fits the class also covers its exact Intent.",
+   "text": "Under this profile the disclosed class also bounds each instance's Intent, so the activation check that the instance fits the class covers its exact Intent.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -119454,7 +119447,7 @@
    "id": "derivation.mapping.no-match-refused",
    "spec": "draft-mcguinness-oauth-mission-derivation.md",
    "anchor": "mapping",
-   "text": "It refuses, with `access_denied` ({{Section 4.1.2.1 of RFC6749}}), a request whose inputs match no mapping, or whose candidates policy narrows to nothing.",
+   "text": "It refuses, with `access_denied` ({{Section 4.1.2.1 of RFC6749}}), a request whose mapping yields no candidates: one whose inputs match no mapping, or whose candidates its policy, or a bound another specification sets, removes entirely.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -119464,7 +119457,7 @@
    "surface": "derivation",
    "assertion": "refusal",
    "observation": {
-    "normative": "A request without authorization_details whose inputs match no mapping, or whose candidates policy removes, is refused with access_denied."
+    "normative": "A request without authorization_details whose inputs match no mapping, or whose candidates policy or another specification's bound removes entirely, is refused with access_denied."
    },
    "level": "endpoint",
    "coverage": "todo",

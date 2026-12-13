@@ -302,7 +302,7 @@ The Intent bounds the authority a Mission can approve:
   with a requested entry that names any other resource, or that names
   no resource and so cannot be bounded, with `invalid_request`. It
   omits a candidate entry that fails this way, and treats a request
-  whose candidates all fail as one whose mapping yields none.
+  whose candidates all fail as one whose mapping yields no candidates.
 - **Lifetime.** The Mission's expiry MUST NOT be later than the
   Intent's `expires_at`, in addition to any bound its base sets. An
   approval decision made at or after `expires_at` creates no Mission, and the
