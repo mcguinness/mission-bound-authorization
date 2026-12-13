@@ -26,7 +26,7 @@
  */
 
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { ApprovalSessionStore } from "../src/index.js";
+import { ApprovalSessionStore, GateError } from "../src/index.js";
 const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 
@@ -1399,5 +1399,91 @@ describe("the child-creation response confirms the child's Intent and Subject, a
     expect(recovered.mission_id).toBe(created.mission_id);
     expect(recovered.mission_intent_hash).toBe(created.mission_intent_hash);
     expect(recovered.mission_subject).toEqual(created.mission_subject);
+  });
+});
+
+describe("the child's JWT-bearer redemption answers a dependency refusal by its kind and keeps the child-bound grant (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)", () => {
+  /** A Child Mission under a fresh parent, and its child-bound assertion. */
+  async function freshChild(): Promise<{ missionId: string; assertion: string }> {
+    const p = await issueParentMission();
+    const res = await createChildViaExchange({
+      subjectToken: p.accessToken,
+      parent: p.missionId,
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    });
+    const body = (await res.json()) as { mission_id?: string; access_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    return { missionId: body.mission_id as string, assertion: body.access_token as string };
+  }
+  const lifecycleOf = (missionId: string) => {
+    const r = as.kernel.get(missionId);
+    return { state: r?.state, version: r?.version, count: r?.derivation_count };
+  };
+  const redeemChild = async (assertion: string) => {
+    const res = await childTokenRequest({ grant_type: CHILD_GRANT_TYPE, assertion });
+    return { status: res.status, retryAfter: res.headers.get("retry-after"), body: (await res.json()) as Record<string, unknown> };
+  };
+  const dependencyFailure = (failure: string) =>
+    vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+      throw new GateError("authority_dependency", `mission ${id}: its declared authority dependency is not established`, failure);
+    });
+
+  it("a known withdrawal is refused invalid_grant with neither Mission member and the Child Mission unchanged; the same assertion redeems once the dependency holds again", async () => {
+    const child = await freshChild();
+    const lifecycle = lifecycleOf(child.missionId);
+    const gate = dependencyFailure("withdrawn");
+    try {
+      const refused = await redeemChild(child.assertion);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("invalid_grant");
+      expect(refused.body).not.toHaveProperty("mission_error");
+      expect(refused.body).not.toHaveProperty("mission_refusal");
+      expect(refused.body).not.toHaveProperty("access_token");
+    } finally {
+      gate.mockRestore();
+    }
+    expect(lifecycleOf(child.missionId)).toEqual(lifecycle);
+    const redeemed = await redeemChild(child.assertion);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(as.kernel.get(child.missionId)?.derivation_count).toBe(1);
+  });
+
+  it("a dependency the gate cannot establish is refused 503 temporarily_unavailable with Retry-After and neither Mission member, the Child Mission unchanged; the same assertion then redeems", async () => {
+    const child = await freshChild();
+    const lifecycle = lifecycleOf(child.missionId);
+    const gate = dependencyFailure("stale");
+    try {
+      const refused = await redeemChild(child.assertion);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+      expect(refused.body.error).toBe("temporarily_unavailable");
+      expect(refused.retryAfter).toMatch(/^[1-9][0-9]*$/);
+      expect(refused.body).not.toHaveProperty("mission_error");
+      expect(refused.body).not.toHaveProperty("mission_refusal");
+      expect(refused.body).not.toHaveProperty("access_token");
+    } finally {
+      gate.mockRestore();
+    }
+    expect(lifecycleOf(child.missionId)).toEqual(lifecycle);
+    const redeemed = await redeemChild(child.assertion);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  });
+
+  it("a Child Mission whose stored termination is unreadable is refused 503 temporarily_unavailable with neither Mission member; once the lifecycle reads again the same assertion redeems", async () => {
+    const child = await freshChild();
+    as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", child.missionId);
+    let refused: Awaited<ReturnType<typeof redeemChild>>;
+    try {
+      refused = await redeemChild(child.assertion);
+    } finally {
+      as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(child.missionId);
+    }
+    expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+    expect(refused.body.error).toBe("temporarily_unavailable");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
+    expect(refused.body).not.toHaveProperty("access_token");
+    expect(as.kernel.get(child.missionId)?.derivation_count).toBe(0);
+    const redeemed = await redeemChild(child.assertion);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   });
 });

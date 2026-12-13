@@ -7,13 +7,14 @@
  * delegation to the Mission's client, governing user-delegated Missions) and
  * an identity-state resolver over a controlled source and clock. A disabled
  * Subject's approval is refused `access_denied`; a derivation under a
- * Mission whose dependency is not established is refused with no
- * `mission_error`: a code redemption 503 `temporarily_unavailable`, the code
- * kept for a retry once the dependency is established again (#2095), and a
- * refresh before its refresh token is consumed, or a token exchange,
- * `invalid_grant`. An approver's departure leaves the
- * Subject's Missions alone, a stale observation fails closed, and an outage
- * with a still-valid cached observation keeps issuing.
+ * Mission whose dependency is known to have failed (a withdrawn delegation, a
+ * disabled Subject) is refused `invalid_grant` with neither Mission member
+ * and the Mission unchanged: a code redemption keeps the code for a retry
+ * once the dependency is established again (#2095, D1378), and a refresh is
+ * refused before its refresh token is consumed, as is a token exchange. An
+ * approver's departure leaves the Subject's Missions alone, a stale
+ * observation fails closed, and an outage with a still-valid cached
+ * observation keeps issuing.
  */
 
 import type { Server } from "node:http";
@@ -231,21 +232,25 @@ describe("the issuance gates consult the declared authority dependency beside th
     expect(approveAtKernel("bob").state).toBe("active");
   });
 
-  it("refuses a code redemption 503 temporarily_unavailable, keeping the code, once the Subject withdraws the delegation from the client", async () => {
+  it("refuses a code redemption invalid_grant with neither Mission member once the Subject withdraws the delegation from the client, keeping the code unconsumed and the Mission unchanged; restored, the same code redeems", async () => {
     nowMs = Date.now();
     await observe(SHIPPED);
     const { missionId, code } = await approvedCode("Read the quarterly reports (withdrawn before redemption)");
     await observe([{ sub: "alice", withdrawn_delegations: ["ap-agent"] }, { sub: "bob" }, { sub: "dana" }]);
-    // @spec mission-base#gating (#2095): an unestablished dependency is
-    // transient at the first code redemption, which keeps the code.
+    // @spec runtime#input-authority-dependency, mission-base#gating (#2095,
+    // D1378 ruling 5): a known withdrawal refuses invalid_grant, and the
+    // first code redemption keeps the code.
     const before = as.kernel.get(missionId);
+    const stored = (await as.provider.AuthorizationCode.find(code)) as { consumed?: unknown; exp?: unknown } | undefined;
     const withdrawn = await redeem(code, await newKeys());
-    expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(503);
-    expect(withdrawn.body.error).toBe("temporarily_unavailable");
+    expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(400);
+    expect(withdrawn.body.error).toBe("invalid_grant");
     expect(withdrawn.body).not.toHaveProperty("mission_error");
     expect(withdrawn.body).not.toHaveProperty("mission_refusal");
     expect(withdrawn.body).not.toHaveProperty("access_token");
     expect(evidence.entries().at(-1)).toMatchObject({ enforcer: "as", failure: "withdrawn", mission: { id: missionId }, action: "derivation" });
+    const kept = (await as.provider.AuthorizationCode.find(code)) as { consumed?: unknown; exp?: unknown } | undefined;
+    expect({ consumed: kept?.consumed, exp: kept?.exp }).toEqual({ consumed: undefined, exp: stored?.exp });
     const after = as.kernel.get(missionId);
     expect([after?.state, after?.version, after?.derivation_count]).toEqual([before?.state, before?.version, before?.derivation_count]);
     await observe(SHIPPED);
