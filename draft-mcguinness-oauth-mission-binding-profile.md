@@ -192,15 +192,13 @@ Where a composed document leaves a choice, this profile fixes it:
 - **Configured mapping under the Intent.** Where the authorization
   server implements OAuth 2.0 Mission Derivation and advertises
   `mission_derivation_supported`, an Intent-bound Mission request can
-  omit `authorization_details`. The trusted mapping is keyed only on
-  structured inputs, such as the Intent's `target_resources`, never on
-  its `goal`, `task_bounds`, or `purpose`; the Intent's resource
-  ceiling bounds the candidates, an entry outside it is omitted, its
-  lifetime ceiling bounds the Mission's expiry, and the authorization
-  server presents the remaining entries for approval. If none
-  remain, it refuses with `access_denied`. An explicit proposal
-  remains the ceiling. An entry in it outside the Intent's
-  resource ceiling causes `invalid_request`.
+  omit `authorization_details`. Derivation governs the mapping's
+  inputs, presentation, and refusals
+  ({{I-D.draft-mcguinness-oauth-mission-derivation}}, Section
+  "Derivation Without a Proposal"), and the Intent's ceiling bounds
+  both the derived candidates and an explicit proposal
+  ({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+  Ceiling").
 - **A Mission-governed client cannot drop the Mission.** An
   authorization server that registers a client as Mission-governed
   MUST refuse, with `invalid_request`, an authorization request from it

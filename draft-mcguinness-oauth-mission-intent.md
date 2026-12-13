@@ -194,11 +194,10 @@ The authorization server MUST refuse, with `invalid_request`, a
 `mission_intent` on a front-channel authorization request that does not
 use a pushed `request_uri`, and ignores one on the request that redeems
 a `request_uri`. It MUST refuse, with `invalid_request`, a request that
-carries `mission_intent` but is not a Mission request of its base, or
-that carries no `authorization_details` where the authorization server
-implements no derivation specification ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
-"Derived Authority"); a derivation specification states the refusal
-when its mapping yields no candidates.
+carries `mission_intent` but is not a Mission request of its base. Its
+base governs a Mission request without `authorization_details`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Requesting a
+Mission").
 
 ## Other Creation Paths {#other-paths}
 
