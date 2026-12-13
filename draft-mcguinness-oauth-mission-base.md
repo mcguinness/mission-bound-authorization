@@ -542,7 +542,11 @@ token.
 
 ## Token Exchange {#exchange}
 
-This operation preserves the Mission. A request for a new approval
+This section governs a Token Exchange request whose subject token
+carries a `mission` claim, or is Mission-bound by the authorization
+server's own record. Such an exchange preserves the Mission. Any
+other exchange is outside this section; {{governed}} still applies
+to it. A request for a new approval
 carried in the same grant type is a separate creation path. Its
 specification defines how a request selects it, proof of the source,
 idempotency and authority for the new decision. The authorization
@@ -1122,8 +1126,8 @@ response from the client:
   reports it ({{gating}});
 - the operation is outside the carried authority:
   `insufficient_scope` ({{RFC6750}}); the client obtains a token for
-  the operation by refresh or exchange where the Approved Authority
-  covers it, and otherwise needs a new Mission; and
+  the operation by refresh where the Approved Authority covers it,
+  and otherwise needs a new Mission; and
 - only the credential failed: `invalid_token`; the client can obtain
   a new token while the Mission is active.
 
