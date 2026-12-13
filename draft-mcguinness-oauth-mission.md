@@ -287,13 +287,15 @@ following layers for every Mission under this document:
   {{I-D.draft-mcguinness-oauth-mission-anchors}} define commitments
   to the approval and authority.
 
-An implementation of this document MUST apply that profile. It
-also applies {{I-D.draft-mcguinness-oauth-mission-derivation}} for
-proposal recording and, when supported, configured derivation. The
-rules below specialize those documents for this binding. A client
-or issuer implementing the base alone incurs none of these additional
-requirements. A resource server can enforce a supported type without
-processing the request that led to approval.
+An implementation of this document MUST apply the Binding Profile
+{{I-D.draft-mcguinness-oauth-mission-binding-profile}}. It also
+applies {{I-D.draft-mcguinness-oauth-mission-derivation}} for proposal
+recording and, when supported, configured derivation. The rules below
+specialize those documents for this binding. Where a rule in this
+document restates a rule of a document named above, that document
+governs. A client or issuer implementing the base alone incurs none of
+these additional requirements. A resource server can enforce a
+supported type without processing the request that led to approval.
 
 
 This binding uses a **Mission**: a durable authorization object
