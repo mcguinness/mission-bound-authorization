@@ -1396,18 +1396,25 @@ encodes it for PAR (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="
 </dd>
         <dd class="break"></dd>
 <dt id="section-5-2.3">
-<code>authorization_details</code>:</dt>
+<code>mission_expires_in</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-5-2.4">
-          <p id="section-5-2.4.1"><span class="bcp14">OPTIONAL</span>. An authority proposal
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Authority
-Proposal"), which <span><a href="https://rfc-editor.org/rfc/rfc9396#section-3" class="relref">Section 3</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> permits in this request.<a href="#section-5-2.4.1" class="pilcrow">¶</a></p>
+          <p id="section-5-2.4.1"><span class="bcp14">REQUIRED</span>. The requested positive lifetime in seconds, as in the
+OAuth binding. The AS binds it to the device session.<a href="#section-5-2.4.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-5-2.5">
-<code>scope</code>:</dt>
+<code>authorization_details</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-5-2.6">
-          <p id="section-5-2.6.1"><span class="bcp14">OPTIONAL</span>. A requested subset of the authority the Mission Intent
-yields, as on a pushed submission.<a href="#section-5-2.6.1" class="pilcrow">¶</a></p>
+          <p id="section-5-2.6.1"><span class="bcp14">OPTIONAL</span>. An authority proposal
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Authority
+Proposal"), which <span><a href="https://rfc-editor.org/rfc/rfc9396#section-3" class="relref">Section 3</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> permits in this request.<a href="#section-5-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-2.7">
+<code>scope</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-2.8">
+          <p id="section-5-2.8.1"><span class="bcp14">OPTIONAL</span>. A requested subset of the authority the Mission Intent
+yields, as on a pushed submission.<a href="#section-5-2.8.1" class="pilcrow">¶</a></p>
 </dd>
       <dd class="break"></dd>
 </dl>
@@ -1452,7 +1459,9 @@ to the requesting client: its <code>client_id</code> and, for a client that
 authenticated, that authentication. No later request supplies or
 changes a bound value: the AS <span class="bcp14">MUST</span> ignore <code>mission_intent</code>,
 <code>authorization_details</code>, and <code>scope</code> presented at the verification
-URI, and <code>mission_intent</code> presented on a device access token request.<a href="#section-6-2" class="pilcrow">¶</a></p>
+URI, and <code>mission_intent</code> presented on a device access token request.
+The AS <span class="bcp14">MUST</span> ignore <code>mission_expires_in</code> at both of those endpoints.
+Only the lifetime bound to the original session applies.<a href="#section-6-2" class="pilcrow">¶</a></p>
 <p id="section-6-3">A <code>user_code</code> and a <code>device_code</code> identify one session together. The
 AS <span class="bcp14">MUST</span> apply an approval decision only to the session whose
 <code>user_code</code> the Approver entered or confirmed, and <span class="bcp14">MUST NOT</span> resolve
@@ -1611,7 +1620,9 @@ carrying the Mission-bound access token, the granted
 <code>authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-7" class="relref">Section 7</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>), <code>mission_id</code>, and
 <code>mission_expires_at</code>. It is the Mission-creating success response of
 the OAuth binding, and the AS <span class="bcp14">MUST</span> include <code>mission_id</code> in it beside
-the <code>mission_expires_at</code> that binding requires.<a href="#section-8.2-2" class="pilcrow">¶</a></p>
+the <code>mission_expires_at</code> that binding requires. It also carries the
+refresh token, <code>mission_intent_hash</code> and <code>mission_subject</code>. The client
+checks both confirmations before using the tokens.<a href="#section-8.2-2" class="pilcrow">¶</a></p>
 <p id="section-8.2-3">A <code>device_code</code> yields at most one successful token response. The AS
 <span class="bcp14">MUST</span> refuse every later device access token request presenting that
 <code>device_code</code>, concurrent requests included, with the <code>invalid_grant</code>
@@ -1870,6 +1881,7 @@ Host: as.example.com
 Content-Type: application/x-www-form-urlencoded
 
 client_id=cli-agent
+&amp;mission_expires_in=86400
 &amp;mission_intent={"intent":{
   "goal":"Reconcile Q3 invoices.",
   "target_resources":["https://erp.example.com"],
@@ -1920,6 +1932,12 @@ Cache-Control: no-store
     { "type": "mission_resource_access",
       "resource": "https://erp.example.com",
       "actions": ["invoices.read"] } ],
+  "mission_intent_hash":
+    "sha-256:3UXlq3I_St4bMUTUMpzOljaEUs7NtCi6Km9VGitbUSk",
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "alice"
+  },
   "mission_id": "msn_4Tq8Lw2Rx7Vn3Kp9Yd6Sb1Ze5Mc0Jh-",
   "mission_expires_at": "2026-12-31T23:59:59Z"
 }
@@ -1937,7 +1955,11 @@ Cache-Control: no-store
 <p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-B-2.1">
-          <p id="appendix-B-2.1.1">Changes requirements (#2094). Preserve approved codes on a continuing refusal.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.1.1">Changes requirements (#2094). Bind the lifetime to the session
+and confirm the Intent and Subject on first delivery.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.2">
+          <p id="appendix-B-2.2.1">Changes requirements (#2094). Preserve approved codes on a continuing refusal.<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-B-3">-00<a href="#appendix-B-3" class="pilcrow">¶</a></p>

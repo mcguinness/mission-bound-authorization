@@ -1656,8 +1656,18 @@ submitted (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref
 constraints determine the permitted operations within that service.<a href="#section-6-1" class="pilcrow">¶</a></p>
 <p id="section-6-2">Agent <code>s6BhdRkqt3</code>, acting for <code>alice</code>, proposes a Mission to reconcile
 Q3 invoices with read access to the ERP. It submits the Mission Intent
-through PAR and opts in to deferral on the token request:<a href="#section-6-2" class="pilcrow">¶</a></p>
-<div class="lang-http sourcecode" id="section-6-3">
+through PAR with <code>mission_expires_in=86400</code> and this <code>mission_intent</code>
+(shown before form encoding):<a href="#section-6-2" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="section-6-3">
+<pre>
+{"intent":{
+  "goal":"Reconcile Q3 invoices.",
+  "target_resources":["https://erp.example.com"],
+  "expires_at":"2026-12-31T23:59:59Z"}}
+</pre><a href="#section-6-3" class="pilcrow">¶</a>
+</div>
+<p id="section-6-4">The agent opts in to deferral on the token request:<a href="#section-6-4" class="pilcrow">¶</a></p>
+<div class="lang-http sourcecode" id="section-6-5">
 <pre>
 POST /token HTTP/1.1
 Host: as.example.com
@@ -1666,11 +1676,11 @@ Content-Type: application/x-www-form-urlencoded
 grant_type=authorization_code&amp;code=SplxlOBeZQQYbYS6WxSbIA&amp;
 client_id=s6BhdRkqt3&amp;
 completion_mode=deferred
-</pre><a href="#section-6-3" class="pilcrow">¶</a>
+</pre><a href="#section-6-5" class="pilcrow">¶</a>
 </div>
-<p id="section-6-4">The Mission Issuer routes the Proposed Mission to <code>alice</code> for review and
-defers:<a href="#section-6-4" class="pilcrow">¶</a></p>
-<div class="lang-http sourcecode" id="section-6-5">
+<p id="section-6-6">The Mission Issuer routes the Proposed Mission to <code>alice</code> for review and
+defers:<a href="#section-6-6" class="pilcrow">¶</a></p>
+<div class="lang-http sourcecode" id="section-6-7">
 <pre>
 HTTP/1.1 400 Bad Request
 Content-Type: application/json
@@ -1679,13 +1689,13 @@ Cache-Control: no-store
 { "error": "authorization_pending",
   "deferral_code": "dfc_7M2R4kP9sT1x",
   "expires_in": 600, "interval": 5 }
-</pre><a href="#section-6-5" class="pilcrow">¶</a>
+</pre><a href="#section-6-7" class="pilcrow">¶</a>
 </div>
-<p id="section-6-6">The agent polls with the deferred grant type. On review <code>alice</code>
+<p id="section-6-8">The agent polls with the deferred grant type. On review <code>alice</code>
 approves the proposal. The Mission record is created <code>active</code>
 atomically with her decision, and the next poll resolves to a
-Mission-bound token:<a href="#section-6-6" class="pilcrow">¶</a></p>
-<div class="lang-http sourcecode" id="section-6-7">
+Mission-bound token:<a href="#section-6-8" class="pilcrow">¶</a></p>
+<div class="lang-http sourcecode" id="section-6-9">
 <pre>
 HTTP/1.1 200 OK
 Content-Type: application/json
@@ -1699,18 +1709,26 @@ Cache-Control: no-store
       "resource": "https://erp.example.com",
       "actions": ["invoices.read"],
       "constraints": { "period": "2026-Q3" } } ],
+  "refresh_token": "rt_7k9V2pL3...",
+  "mission_intent_hash":
+    "sha-256:3UXlq3I_St4bMUTUMpzOljaEUs7NtCi6Km9VGitbUSk",
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "alice"
+  },
   "mission_id": "msn_7Wq3nR8tV2xK5pL9yD4sB6zE1mC0fJ-",
   "mission_expires_at": "2026-12-31T23:59:59Z" }
-</pre><a href="#section-6-7" class="pilcrow">¶</a>
+</pre><a href="#section-6-9" class="pilcrow">¶</a>
 </div>
-<p id="section-6-8">The token carries the <code>mission</code> claim as the issuance profile defines
-it; the response also surfaces the optional <code>mission_id</code> parameter
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>) for correlation. Had <code>alice</code>
+<p id="section-6-10">The token carries the <code>mission</code> claim as the issuance profile defines
+it. The agent verifies <code>mission_intent_hash</code> and <code>mission_subject</code>
+before using the result and retains the required <code>mission_id</code> for
+correlation (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>). Had <code>alice</code>
 approved only a subset, the deferral would resolve to <code>access_denied</code>
 and the agent would submit a fresh, narrower Mission Intent, unless the
 deployment runs the experimental revision companion
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-approval-revision" class="cite xref">I-D.draft-mcguinness-oauth-mission-approval-revision</a>]</span>).<a href="#section-6-8" class="pilcrow">¶</a></p>
-<p id="section-6-9">A headless agent can drive the request itself. Agent
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-approval-revision" class="cite xref">I-D.draft-mcguinness-oauth-mission-approval-revision</a>]</span>).<a href="#section-6-10" class="pilcrow">¶</a></p>
+<p id="section-6-11">A headless agent can drive the request itself. Agent
 <code>ledger-reconciler</code>, with no user present, submits its Mission Intent
 through PAR and sends the authorization request, which the endpoint
 completes into the deferred state without user interaction
@@ -1725,7 +1743,7 @@ approves, and the Subject is established there as that workload
 principal. The resolving poll returns a Mission-bound token whose
 <code>sub</code> is <code>agt_ledger_reconciler</code> and whose <code>client_id</code> is
 <code>ledger-reconciler</code>; the record names <code>adm_4Hq9Tz</code> as
-<code>approval_basis.consent_principal</code>.<a href="#section-6-9" class="pilcrow">¶</a></p>
+<code>approval_basis.consent_principal</code>.<a href="#section-6-11" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="conformance">
@@ -1903,27 +1921,30 @@ the deferred grant type are registered by the deferred substrate
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">Changes requirements (#2094). Keep approved polling recoverable until final release.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.1.1">Show the lifetime and first delivery for a deferred approval (#2094).<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">A policy-decided deferral cites Approval Governance's Approval Basis
-Contract for what a standing consent supplies, which states the same
-rule the OAuth binding does. No requirement changed (#1915).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.2.1">Changes requirements (#2094). Keep approved polling recoverable until final release.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">The Approval Governance Record is recorded for a deferred approval
-where a profile that adopts Mission Approval Governance's recording
-triggers applies and a trigger holds, matching that document's rule
-that the triggers bind only under an adopting profile (#1436).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.3.1">A policy-decided deferral cites Approval Governance's Approval Basis
+Contract for what a standing consent supplies, which states the same
+rule the OAuth binding does. No requirement changed (#1915).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">Policy Completion: a pending approval can complete under Mission
+          <p id="appendix-A-2.4.1">The Approval Governance Record is recorded for a deferred approval
+where a profile that adopts Mission Approval Governance's recording
+triggers applies and a trigger holds, matching that document's rule
+that the triggers bind only under an adopting profile (#1436).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.5">
+          <p id="appendix-A-2.5.1">Policy Completion: a pending approval can complete under Mission
 Approval Governance's <code>governed_policy</code> basis, with the deferral's
 polling, cancellation, client binding, and token delivery unchanged
 and no client-selected approval basis. A policy evaluation that does
 not authorize activation leaves the request for a full <code>direct</code>
 human approval or <code>denied</code>, never a <code>governed_policy</code> activation
-(#1185).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+(#1185).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

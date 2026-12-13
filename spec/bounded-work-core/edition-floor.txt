@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: floor
-Generated: 2026-12-13T17:44:15Z
-Source repository commit: c1ccce15f6d2caba51232a58204151236fa99635
+Generated: 2026-12-13T17:54:36Z
+Source repository commit: 49583d81ed6118eb6585cd6a1f6ffed604355fe6
 Member count: 7
 
 Reading order:
@@ -9220,33 +9220,32 @@ Table of Contents
 
 4.1.  Intent Members
 
-     +==================+==========+=================================+
-     | Member           | Required | What the AS does with it        |
-     +==================+==========+=================================+
-     | goal             | yes      | Records it and renders it to    |
-     |                  |          | the Approver as inert text;     |
-     |                  |          | never interprets it             |
-     +------------------+----------+---------------------------------+
-     | goal_lang        | no       | Checks the language tag and     |
-     |                  |          | uses it when rendering          |
-     +------------------+----------+---------------------------------+
-     | target_resources | yes      | Bounds the resources a derived  |
-     |                  |          | entry can name; can key a       |
-     |                  |          | configured mapping              |
-     +------------------+----------+---------------------------------+
-     | task_bounds      | no       | Records it and renders it to    |
-     |                  |          | the Approver as inert text;     |
-     |                  |          | never interprets it             |
-     +------------------+----------+---------------------------------+
-     | purpose          | no       | Records it; can key a           |
-     |                  |          | configured mapping; in any      |
-     |                  |          | other decision can only lead to |
-     |                  |          | a refusal or stricter treatment |
-     +------------------+----------+---------------------------------+
-     | expires_at       | yes      | Caps the Mission's effective    |
-     |                  |          | expiry; refuses a malformed or  |
-     |                  |          | past value                      |
-     +------------------+----------+---------------------------------+
+      +==================+==========+===============================+
+      | Member           | Required | What the AS does with it      |
+      +==================+==========+===============================+
+      | goal             | yes      | Records it and renders it to  |
+      |                  |          | the Approver as inert text;   |
+      |                  |          | never interprets it           |
+      +------------------+----------+-------------------------------+
+      | goal_lang        | no       | Checks the language tag and   |
+      |                  |          | uses it when rendering        |
+      +------------------+----------+-------------------------------+
+      | target_resources | yes      | Bounds the resources a        |
+      |                  |          | derived entry can name; can   |
+      |                  |          | key a configured mapping      |
+      +------------------+----------+-------------------------------+
+      | task_bounds      | no       | Records it and renders it to  |
+      |                  |          | the Approver as inert text;   |
+      |                  |          | never interprets it           |
+      +------------------+----------+-------------------------------+
+      | purpose          | no       | Records it for disclosure and |
+      |                  |          | audit.  Can only lead to      |
+      |                  |          | refusal or stricter treatment |
+      +------------------+----------+-------------------------------+
+      | expires_at       | yes      | Caps the Mission's effective  |
+      |                  |          | expiry; refuses a malformed   |
+      |                  |          | or past value                 |
+      +------------------+----------+-------------------------------+
 
                 Table 1: Mission Intent members at a glance
 
@@ -9282,7 +9281,7 @@ Table of Contents
 
       *  It bounds which resources a derived Authority Set entry may
          name (Section 5) and serves as a configured-mapping lookup key
-         (Section 5.1); like purpose, the key alone grants no authority.
+         (Section 5.1).  The key alone grants no authority.
 
       *  It is not RFC 8707 resource carriage: a client separately
          requests the audience of a given token with the standard
@@ -9299,15 +9298,12 @@ Table of Contents
       task, recorded for disclosure and audit.  Its semantics are
       deployment- or registry-defined and opaque to this document.
 
-      *  purpose is an opaque lookup key: a configured mapping can key
-         on it to select candidate entries, which the Intent, policy,
-         and the approval event bound as in any Authority Set derivation
-         (Section 5); the key alone grants no authority.
+      *  A configured mapping MUST NOT use purpose as a key.
 
-      *  In any other decision, purpose MAY contribute only to a refusal
-         or to stricter treatment: its value, its absence, or a
-         substituted value MUST NOT supply, widen, relax, or refresh
-         authority, or replace a check that applies independently of it.
+      *  In every decision, purpose MAY contribute only to a refusal or
+         to stricter treatment: its value, its absence, or a substituted
+         value MUST NOT supply, widen, relax, or refresh authority, or
+         replace a check that applies independently of it.
 
       *  After approval, the purpose consulted is the approved
          Mission's, or a validated projection of it.
@@ -9788,10 +9784,13 @@ Table of Contents
       entry (Section 4.3.2).
 
    *  *Configured-mapping mode*: no authority proposal was submitted,
-      and a deployment-configured mapping, keyed on the Intent's purpose
-      or target_resources, or on the requested scope values for a scope-
-      only target (Section 7.7), yields the candidate entries, which are
-      then narrowed to policy.
+      and a deployment-configured mapping, keyed on the Intent's
+      target_resources or on the requested scope values for a scope-only
+      target (Section 7.7), yields the candidate entries.  The AS
+      silently drops mapped candidates outside the Intent ceiling before
+      narrowing the rest under policy.  If none remain, it refuses the
+      request with access_denied.  This filtering never applies to an
+      explicit proposal (Section 4.3.1).
 
       The mapping is a lookup, not synthesis, and no key grants
       authority by itself.  Because no authorization_details object was
@@ -14062,11 +14061,9 @@ Table of Contents
    This document assumes that an agent reading attacker-influenceable
    content can be prompt-injected.  Authority is fixed at the approval
    event, so injected text cannot expand an approved Mission.  The
-   purpose member supplies candidate authority only as a lookup key of
-   the pre-approval Authority Set derivation whose result the Approver
-   reads and consents to, and otherwise can only refuse or tighten; goal
-   and task_bounds bound it only through that disclosure (Section 4,
-   Section 5).
+   purpose member can only cause refusal or stricter treatment.  The
+   Approver sees goal and task_bounds as disclosure.  Neither can supply
+   authority (Section 4, Section 5).
 
    Within an approved Authority Set, an injected agent can still read
    what the Mission permits and write to a sink the Mission permits: a
@@ -15008,6 +15005,7 @@ A.1.  Stage 1: Mission Creation
    &redirect_uri=https%3A%2F%2Fagent.example.com%2Fcb
    &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
    &code_challenge_method=S256
+   &mission_expires_in=3600
    &mission_intent=%7B%22intent%22%3A%7B%22goal%22%3A%22Initiate...
    &authorization_details=%5B%7B%22type%22%3A%22payment_initiation%22...
 
@@ -15070,7 +15068,8 @@ A.2.  Stage 2: Mission-Bound Token Issuance
 
    The AS resolves the Mission from the grant (Section 6.4.1), checks
    that it is active (Section 7.1), and issues a Mission-bound access
-   token for the payments service and a refresh token.  The token
+   token for the payments service and a refresh token.  The client
+   checks the Intent hash and the local Subject at this AS.  The token
    response carries the granted authorization_details echo (Section 7.3)
    and the mission_id and mission_expires_at response parameters
    (Section 7.3.1):
@@ -15080,6 +15079,12 @@ A.2.  Stage 2: Mission-Bound Token Issuance
      "token_type": "DPoP",
      "expires_in": 300,
      "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
+     "mission_intent_hash":
+       "sha-256:Vo-xrC5HtrAUS9ZAPSWhhpLd7fr43eQsbH6AMiooa5Y",
+     "mission_subject": {
+       "iss": "https://as.example.com",
+       "sub": "user_5Tn8qW2xK7mR4vBc"
+     },
      "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lYKVIK6v6u",
      "mission_expires_at": "2026-11-02T13:00:00Z",
      "authorization_details": [
@@ -15387,11 +15392,10 @@ C.1.  Scope
    The companion Mission Cross-Domain Projection profile
    [I-D.draft-mcguinness-oauth-mission-cross-domain] specifies cross-
    domain projection, a single hop that lets an authorization server in
-   another trust domain honor a Mission, and carries the identity-
-   chaining and Identity Assertion JWT Authorization Grant (ID-JAG)
-   dependencies.  The Cross-Domain capability's conformance bar is self-
-   contained in this document (Section 15), so that companion is not a
-   normative dependency.
+   another trust domain honor a Mission using a carrying token.  The
+   Cross-Domain capability's conformance bar is self-contained in this
+   document (Section 15), so that companion is not a normative
+   dependency.
 
    This document defines no mechanism that pins a Mission to an approved
    agent deployment class or version, and reserves no Intent member for
@@ -15666,6 +15670,9 @@ Appendix D.  Integrity Anchor Test Vectors
 Appendix E.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  Changes requirements (#2094).  Exclude purpose from mapping keys.
+      Show the requested lifetime and both first-response confirmations.
 
    *  Changes requirements (#2094).  Adopt the Binding Profile, base
       lifecycle, discovery and first-response confirmations.

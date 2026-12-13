@@ -1689,20 +1689,27 @@ actor (<a href="#child-vs-act" class="auto internal xref">Section 2.2</a>).<a hr
 </dd>
         <dd class="break"></dd>
 <dt id="section-5-4.13">
-<code>mission_intent</code>:</dt>
+<code>mission_expires_in</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-5-4.14">
-          <p id="section-5-4.14.1"><span class="bcp14">REQUIRED</span>. The Mission Intent Submission envelope
+          <p id="section-5-4.14.1"><span class="bcp14">REQUIRED</span>. The requested Child Mission lifetime in seconds. The
+parent deadline still bounds the result.<a href="#section-5-4.14.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-5-4.15">
+<code>mission_intent</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-5-4.16">
+          <p id="section-5-4.16.1"><span class="bcp14">REQUIRED</span>. The Mission Intent Submission envelope
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>) whose <code>intent</code> is the
 proposed Child Mission Intent; its <span class="bcp14">OPTIONAL</span> <code>evidence</code> array
 carries Intent Submission Evidence under that profile's dispatch,
 refusal, and never-authority rules and those of
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission-submission-evidence" class="cite xref">I-D.draft-mcguinness-oauth-mission-submission-evidence</a>]</span>.<a href="#section-5-4.14.1" class="pilcrow">¶</a></p>
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-submission-evidence" class="cite xref">I-D.draft-mcguinness-oauth-mission-submission-evidence</a>]</span>.<a href="#section-5-4.16.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
-<dt id="section-5-4.15">
+<dt id="section-5-4.17">
 <code>authorization_details</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-5-4.16">
-          <p id="section-5-4.16.1"><span class="bcp14">OPTIONAL</span>. The child's authority proposal: the standard <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>
+        <dd style="margin-left: 1.5em" id="section-5-4.18">
+          <p id="section-5-4.18.1"><span class="bcp14">OPTIONAL</span>. The child's authority proposal: the standard <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>
 parameter carried on the same token request, itself ordinary
 <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> token-request usage. This parameter is this exchange's
 proposal carriage, replacing the issuance profile's PAR-only
@@ -1712,39 +1719,39 @@ and hashing semantics apply unchanged
 authority: the child Authority Set is derived and bounded by policy
 and by the strict-subset rule regardless of what was proposed. A
 Child Mission created from an exchange carrying one records
-<code>proposed_authority</code> and <code>proposal_hash</code>.<a href="#section-5-4.16.1" class="pilcrow">¶</a></p>
+<code>proposed_authority</code> and <code>proposal_hash</code>.<a href="#section-5-4.18.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
-<dt id="section-5-4.17">
+<dt id="section-5-4.19">
 <code>child_actor</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-5-4.18">
-          <p id="section-5-4.18.1"><span class="bcp14">REQUIRED</span>. An object identifying the child actor that will hold or
+        <dd style="margin-left: 1.5em" id="section-5-4.20">
+          <p id="section-5-4.20.1"><span class="bcp14">REQUIRED</span>. An object identifying the child actor that will hold or
 execute under the Child Mission, using the issuance profile's actor
-vocabulary (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>):<a href="#section-5-4.18.1" class="pilcrow">¶</a></p>
-<span class="break"></span><dl class="dlParallel" id="section-5-4.18.2">
-            <dt id="section-5-4.18.2.1">
+vocabulary (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>):<a href="#section-5-4.20.1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5-4.20.2">
+            <dt id="section-5-4.20.2.1">
 <code>sub</code>:</dt>
-            <dd style="margin-left: 1.5em" id="section-5-4.18.2.2">
-              <p id="section-5-4.18.2.2.1"><span class="bcp14">REQUIRED</span>. The child actor's identifier.<a href="#section-5-4.18.2.2.1" class="pilcrow">¶</a></p>
+            <dd style="margin-left: 1.5em" id="section-5-4.20.2.2">
+              <p id="section-5-4.20.2.2.1"><span class="bcp14">REQUIRED</span>. The child actor's identifier.<a href="#section-5-4.20.2.2.1" class="pilcrow">¶</a></p>
 </dd>
             <dd class="break"></dd>
-<dt id="section-5-4.18.2.3">
+<dt id="section-5-4.20.2.3">
 <code>iss</code>:</dt>
-            <dd style="margin-left: 1.5em" id="section-5-4.18.2.4">
-              <p id="section-5-4.18.2.4.1"><span class="bcp14">OPTIONAL</span>. The issuer of <code>sub</code> when it is not the Mission Issuer's
-own namespace.<a href="#section-5-4.18.2.4.1" class="pilcrow">¶</a></p>
+            <dd style="margin-left: 1.5em" id="section-5-4.20.2.4">
+              <p id="section-5-4.20.2.4.1"><span class="bcp14">OPTIONAL</span>. The issuer of <code>sub</code> when it is not the Mission Issuer's
+own namespace.<a href="#section-5-4.20.2.4.1" class="pilcrow">¶</a></p>
 </dd>
             <dd class="break"></dd>
-<dt id="section-5-4.18.2.5">
+<dt id="section-5-4.20.2.5">
 <code>sub_profile</code>:</dt>
-            <dd style="margin-left: 1.5em" id="section-5-4.18.2.6">
-              <p id="section-5-4.18.2.6.1"><span class="bcp14">RECOMMENDED</span>. The actor-type classification (for example,
+            <dd style="margin-left: 1.5em" id="section-5-4.20.2.6">
+              <p id="section-5-4.20.2.6.1"><span class="bcp14">RECOMMENDED</span>. The actor-type classification (for example,
 <code>ai_agent</code>), matched against the parent entry's
-<code>allowed_child_actors</code> (<a href="#fanout" class="auto internal xref">Section 8</a>).<a href="#section-5-4.18.2.6.1" class="pilcrow">¶</a></p>
+<code>allowed_child_actors</code> (<a href="#fanout" class="auto internal xref">Section 8</a>).<a href="#section-5-4.20.2.6.1" class="pilcrow">¶</a></p>
 </dd>
           <dd class="break"></dd>
 </dl>
-<p id="section-5-4.18.3">A <code>child_actor</code> <span class="bcp14">MAY</span> be identified at instance granularity where the
+<p id="section-5-4.20.3">A <code>child_actor</code> <span class="bcp14">MAY</span> be identified at instance granularity where the
 deployment authenticates client instances
 (<span>[<a href="#I-D.draft-mcguinness-oauth-client-instance-id" class="cite xref">I-D.draft-mcguinness-oauth-client-instance-id</a>]</span>): the authorization
 server (AS)
@@ -1754,30 +1761,30 @@ authenticated instance, separately from the instance evidence
 <code>sub_profile</code> carries the actor type (for example, <code>ai_agent</code>). The
 child client-identity rule (<a href="#child-client-identity" class="auto internal xref">Section 5.1</a>), under which
 child credentials never transit the parent, composes naturally with
-instance-specific keys.<a href="#section-5-4.18.3" class="pilcrow">¶</a></p>
+instance-specific keys.<a href="#section-5-4.20.3" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
-<dt id="section-5-4.19">
+<dt id="section-5-4.21">
 <code>parent</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-5-4.20">
-          <p id="section-5-4.20.1"><span class="bcp14">OPTIONAL</span>. A string. The <code>mission_id</code> of the Parent Mission, a
+        <dd style="margin-left: 1.5em" id="section-5-4.22">
+          <p id="section-5-4.22.1"><span class="bcp14">OPTIONAL</span>. A string. The <code>mission_id</code> of the Parent Mission, a
 non-authoritative cross-check and audit value only. The Mission Issuer
 resolves and selects the parent from <code>subject_token</code>
 (<a href="#request-processing" class="auto internal xref">Section 5.8</a>); when <code>parent</code> is present it <span class="bcp14">MUST</span> verify it
 names that same resolved Mission and refuse a mismatch with
-<code>invalid_grant</code>. <code>parent</code> does not by itself authorize child creation.<a href="#section-5-4.20.1" class="pilcrow">¶</a></p>
+<code>invalid_grant</code>. <code>parent</code> does not by itself authorize child creation.<a href="#section-5-4.22.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
-<dt id="section-5-4.21">
+<dt id="section-5-4.23">
 <code>creation_request_id</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-5-4.22">
-          <p id="section-5-4.22.1"><span class="bcp14">REQUIRED</span>. The creation idempotency identifier the expansion profile
+        <dd style="margin-left: 1.5em" id="section-5-4.24">
+          <p id="section-5-4.24.1"><span class="bcp14">REQUIRED</span>. The creation idempotency identifier the expansion profile
 defines for the family's Mission-creating token exchanges
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>): an ASCII string
 of at most 255 octets identifying this one child-creation operation
 across every completion mode (<a href="#creation-idempotency" class="auto internal xref">Section 5.9</a>). The
 Mission Issuer <span class="bcp14">MUST</span> refuse an exchange missing it with
-<code>invalid_request</code>.<a href="#section-5-4.22.1" class="pilcrow">¶</a></p>
+<code>invalid_request</code>.<a href="#section-5-4.24.1" class="pilcrow">¶</a></p>
 </dd>
       <dd class="break"></dd>
 </dl>
@@ -2078,7 +2085,7 @@ by the access-token type
         <dd class="break"></dd>
 </dl>
 <p id="section-5.7-3">The exchange follows <span>[<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>, carrying <code>subject_token</code>,
-<code>subject_token_type</code>, <code>child_actor</code>, <code>mission_intent</code>,
+<code>subject_token_type</code>, <code>child_actor</code>, <code>mission_intent</code>, <code>mission_expires_in</code>,
 <code>creation_request_id</code>, and the optional <code>parent</code> cross-check of
 <a href="#child-creation" class="auto internal xref">Section 5</a>. The parent proves possession
 of the Parent Mission by controlling the <code>subject_token</code>'s confirmation
@@ -2144,6 +2151,13 @@ grant of <a href="#child-client-identity" class="auto internal xref">Section 5.1
 convey to the child actor, never to use as its own access token,
 consistent with the rule that child credentials never transit the
 parent (<a href="#child-client-identity" class="auto internal xref">Section 5.1</a>).<a href="#section-5.7-6" class="pilcrow">¶</a></p>
+<p id="section-5.7-7">The parent provides the child client with the submitted Intent
+and expected local Subject through their authenticated task channel,
+bound to the child identifier. The first token response to the child
+on redemption includes a refresh token, <code>mission_intent_hash</code> and
+<code>mission_subject</code>. The child verifies both confirmations against the
+bound task before using the result. Missing or mismatched input
+prevents use.<a href="#section-5.7-7" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="request-processing">
@@ -2313,6 +2327,7 @@ requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Ajwt&amp;
 subject_token=&lt;parent%20Mission-bound%20access%20token&gt;&amp;
 subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3A
   access_token&amp;
+mission_expires_in=3600&amp;
 mission_intent=%7B%22intent%22%3A
   %7B...read-only%20Q3%20invoice%20extraction...%7D%7D&amp;
 parent=msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-&amp;
@@ -4526,10 +4541,14 @@ apply unchanged.<a href="#appendix-A-7" class="pilcrow">¶</a></p>
 <p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-B-2.1">
-          <p id="appendix-B-2.1.1">Changes requirements (#2094). Distinguish a suspended ancestor from termination.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.1.1">Changes requirements (#2094). Request a child lifetime and check
+the confirmations at redemption by the child.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.2">
-          <p id="appendix-B-2.2.1">Interactive Completion: interactive child creation uses Mission
+          <p id="appendix-B-2.2.1">Changes requirements (#2094). Distinguish a suspended ancestor from termination.<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.3">
+          <p id="appendix-B-2.3.1">Interactive Completion: interactive child creation uses Mission
 Expansion's interactive handoff by reference, with
 <code>mission_interaction_required</code> and a <code>mission_continuation</code> bound to
 the authenticated client and the child-creation fingerprint, pushed
@@ -4538,188 +4557,188 @@ authority, and fan-out controls before the creation commit and
 returns the child-bound grant; nothing is superseded. Creation
 recovery names the continuation. An authorization code is never the
 child's grant, and the step 6 to 8 denial reasons accompany
-<code>invalid_grant</code> on that code redemption (#1130).<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-B-2.3">
-          <p id="appendix-B-2.3.1">Mission Record Requirements no longer list the child's integrity
-anchors, which the OAuth binding makes implied members; the
-delegation event still computes them, and <code>parent.authority_hash</code>
-is unchanged (#1917).<a href="#appendix-B-2.3.1" class="pilcrow">¶</a></p>
+<code>invalid_grant</code> on that code redemption (#1130).<a href="#appendix-B-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.4">
-          <p id="appendix-B-2.4.1">The <code>policy_drawdown</code> basis meets Approval Governance's Approval
+          <p id="appendix-B-2.4.1">Mission Record Requirements no longer list the child's integrity
+anchors, which the OAuth binding makes implied members; the
+delegation event still computes them, and <code>parent.authority_hash</code>
+is unchanged (#1917).<a href="#appendix-B-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.5">
+          <p id="appendix-B-2.5.1">The <code>policy_drawdown</code> basis meets Approval Governance's Approval
 Basis Contract, and the <code>child_creation_policy</code> reference and its
 <code>policy_denied</code> check cite that contract, which states the same
 requirements the OAuth binding does. Approval Governance becomes a
-normative reference. No requirement changed (#1915).<a href="#appendix-B-2.4.1" class="pilcrow">¶</a></p>
+normative reference. No requirement changed (#1915).<a href="#appendix-B-2.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.5">
-          <p id="appendix-B-2.5.1">Security Considerations' "Possession Proof and Parent Credentials
+        <li class="normal" id="appendix-B-2.6">
+          <p id="appendix-B-2.6.1">Security Considerations' "Possession Proof and Parent Credentials
 at Rest" (formerly "the Eliminated Parent-Grant-at-Rest Concern")
 states the design without narrating earlier revisions, which
 carried the parent grant as a <code>parent_token</code> refresh token pushed
-through PAR. No requirement changed.<a href="#appendix-B-2.5.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-B-2.6">
-          <p id="appendix-B-2.6.1">IANA Considerations state the registrations as they stand. Earlier
-revisions requested a <code>parent_token</code> parameter and a dedicated
-<code>urn:ietf:params:oauth:grant-type:mission-child-creation</code> grant
-type; this document requests neither. No requirement changed.<a href="#appendix-B-2.6.1" class="pilcrow">¶</a></p>
+through PAR. No requirement changed.<a href="#appendix-B-2.6.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.7">
-          <p id="appendix-B-2.7.1">The <code>urn:ietf:params:oauth:token-type:jwt</code> value cites its
-registration, Section 10.2 of RFC 7519. No requirement changed.<a href="#appendix-B-2.7.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.7.1">IANA Considerations state the registrations as they stand. Earlier
+revisions requested a <code>parent_token</code> parameter and a dedicated
+<code>urn:ietf:params:oauth:grant-type:mission-child-creation</code> grant
+type; this document requests neither. No requirement changed.<a href="#appendix-B-2.7.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.8">
-          <p id="appendix-B-2.8.1">RFC 6755 and RFC 8126 are removed from the references: neither is
-cited, and this document creates no registry. No requirement
-changed.<a href="#appendix-B-2.8.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.8.1">The <code>urn:ietf:params:oauth:token-type:jwt</code> value cites its
+registration, Section 10.2 of RFC 7519. No requirement changed.<a href="#appendix-B-2.8.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.9">
-          <p id="appendix-B-2.9.1">Completion says any grant binding a Child Mission carries comes from
-the child actor's redemption of its grant, never from the parent's
-exchange. No requirement changed.<a href="#appendix-B-2.9.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.9.1">RFC 6755 and RFC 8126 are removed from the references: neither is
+cited, and this document creates no registry. No requirement
+changed.<a href="#appendix-B-2.9.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.10">
-          <p id="appendix-B-2.10.1">Fan-Out Controls cites Resource Access for the <code>delegation</code> extension
+          <p id="appendix-B-2.10.1">Completion says any grant binding a Child Mission carries comes from
+the child actor's redemption of its grant, never from the parent's
+exchange. No requirement changed.<a href="#appendix-B-2.10.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.11">
+          <p id="appendix-B-2.11.1">Fan-Out Controls cites Resource Access for the <code>delegation</code> extension
 rules and drops the claim that an unrecognized member is carried
 unchanged: an authorization server that does not implement this
 profile refuses an entry carrying <code>children</code>, and <code>children</code> admits only
 its four defined members, refusing any other unless an implemented
 companion specification defines it (#1528). <code>allowed_child_actors</code>
 cites Resource Access's <code>allowed_delegates</code> matching rules, and
-Resource Access is a normative reference.<a href="#appendix-B-2.10.1" class="pilcrow">¶</a></p>
+Resource Access is a normative reference.<a href="#appendix-B-2.11.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.11">
-          <p id="appendix-B-2.11.1">A <code>policy_drawdown</code> child of a Parent Mission activated under a
+        <li class="normal" id="appendix-B-2.12">
+          <p id="appendix-B-2.12.1">A <code>policy_drawdown</code> child of a Parent Mission activated under a
 standing-consent basis takes the Parent's own
 <code>approval_basis.approved_at</code> as its <code>approved_at</code>, not the Parent's
 activation instant; the trace from the child's <code>root_commitment</code>
-runs through the Parent to the human-consented root (#1514).<a href="#appendix-B-2.11.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-B-2.12">
-          <p id="appendix-B-2.12.1">Request Processing drops <code>invalid_token</code> from the token-endpoint
-refusals: it is a resource server code that the token endpoint does
-not define.<a href="#appendix-B-2.12.1" class="pilcrow">¶</a></p>
+runs through the Parent to the human-consented root (#1514).<a href="#appendix-B-2.12.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.13">
-          <p id="appendix-B-2.13.1">Child Actor Eligibility: an absent <code>allowed_child_actors</code> defers the
+          <p id="appendix-B-2.13.1">Request Processing drops <code>invalid_token</code> from the token-endpoint
+refusals: it is a resource server code that the token endpoint does
+not define.<a href="#appendix-B-2.13.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.14">
+          <p id="appendix-B-2.14.1">Child Actor Eligibility: an absent <code>allowed_child_actors</code> defers the
 child actor to the authorization server's child-creation policy and
 is never a blanket grant; an empty list admits no actor; a derived
 list only restricts an inherited decision; child-actor provenance is
 retained from the initial derivation, apart from delegate
 provenance, through child creation and carryover, and an unresolved
-provenance refuses (#1304).<a href="#appendix-B-2.13.1" class="pilcrow">¶</a></p>
+provenance refuses (#1304).<a href="#appendix-B-2.14.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.14">
-          <p id="appendix-B-2.14.1">A failed child-creation exchange uses the code this document assigns
+        <li class="normal" id="appendix-B-2.15">
+          <p id="appendix-B-2.15.1">A failed child-creation exchange uses the code this document assigns
 to the failure; otherwise an invalid, unproven or unacceptable
 <code>subject_token</code> or <code>actor_token</code> is <code>invalid_request</code>, as Section
 2.2.2 of RFC 8693 requires; a required DPoP proof that is missing, or
 one that fails validation, is <code>invalid_dpop_proof</code>, and a proof
-lacking a required nonce keeps <code>use_dpop_nonce</code> (#1178).<a href="#appendix-B-2.14.1" class="pilcrow">¶</a></p>
+lacking a required nonce keeps <code>use_dpop_nonce</code> (#1178).<a href="#appendix-B-2.15.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.15">
-          <p id="appendix-B-2.15.1">The authority the presented <code>subject_token</code> carries bounds the
+        <li class="normal" id="appendix-B-2.16">
+          <p id="appendix-B-2.16.1">The authority the presented <code>subject_token</code> carries bounds the
 child as well as the parent's does, and the token's own <code>children</code>
 controls govern the creation alongside the parent's, at creation and
 on recovery, so a down-scoped token never mints or recovers a child
-it could not authorize; the denial reasons cover both (#825).<a href="#appendix-B-2.15.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-B-2.16">
-          <p id="appendix-B-2.16.1">A Parent Mission that is not <code>active</code> refuses the child-creation
-exchange with <code>invalid_request</code>, following the issuance profile's
-Token Exchange rule; a deferred or interactive creation that fails
-the parent re-check at completion keeps <code>invalid_grant</code> (#1154).<a href="#appendix-B-2.16.1" class="pilcrow">¶</a></p>
+it could not authorize; the denial reasons cover both (#825).<a href="#appendix-B-2.16.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.17">
-          <p id="appendix-B-2.17.1">Cascade terminates a Child Mission with reason <code>parent_terminated</code>,
+          <p id="appendix-B-2.17.1">A Parent Mission that is not <code>active</code> refuses the child-creation
+exchange with <code>invalid_request</code>, following the issuance profile's
+Token Exchange rule; a deferred or interactive creation that fails
+the parent re-check at completion keeps <code>invalid_grant</code> (#1154).<a href="#appendix-B-2.17.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.18">
+          <p id="appendix-B-2.18.1">Cascade terminates a Child Mission with reason <code>parent_terminated</code>,
 registered in the Mission Termination Reasons registry, whose
 <code>termination</code> names the immediate <code>parent</code>, takes the parent's
 <code>terminated_at</code> (none where the parent's retained none), and carries
 Carryover's <code>carried_to</code>; the child's own
 expiry takes precedence on both paths, and the record's accountable
-human is <code>approval_basis.consent_principal</code> (#705).<a href="#appendix-B-2.17.1" class="pilcrow">¶</a></p>
+human is <code>approval_basis.consent_principal</code> (#705).<a href="#appendix-B-2.18.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.18">
-          <p id="appendix-B-2.18.1">Derivation Budget Is Not Inherited: for a <code>policy_drawdown</code> entry,
+        <li class="normal" id="appendix-B-2.19">
+          <p id="appendix-B-2.19.1">Derivation Budget Is Not Inherited: for a <code>policy_drawdown</code> entry,
 the rendered per-child derivation limit is Mission Derivation
 Limits' standing-consent maximum, taken from the policy state the
 Parent Mission's approval committed; each child's limit stays
-within it, and no later policy change raises or removes it (#1119).<a href="#appendix-B-2.18.1" class="pilcrow">¶</a></p>
+within it, and no later policy change raises or removes it (#1119).<a href="#appendix-B-2.19.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.19">
-          <p id="appendix-B-2.19.1">Mission Record Requirements: a <code>policy_drawdown</code> child has the
+        <li class="normal" id="appendix-B-2.20">
+          <p id="appendix-B-2.20.1">Mission Record Requirements: a <code>policy_drawdown</code> child has the
 Parent Mission's <code>subject</code>; a <code>direct</code> child defaults to it and
 names another Subject only through the issuance profile's full
 Subject and authority-source establishment. Every ordinary child
 carries the parent's <code>authority_source</code>, and its creation commit
 verifies that the source applies to the child's Subject and that the
 child Authority Set lies within the source's current ceiling and the
-parent's; carryover keeps its own source rules (#1118).<a href="#appendix-B-2.19.1" class="pilcrow">¶</a></p>
+parent's; carryover keeps its own source rules (#1118).<a href="#appendix-B-2.20.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.20">
-          <p id="appendix-B-2.20.1">Attenuation Rules: a resource server enforces a child
+        <li class="normal" id="appendix-B-2.21">
+          <p id="appendix-B-2.21.1">Attenuation Rules: a resource server enforces a child
 token's carried <code>authorization_details</code>; the child <code>authority_hash</code>
 commits the child Authority Set on the child's Mission record, and
 checking carried authority against the complete set is
-Approved-Set Verification (#1086). No requirement changed.<a href="#appendix-B-2.20.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-B-2.21">
-          <p id="appendix-B-2.21.1">Mission Record Requirements: the delegation event creates the Child
-Mission record the issuance profile and this section require; human
-accountability is inherited from the parent only where policy
-adjudicates; Conformance names <code>consent_principal</code> per basis (#1121).<a href="#appendix-B-2.21.1" class="pilcrow">¶</a></p>
+Approved-Set Verification (#1086). No requirement changed.<a href="#appendix-B-2.21.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.22">
-          <p id="appendix-B-2.22.1">Completion: a deployment can require a fresh human approval for
-child creation; every child creation, human or policy-adjudicated,
-is the Child Mission's approval event (#1078).<a href="#appendix-B-2.22.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.22.1">Mission Record Requirements: the delegation event creates the Child
+Mission record the issuance profile and this section require; human
+accountability is inherited from the parent only where policy
+adjudicates; Conformance names <code>consent_principal</code> per basis (#1121).<a href="#appendix-B-2.22.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.23">
-          <p id="appendix-B-2.23.1">Mission Record Requirements: under <code>policy_drawdown</code> the record's
-<code>approval_event_id</code> is the creation's <code>activation_event_id</code>, never
-the Parent Mission's approval event (#1017).<a href="#appendix-B-2.23.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.23.1">Completion: a deployment can require a fresh human approval for
+child creation; every child creation, human or policy-adjudicated,
+is the Child Mission's approval event (#1078).<a href="#appendix-B-2.23.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.24">
-          <p id="appendix-B-2.24.1">The completion comparison names the progressive authorization
-companion's synchronous drawdown as the one synchronous expansion.<a href="#appendix-B-2.24.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.24.1">Mission Record Requirements: under <code>policy_drawdown</code> the record's
+<code>approval_event_id</code> is the creation's <code>activation_event_id</code>, never
+the Parent Mission's approval event (#1017).<a href="#appendix-B-2.24.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.25">
-          <p id="appendix-B-2.25.1">Child Missions and carryover replacements share their ancestors'
-exclusivity latches under the metering profile.<a href="#appendix-B-2.25.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.25.1">The completion comparison names the progressive authorization
+companion's synchronous drawdown as the one synchronous expansion.<a href="#appendix-B-2.25.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.26">
-          <p id="appendix-B-2.26.1"><code>child_creation_policy</code> is an activation policy reference (<code>id</code>,
+          <p id="appendix-B-2.26.1">Child Missions and carryover replacements share their ancestors'
+exclusivity latches under the metering profile.<a href="#appendix-B-2.26.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.27">
+          <p id="appendix-B-2.27.1"><code>child_creation_policy</code> is an activation policy reference (<code>id</code>,
 <code>version</code>, <code>digest</code>) under the issuance profile's Standing-Consent
 Bases; <code>root_commitment</code> is its <code>digest</code>, <code>activation</code> carries it as
 <code>policy_id</code>, <code>policy_version</code>, and <code>policy_digest</code>, and a mismatched
 snapshot denies child creation with <code>policy_denied</code>. Creation against
 the delegation entry itself, with no <code>child_creation_policy</code>, is
-unchanged.<a href="#appendix-B-2.26.1" class="pilcrow">¶</a></p>
+unchanged.<a href="#appendix-B-2.27.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.27">
-          <p id="appendix-B-2.27.1">Approval rendering of child creation shows <code>max_children</code> as a
+        <li class="normal" id="appendix-B-2.28">
+          <p id="appendix-B-2.28.1">Approval rendering of child creation shows <code>max_children</code> as a
 concurrency limit, <code>max_child_depth</code>, and the per-child derivation
 limit as distinct figures, never one composed total, and states
 whether a finite aggregate is enforced. The Parent Mission's
 approval renders them where child creation can be adjudicated by
-policy.<a href="#appendix-B-2.27.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-B-2.28">
-          <p id="appendix-B-2.28.1">The child's initial grant states how it differs from the Mission
-Issuance Grant: its audience is the Mission Issuer's own token
-endpoint, since that issuer mints and redeems it, not a consuming
-Authorization Server's issuer identifier. No wire change.<a href="#appendix-B-2.28.1" class="pilcrow">¶</a></p>
+policy.<a href="#appendix-B-2.28.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.29">
-          <p id="appendix-B-2.29.1">The delegated-token versus Child Mission test adds audience: a
-sub-agent that calls a resource server that is not Mission-aware
-runs under a Child Mission, where child creation is authorized and
-that resource server can enforce the projected authority.<a href="#appendix-B-2.29.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.29.1">The child's initial grant states how it differs from the Mission
+Issuance Grant: its audience is the Mission Issuer's own token
+endpoint, since that issuer mints and redeems it, not a consuming
+Authorization Server's issuer identifier. No wire change.<a href="#appendix-B-2.29.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.30">
-          <p id="appendix-B-2.30.1">Client-instance references follow their successors:
+          <p id="appendix-B-2.30.1">The delegated-token versus Child Mission test adds audience: a
+sub-agent that calls a resource server that is not Mission-aware
+runs under a Child Mission, where child creation is authorized and
+that resource server can enforce the projected authority.<a href="#appendix-B-2.30.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.31">
+          <p id="appendix-B-2.31.1">Client-instance references follow their successors:
 draft-mcguinness-oauth-client-instance-assertion is replaced by
 {I-D.draft-mcguinness-oauth-client-instance-id}, and the
 deprecated draft-mcguinness-oauth-ai-agent-instance is no longer
@@ -4727,13 +4746,13 @@ cited. An instance-granular
 <code>child_actor</code> no longer carries the instance identifier in <code>sub</code>:
 the successor forbids setting <code>sub</code> or an actor from instance
 evidence alone (Section 5), and <code>client_instance</code> was a value only
-the deprecated draft defined.<a href="#appendix-B-2.30.1" class="pilcrow">¶</a></p>
+the deprecated draft defined.<a href="#appendix-B-2.31.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.31">
-          <p id="appendix-B-2.31.1">Added the capability-gated Child Mission Carryover foundation, including
+        <li class="normal" id="appendix-B-2.32">
+          <p id="appendix-B-2.32.1">Added the capability-gated Child Mission Carryover foundation, including
 full snapshot and budget checks, committed exclusion semantics, fresh
 direct approvals, and durable observation and recovery. Carryover
-preserves record continuity, not worker continuity (#576).<a href="#appendix-B-2.31.1" class="pilcrow">¶</a></p>
+preserves record continuity, not worker continuity (#576).<a href="#appendix-B-2.32.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

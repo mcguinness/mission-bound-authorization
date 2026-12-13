@@ -24,9 +24,8 @@ Abstract
    architecture; the Resource AS validates the grant and mints its own
    local tokens, preserving the Mission binding unchanged.  The Mission
    record never crosses the boundary.  The issuers coordinate the final
-   release of a specific result.  Single-domain deployments
-
-   of the issuance profile are unaffected by this document.
+   release of a specific result.  Single-domain deployments of the
+   issuance profile are unaffected by this document.
 
 About This Document
 
@@ -232,7 +231,6 @@ Table of Contents
 
    Two values cross unchanged, mission.id and mission.issuer.  Every
    downstream token preserves them (Section 9).  They are audit and
-
    correlation anchors, not credentials.  The Mission's expires_at also
    crosses unchanged, in the same claim, so a Resource AS that issues
    further credentials keeps the Mission's lifetime bound (Section 9).
@@ -716,10 +714,9 @@ Table of Contents
 
    This document defines no universal account-linking protocol.  A
    Resource AS consuming a Mission-bound cross-domain grant resolves the
-   subject of any local token according to this profile and
-
-   its local trust and account-linking policy.  The Origin Principal
-   profile (Section 10) standardizes the mapping input, the continuity
+   subject of any local token according to this profile and its local
+   trust and account-linking policy.  The Origin Principal profile
+   (Section 10) standardizes the mapping input, the continuity
    invariant, and the authorization rule while leaving the mapping
    itself local.  This document requires that the Mission binding
    (mission.id and mission.issuer) and the audience-scoped
@@ -1356,9 +1353,8 @@ Table of Contents
    Mission carrying token (Section 8).  The change controller is the
    IETF.  The mission JWT claim and introspection member are defined in
    [I-D.draft-mcguinness-oauth-mission-base].  The
-   mission_resource_access authorization details type is
-
-   defined by that profile's Mission Resource Access Profile
+   mission_resource_access authorization details type is defined by that
+   profile's Mission Resource Access Profile
    ([I-D.draft-mcguinness-oauth-mission-resource-access]).
 
 18.  References
@@ -1643,9 +1639,8 @@ A.1.  Stage 2: Cross-Domain Projection via carrying token (Between
    for the ERP as the subject_token.  Its token already carries the ERP
    entries below and expires no earlier than the requested grant.  The
    home AS applies Section 8 and issues a carrying token audienced to
-   that Resource AS, carrying the mission claim and the
-
-   audience-scoped authority for the ERP:
+   that Resource AS, carrying the mission claim and the audience-scoped
+   authority for the ERP:
 
    {
      "iss": "https://as.example.com",
@@ -1761,11 +1756,10 @@ A.2.  Stage 3: The Resource AS Issues a Local Access Token
    resource can accept the local token only within the remaining 260
    seconds and the applicable acceptance window.
 
-   The Resource AS records both sides of the derivation, the
-
-   consumed carrying token and the minted token (Section 9), so an
-   auditor can identify the exact local token, tie it to the grant it
-   was minted from, and check its authority is a subset of that grant.
+   The Resource AS records both sides of the derivation, the consumed
+   carrying token and the minted token (Section 9), so an auditor can
+   identify the exact local token, tie it to the grant it was minted
+   from, and check its authority is a subset of that grant.
 
 A.3.  Stage 4: The Resource Server Enforces
 
@@ -1868,6 +1862,8 @@ Appendix B.  Document History
    [[ To be removed from the final specification ]]
 
    -01
+
+   *  Repair paragraph breaks in the carrying token examples (#2094).
 
    *  Replace identity-grant projection with single-use access-token
       exchange, coordinated release and a dedicated carrying token.
