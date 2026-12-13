@@ -33,6 +33,7 @@ const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 
 import { type Server } from "node:http";
+import { intentHash, type JsonValue } from "@mission/core";
 import { APPROVAL_FLOOR, CANONICAL_RESOURCE, contractsRequiring, currentContractRef } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
@@ -1736,6 +1737,31 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     }
   });
 
+  it("the replacement retrieval confirms the replacement's own Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)", async () => {
+    const pred = await predecessorWithChild();
+    const opened = await expandViaExchange(pred.accessToken, "Widen to add remittance for the confirmation witness", [
+      "payments:invoice.read",
+      "payments:remittance.send",
+    ]);
+    const openedBody = (await opened.json()) as { deferral_code: string };
+    approveDeferral(openedBody.deferral_code);
+    const done = await pollExpansion(openedBody.deferral_code);
+    const completion = (await done.json()) as { carryover_replacements: Array<{ mission_id: string }> };
+    expect(done.status, JSON.stringify(completion)).toBe(200);
+    const replacementId = completion.carryover_replacements[0]?.mission_id as string;
+    const replacement = as.kernel.get(replacementId);
+    const retrieved = await requestAs(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey, carryDpop, {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      requested_token_type: JWT_TOKEN_TYPE,
+      carryover_replacement: replacementId,
+    });
+    const body = (await retrieved.json()) as Record<string, unknown>;
+    expect(retrieved.status, JSON.stringify(body)).toBe(200);
+    expect(body.mission_id).toBe(replacementId);
+    expect(body.mission_intent_hash).toBe(intentHash(ISSUER, replacement?.intent as unknown as JsonValue));
+    expect(body.mission_subject).toEqual({ iss: ISSUER, sub: replacement?.subject.sub });
+  });
+
   it("retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client", async () => {
     const pred = await predecessorWithChild();
     const opened = await expandViaExchange(pred.accessToken, "Widen to add remittance again", [
@@ -2310,6 +2336,24 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     const optedIn = await initiate(pred.accessToken, creationRequestId, "deferred");
     expect(optedIn.error, JSON.stringify(optedIn)).toBe("authorization_pending");
     expect(optedIn.deferral_code).toBe(code);
+  });
+
+  it("the completion confirms the widening Intent and the successor's Subject, never the predecessor's, and the opted-in recovery of the completed operation carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)", async () => {
+    const { pred, creationRequestId, code } = await openDeferral();
+    approveDeferral(code);
+    const completed = (await read(await pollExpansion(code))) as Record<string, unknown>;
+    expect(completed.status, JSON.stringify(completed)).toBe(200);
+    const successor = as.kernel.get(completed.mission_id as string);
+    const widening = { goal: "Widen to add remittance", target_resources: [RESOURCE], expires_at: FAR_EXP };
+    expect(completed.mission_intent_hash).toBe(intentHash(ISSUER, widening as unknown as JsonValue));
+    expect(completed.mission_intent_hash).not.toBe(intentHash(ISSUER, as.kernel.get(pred.missionId)?.intent as unknown as JsonValue));
+    expect(completed.mission_subject).toEqual({ iss: ISSUER, sub: successor?.subject.sub });
+
+    const recovered = (await initiate(pred.accessToken, creationRequestId, "deferred")) as Record<string, unknown>;
+    expect(recovered.status, JSON.stringify(recovered)).toBe(200);
+    expect(recovered.access_token).toBe(completed.access_token);
+    expect(recovered.mission_intent_hash).toBe(completed.mission_intent_hash);
+    expect(recovered.mission_subject).toEqual(completed.mission_subject);
   });
 
   it("refuses a retry of a completed deferred operation without the opt-in with invalid_request; a retry that opts in recovers the delivered token", async () => {
