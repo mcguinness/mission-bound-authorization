@@ -686,6 +686,27 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     expect(r.body).not.toHaveProperty("access_token");
   });
 
+  it("refuses a resolving poll for a Mission whose stored lifecycle is unreadable 503 temporarily_unavailable with neither Mission member, delivering and counting nothing; once the lifecycle reads again the poll delivers (@spec mission-base#gating, #2095)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+    if (done?.outcome !== "approved") throw new Error(String(done?.outcome));
+    const counted = as.kernel.get(done.mission.id)?.derivation_count;
+    as.kernel.db.prepare("UPDATE missions SET state = 'quantum_supervened' WHERE id = ?").run(done.mission.id);
+    const r = await resolve(deferralCode, keys);
+    expect(r.status, JSON.stringify(r.body)).toBe(503);
+    expect(r.body.error).toBe("temporarily_unavailable");
+    expect(r.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+    expect(r.body).not.toHaveProperty("mission_error");
+    expect(r.body).not.toHaveProperty("mission_refusal");
+    expect(r.body).not.toHaveProperty("access_token");
+    expect(as.kernel.get(done.mission.id)?.derivation_count).toBe(counted);
+    as.kernel.db.prepare("UPDATE missions SET state = 'active' WHERE id = ?").run(done.mission.id);
+    const delivered = await resolve(deferralCode, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+  });
+
   it("refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();

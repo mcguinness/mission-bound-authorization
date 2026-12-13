@@ -65,8 +65,7 @@ import {
   audienceCarriedEntries,
   clientProposalParam,
   firstIssuanceConfirmations,
-  lifecycleMissionError,
-  MissionGrantError,
+  inactiveMissionRefusal,
   newResourceServer,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
@@ -521,7 +520,7 @@ export async function pollMissionApprovalDeferral(
         // a Mission revoked between the approval decision and the resolving
         // poll yields no token, refused as issuance gating refuses any grant
         // other than a Token Exchange, with the Mission's own mission_error.
-        throw new MissionGrantError("mission is not active", lifecycleMissionError(r.observed));
+        throw inactiveMissionRefusal("mission is not active", r.observed);
       case "invalid_dpop_proof":
         // DTR -00 Section 10.1 (#1357): the opening client under another key;
         // the deferral stays redeemable under its own.

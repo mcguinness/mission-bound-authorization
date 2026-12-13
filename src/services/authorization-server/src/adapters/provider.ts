@@ -257,6 +257,26 @@ export function lifecycleMissionError(
   return reason === UNKNOWN_TERMINATION_REASON ? undefined : reason;
 }
 
+/**
+ * @spec mission-base#gating (#2095): a stored lifecycle the AS cannot read
+ * (the kernel's sentinel) establishes no state, so the token endpoint refuses
+ * it as transient: 503 `temporarily_unavailable`, neither Mission member, and
+ * the presented grant kept.
+ */
+export function unreadableLifecycle(observed: { state: string; termination?: { reason: string } } | undefined): boolean {
+  return observed?.state === "terminated" && observed.termination?.reason === UNKNOWN_TERMINATION_REASON;
+}
+
+/** The token endpoint's refusal of a grant whose Mission is not active. */
+export function inactiveMissionRefusal(
+  message: string,
+  observed: { state: string; termination?: { reason: string } } | undefined,
+): Error {
+  return unreadableLifecycle(observed)
+    ? sourceUnavailableError("the Mission's stored lifecycle could not be read")
+    : new MissionGrantError(message, lifecycleMissionError(observed));
+}
+
 /** Apply only after validation of the grant and the presenting party. */
 export function refusalMembers(reason: string, grant: unknown): Record<string, string> {
   const continuing = reason === "suspended" || reason === "ancestor_suspended" || reason === "derivations_exhausted";
@@ -374,12 +394,32 @@ function refundUndelivered(kernel: MissionKernel, ctx: object): void {
 
 /**
  * @spec mission-base#gating (#2095): whether a token response is a refusal
- * that leaves the presented grant usable: a continuing Mission refusal, or a
+ * that leaves the presented grant usable: a continuing Mission refusal, a
+ * refusal because of the audience or authority the request asks for, or a
  * transient one, since an unavailable check establishes no state.
  */
 function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
   const error = (ctx.body as { error?: unknown } | undefined)?.error;
-  return (ctx.status === 400 && error === "mission_refused") || (ctx.status === 503 && error === "temporarily_unavailable");
+  if (ctx.status === 503) return error === "temporarily_unavailable";
+  return ctx.status === 400 && (error === "mission_refused" || REQUEST_LEVEL_ERRORS.has(error as string));
+}
+
+/** @spec mission-base#gating (#2095): the error codes of a refusal because of what the request asks for. */
+const REQUEST_LEVEL_ERRORS: ReadonlySet<string> = new Set(["invalid_target", "invalid_authorization_details"]);
+
+/** A first issuance through a code: an authorization code or a device code. */
+function isCodeRedemption(ctx: unknown): boolean {
+  const grant = (ctx as { oidc?: { params?: { grant_type?: unknown } } } | undefined)?.oidc?.params?.grant_type;
+  return grant === "authorization_code" || grant === DEVICE_CODE_GRANT_TYPE;
+}
+
+/**
+ * @spec mission-base#gating (#2095): at a first issuance through a code,
+ * authority the request cannot carry refuses the request, with the error
+ * code its own parameter names and neither Mission member.
+ */
+function requestLevelAuthorityRefusal(ctx: unknown, message: string): Error {
+  return namesRequestedRar(ctx) ? new InvalidAuthorizationDetails(message) : new errors.InvalidTarget(message);
 }
 
 /** A request that reads no Mission state: discovery metadata or the key set (#250 step 3). */
@@ -1517,7 +1557,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // cache and published staleness bound, so two resolutions in one token
   // response are that source's concern, not this adapter's.
   const authoritySource: EffectiveAuthoritySource = opts.authoritySource ?? kernel;
-  const rarThroughEffectiveSet = (grant?: { jti?: string; rar?: unknown }): unknown => {
+  const rarThroughEffectiveSet = (
+    grant?: { jti?: string; rar?: unknown },
+    collapsedRefusal: (message: string) => Error = (message) => new errors.InvalidGrant(message),
+  ): unknown => {
     const rar = grant?.rar;
     if (!Array.isArray(rar) || !grant?.jti) return rar;
     let record = kernel.findByGrant(grant.jti);
@@ -1542,9 +1585,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       record = indexed;
     }
     const { projected, collapsed } = projectMissionRar(record, rar as AuthorityEntry[]);
-    if (collapsed) {
-      throw new errors.InvalidGrant("mission-bound credential authority is fully contained");
-    }
+    if (collapsed) throw collapsedRefusal("mission-bound credential authority is fully contained");
     return projected;
   };
 
@@ -1699,6 +1740,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // due schedule whose transition could not be persisted fails closed as a
     // transient refusal, never as the pre-deadline state.
     if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+    // @spec mission-base#gating (#2095): an unreadable stored lifecycle is
+    // never ended or answered as an ending here.
+    if (e instanceof GateError && unreadableLifecycle(observed ?? kernel.observedRecord(missionId))) {
+      return sourceUnavailableError("the Mission's stored lifecycle could not be read");
+    }
     // @spec mission-base#gating. Only a consumed creation code can strand
     // its own approval. Never revoke an upstream Mission for a handoff.
     const request = (ctx as { oidc?: { params?: { grant_type?: string }; entities?: { Grant?: { jti?: string } } } })?.oidc;
@@ -1710,6 +1756,16 @@ export function buildProvider(opts: AdapterOptions): Provider {
         const ended = prior?.state === "terminated" ? prior : kernel.transition(missionId, "revoke");
         return new MissionGrantError(e.message, lifecycleMissionError(ended));
       }
+    }
+    // @spec mission-base#gating, runtime#input-authority-dependency (#2095):
+    // at a first issuance through a code, authority left empty is the
+    // request's refusal, and an unestablished dependency is transient (#830).
+    // Both leave the code usable and the Mission unchanged.
+    if (e instanceof GateError && isCodeRedemption(ctx)) {
+      if (e.reason === "authority_contained" || e.reason === "authority_exhausted") {
+        return requestLevelAuthorityRefusal(ctx, e.message);
+      }
+      if (e.reason === "authority_dependency") return sourceUnavailableError(e.message);
     }
     return e instanceof GateError
       ? tokenEndpointGateRefusal(
@@ -2439,8 +2495,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // limit it to the entries approved for the token's audience
         // (oidc-provider passes the access token's resource server), so the
         // token, the response and the issuance record carry the same set.
+        // @spec mission-base#gating (#2095): a first code whose authority is
+        // fully contained refuses the request, never the code.
         rarForCodeResponse: (ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } }, resourceServer?: { audience?: unknown }) =>
-          rarForAudience(ctx, resourceServer, narrowToRequestedRar(ctx, rarThroughEffectiveSet(ctx.oidc.grant))) as never,
+          rarForAudience(
+            ctx,
+            resourceServer,
+            narrowToRequestedRar(ctx, rarThroughEffectiveSet(ctx.oidc.grant, (m) => requestLevelAuthorityRefusal(ctx, m))),
+          ) as never,
         rarForRefreshTokenResponse: (
           ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } },
           resourceServer?: { audience?: unknown },
@@ -2761,7 +2823,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
         minted.rar = audienceCarriedEntries(
           target.record,
           typeof deviceAud === "string" ? [deviceAud] : Array.isArray(deviceAud) ? (deviceAud as string[]) : [],
-          (rarThroughEffectiveSet(grant) as unknown[] | undefined) ?? [],
+          (rarThroughEffectiveSet(grant, (m) => requestLevelAuthorityRefusal(_ctx, m)) as unknown[] | undefined) ?? [],
         );
       }
       if (!target.counted) {
@@ -3043,6 +3105,34 @@ export function buildProvider(opts: AdapterOptions): Provider {
     },
   );
 
+  // @spec mission-base#gating, mission-base#lifecycle (#2095): revoking the
+  // lineage ends the Mission `revoked`. oidc-provider emits `grant.revoked`
+  // once it has destroyed a Grant: on the token route when it detects a
+  // replayed code or a presented replaced refresh token, and on the
+  // revocation route when the client revokes a refresh token (RFC 7009).
+  // Only the Mission's own approval grant ends it: a delegation family's
+  // grant is that family's alone, so the grant resolves by `grant_id` and
+  // never as the save-time gate resolves a family grant. A Mission already
+  // terminated keeps its recorded reason. The replay refusal stays the
+  // provider's own `invalid_grant`, which carries no Mission member. Logout
+  // (end_session) also revokes grants and is not a lineage revocation here.
+  (provider as unknown as { on(event: string, listener: (...args: unknown[]) => void): void }).on(
+    "grant.revoked",
+    (ctx: unknown, grantId: unknown) => {
+      const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
+      if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
+      try {
+        const record = kernel.findByGrant(grantId);
+        if (!record || kernel.observedRecord(record.id)?.state === "terminated") return;
+        kernel.transition(record.id, "revoke");
+      } catch {
+        // A read or transition that cannot complete leaves the refusal as it
+        // is: the destroyed Grant already refuses every credential of the
+        // lineage.
+      }
+    },
+  );
+
   /**
    * @spec mission#issuance-gating (#250): the Missions a response releases a
    * token for. The released `access_token`'s own `mission` claim names one
@@ -3124,6 +3214,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
         ...(err.error_description !== undefined ? { error_description: err.error_description } : {}),
         ...(err.missionError ? refusalMembers(err.missionError, ctx.oidc.params?.grant_type) : {}),
       };
+      // @spec mission-base#gating (#2095): a transient refusal counts nothing,
+      // and carries the Retry-After the inner wrapper cannot add after the fence.
+      if (err.statusCode === 503) {
+        refundUndelivered(kernel, ctx);
+        ctx.set("Retry-After", String(opts.stateRecoveryRetryAfter ?? 5));
+      }
     }
     ctx.set("cache-control", "no-store");
   }
@@ -3182,6 +3278,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ctx.set("cache-control", "no-store");
         }
       }
+      // @spec mission-base#gating (#2095): the fence decides before a held
+      // code settles, so a transient refusal at release keeps the code; the
+      // check after the settle stays the last one before the response.
+      fenceRelease(ctx);
       await redemption.settle(leavesGrantUsable(ctx));
       fenceRelease(ctx);
       // @spec control-plane#rollback (#250 step 3): uncertainty that began while
@@ -3802,7 +3902,7 @@ async function handleDeferredGrant(
         case "mission_not_active":
           // @spec mission#issuance-gating: refused as any grant other than a
           // Token Exchange is, with the Mission's own mission_error.
-          throw new MissionGrantError("mission is not active", lifecycleMissionError(r.observed));
+          throw inactiveMissionRefusal("mission is not active", r.observed);
         default:
           throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
       }

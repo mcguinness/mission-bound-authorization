@@ -23,6 +23,7 @@ import {
   ApprovalSessionStore,
   buildAuthorizationServer,
   type BuiltAs,
+  GateError,
   MissionStateUnavailableError,
   type ProviderCapability,
 } from "../src/index.js";
@@ -289,18 +290,24 @@ describe("a device code survives a non-ending refusal (@spec device-authorizatio
     expect(refused.body.access_token).toBeUndefined();
   });
 
-  it("a Mission whose stored termination is unreadable is refused invalid_grant with neither Mission member, and the code is spent", async () => {
+  it("a Mission whose stored termination is unreadable is refused 503 temporarily_unavailable with neither Mission member; the device code stays unconsumed with its original expiry, and once the lifecycle reads again the next poll redeems it", async () => {
     const s = await approvedSession();
-    as.kernel.db
-      .prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?")
-      .run("{not json", missionOf(s));
-    const refused = await poll(s.deviceCode, await newKeys());
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_grant");
+    const id = missionOf(s);
+    const before = await storedCode(s.deviceCode);
+    const counted = derivations(id);
+    as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", id);
+    const keys = await newKeys();
+    const refused = await poll(s.deviceCode, keys);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+    expect(refused.body.error).toBe("temporarily_unavailable");
     expect(refused.body).not.toHaveProperty("mission_error");
     expect(refused.body).not.toHaveProperty("mission_refusal");
     expect(refused.body.access_token).toBeUndefined();
-    expect((await storedCode(s.deviceCode)).consumed).toBeTruthy();
+    expect(await storedCode(s.deviceCode)).toEqual({ consumed: undefined, exp: before.exp });
+    expect(derivations(id)).toBe(counted);
+    as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(id);
+    const redeemed = await poll(s.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   });
 
   it("an expired device code takes precedence over a continuing refusal: the poll receives expired_token", async () => {
@@ -314,6 +321,49 @@ describe("a device code survives a non-ending refusal (@spec device-authorizatio
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(refused.body.error).toBe("expired_token");
     expect(refused.body.mission_refusal).toBeUndefined();
+  });
+});
+
+describe("a refusal at the first device redemption because of the authority, or a dependency the gate cannot establish, keeps the device code (@spec device-authorization#issuance, mission-base#gating, #2095)", () => {
+  it("a device code whose Mission's authority is fully contained is refused invalid_target with neither Mission member; the code stays unconsumed with its original expiry and the Mission unchanged", async () => {
+    const s = await approvedSession();
+    const id = missionOf(s);
+    as.kernel.contain(id, {
+      event: { type: "test.narrowing", source: "device-redemption.test", observed_at: new Date().toISOString(), event_id: crypto.randomUUID() },
+      remove: [{ resource: RESOURCE }],
+    });
+    const record = as.kernel.get(id);
+    const before = await storedCode(s.deviceCode);
+    const refused = await poll(s.deviceCode, await newKeys());
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_target");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
+    expect(refused.body.access_token).toBeUndefined();
+    expect(await storedCode(s.deviceCode)).toEqual({ consumed: undefined, exp: before.exp });
+    const after = as.kernel.get(id);
+    expect({ state: after?.state, version: after?.version, count: after?.derivation_count }).toEqual({
+      state: "active",
+      version: record?.version,
+      count: record?.derivation_count,
+    });
+  });
+
+  it("an authority dependency the gate cannot establish is refused 503 temporarily_unavailable with neither Mission member, and the next poll redeems the same device code", async () => {
+    const s = await approvedSession();
+    const before = await storedCode(s.deviceCode);
+    vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+      throw new GateError("authority_dependency", `mission ${id}: its declared authority dependency is not established`);
+    });
+    const keys = await newKeys();
+    const unavailable = await poll(s.deviceCode, keys);
+    expect(unavailable.status, JSON.stringify(unavailable.body)).toBe(503);
+    expect(unavailable.body.error).toBe("temporarily_unavailable");
+    expect(unavailable.body).not.toHaveProperty("mission_error");
+    expect(unavailable.body).not.toHaveProperty("mission_refusal");
+    expect(await storedCode(s.deviceCode)).toEqual({ consumed: undefined, exp: before.exp });
+    const redeemed = await poll(s.deviceCode, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   });
 });
 
@@ -332,5 +382,22 @@ describe("the first device delivery confirms the Intent and the Subject (@spec d
     expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
     expect(refreshed.body).not.toHaveProperty("mission_intent_hash");
     expect(refreshed.body).not.toHaveProperty("mission_subject");
+  });
+});
+
+describe("a device code presented again revokes the lineage, which ends the Mission (@spec device-authorization#issuance, mission-base#lifecycle, #2095)", () => {
+  it("a device code presented again after its success is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked", async () => {
+    const s = await approvedSession();
+    const first = await poll(s.deviceCode, await newKeys());
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const missionId = missionOf(s);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
+    const again = await poll(s.deviceCode, await newKeys());
+    expect(again.status).toBe(400);
+    expect(again.body.error).toBe("invalid_grant");
+    expect(again.body.mission_error).toBeUndefined();
+    expect(again.body.mission_refusal).toBeUndefined();
+    expect(again.body.access_token).toBeUndefined();
+    expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
   });
 });

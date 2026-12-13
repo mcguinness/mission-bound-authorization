@@ -138,6 +138,7 @@ import { DELEGATION_HANDLE_CONFLICTS, handleDelegationHandleExchange } from "./d
 import { EXPANSION_SELECTORS, handleDelegatedExchange, handleDesignationExchange } from "./delegation-exchange.js";
 import {
   childErrorCode,
+  firstIssuanceConfirmations,
   gateErrorToMissionError,
   refusalMembers,
   intentErrorToOidc,
@@ -2062,8 +2063,11 @@ function secondsUntil(iso: string): number {
  * the AccessToken and its Grant to name the same client, the acting client MUST be
  * the mission's own client_id (a Mission derivation is performed by the Mission's
  * own agent); a mismatch refuses. `tokenRar` is the authorization the token
- * carries (the successor's full effective set at both call sites). Sets the
- * RFC 8693-shaped success body on ctx.
+ * carries (the successor's full effective set at every call site). Sets the
+ * RFC 8693-shaped success body on ctx. Every caller delivers the first token
+ * under the successor `mission` (a deferred expansion's completion, a ceiling
+ * drawdown, or the recovery of either), so the body carries the first-issuance
+ * confirmations.
  */
 async function mintMissionAccessToken(
   opts: AdapterOptions,
@@ -2120,6 +2124,8 @@ async function mintMissionAccessToken(
     mission_id: mission.id,
     mission_expires_at: mission.expires_at,
     authorization_details: carried,
+    // @spec mission-intent#confirming, mission-approval-ceremony#confirming (#2095).
+    ...firstIssuanceConfirmations(mission),
   };
   ctx.set("cache-control", "no-store");
   return true;
@@ -2286,6 +2292,9 @@ async function retrieveCarryoverResult(
     token_type: "N_A",
     mission_id: retrieved.replacement.id,
     mission_expires_at: retrieved.replacement.expires_at,
+    // @spec mission-intent#confirming, mission-approval-ceremony#confirming
+    // (#2095): the replacement's own Intent and Subject.
+    ...firstIssuanceConfirmations(retrieved.replacement),
     parent: retrieved.replacement.parent,
     // @spec child-delegation#carryover-records — bare same-issuer correlation.
     related_to: retrieved.replacement.related_to,
@@ -2573,6 +2582,9 @@ export async function handleChildCreationExchange(
       // from the record (the recovery body returns the same stored value, since
       // recovery is delivery and never re-creation).
       mission_expires_at: child.expires_at,
+      // @spec mission-intent#confirming, mission-approval-ceremony#confirming
+      // (#2095): the child's own Intent and Subject, never the parent's.
+      ...firstIssuanceConfirmations(child),
       parent: child.parent,
     };
   } finally {
@@ -2728,6 +2740,8 @@ async function recoverChildCreation(
     // from the record (the recovery body returns the same stored value, since
     // recovery is delivery and never re-creation).
     mission_expires_at: child.expires_at,
+    // The creation response's confirmations, as that response carried them.
+    ...firstIssuanceConfirmations(child),
     parent: child.parent,
   };
 }
@@ -3639,6 +3653,8 @@ async function recoverExpansion(
       mission_id: successor.id,
       mission_expires_at: successor.expires_at,
       authorization_details: opts.kernel.issuableAuthoritySet(successor),
+      // The first delivery's confirmations, as that response carried them.
+      ...firstIssuanceConfirmations(successor),
     };
     ctx.set("cache-control", "no-store");
     return;

@@ -32,6 +32,7 @@ const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 import { type Server } from "node:http";
 import { formatWithOptions } from "node:util";
+import { intentHash, type JsonValue } from "@mission/core";
 import { CANONICAL_RESOURCE, contractsRequiring, currentContractRef, pinnedToCurrentContract } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
@@ -1363,5 +1364,40 @@ describe("a child created and redeemed over the wire carries its parent entry's 
     expect(body.mission_denial_reason).toBe("not_strict_subset");
     expect(body.access_token).toBeUndefined();
     expect(as.kernel.allMissions().length).toBe(before);
+  });
+});
+
+describe("the child-creation response confirms the child's Intent and Subject, and its recovery repeats them (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)", () => {
+  it("carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a lost-response retry under the same creation_request_id carries the same members", async () => {
+    const p = await issueParentMission();
+    const intent = { goal: "Extract Acme invoices for the confirmation witness", target_resources: [RESOURCE], expires_at: PARENT_EXP };
+    const params = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: p.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: JWT_TOKEN_TYPE,
+      creation_request_id: crypto.randomUUID(),
+      login_hint: "alice",
+      mission_intent: JSON.stringify({ intent }),
+      authorization_details: JSON.stringify(childAuthority()),
+      child_actor: JSON.stringify({ sub: "subagent-extractor", sub_profile: "ai_agent" }),
+      parent: p.missionId,
+    };
+    const res = await tokenRequest(params);
+    const created = (await res.json()) as Record<string, unknown>;
+    expect(res.status, JSON.stringify(created)).toBe(200);
+    const child = as.kernel.get(created.mission_id as string);
+    const parentRecord = as.kernel.get(p.missionId);
+    expect(child?.parent?.id).toBe(p.missionId);
+    expect(created.mission_intent_hash).toBe(intentHash(ISSUER, intent as unknown as JsonValue));
+    expect(created.mission_intent_hash).not.toBe(intentHash(ISSUER, parentRecord?.intent as unknown as JsonValue));
+    expect(created.mission_subject).toEqual({ iss: ISSUER, sub: child?.subject.sub });
+
+    const retry = await tokenRequest(params);
+    const recovered = (await retry.json()) as Record<string, unknown>;
+    expect(retry.status, JSON.stringify(recovered)).toBe(200);
+    expect(recovered.mission_id).toBe(created.mission_id);
+    expect(recovered.mission_intent_hash).toBe(created.mission_intent_hash);
+    expect(recovered.mission_subject).toEqual(created.mission_subject);
   });
 });

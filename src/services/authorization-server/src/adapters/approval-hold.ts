@@ -49,7 +49,7 @@ import { BoundGrantIndexWriteError } from "../kernel/mission-bound-grant-store.j
 import { RecoveryUncertainError } from "../kernel/recovery-witness.js";
 import type { MissionRecord } from "../kernel/types.js";
 import { serializeApprovalEvent } from "./approval-render-revision.js";
-import { terminalDeviceCodes } from "./device-authorization.js";
+import { consumeOrHold, terminalDeviceCodes } from "./device-authorization.js";
 
 /** A direct approval decided and not yet committed. */
 export interface HeldApproval {
@@ -291,7 +291,9 @@ function fenceAuthorizationCodes(
     },
     findByUid: (uid) => inner.findByUid(uid),
     findByUserCode: (userCode) => inner.findByUserCode(userCode),
-    consume: (id) => inner.consume(id),
+    // @spec mission-base#gating (#2095): held until the token response is
+    // decided, so a refusal that leaves the code usable spends nothing.
+    consume: (id) => consumeOrHold(inner, id, "authorization code"),
     destroy: (id) => inner.destroy(id),
     revokeByGrantId: (grantId) => inner.revokeByGrantId(grantId),
   };

@@ -15038,9 +15038,34 @@
     "normative": "Where the authorization server revokes a lineage on a replayed authorization code or replaced refresh token, the Mission ends `revoked` and the replaying request receives `invalid_grant` without `mission_error` or `mission_refusal`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies where the authorization server revokes the lineage on replay; the independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a replayed authorization code is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a replaced refresh token presented again is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a Mission another path already terminated keeps its own reason when its code is replayed or its replaced refresh token is presented again",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a Mission terminated while its lineage stays in place keeps its recorded termination and version when the replay then revokes the lineage",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated, whose recorded termination and version the replay leaves as they are. A delegation family's grant never ends the Mission. Proved by removing the termination, by answering the replay with the ended Mission's mission_error, and by overwriting a recorded termination. The independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
@@ -108184,7 +108209,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "A poll presenting a valid approved device_code whose Mission has ended receives invalid_grant with mission_error carrying the termination reason, no mission_refusal and no token.",
-    "local": "A Mission whose stored lifecycle this AS cannot read (a malformed termination, or a state value it never writes) reads as ended but has no recorded reason: the poll receives invalid_grant with neither mission_error nor mission_refusal, and the code is spent (#2095 S-5; device-redemption.test.ts > a device code survives a non-ending refusal > a Mission whose stored termination is unreadable is refused invalid_grant with neither Mission member, and the code is spent)."
+    "local": "A Mission whose stored lifecycle this AS cannot read (a malformed termination, or a state value it never writes) has no recorded reason and is not answered as ended: the poll receives 503 temporarily_unavailable with neither mission_error nor mission_refusal, the device code stays unconsumed, and once the lifecycle reads again the next poll redeems it (#2095; device-redemption.test.ts > a device code survives a non-ending refusal > a Mission whose stored termination is unreadable is refused 503 temporarily_unavailable with neither Mission member; the device code stays unconsumed with its original expiry, and once the lifecycle reads again the next poll redeems it)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -108287,9 +108312,15 @@
      "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a suspension that lands after the save-time gate releases the token, and that response spends the code",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code presented again revokes the lineage, which ends the Mission (@spec device-authorization#issuance, mission-base#lifecycle, #2095) > a device code presented again after its success is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. #2095: the response that releases the token spends the code, a suspension committed after the save-time gate included, so a later poll is refused invalid_grant. Proved by removing oidc-provider's device_code consumption check together with the device redemption hold's re-read of the stored code, and (the #2095 witness) by never consuming the held code."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. #2095: the response that releases the token spends the code, a suspension committed after the save-time gate included, so a later poll is refused invalid_grant. Proved by removing oidc-provider's device_code consumption check together with the device redemption hold's re-read of the stored code, and (the #2095 witness) by never consuming the held code. That revocation ends the Mission revoked (mission-base#lifecycle, #2095), proved by removing the termination on the revoked grant."
   },
   {
    "id": "device-authorization.issuance.at-most-one-success",
@@ -118725,9 +118756,15 @@
      "name": "preserves the first authenticated ending including before code exchange",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-code-request-refusal.test.ts",
+     "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > the gate's refusal of a code whose Mission is suspended still spends the code: the Mission ends revoked, the refusal carries mission_error revoked, and the code presented again is refused invalid_grant",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: covers a Mission already ended before redemption; a gate refusal of an active Mission's code, which ends it, is not exercised."
+   "notes": "Independent HTTP fixture, #2095: a Mission already ended before redemption. Reference AS (#2095): an active Mission's code the gate refuses (suspended) ends the Mission revoked, is refused invalid_grant with mission_error revoked, and is spent, proved by never consuming a held code. Partial: the reference AS records the termination at the gate and consumes the held code when the response is decided, in one request but not in one atomic write."
   },
   {
    "id": "base.gating.represented-grant-unconsumed",
@@ -118750,9 +118787,40 @@
     "normative": "A non-ending refusal at first issuance on a re-presentable grant leaves the grant unconsumed with its original expiry."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a poll refused mission_refused at the save-time gate while the Mission is suspended spends nothing; after resume one poll redeems the code and a later one is refused invalid_grant",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a transient refusal at the gate leaves the code unconsumed, and the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a refusal at the first device redemption because of the authority, or a dependency the gate cannot establish, keeps the device code (@spec device-authorization#issuance, mission-base#gating, #2095) > a device code whose Mission's authority is fully contained is refused invalid_target with neither Mission member; the code stays unconsumed with its original expiry and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a refusal at the first device redemption because of the authority, or a dependency the gate cannot establish, keeps the device code (@spec device-authorization#issuance, mission-base#gating, #2095) > an authority dependency the gate cannot establish is refused 503 temporarily_unavailable with neither Mission member, and the next poll redeems the same device code",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Gated on the creation paths whose first issuance is on a grant the client presents again: the device code and the deferral code. Interactive completion (Expansion, Child Delegation) issues through an authorization code and is not gated here. Reference AS (#2095): the device code stays unconsumed with its original expiry after mission_refused, a 503 (an unavailable state read or an unestablished authority dependency) and a fully contained authority (invalid_target), and then redeems. Partial: the deferral code's witness shows the code redeeming after a non-ending refusal, not its expiry."
   },
   {
    "id": "base.gating.represented-grant-protocol-rules",
@@ -118849,9 +118917,21 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-code-request-refusal.test.ts",
+     "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > a code whose Mission's authority is fully contained is refused invalid_target with neither Mission member, or invalid_authorization_details where the request names authorization_details; the code stays unconsumed with its original expiry and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-code-request-refusal.test.ts",
+     "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > a request naming authority the containment removed, or a resource outside the Mission, is refused with its own error code, and the same code then redeems for the uncontained authority",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a wrong code verifier is refused and the same code then redeems; other pre-gate failures are not exercised."
+   "notes": "Independent HTTP fixture: a wrong code verifier is refused and the same code then redeems. Reference AS (#2095): an authorization code is held until the response is decided, so a refusal because of the audience or authority the request asks for (invalid_target, invalid_authorization_details) leaves it unconsumed with its original expiry and the Mission unchanged. Proved by consuming the code at once, by not counting those codes as leaving it usable, and by refusing a contained projection invalid_grant. Partial: refusals after oidc-provider consumes the code that answer invalid_grant (a missing DPoP proof under dpop_jkt, a dpop_jkt mismatch, an account mismatch), invalid_dpop_proof (a replayed proof) or invalid_scope still spend it."
   },
   {
    "id": "base.governed.no-token-outside-mission",
@@ -118910,9 +118990,16 @@
     "normative": "A Mission's refresh token is accepted for revocation at the advertised RFC 7009 endpoint, and revoking it ends the Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No witness: the fixture has no RFC 7009 endpoint (#2095 review)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The independent fixture has no RFC 7009 endpoint."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
@@ -119417,9 +119504,57 @@
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "the code exchange confirms the Intent and the Subject, and a refresh does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the code exchange, and neither on a refresh, rotating or not",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "the first device delivery confirms the Intent and the Subject (@spec device-authorization#issuance, mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the first delivery, and neither on a refresh",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > the resolving poll of a deferred Mission approval carries mission_intent_hash over the submitted Intent and the workload Subject as mission_subject",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > a Dispatch's token response carries mission_intent_hash over the dispatched Intent and the instance's Subject, and its lost-response retry carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the child-creation response confirms the child's Intent and Subject, and its recovery repeats them (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a lost-response retry under the same creation_request_id carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement retrieval confirms the replacement's own Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > the completion confirms the widening Intent and the successor's Subject, never the predecessor's, and the opted-in recovery of the completed operation carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response and the carryover retrieval each deliver a child grant (token_type N_A), and the child's jwt-bearer redemption of that grant, which issues the first access token under the child Mission, carries neither member (#2095)."
   },
   {
    "id": "intent.request.par-carriage",
@@ -120271,9 +120406,57 @@
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "the code exchange confirms the Intent and the Subject, and a refresh does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the code exchange, and neither on a refresh, rotating or not",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "the first device delivery confirms the Intent and the Subject (@spec device-authorization#issuance, mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the first delivery, and neither on a refresh",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > the resolving poll of a deferred Mission approval carries mission_intent_hash over the submitted Intent and the workload Subject as mission_subject",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/first-issuance-confirmations.test.ts",
+     "name": "the first issuance under a Mission confirms its Intent and Subject on every creation path (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > a Dispatch's token response carries mission_intent_hash over the dispatched Intent and the instance's Subject, and its lost-response retry carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the child-creation response confirms the child's Intent and Subject, and its recovery repeats them (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a lost-response retry under the same creation_request_id carries the same members",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement retrieval confirms the replacement's own Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > the completion confirms the widening Intent and the successor's Subject, never the predecessor's, and the opted-in recovery of the completed operation carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response and the carryover retrieval each deliver a child grant (token_type N_A), and the child's jwt-bearer redemption of that grant, which issues the first access token under the child Mission, carries neither member (#2095)."
   },
   {
    "id": "approval-ceremony.reading.approver-ends",
