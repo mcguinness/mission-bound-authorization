@@ -12,6 +12,9 @@ import { listen } from './transport.js';
 // preparation journal. Only a receiver authenticated to the authority can
 // ask about the exact result. All listeners are loopback-only test fixtures.
 const hash = (s: string) => createHash('sha256').update(s).digest('base64url');
+// A fixed instant well before the run date. No verification reads the host clock.
+const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
+const at = new Date(T0 * 1000);
 async function post(url: string, path: string, value: unknown, secret = '') {
   const r = await fetch(url + path, {
     method: 'POST',
@@ -39,7 +42,7 @@ async function handoff(path: 'exchange' | 'direct') {
     operator = randomUUID();
   const a = new Hono();
   const origin = await listen(a);
-  const now = () => Math.floor(Date.now() / 1000);
+  const now = () => T0;
   const issuer = origin.url;
   const missionDeadline = new Date((now() + 600) * 1000).toISOString();
   const entry = (max_minor: number) => ({
@@ -55,7 +58,7 @@ async function handoff(path: 'exchange' | 'direct') {
     .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
     .setIssuer(issuer)
     .setAudience(target)
-    .setExpirationTime('120s')
+    .setExpirationTime(now() + 120)
     .sign(authority.privateKey);
   a.post('/mint', async (c) => {
     if (c.req.header('authorization') !== `Bearer ${operator}`) return c.json({}, 403);
@@ -66,6 +69,7 @@ async function handoff(path: 'exchange' | 'direct') {
         issuer,
         audience: target,
         typ: 'at+jwt',
+        currentDate: at,
       });
       max = Number(payload.max);
       deadline = Math.min(deadline, payload.exp!);
@@ -82,7 +86,7 @@ async function handoff(path: 'exchange' | 'direct') {
     })
       .setProtectedHeader({ alg: 'EdDSA', typ: type })
       .setIssuer(issuer)
-      .setIssuedAt()
+      .setIssuedAt(now())
       .setJti(id)
       .setAudience(consumer)
       .setExpirationTime(deadline)
@@ -146,11 +150,13 @@ async function handoff(path: 'exchange' | 'direct') {
           typ: type,
           issuer,
           audience: consumer,
+          currentDate: at,
         });
         const { payload: h } = await jwtVerify(proof, holder.publicKey, {
           algorithms: ['EdDSA'],
           typ: 'example-proof+jwt',
           audience: consumer,
+          currentDate: at,
         });
         if (
           h.ath !== hash(grant) ||
@@ -211,7 +217,7 @@ async function handoff(path: 'exchange' | 'direct') {
     const proof = await new SignJWT({ ath: hash(grant), max, code })
       .setProtectedHeader({ alg: 'EdDSA', typ: 'example-proof+jwt' })
       .setAudience(consumer)
-      .setExpirationTime('30s')
+      .setExpirationTime(now() + 30)
       .sign(holder.privateKey);
     return post(url, '/token', { grant, proof, max, code });
   }
@@ -224,6 +230,7 @@ async function handoff(path: 'exchange' | 'direct') {
       issuer,
       audience: consumer,
       typ: type,
+      currentDate: at,
     });
     expect(checked.payload.mission).toEqual({ issuer, id: 'W', expires_at: missionDeadline });
     expect(checked.payload.authority_hash).toBeUndefined();
@@ -251,6 +258,7 @@ async function handoff(path: 'exchange' | 'direct') {
     const { payload } = await jwtVerify(winner.access_token, receiver.publicKey, {
       issuer: consumer,
       audience: target,
+      currentDate: at,
     });
     expect(payload).toMatchObject({ mission: { issuer, id: 'W' }, max: 20000, cnf: { jkt } });
     expect(payload.mission).toEqual(checked.payload.mission);
@@ -266,7 +274,11 @@ async function handoff(path: 'exchange' | 'direct') {
       .get(lost.id)!;
     const result = String(record.token);
     const original = (
-      await jwtVerify(result, receiver.publicKey, { issuer: consumer, audience: target })
+      await jwtVerify(result, receiver.publicKey, {
+        issuer: consumer,
+        audience: target,
+        currentDate: at,
+      })
     ).payload;
     const query = {
       recover: true,

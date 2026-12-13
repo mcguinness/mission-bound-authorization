@@ -9,6 +9,8 @@ const basic = (who: string) => `Basic ${Buffer.from(`${who}:test`).toString('bas
 const access = 'urn:ietf:params:oauth:token-type:access_token';
 const exchange = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const reader = 'Bearer record-reader';
+// A fixed instant well before the run date. Every party reads the test clock.
+const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
 async function wire(
   url: string,
   authorization: string,
@@ -24,7 +26,7 @@ async function wire(
   return { status: res.status, ...(text ? JSON.parse(text) : {}) };
 }
 async function setup(mode: 'local' | 'introspect', schema: boolean, profile = false) {
-  let now = Math.floor(Date.now() / 1000);
+  let now = T0;
   const as = await authority(() => now, schema, profile);
   const rs = await payments(as.url, as.publicKey, () => now, mode, schema);
   as.control.resource = rs.url;
