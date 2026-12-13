@@ -1034,10 +1034,11 @@ validate against that schema, and the AS MUST refuse a request
 carrying an entry that fails it with the
 `invalid_authorization_details` error code.
 
-Each proposed entry that carries a `resource` member MUST have it
-among the Intent's `target_resources`, compared as
-{{authorization-derivation}} states; the AS refuses a request
-violating this with the `invalid_request` error code.
+Each proposed entry is bounded by the Intent ceiling, which states
+the resources an entry can name and refuses an entry outside it with
+the `invalid_request` error code
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling").
 
 ### Deriving From a Proposal {#proposal-derivation}
 
@@ -1222,9 +1223,8 @@ names.
 3. Validate any authority proposal: refuse an entry of a type the AS
    does not support, or one that fails its type's definition or a
    schema advertised for it or established out of band, with
-   `invalid_authorization_details`, and a proposed entry that carries a
-   `resource` member whose value is not among the Intent's
-   `target_resources`, with `invalid_request` ({{proposal-validation}}).
+   `invalid_authorization_details`, and a proposed entry outside the
+   Intent ceiling, with `invalid_request` ({{proposal-validation}}).
 4. Compute the provisional `intent_hash` over the `intent` object
    ({{integrity-anchors}}).
 5. Apply any submission checks that configured admission policy or
@@ -1237,11 +1237,10 @@ names.
 6. Dispatch each presented entry on its `type`, and validate and
    verify it under that type's rules ({{intent-submission-evidence}}).
 7. Apply admission policy and derive the Authority Set independently
-   ({{authorization-derivation}}), including the `target_resources`
-   membership of each entry that carries a `resource` member
-   ({{derivation-modes}}) and, where a proposal was submitted, that
-   each derived entry is a same-type subset of a proposed entry
-   ({{proposal-derivation}}).
+   ({{authorization-derivation}}), including the Intent ceiling on
+   each entry ({{derivation-modes}}) and, where a proposal was
+   submitted, that each derived entry is a same-type subset of a
+   proposed entry ({{proposal-derivation}}).
 8. Render the Intent, the Authority Set, and the material verified
    provenance for approval; a change to any of them before the
    decision is re-rendered and approved over the changed context
@@ -1336,11 +1335,10 @@ Record is created, atomically with the approval decision
 ({{direct-approval-steps}}), under the derivation policy in force at
 the approval event.
 
-In both modes the AS bounds every Authority Set entry by the Mission
-Intent: each entry that carries a `resource` member MUST have it among
-the Intent's `target_resources` values, by exact string equality. This
-membership check applies to the Authority Set, and to a proposal at
-submission ({{proposal-validation}}).
+In both modes the AS bounds every Authority Set entry, and a proposal
+at submission ({{proposal-validation}}), by the Intent ceiling
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling").
 
 A later token issuance is bounded by the subset rule against the
 Authority Set ({{subset}}), not by the target list again. A type whose
@@ -4545,7 +4543,7 @@ exchange rows of the third table.
 |---|---|
 | PAR: malformed Submission envelope or Intent (schema, unknown member, invalid value), including a structurally invalid evidence entry ({{submission-envelope}}, {{intent-submission-evidence}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | PAR or authorization: malformed or unsupported actual RAR object (an entry of a submitted `authorization_details` proposal) ({{proposal-validation}}) | `invalid_authorization_details` ({{Section 5 of RFC9396}}). Detail: RAR-defined detail |
-| PAR: a proposed entry, valid for its type, whose `resource` is not among the Intent's `target_resources` ({{proposal-validation}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
+| PAR: a proposed entry, valid for its type, outside the Intent ceiling ({{proposal-validation}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | PAR or authorization request from a client registered as Mission-governed: `authorization_details` without `mission_intent` or without `mission_expires_in` ({{mission-governed}}) | `invalid_request` ({{Section 4.1.2.1 of RFC6749}}, {{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Token request, any grant type: an audience the token would carry, named or inferred, is a Mission-governed resource, and the request has no qualifying Mission binding ({{mission-governed}}) | `invalid_target` ({{Section 2 of RFC8707}}). Detail: safe `error_description` |
 | Authorization request: `scope` includes `openid` and the Approver is not the Subject ({{approval-openid-connect}}) | `invalid_scope` ({{Section 4.1.2.1 of RFC6749}}). Detail: safe `error_description` |
