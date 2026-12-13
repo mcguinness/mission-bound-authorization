@@ -4,7 +4,8 @@
  * answered 200 delivers nothing: the release fence decides on current state,
  * so a Mission that ended meanwhile is refused `invalid_grant` with its
  * `mission_error`, and otherwise the derivation the response counted is
- * returned.
+ * returned. A replaced refresh token presented again is reuse, refused
+ * `invalid_grant` with neither Mission member.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -230,5 +231,29 @@ describe("a rotation lost after the provider answered delivers nothing (@spec mi
     expect(res.body.refresh_token).toBeUndefined();
     expect(derivations(m.missionId)).toBe(before);
     expect(as.kernel.get(m.missionId)?.state).toBe("active");
+  });
+});
+
+describe("a replaced refresh token presented again is reuse (@spec mission-base#gating, mission-base#lifecycle, #2095)", () => {
+  it("refuses the replaced token invalid_grant with neither mission_error nor mission_refusal, and the lineage's current token is refused after it", async () => {
+    const m = await issue();
+    pastSeventyPercent();
+    const rotated = await refresh(m.refreshToken, m.keys);
+    expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+    const current = rotated.body.refresh_token as string;
+    expect(current).not.toBe(m.refreshToken);
+
+    const replay = await refresh(m.refreshToken, m.keys);
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(replay.body.mission_error).toBeUndefined();
+    expect(replay.body.mission_refusal).toBeUndefined();
+    expect(replay.body.access_token).toBeUndefined();
+
+    // Reuse detection revoked the lineage: its current token is refused too.
+    const after = await refresh(current, m.keys);
+    expect(after.status).toBe(400);
+    expect(after.body.error).toBe("invalid_grant");
+    expect(after.body.access_token).toBeUndefined();
   });
 });
