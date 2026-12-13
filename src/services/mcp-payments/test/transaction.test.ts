@@ -558,7 +558,7 @@ d("M5 transaction-assurance tier", () => {
     // Without the signal the client just sees the denial.
     const unsignalled = await server.callTransactionTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() }, TOKEN);
     expect(unsignalled.ok).toBe(false);
-    expect(unsignalled.denial_reason).toBe("action_approval_required");
+    expect(unsignalled.denial_reason).toBe("approval_required");
     expect(unsignalled.transaction_challenge).toBeUndefined();
 
     const res = await server.callTransactionTool(
@@ -569,7 +569,7 @@ d("M5 transaction-assurance tier", () => {
       ACCEPT_CHALLENGE,
     );
     expect(res.ok).toBe(false);
-    expect(res.denial_reason).toBe("action_approval_required");
+    expect(res.denial_reason).toBe("approval_required");
     // The upstream wire members, verbatim: no bespoke envelope, no endpoint hint.
     expect(res.error).toBe("transaction_authorization_required");
     const challenge = res.transaction_challenge as string;

@@ -48,6 +48,8 @@ export interface ApprovalMaterialIssuer {
 /** The decision point's approval-material trust anchors. */
 export interface ApprovalVerification {
   issuers: readonly ApprovalMaterialIssuer[];
+  /** PDP-configured lookup for a record's signed state when the PEP presents no state. */
+  resolveState?: (approvalId: string) => Promise<string | undefined>;
 }
 
 /** An approval as its verified material states it. */
@@ -172,8 +174,16 @@ export async function verifyApprovalBinding(
   verification: ApprovalVerification | undefined,
   now: Date,
 ): Promise<ApprovalBindingOutcome> {
-  const material = presented.state;
-  if (verification === undefined || typeof material !== "string" || material === "") return { kind: "unverifiable" };
+  if (!verification || typeof presented?.id !== "string" || !presented.id) return { kind: "unverifiable" };
+  let material = presented.state;
+  if (material === undefined && verification.resolveState) {
+    try {
+      material = await verification.resolveState(presented.id);
+    } catch {
+      return { kind: "unverifiable" };
+    }
+  }
+  if (typeof material !== "string" || !material) return { kind: "unverifiable" };
   let typ: unknown;
   try {
     typ = decodeProtectedHeader(material).typ;

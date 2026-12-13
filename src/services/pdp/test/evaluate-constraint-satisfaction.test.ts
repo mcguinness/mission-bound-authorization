@@ -158,12 +158,12 @@ describe("PDP: requires_action_approval's input and predicate (@spec resource-ac
   const DIGEST = "sha-256:op-1375";
   const approval = async (over: Record<string, unknown> = {}) => ({
     parameter_digest: DIGEST,
-    action_approval: await ARS.approve(
+    approval: await ARS.approve(
       { id: "apr_1375", approved_at: NOW.toISOString(), parameter_digest: DIGEST, ...over },
       { issuer: "https://as.test", id: "msn_1375" },
     ),
   });
-  const required = { permit: false, reason: "action_approval_required" };
+  const required = { permit: false, reason: "approval_required" };
 
   it("false needs no approval input: an entry carrying false permits with no approval, as one omitting the member does", async () => {
     const off = { requires_action_approval: false };
@@ -317,11 +317,11 @@ describe("PDP Mission bound: applicable entries are alternative grants (#1375)",
 
   it("an entry requiring an action-bound approval is satisfied only by one; without it, an entry requiring none authorizes", async () => {
     const gated = mEntry({ constraints: { requires_action_approval: true } });
-    expect((await decideOn(viewOf(gated))).reason).toBe("action_approval_required");
+    expect((await decideOn(viewOf(gated))).reason).toBe("approval_required");
     const behind = await decideOn(viewOf(gated, plain));
     expect(behind.permit).toBe(true);
     // The permit relies on the entry that needs no approval, never the gated one.
     expect(behind.digest).toBe((await decideOn(viewOf(plain))).digest);
-    expect((await decideOn(viewOf(gated, gated))).reason).toBe("action_approval_required");
+    expect((await decideOn(viewOf(gated, gated))).reason).toBe("approval_required");
   });
 });

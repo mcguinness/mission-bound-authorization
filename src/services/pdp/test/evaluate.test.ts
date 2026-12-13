@@ -369,7 +369,7 @@ d("PDP decisions against OpenFGA (@spec authzen)", () => {
 
   // --- ARAP: requestable-denial expires_at + approved_until honoring ---
 
-  it("requestable action_approval_required denial carries access_request.expires_at (ARAP)", async () => {
+  it("requestable approval_required denial carries access_request.expires_at (ARAP)", async () => {
     const pdpKey = (await generateKeyPair("ES256", { extractable: true })).privateKey;
     const dec = await evaluate(
       req({
@@ -390,7 +390,7 @@ d("PDP decisions against OpenFGA (@spec authzen)", () => {
       },
     );
     expect(dec.decision).toBe(false);
-    expect(dec.context.denial_reason).toBe("action_approval_required");
+    expect(dec.context.denial_reason).toBe("approval_required");
     const ar = dec.context.access_request as { binding_token: string; expires_at: string };
     expect(ar.binding_token).toBeDefined();
     // RFC 3339 timestamp, bounded to the denial binding's validity (now + 300s).
@@ -399,7 +399,7 @@ d("PDP decisions against OpenFGA (@spec authzen)", () => {
     expect(Date.parse(ar.expires_at)).toBe(NOW.getTime() + 300_000);
   });
 
-  it("an approval past approved_until -> deny approval_expired, never action_approval_required (ARAP)", async () => {
+  it("an approval past approved_until -> deny approval_expired, never approval_required (ARAP)", async () => {
     const approval = await ARS.approve(
       {
         id: "apr_expired",
@@ -419,7 +419,7 @@ d("PDP decisions against OpenFGA (@spec authzen)", () => {
           action_class: "irreversible_action",
           parameter_digest: "sha-256:pd",
           mission_state_observation: { state: "active", mode: "fresh", freshness_at: NOW.toISOString() },
-          action_approval: approval,
+          approval: approval,
         },
       }),
       { ...opts(view()), requiresActionApproval: () => true, maxApprovalAgeSeconds: 300 },
@@ -451,7 +451,7 @@ d("PDP decisions against OpenFGA (@spec authzen)", () => {
           action_class: "irreversible_action",
           parameter_digest: "sha-256:pd",
           mission_state_observation: { state: "active", mode: "fresh", freshness_at: NOW.toISOString() },
-          action_approval: approval,
+          approval: approval,
         },
       }),
       { ...opts(view()), requiresActionApproval: () => true, maxApprovalAgeSeconds: 300 },
@@ -490,7 +490,7 @@ d("entry-driven action approval (@spec txn-authorization#applicability)", () => 
   it("denies an action the matched entry gates even when deployment policy does not", async () => {
     const decision = await evaluate(req(), opts(gatedView));
     expect(decision.decision).toBe(false);
-    expect(decision.context.denial_reason).toBe("action_approval_required");
+    expect(decision.context.denial_reason).toBe("approval_required");
   });
 
   it("permits the same action once an approval bound to the parameters is presented", async () => {
@@ -509,7 +509,7 @@ d("entry-driven action approval (@spec txn-authorization#applicability)", () => 
           mission: { id: "msn_test_1", issuer: "https://as.test", authority_hash: "sha-256:testhash" },
           parameter_digest: "sha-256:gated-op",
           mission_state_observation: { state: "active", mode: "fresh", freshness_at: NOW.toISOString() },
-          action_approval: approval,
+          approval: approval,
         },
       }),
       opts(gatedView),

@@ -1,9 +1,9 @@
 /**
  * M6 scenario 5: ARAP reevaluate mode end to end.
  *
- * An action_approval_required denial at the PEP is marked requestable; the
+ * An approval_required denial at the PEP is marked requestable; the
  * PEP submits an ARAP access request bound to the PDP-signed denial; Bob
- * adjudicates at the ARS; the PEP re-evaluates with context.action_approval
+ * adjudicates at the ARS; the PEP re-evaluates with context.approval
  * and the PDP now permits. Proves the reevaluate property: approval is input
  * context, the PDP stays authoritative, and NO new token is issued.
  * In-process, live OpenFGA, auto-skip when down.
@@ -139,10 +139,10 @@ d("M6 ARAP reevaluate (scenario 5)", () => {
   });
 
   it("denies requestable, resolves via ARS approval, re-evaluates to a permit -- no token issued", async () => {
-    // 1. First attempt: no approval -> action_approval_required, requestable.
+    // 1. First attempt: no approval -> approval_required, requestable.
     const denied = await pep.enforce("execute_wire_transfer", { invoice_id: "inv-1", idempotency_key: idem() }, TOKEN);
     expect(denied.permitted).toBe(false);
-    expect(denied.denial_reason).toBe("action_approval_required");
+    expect(denied.denial_reason).toBe("approval_required");
     expect(denied.access_request?.binding_token).toBeDefined();
     const digest = denied.decision?.context.parameter_digest as string;
 
@@ -173,7 +173,7 @@ d("M6 ARAP reevaluate (scenario 5)", () => {
     // Mission identity the PDP-signed denial binding named.
     expect(stateClaims.mission).toEqual({ issuer: VIEW.issuer, id: VIEW.id });
 
-    // 4. PEP re-evaluates with context.action_approval: the approval object
+    // 4. PEP re-evaluates with context.approval: the approval object
     // the ARS issued, unchanged (approved_until, the approved Resource with
     // the denied request's contract reference, #249, D865, and the signed
     // state carried) -> permit.
@@ -211,10 +211,10 @@ d("M6 ARAP reevaluate (scenario 5)", () => {
       ...members,
       state,
     });
-    expect(denied.denial_reason).toBe("action_approval_required");
+    expect(denied.denial_reason).toBe("approval_required");
     expect(badApproval.permitted).toBe(false);
     // @spec authzen#context-approval: a presented approval that does not cover
-    // these parameters is ARAP's `out_of_scope`, never `action_approval_required`.
+    // these parameters is ARAP's `out_of_scope`, never `approval_required`.
     expect(badApproval.denial_reason).toBe("out_of_scope");
   });
 

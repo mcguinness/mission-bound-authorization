@@ -177,7 +177,7 @@ const DEFAULT_FRESHNESS_SKEW_TOLERANCE_SECONDS = 5;
 /** @spec authzen#context-approval */
 export interface ActionApproval {
   id: string;
-  approved_at: string;
+  approved_at?: string;
   /** ARAP: the approval's validity bound; the PDP refuses once now > this. */
   approved_until?: string;
   parameter_digest: string;
@@ -448,7 +448,7 @@ export interface EvaluationRequest {
      * no authority.
      */
     compensates_evaluation_id?: unknown;
-    action_approval?: ActionApproval;
+    approval?: ActionApproval;
     /**
      * @spec authority-server#mission-join (#557 review point 1) — present
      * EXACTLY on the baseline-Join path: an ordinary credential carrying no
@@ -538,7 +538,7 @@ export type DenialReason =
    */
   | "credential_invalid"
   | "parameter_violation"
-  | "action_approval_required"
+  | "approval_required"
   | "unsupported_authorization_type"
   /**
    * @spec runtime#input-resource-policy, authzen#runtime-denial-classification
@@ -646,7 +646,7 @@ export interface Decision {
 /**
  * @spec authzen#context-approval: the ARAP re-evaluation reasons a presented
  * approval that fails a Mission or ARAP check is denied with, never
- * `action_approval_required`.
+ * `approval_required`.
  */
 type ApprovalFailure = "approval_unverifiable" | "approval_expired" | "out_of_scope";
 
@@ -805,7 +805,7 @@ export interface EvaluateOptions {
   relationForAction: (action: string) => { relation: "payer" | "reader"; needsAmount: boolean } | null;
   /** Deployment/Resource policy: does this action require an action-bound approval? */
   requiresActionApproval?: (action: string, actionClass: string | undefined) => boolean;
-  /** Max approval age (seconds) the PDP enforces on context.action_approval. */
+  /** Max approval age (seconds) the PDP enforces on context.approval. */
   maxApprovalAgeSeconds?: number;
   /** For requestable denials: sign the PDP denial binding + the ARS endpoint. */
   requestable?: { sign: CryptoKey; kid: string; endpoint: string };
@@ -2788,7 +2788,7 @@ async function evaluateInner(
   //    approval is read from its integrity-protected material, verified
   //    under this PDP's own trust anchors, once; every check below reads
   //    that one outcome.
-  const presentedApproval = req.context.action_approval;
+  const presentedApproval = req.context.approval;
   const approvalBinding =
     presentedApproval === undefined
       ? undefined
@@ -2838,8 +2838,8 @@ async function evaluateInner(
 
   // When policy requires an action-bound approval, a presented one that fails
   // a check is denied with the ARAP re-evaluation reason and ARAP's default
-  // `next_action`, never `action_approval_required`; with none presented, the
-  // denial is `action_approval_required`. Each is marked requestable
+  // `next_action`, never `approval_required`; with none presented, the
+  // denial is `approval_required`. Each is marked requestable
   // (@spec requestable-denials, #2067, D1328) except `approval_unverifiable`.
   // @spec txn-authorization#applicability — the requirement is the DEPLOYMENT
   // predicate OR the matched entry's effective Common Constraint, so a
@@ -2869,7 +2869,7 @@ async function evaluateInner(
    * request exactly as for a first one.
    */
   const requestableAccessRequest = async (
-    reason: "action_approval_required" | "out_of_scope" | "approval_expired",
+    reason: "approval_required" | "out_of_scope" | "approval_expired",
   ): Promise<Record<string, unknown> | undefined> => {
     if (!opts.requestable || !req.context.parameter_digest) return undefined;
     // ARAP: the access request is valid only while the denial binding is.
@@ -2927,12 +2927,15 @@ async function evaluateInner(
     }
     if (check === undefined) {
       const ctx: Record<string, unknown> = base({
-        denial_reason: "action_approval_required",
-        reason: "action_approval_required",
+        denial_reason: "approval_required",
+        reason: "approval_required",
         ...(req.context.parameter_digest ? { parameter_digest: req.context.parameter_digest } : {}),
       });
-      const accessRequest = await requestableAccessRequest("action_approval_required");
-      if (accessRequest) ctx.access_request = accessRequest;
+      const accessRequest = await requestableAccessRequest("approval_required");
+      if (accessRequest) {
+        ctx.access_request = accessRequest;
+        ctx.next_action = "request";
+      }
       return { decision: false, context: ctx };
     }
   }

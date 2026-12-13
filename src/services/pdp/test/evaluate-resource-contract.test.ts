@@ -284,7 +284,7 @@ describe("an action-bound approval binds the reference (@spec authzen#context-ap
     );
   const withApproval = (req: EvaluationRequest, a?: ActionApproval): EvaluationRequest => ({
     ...req,
-    context: { ...req.context, ...(a ? { action_approval: a } : {}) },
+    context: { ...req.context, ...(a ? { approval: a } : {}) },
   });
   const gated = (contracts: ResourceContractDeclarations, v: MissionView) =>
     options(contracts, v, { requiresActionApproval: () => true, approvalVerification: ars.verification });
@@ -312,7 +312,7 @@ describe("an action-bound approval binds the reference (@spec authzen#context-ap
     const { privateKey } = await generateKeyPair("ES256");
     const requestable = { sign: privateKey, kid: "pdp-denial", endpoint: "https://ars.test/requests" };
     const d = await evaluate(request(V1), options(V1_CURRENT, view(), { requiresActionApproval: () => true, requestable }));
-    expect(d.context.denial_reason).toBe("action_approval_required");
+    expect(d.context.denial_reason).toBe("approval_required");
     const token = (d.context.access_request as { binding_token: string }).binding_token;
     expect(decodeJwt(token).resource_contract).toEqual(V1);
     const plain = await evaluate(

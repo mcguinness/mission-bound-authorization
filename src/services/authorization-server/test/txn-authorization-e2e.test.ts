@@ -393,7 +393,7 @@ d("transaction authorization end to end (@spec txn-authorization#challenge-redem
       const client = await connect(accessToken, { "accept-txn-challenge": signal });
       const denied = await client.client.callTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() });
       expect(denied.ok, signal).toBe(false);
-      expect(denied.denial_reason, signal).toBe("action_approval_required");
+      expect(denied.denial_reason, signal).toBe("approval_required");
       expect(denied.error, signal).toBeUndefined();
       expect(denied.transaction_challenge, signal).toBeUndefined();
       await client.close();

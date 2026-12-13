@@ -917,7 +917,7 @@ describe("the PDP decides the contract across the decision channel (@spec runtim
       const x = await build(mode, v2View, RETAINED, { requiresActionApproval: () => true });
       try {
         const gated = await x.pep.enforce("get_invoice", { invoice_id: "inv-1" }, tokenFor(v2View));
-        expect(gated, mode).toMatchObject({ permitted: false, denial_reason: "action_approval_required" });
+        expect(gated, mode).toMatchObject({ permitted: false, denial_reason: "approval_required" });
         const digest = x.decided[0]?.context.parameter_digest as string;
         const approval = (r: ResourceContractRef) =>
           ARS.approve(

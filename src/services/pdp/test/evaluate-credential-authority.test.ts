@@ -297,11 +297,11 @@ describe("the credential's discharge and approval conditions are decided at the 
   it("requires the action-bound approval a credential entry demands, though neither the Mission nor the deployment does", async () => {
     const approvalOnly = { authority: [entry(["payments:invoice.read"], { requires_action_approval: true })] };
     const digest = { extra: { parameter_digest: "sha-256:op" } };
-    expect(reason(await evaluate(req(approvalOnly, digest), opts()))).toBe("action_approval_required");
+    expect(reason(await evaluate(req(approvalOnly, digest), opts()))).toBe("approval_required");
     const approved = {
       extra: {
         parameter_digest: "sha-256:op",
-        action_approval: await ARS.approve(
+        approval: await ARS.approve(
           { id: "apr_1", approved_at: NOW.toISOString(), parameter_digest: "sha-256:op" },
           { issuer: ISSUER, id: "msn_credential_1" },
         ),

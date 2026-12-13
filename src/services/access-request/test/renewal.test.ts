@@ -124,7 +124,7 @@ const request = (parameterDigest: string, approval?: ActionApproval): Evaluation
     },
     amount: { amount: "125.00", currency: "USD" },
     parameter_digest: parameterDigest,
-    ...(approval ? { action_approval: approval } : {}),
+    ...(approval ? { approval } : {}),
   },
 });
 
@@ -202,7 +202,7 @@ const requested = { action: ACTION, mission_id: VIEW.id, parameter_digest: diges
 describe("synchronous auto-approval is bounded by the independent-approver rule, renewal requests included (@spec authzen#requestable-denials, #2067, D1328)", () => {
   it("in a high-consequence class, an out_of_scope or approval_expired renewal request, like an approval_required one, is never auto-approved and waits for an independent approver; outside those classes the same requests auto-approve", async () => {
     const ars = service(() => true);
-    for (const reason of ["out_of_scope", "approval_expired", "action_approval_required"]) {
+    for (const reason of ["out_of_scope", "approval_expired", "approval_required"]) {
       for (const cls of ["irreversible_action", "external_commitment", "privileged_administration"]) {
         const { taskId, state } = await ars.submit({ binding_token: await bindingFor({ reason, action_classes: [cls] }), requested });
         expect(state, `${reason} ${cls}`).toBe("pending");

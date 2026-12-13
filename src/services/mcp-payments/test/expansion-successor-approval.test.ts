@@ -134,7 +134,7 @@ describe("re-evaluation after a Mission expansion runs under the successor (@spe
     // The expansion's approval supplies no action-bound approval: under the
     // successor the gated action still needs one.
     const gated = await h.pep.enforce("schedule_payment", args(), tokenFor(SUCCESSOR));
-    expect(gated).toMatchObject({ permitted: false, denial_reason: "action_approval_required" });
+    expect(gated).toMatchObject({ permitted: false, denial_reason: "approval_required" });
     expect(h.decided.at(-1)?.context.mission).toMatchObject({ id: SUCCESSOR.id, issuer: SUCCESSOR.issuer });
     // A predecessor-bound action approval does not satisfy it.
     const predecessorBound = await h.pep.enforce("schedule_payment", args(), tokenFor(SUCCESSOR), await h.approvalFor(PREDECESSOR));

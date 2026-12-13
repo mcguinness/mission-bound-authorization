@@ -256,7 +256,7 @@ describe("adoption keeps the approval and transaction-token bindings (@spec runt
     );
     // The gate is live: no approval, no permit.
     const ungated = await h.pep.enforce("execute_wire_transfer", { invoice_id: "inv-1", idempotency_key: idem() }, TOKEN);
-    expect(ungated.denial_reason).toBe("action_approval_required");
+    expect(ungated.denial_reason).toBe("approval_required");
     // The approval binds the same parameter digest the request carries
     // beside its context members, and satisfies the gate.
     const approved = await h.pep.enforce("execute_wire_transfer", { invoice_id: "inv-1", idempotency_key: idem() }, TOKEN, approval);
