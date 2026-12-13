@@ -7503,7 +7503,7 @@
    "notes": "#1482 (D620). The reference AS ships with an empty evidence registry (the unit test), the configuration this sentence describes, and rar-carriage registers no type, so its wire tests run that configuration. Applicability is that configuration, which the applicability model cannot express; an AS supporting a type follows the same dispatch rules for every type it does not support. Proved by swapping either code (the matching rar-carriage test fails)."
   },
   {
-   "id": "core.cross-domain.reference-and-hash-intact",
+   "id": "core.cross-domain.reference-intact-no-hash",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "optional-capabilities",
    "text": "the Mission reference (`mission.id`, `mission.issuer`) intact, without placing `authority_hash` on the credential",
@@ -7517,12 +7517,12 @@
    "surface": "derivation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Preserve the issuer and identifier at each hop and omit authority_hash."
+    "normative": "a credential projected across a trust domain carries `mission.id` and `mission.issuer` unchanged and carries no `authority_hash`"
    },
    "level": "cross-component",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Requires an integrated endpoint witness."
+   "notes": "#2095 fix round: Replaces core.cross-domain.reference-and-hash-intact (preserving `authority_hash` across the hop), a clause the draft no longer states. No witness."
   },
   {
    "id": "core.cross-domain.authority-only-narrows",
@@ -14132,10 +14132,10 @@
    "notes": "#1119 (D327). Tested since #2040 (governed): the cap against the committed maximum is witnessed for the Template (Dispatch Policy) and Child Delegation (child_creation_policy) bases, never above it, never absent where finite, stricter values kept, a raised or removed deployment ceiling not lifting it, each Mission's own count, and for the Progressive ceiling consent by the existing limit-never-raised witnesses. #2026 (D1249): the Child Delegation basis for an entry with no child_creation_policy, whose per-child figure is the deployment's ceiling as the parent's approval rendered it, is witnessed too. The approval retains the rendered figure with the Mission Record (child_derivation_maxima); after a restart with the deployment ceiling removed or raised, under the same policy_version or a changed one, a later child, and a child's own child, still records at most it; a stricter ceiling narrows it; and with Derivation Limits off a retained finite figure refuses the next child, committing nothing. The fresh-approval clause is witnessed for this basis as far as the reference reaches: no change of policy replaces the figure, and a parent freshly approved under a raised ceiling admits children at the new figure. The reference has no in-place re-approval of an existing parent's consent, so its fresh approval is a new parent's. The Template audit (#2026, D1249 ruling 7): replacing the deployment ceiling under the same or a changed policy_version across a restart leaves an instance at its Dispatch Policy's maximum, so dispatch needed no change. Proved by mutation: reading the current ceiling instead of the retained figure fails the removal, raise, changed-version, fresh-approval, grandchild and Derivation-Limits-off witnesses; the approval retaining no finite figure fails the same set; a child retaining the figure current at its own creation instead of its parent's fails the grandchild witness; dropping the narrowing by the current ceiling fails the narrowing witness; and a per-instance limit falling back to the deployment ceiling fails the Template audit witness. PR #2037 review F1: a successor that widens or regroups an entry keeps every figure the authority it carries retains. After a restart at a raised ceiling, a drawdown widening [read] to [read, list], an Expansion widening an entry, an Expansion entry partly overlapping an earlier one, and an Expansion merging entries that retain 3 and 10 each keep 3 (the strictest), and their children record at most it. Reverting to whole-entry containment fails all four; so does letting an overlapping entry take the creation-time figure in place of the carried one. Not cited here, and reference behavior rather than conformance evidence (D1249 rulings 1 and 4): an overlapping source in unknown state keeps a widened or merged entry unknown, so its children are refused (skipping the unknown source fails those witnesses); authority a creating path adds takes the figure its consent retained, which also bounds an entry mixing carried and new authority (dropping that bound fails its witness). #2040 (D1260 ruling 3): the per-child figure a Template consent, a Progressive ceiling consent (or its re-consent at an Expansion decision) and an Expansion deferral's decision rendered (see the rendering rows) is retained with that consent, and the Missions created under it later take it, never a figure read at their creation. After a restart with the deployment ceiling removed or raised under the same policy_version, an instance dispatched under the template, the entry a drawdown adds, and the entry an Expansion adds when completed after its decision each retain 3, and their children record 3; the Expansion endpoint witness completes after the figure is removed in place. A fresh consent (the template consented again, a ceiling re-consent through the deferred completion, a fresh deferral) establishes the figure it renders. Proved by mutation: reading the figure current at the dispatch, the drawdown or the completion instead of the retained one fails the Template, Progressive and Expansion witnesses; the ceiling consent, its re-consent or the template decision retaining no figure fails theirs. Not cited, and reference behavior (D1249 ruling 4, taken for #2040 by analogy): a consent stored before the figure was retained (a template, a ceiling, an approved deferral) admits no child under the authority it admits, refused policy_denied with nothing committed (treating the unknown figure as the current one fails those witnesses). #2040 governed (D1278 ruling 1, governed-per-child-rule.test.ts): the governed_policy root commits no per-instance maximum, which its disclosure states, so this clause binds its Missions' children: the consent retains the per-child figure its committed disclosure rendered, and after a restart with the deployment ceiling removed or raised under the same policy_version an activation's entry retains 3 and its child records 3; a fresh consent establishes the figure it renders. Proved by mutation: reading the figure at activation instead of the retained one fails the activation and fresh-consent witnesses, and the consent retaining no figure fails them too. Not cited, and reference behavior: a governed consent recorded before the figures were retained admits no child, refused policy_denied with nothing committed (treating the unknown figure as the current one fails that witness); and the Derivation Limits off control. #2018 review (F1): turning the derivation-limits capability off does not leave the limit absent for a Mission created under a consent committing a finite maximum. After a restart from the kernel file with the capability off, the next child or dispatched instance is refused (policy_denied, dispatch_policy_changed) and nothing is committed, while the Mission created before keeps its limit. Proved by mutation: restoring the defect, a finite maximum recorded as no limit, fails both witnesses, and removing either path's refusal fails its witness. Clause by clause at #2040 governed: never above a finite maximum nor absent (every basis above, proved as stated); a stricter policy or requested limit yields the stricter value (the Child Delegation and Template narrowing witnesses; ignoring the request and the current ceiling under a finite maximum fails all seven); a raise or removal never lifts it until a fresh human approval (every basis, proved as stated); and each admitted Mission counts its own derivations (each child of a governed activation counts its own to its limit, its sibling and the activated Mission counting none; a counter shared across siblings fails it), except under the carryover exception (the replacement keeps the old child's count across two cycles; resetting the carried count fails it) and the ceiling-drawdown exception (the drawdown witnesses cited here; resetting the carried count fails them, per progressive.drawdown-derivation.count-carried-forward)."
   },
   {
-   "id": "core.lifecycle.mission-error-diagnostic",
+   "id": "core.lifecycle.mission-error-means-ended",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "issuance-gating",
-   "text": "An authenticated `mission_error` from the AS always means the Mission ended. Stop even on an unknown reason.",
+   "text": "An authenticated `mission_error` from the AS always means the Mission ended.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -14148,7 +14148,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Any mission_error from the AS stops work, including an unknown reason."
+    "normative": "the AS sends `mission_error` only on a refusal for a Mission that has ended; a refusal for a continuing Mission carries no `mission_error`"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -14250,7 +14250,31 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "#2095 fix round: the AS half of the retired core.lifecycle.mission-error-diagnostic (an AS SHOULD that read as a diagnostic); the client duty is core.lifecycle.client-stops-on-mission-error. Citations carried unchanged from the retired row; they exercise a subset of grants and refusals, so the row stays partial."
+  },
+  {
+   "id": "core.lifecycle.client-stops-on-mission-error",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "issuance-gating",
+   "text": "An authenticated `mission_error` from the AS always means the Mission ended. Stop even on an unknown reason.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a client that receives an authenticated `mission_error`, an unregistered value included, stops the work under that Mission"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: the client half of the retired core.lifecycle.mission-error-diagnostic (an AS SHOULD that read as a diagnostic). No client witness."
   },
   {
    "id": "core.issuance-gating.reversible-state-not-termination",
@@ -14519,7 +14543,7 @@
    "notes": "#830 Q-e (D798); witnessed by #830 Q-d's reference reconciler (owner review of #1695). partial: two clauses of the observation have no witness. An owner's departure: the reference records no accountable owner apart from the Subject and the Approver. The non-recall of already-issued tokens: no witness observes token storage; the reference's revocation is the lifecycle commit alone. A deployment that does not follow the rule documents why (deployment documentation, not separately witnessed). Mutation-proved for the witnessed clauses: deprovisioning committing suspend instead of revoke, skipping a suspended Mission, evaluating the Approver in place of the recorded Subject, a source outage revoking, and matching the principal by sub alone, each failed its witness."
   },
   {
-   "id": "core.revocation.token-revocation-not-mission",
+   "id": "core.revocation.refresh-lineage-revocation-ends-mission",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "revocation",
    "text": "Revoking an access token alone leaves the Mission intact. Revoking its refresh lineage under {{RFC7009}} ends it.",
@@ -14533,21 +14557,21 @@
     "runtime-enforced"
    ],
    "surface": "token-endpoint",
-   "assertion": "no-side-effect",
+   "assertion": "output-bound",
    "observation": {
-    "normative": "Only revoking the refresh lineage ends the Mission under the token revocation procedure."
+    "normative": "an RFC 7009 revocation of a Mission's access token leaves the Mission active, and an RFC 7009 revocation of its refresh token ends the Mission"
    },
    "level": "endpoint",
    "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > RFC 7009 revocation of the family's refresh token refuses new designations and pending redemptions and inactivates the delegated token",
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "ends a Mission when its client revokes the refresh token and not when it revokes an access token",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "#2095 fix round: Replaces core.revocation.token-revocation-not-mission (no token revocation, a refresh token included, revoking a Mission by itself), a clause the draft no longer states. The only witness is the independent bounded-work fixture, not the reference AS. The retired row's citation (delegation-exchange.test.ts, a delegation family's refresh token revoked while the Mission stays active) does not witness this clause and is not carried over."
   },
   {
    "id": "core.revocation.state-beyond-token-lifetime",
@@ -60470,22 +60494,20 @@
    "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
-   "id": "issuance-grant.effective-set-projection.refresh",
+   "id": "issuance-grant.refresh.no-renewal-authority",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "refresh",
    "text": "The consuming AS MUST NOT issue a refresh token or equivalent renewal authority.",
-   "facet": "refresh",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The consuming AS MUST NOT issue a refresh token or equivalent renewal authority."
+    "normative": "a successful redemption or reserved code exchange returns no refresh token and no other credential that renews the issued authority"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -60497,7 +60519,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
+   "notes": "#2095 fix round: Replaces issuance-grant.effective-set-projection.refresh (resolving the Effective Authority Set at every refresh), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.effective-set-projection.fail-closed-source",
@@ -60523,26 +60545,25 @@
    "notes": "The earlier async-delegation witness uses a refresh family. Direct MAS redemption requires its own integration test."
   },
   {
-   "id": "issuance-grant.effective-set-projection.no-re-widening",
+   "id": "issuance-grant.issued-authority.surviving-authority",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "issued-authority",
    "text": "Items 1 to 3 give the surviving authority. Without a narrowing requested at the token endpoint (item 4), the AS issues the surviving authority, which can be less than the grant's.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Items 1 to 3 give the surviving authority. Without a narrowing requested at the token endpoint (item 4), the AS issues the surviving authority, which can be less than the grant's."
+    "normative": "without a narrowing requested at the token endpoint, the consuming AS issues the intersection of the grant's entries, the current Effective Authority Set and its own policy, which can be less than the grant's entries"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: Replaces issuance-grant.effective-set-projection.no-re-widening (a refresh family's ceiling not widening across refreshes), a clause the draft no longer states. No witness."
   },
   {
    "id": "issuance-grant.effective-set-projection.pre-scope-projection",
@@ -60567,26 +60588,25 @@
    "notes": "Todo: no consuming-AS Issuance Grant redemption or refresh path exists in src (see issuance-grant.effective-set-projection.redemption, #589), so nothing here maps a Mission Issuance Grant's narrowed remainder to scope. The issuer's own scope projection (core scope-projection) runs on every Mission-bound mint over the token's effective-set-narrowed authorization_details, but that witnesses the issuer role, not this profile's consuming AS: the async-delegation family is not the consuming-AS Issuance Grant path (D415), and a RAS effective-authority calculation does not project to scope. Implement and test when that consuming path exists."
   },
   {
-   "id": "issuance-grant.effective-set-projection.claim-gate",
+   "id": "issuance-grant.no-state-integration.no-profile-advertisement",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "no-state-integration",
    "text": "A deployment without this integration cannot advertise this profile.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
-   "surface": "token-endpoint",
+   "surface": "deployment-documentation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A deployment without this integration cannot advertise this profile."
+    "normative": "a deployment whose consuming AS cannot establish current Mission state and coordinate release does not advertise the Mission Issuance Grant profile"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: Replaces issuance-grant.effective-set-projection.claim-gate (no claim of containment- or discharge-aware issuance without the projection), a clause the draft no longer states. No witness."
   },
   {
    "id": "issuance-grant.effective-set-projection.atomic-consumption",
@@ -60618,26 +60638,25 @@
    "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
-   "id": "issuance-grant.effective-set-projection.refresh-token-not-consumed",
+   "id": "issuance-grant.transient-failure.grant-preserved",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "transient-failure",
    "text": "Preserve the otherwise usable grant or reserved code until its original deadline.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "Preserve the otherwise usable grant or reserved code until its original deadline."
+    "normative": "after a transient source failure, the grant or reserved authorization code stays unconsumed and redeemable until its original deadline"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: Replaces issuance-grant.effective-set-projection.refresh-token-not-consumed (a transient failure at refresh leaving the refresh token unconsumed), a clause the draft no longer states. No witness."
   },
   {
    "id": "containment.denial-reason.causal-attribution",
@@ -60872,65 +60891,48 @@
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added by the #963 editorial review for a requirement that review introduced or made explicit; todo until a redemption path exists."
   },
   {
-   "id": "issuance-grant.refresh.ceiling-persisted",
+   "id": "issuance-grant.refresh.redeemed-grant-spent",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "refresh",
    "text": "A redeemed grant cannot authorize another token.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
-   "assertion": "concurrency",
+   "assertion": "replay",
    "observation": {
-    "normative": "A redeemed grant cannot authorize another token."
+    "normative": "a grant already redeemed is refused when presented again, so it authorizes no second token"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round: Replaces issuance-grant.refresh.ceiling-persisted (persisting a refresh family ceiling), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
-   "id": "issuance-grant.refresh.failed-unchanged",
-   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "par-carriage",
-   "text": "A transient source failure at code exchange refuses `temporarily_unavailable` and MUST NOT consume the authorization code.",
-   "role": "AS",
-   "strength": "MUST NOT",
-   "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "no-side-effect",
-   "observation": {
-    "normative": "A transient source failure at code exchange refuses `temporarily_unavailable` and MUST NOT consume the authorization code."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
-  },
-  {
-   "id": "issuance-grant.refresh.concurrent-no-restore",
+   "id": "issuance-grant.single-use.mas-orders-release",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "single-use",
    "text": "The MAS orders one release with revocation across all receivers.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "concurrency",
    "observation": {
-    "normative": "The MAS orders one release with revocation across all receivers."
+    "normative": "the MAS orders each release decision for a grant against revocation and against every other receiver's release of that grant, so at most one release commits and none commits after the Mission ends"
    },
    "level": "concurrency",
    "coverage": "partial",
@@ -60942,7 +60944,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
+   "notes": "#2095 fix round: Replaces issuance-grant.refresh.concurrent-no-restore (concurrent refreshes not restoring removed authority), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.entry-types.mas-unsupported-narrowing",
@@ -61365,26 +61367,25 @@
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q3); todo until that path exists."
   },
   {
-   "id": "issuance-grant.refresh.possession",
+   "id": "issuance-grant.refresh.renewal-new-grant",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "refresh",
    "text": "Renewal requires a new direct grant at the MAS, with a new proof and a fresh check of the Mission.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "Renewal requires a new direct grant at the MAS, with a new proof and a fresh check of the Mission."
+    "normative": "a client renews only by obtaining a new grant from the MAS, which requires a new proof of possession and checks the Mission again"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: Replaces issuance-grant.refresh.possession (proof of possession on each refresh), a clause the draft no longer states. No witness."
   },
   {
    "id": "issuance-grant.issued-authority.no-truncation",
@@ -61431,26 +61432,32 @@
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q8); todo until that path exists."
   },
   {
-   "id": "issuance-grant.mission-state-source.cached-reliance",
+   "id": "issuance-grant.mission-state-source.no-earlier-response-release",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "mission-state-source",
-   "text": "The consuming AS MUST NOT rely on an equivalent source unless it is authenticated, is audience-scoped to the entries this AS serves, carries the Mission's current `authorization_details` and a monotonic state `version`, and answers within a staleness bound the deployment publishes ({{conformance}}). The consuming AS MUST NOT rely on a response it validated earlier to release a token.",
+   "text": "The consuming AS MUST NOT rely on a response it validated earlier to release a token.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The consuming AS MUST NOT rely on an equivalent source unless it is authenticated, is audience-scoped to the entries this AS serves, carries the Mission's current `authorization_details` and a monotonic state `version`, and answers within a staleness bound the deployment publishes ({{conformance}}). The consuming AS MUST NOT rely on a response it validated earlier to release a token."
+    "normative": "the consuming AS releases a token only on a Mission state check made for that release, never on a state response it validated for an earlier decision"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round: Replaces issuance-grant.mission-state-source.cached-reliance (reliance on an earlier response under listed conditions), a clause the draft no longer states. Its first sentence stays with issuance-grant.effective-set-projection.equivalent-source-properties. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.par-carriage.invalid-grant-at-par",
@@ -61714,7 +61721,7 @@
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added by the #963 editorial review for a requirement that review introduced or made explicit; todo until a redemption path exists."
   },
   {
-   "id": "issuance-grant.mission-claim.authority-hash",
+   "id": "issuance-grant.mission-claim.no-authority-hash",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "mission-claim",
    "text": "The MAS and consuming AS MUST NOT carry `authority_hash` on the grant or resulting access token.",
@@ -61727,7 +61734,7 @@
    "surface": "derivation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The MAS and consuming AS MUST NOT carry `authority_hash` on the grant or resulting access token."
+    "normative": "neither a grant the MAS mints nor an access token the consuming AS issues under it carries `authority_hash`"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -61739,7 +61746,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
+   "notes": "#2095 fix round: Replaces issuance-grant.mission-claim.authority-hash (the grant carrying `mission.authority_hash`), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.minting-rules.effective-set-bound",
@@ -61763,10 +61770,73 @@
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added by the #963 editorial review for a requirement that review introduced or made explicit; todo until a redemption path exists."
   },
   {
-   "id": "issuance-grant.redemption-errors.mission-error",
+   "id": "issuance-grant.redemption-errors.client-stops-on-mission-error",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "redemption-errors",
    "text": "Any `mission_error` ends this work, including an unknown reason.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a client that receives any `mission_error` from the consuming AS, an unregistered value included, stops the work and presents nothing further under that grant"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: Replaces issuance-grant.redemption-errors.mission-error (the AS including `mission_error` for revoked, expired or superseded), a clause the draft no longer states. No witness."
+  },
+  {
+   "id": "issuance-grant.redemption-errors.continuing-refusal-preserves-grant",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "redemption-errors",
+   "text": "A continuing refusal preserves the unspent grant or reserved code.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a redemption or code exchange refused `mission_refused` leaves the grant or reserved code unconsumed"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: Replaces issuance-grant.redemption-errors.resume-retry-permitted (a refresh after resume not refused for the earlier refusal), a clause the draft no longer states. No witness."
+  },
+  {
+   "id": "issuance-grant.redemption-errors.client-waits-to-retry",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "redemption-errors",
+   "text": "Present it again only while valid, after the blocking condition clears, with fresh proof.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a client re-presents a grant or reserved code refused with a continuing refusal only while it is valid, after the blocking condition clears, and with a fresh proof of possession"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: the client half of the same retired clause. No witness."
+  },
+  {
+   "id": "issuance-grant.single-use.recheck-at-commit",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "single-use",
+   "text": "Recheck current effective entries and local entitlement at commit.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -61776,78 +61846,61 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Any `mission_error` ends this work, including an unknown reason."
+    "normative": "at the commit of a release the consuming AS checks the current effective entries and its local entitlement again, so a narrowing or an ending since preparation refuses a release that exceeds it"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round: Replaces issuance-grant.redemption-errors.resume-restores-nothing (a resume restoring no removed authority), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path. Local entitlement is not exercised."
   },
   {
-   "id": "issuance-grant.redemption-errors.resume-retry-permitted",
-   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "redemption-errors",
-   "text": "A continuing refusal preserves the unspent grant or reserved code. Present it again only while valid, after the blocking condition clears, with fresh proof.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "A continuing refusal preserves the unspent grant or reserved code. Present it again only while valid, after the blocking condition clears, with fresh proof."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
-  },
-  {
-   "id": "issuance-grant.redemption-errors.resume-restores-nothing",
-   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "single-use",
-   "text": "Recheck current effective entries and local entitlement at commit.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "Recheck current effective entries and local entitlement at commit."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
-  },
-  {
-   "id": "issuance-grant.redemption-errors.terminated-family-refused",
+   "id": "issuance-grant.redemption-errors.ended-mission-error",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "redemption-errors",
    "text": "The Mission has ended | `invalid_grant` with `mission_error`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
+    "kind": "unconditional"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "The Mission has ended | `invalid_grant` with `mission_error`"
+    "normative": "a redemption or code exchange refused because the Mission has ended receives `invalid_grant` with `mission_error`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: Replaces issuance-grant.redemption-errors.terminated-family-refused (every later refresh of an ended Mission refused), a clause the draft no longer states. No witness."
+  },
+  {
+   "id": "issuance-grant.redemption-errors.continuing-mission-refused",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "redemption-errors",
+   "text": "The Mission continues but issuance is blocked | `mission_refused` with `mission_refusal`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a redemption or code exchange refused while the Mission continues receives error `mission_refused` with `mission_refusal`, and no `mission_error`"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: the continuing-refusal row of the same table had no row. No witness."
   },
   {
    "id": "issuance-grant.mission-state-source.consistent-version",
@@ -70654,7 +70707,7 @@
    "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
-   "id": "cross-domain.introspection-at-resource-as.claim-shape-only",
+   "id": "cross-domain.introspection-at-resource-as.active-claim-members",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "introspection-at-resource-as",
    "text": "A Resource AS that supports introspection for a local token it minted from a cross-domain grant returns `mission.id`, `mission.issuer` and `mission.expires_at` with the granted details only for an active token.",
@@ -70668,12 +70721,12 @@
    "surface": "introspection",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A Resource AS that supports introspection for a local token it minted from a cross-domain grant returns `mission.id`, `mission.issuer` and `mission.expires_at` with the granted details only for an active token."
+    "normative": "a Resource AS introspecting an active local token it minted from a cross-domain grant returns `mission.id`, `mission.issuer` and `mission.expires_at` with the granted `authorization_details`, and an inactive token's response carries none of them"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: Replaces cross-domain.introspection-at-resource-as.claim-shape-only (claim-shape members `id`, `issuer` and `authority_hash` only), a clause the draft no longer states. No witness."
   },
   {
    "id": "cross-domain.introspection-at-resource-as.omits-state",
@@ -70698,7 +70751,7 @@
    "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
-   "id": "cross-domain.introspection-at-resource-as.carried-not-recomputed",
+   "id": "cross-domain.introspection-at-resource-as.no-authority-hash",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "introspection-at-resource-as",
    "text": "It MUST NOT disclose `authority_hash`.",
@@ -70710,14 +70763,14 @@
    },
    "profiles": [],
    "surface": "introspection",
-   "assertion": "output-bound",
+   "assertion": "privacy",
    "observation": {
-    "normative": "It MUST NOT disclose `authority_hash`."
+    "normative": "a Resource AS's introspection response for a local token minted from a cross-domain grant carries no `authority_hash`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: Replaces cross-domain.introspection-at-resource-as.carried-not-recomputed (a reported `authority_hash` being the carried value), a clause the draft no longer states. No witness."
   },
   {
    "id": "continuation.ica-transport.refusal-codes",
