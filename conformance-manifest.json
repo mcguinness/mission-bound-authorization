@@ -116600,6 +116600,34 @@
    "notes": "Independent HTTP fixture, #2095. Partial: the repeated DELETE's HTTP 204 is not asserted; the test asserts that the recorded cause is unchanged."
   },
   {
+   "id": "base.management.operator-delete",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "The authorization server MUST accept a `DELETE` that carries client authentication ({{Section 2.3 of RFC6749}}) and no access token, so that an authorized operator can stop a Mission when token issuance is unavailable.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An authorized operator's client-authenticated `DELETE`, carrying no access token, ends the named Mission while token issuance is unavailable."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "base isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Independent HTTP fixture, #2095. Partial: an operator's HTTP Basic DELETE ends one Mission while the fixture mints no tokens, and the other Mission continues; mutual TLS and the operator authorization conditions are not exercised."
+  },
+  {
    "id": "base.token-response.no-downgrade",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "extension-points",

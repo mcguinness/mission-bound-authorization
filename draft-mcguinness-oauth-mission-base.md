@@ -1010,9 +1010,9 @@ endpoint returns HTTP 401 with a challenge and no error code. With an
 invalid token or a token for another audience it returns HTTP 401
 with `invalid_token` ({{Section 3.1 of RFC6750}}).
 
-A `DELETE` can instead carry client authentication
-({{Section 2.3 of RFC6749}}) and no access token, so that an
-authorized operator can stop a Mission when token issuance is
+The authorization server MUST accept a `DELETE` that carries client
+authentication ({{Section 2.3 of RFC6749}}) and no access token, so
+that an authorized operator can stop a Mission when token issuance is
 unavailable. The client authenticates by a method that uses no
 request content, such as mutual TLS {{RFC8705}} or HTTP Basic
 authentication in the `Authorization` header
