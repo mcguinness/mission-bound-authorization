@@ -3524,7 +3524,8 @@ shows the denial:
 \[\[ To be removed from the final specification ]]
 
 - The MAS serves the base's Mission Record endpoint and Mission
-  Status's signed `GET` in place of the Mission Status operation.
+  Status's signed `GET` in place of the dedicated Mission Status
+  endpoint.
   `GET` needs `mission:read`; `DELETE` needs `mission:end` or mutual
   TLS authentication of an operator authorized to end that Mission,
   which a token issuance failure cannot disable. Revocation is the
