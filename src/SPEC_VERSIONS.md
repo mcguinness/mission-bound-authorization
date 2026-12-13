@@ -28,6 +28,9 @@ this matrix and the `@spec` tags to the affected code and tests.
 
 | Spec | Pinned version | Component | Surfaces (`@spec` doc key) | Tests |
 |---|---|---|---|---|
+| `draft-mcguinness-oauth-mission-continuation` | `0a79288a3` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-continuation`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
+| `draft-mcguinness-oauth-mission-cross-domain` | `0a79288a3` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-cross-domain`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
+| `draft-mcguinness-oauth-mission-issuance-grant` | `0a79288a3` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-issuance-grant`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
 | `draft-mcguinness-mission-runtime-oauth` | `2c3aebdc3` (#2095, partial migration) | `services/authorization-server` and companion adapters | `mission-runtime-oauth`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
 | `draft-mcguinness-oauth-mission-anchors` | `2c3aebdc3` (#2095, partial migration) | `demo/test/bounded-work` | `mission-anchors`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
 | `draft-mcguinness-oauth-mission-approval-ceremony` | `2c3aebdc3` (#2095, partial migration) | `demo/test/bounded-work` | `mission-approval-ceremony`, see conformance manifest for remaining gaps | Per-clause witnesses in `conformance-manifest.json` |
