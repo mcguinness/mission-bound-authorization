@@ -837,6 +837,38 @@ describe("the narrowing exchange's counted derivation refusals (@spec mission-ba
   );
 });
 
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
+ * ruling 5): at the designation's and the delegated exchange's counted
+ * derivation, a dependency failure known to the AS refuses `invalid_grant`,
+ * and one it cannot establish 503, each with neither Mission member. The
+ * kernel gate's answer is injected at the count.
+ */
+describe("ruling 5 at the designation and the delegated exchange (@spec runtime#input-authority-dependency, mission-base#gating, #2095)", () => {
+  it.each([
+    ["designation", "withdrawn", 400, "invalid_grant"],
+    ["designation", "stale", 503, "temporarily_unavailable"],
+    ["delegated exchange", "withdrawn", 400, "invalid_grant"],
+    ["delegated exchange", "stale", 503, "temporarily_unavailable"],
+  ] as const)("the %s refuses a %s dependency %i %s with neither Mission member", async (operation, failure, status, error) => {
+    const { missionId, accessToken } = await baseMission(main);
+    const designation = operation === "delegated exchange" ? ((await designate(main, accessToken)).body.access_token as string) : "";
+    const before = derivations(main, missionId);
+    const gate = vi.spyOn(main.as.kernel, "gateDerivation").mockImplementationOnce(() => {
+      throw new GateError("authority_dependency", `injected: the dependency is ${failure}`, failure);
+    });
+    try {
+      const reply = operation === "designation" ? await designate(main, accessToken) : await redeem(main, designation);
+      expect(gate).toHaveBeenCalled();
+      expectBareRefusal(reply, status, error, `${operation} ${failure}`);
+    } finally {
+      gate.mockRestore();
+    }
+    expect(derivations(main, missionId)).toBe(before);
+    expect(main.as.kernel.get(missionId)?.state).toBe("active");
+  });
+});
+
 /** The narrowing exchange's own subject_token cases beyond the shared possession check's. */
 const NARROWING_SUBJECT_TOKENS: readonly SubjectTokenCase[] = [
   ...INVALID_SUBJECT_TOKENS,
