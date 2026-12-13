@@ -231,7 +231,7 @@ describe("the issuance gates consult the declared authority dependency beside th
     expect(approveAtKernel("bob").state).toBe("active");
   });
 
-  it("refuses a code redemption invalid_grant once the Subject withdraws the delegation from the client", async () => {
+  it("refuses a code redemption 503 temporarily_unavailable, keeping the code, once the Subject withdraws the delegation from the client", async () => {
     nowMs = Date.now();
     await observe(SHIPPED);
     const { missionId, code } = await approvedCode("Read the quarterly reports (withdrawn before redemption)");

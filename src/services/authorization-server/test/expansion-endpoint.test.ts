@@ -442,11 +442,11 @@ describe("expansion wire: a predecessor that is not active (@spec expansion#pred
     expect(as.kernel.get(pred.missionId)?.derivation_count).toBe(derivationCountBefore);
   });
 
-  for (const [transition, state, missionError] of [
-    ["revoke", "terminated", "revoked"],
-    ["suspend", "suspended", "suspended"],
+  for (const [transition, state, missionError, member] of [
+    ["revoke", "terminated", "revoked", "mission_error"],
+    ["suspend", "suspended", "suspended", "mission_refusal"],
   ] as const) {
-    it(`a ${missionError} predecessor's refusal carries mission_error ${missionError}; a proof under another key carries none (@spec mission#issuance-gating, #1179)`, async () => {
+    it(`a ${missionError} predecessor's refusal carries ${member} ${missionError}; a proof under another key carries none (@spec mission#issuance-gating, #1179)`, async () => {
       const pred = await issuePredecessor(["payments:invoice.read"]);
       as.kernel.transition(pred.missionId, transition);
       const actions = ["payments:invoice.read", "payments:remittance.send"];
@@ -455,7 +455,8 @@ describe("expansion wire: a predecessor that is not active (@spec expansion#pred
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`predecessor mission is ${state}`);
-      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
 
       // Possession fails before the lifecycle check: no Mission state is disclosed.
       const wrongKey = await tokenRequestWithDpop(carryDpop, {
@@ -1872,7 +1873,8 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`replacement mission is ${state}`);
-      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.access_token).toBeUndefined();
 
       // Another authenticated client is refused as unauthorized before the lifecycle check.

@@ -1219,7 +1219,8 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
       expect(admitted.status, JSON.stringify(admittedBody)).toBe(400);
       expect(admittedBody.error).toBe("invalid_request");
       expect(admittedBody.error_description).toBe(`recorded child mission is ${state}`);
-      expect(admittedBody.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(admittedBody.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(admittedBody.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(admittedBody.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(admittedBody.access_token).toBeUndefined();
 
       // A narrower token from the same client and key gets the same refusal, with no state.
@@ -3065,7 +3066,8 @@ describe("the Mission member on the async-delegation exchange's explicit lifecyc
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`mission ${missionId} is ${state}`);
-      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.refresh_token).toBeUndefined();
       expect(as.delegationFamilyStore.familiesForMission(missionId)).toEqual([]);
       expect(as.kernel.get(missionId)?.derivation_count).toBe(countBefore);
@@ -3155,7 +3157,8 @@ describe("the Mission member on the async-delegation exchange's explicit lifecyc
       expect(retry.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
       expect(body.error_description).toBe(`recorded mission is ${state}`);
-      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.access_token).toBeUndefined();
       expect(body.refresh_token).toBeUndefined();
     }

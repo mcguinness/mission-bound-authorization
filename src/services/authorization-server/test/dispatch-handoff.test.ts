@@ -622,7 +622,8 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       };
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
-      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.error_description).toContain(`dispatched instance is ${lifecycleState}`);
       expect(body.access_token).toBeUndefined();
     },
@@ -1616,7 +1617,8 @@ describe("self-dispatch: a Dispatcher that is its instance's selected Agent skip
       };
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_request");
-      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.error_description).toBe(`mission ${instance.missionId} is ${lifecycleState}`);
       expect(body.access_token).toBeUndefined();
       expect(countOf(instance.missionId)).toBe(before);

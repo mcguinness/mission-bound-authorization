@@ -443,7 +443,7 @@ describe("M1 tracer slice", () => {
  * and nothing short-circuits before MissionGrantError/grant.error runs.
  */
 describe("mission_error wire carriage: derivations_exhausted (@spec mission#error-mapping)", () => {
-  it("a Mission capped at requested_derivation_limit 1 refuses its second derivation with invalid_grant + mission_error=derivations_exhausted", async () => {
+  it("a Mission capped at requested_derivation_limit 1 refuses its second derivation with mission_refused + mission_refusal=derivations_exhausted", async () => {
     const verifier = "cap-verifier-0123456789-0123456789-0123456789";
     const challenge = Buffer.from(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),

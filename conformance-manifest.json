@@ -6463,7 +6463,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/governed-resource-gate.test.ts",
-     "name": "the refusal is invalid_target once the request is otherwise processable; earlier failures keep their errors (@spec mission#authority-proposal, #1531) > a code under a grant bound to a suspended Mission keeps the Issuance Gating refusal (invalid_grant), never invalid_target, for a governed resource",
+     "name": "the refusal is invalid_target once the request is otherwise processable; earlier failures keep their errors (@spec mission#authority-proposal, #1531) > a code under a grant bound to a suspended Mission gets the Issuance Gating refusal (invalid_grant with mission_error revoked, ending the Mission), never invalid_target, for a governed resource",
      "level": "endpoint",
      "surface": "derivation"
     },
@@ -6671,7 +6671,7 @@
     },
     {
      "file": "src/services/authorization-server/test/governed-resource-gate.test.ts",
-     "name": "the refusal is invalid_target once the request is otherwise processable; earlier failures keep their errors (@spec mission#authority-proposal, #1531) > a code under a grant bound to a suspended Mission keeps the Issuance Gating refusal (invalid_grant), never invalid_target, for a governed resource",
+     "name": "the refusal is invalid_target once the request is otherwise processable; earlier failures keep their errors (@spec mission#authority-proposal, #1531) > a code under a grant bound to a suspended Mission gets the Issuance Gating refusal (invalid_grant with mission_error revoked, ending the Mission), never invalid_target, for a governed resource",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14179,7 +14179,7 @@
     },
     {
      "file": "src/services/authorization-server/test/tracer.test.ts",
-     "name": "mission_error wire carriage: derivations_exhausted (@spec mission#error-mapping) > a Mission capped at requested_derivation_limit 1 refuses its second derivation with invalid_grant + mission_error=derivations_exhausted",
+     "name": "mission_error wire carriage: derivations_exhausted (@spec mission#error-mapping) > a Mission capped at requested_derivation_limit 1 refuses its second derivation with mission_refused + mission_refusal=derivations_exhausted",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14245,7 +14245,7 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a suspended predecessor's refusal carries mission_error suspended; a proof under another key carries none (@spec mission#issuance-gating, #1179)",
+     "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a suspended predecessor's refusal carries mission_refusal suspended; a proof under another key carries none (@spec mission#issuance-gating, #1179)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },

@@ -607,7 +607,8 @@ describe("expansion idempotency (@spec expansion#creation-idempotency)", () => {
       expect(retry.status, JSON.stringify(rb)).toBe(400);
       expect(rb.error).toBe("invalid_request");
       expect(rb.error_description).toBe(`recorded successor mission is ${state}`);
-      expect(rb.mission_error).toBe(missionError === "suspended" ? undefined : missionError);      expect(rb.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+      expect(rb.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+      expect(rb.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(rb.access_token).toBeUndefined();
     }
     expect(activatingCommits(successorId)).toHaveLength(1);

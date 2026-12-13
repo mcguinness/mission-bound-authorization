@@ -535,7 +535,7 @@ describe("the refusal is invalid_target once the request is otherwise processabl
     expect(expired.body.error).toBe("invalid_grant");
   });
 
-  it("a code under a grant bound to a suspended Mission keeps the Issuance Gating refusal (invalid_grant), never invalid_target, for a governed resource", async () => {
+  it("a code under a grant bound to a suspended Mission gets the Issuance Gating refusal (invalid_grant with mission_error revoked, ending the Mission), never invalid_target, for a governed resource", async () => {
     const { missionId, code } = await approvedMissionCode("Read the quarterly reports (suspended before redemption)");
     expect(missionId).toBeTruthy();
     as.kernel.transition(missionId as string, "suspend");
