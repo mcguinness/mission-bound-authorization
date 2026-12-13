@@ -557,11 +557,13 @@ with `subject_token_type` `urn:ietf:params:oauth:token-type:access_token`,
 and exactly one `audience` naming the Resource AS. The origin
 applies the base exchange checks in order, including client and key
 proof. It rejects a refresh token, a delegated source, a bare
-assertion, conflicting selectors or a supplied Mission identifier
-with `invalid_request`. It MUST NOT reconstruct permissions from the
-Mission when the source omits them. Apply the entry type's narrowing
-rule to the immediate source, requested resources and current
-authority together. Unmapped or ambiguous targets fail closed.
+assertion or conflicting selectors with `invalid_request`. It MUST
+NOT resolve the Mission from a client-supplied Mission identifier,
+and rejects a request that supplies one with `invalid_request`. It
+MUST NOT reconstruct permissions from the Mission when the source
+omits them. Apply the entry type's narrowing rule to the immediate
+source, requested resources and current authority together. Unmapped
+or ambiguous targets fail closed.
 
 Before issuing, the AS MUST verify:
 
@@ -888,14 +890,14 @@ the deployment's privacy policy. The Subject cannot be replaced by
 the current agent, approver, Mission owner, tenant, or a local
 account selected by the client.
 
-The profile composes with the identity grant; it does not replace
-it. On a cross-domain grant carried as a carrying token
-({{cross-domain-grant}}), the grant's issuer-qualified `sub` remains
-the identity grant's subject, and `mission.subject` remains the
-immutable Mission-record origin principal. At issuance the Mission
-Issuer MUST establish that both identify the same principal under
-its recorded injective mapping; its signature over the grant attests
-that association. Neither value independently selects an account.
+On a cross-domain grant carried as a carrying token
+({{cross-domain-grant}}), the grant's `sub`, qualified by its `iss`,
+is the Mission Issuer's local identifier for the Mission Subject, and
+`mission.subject` remains the immutable Mission-record origin
+principal. At issuance the Mission Issuer MUST establish that both
+identify the same principal under its recorded injective mapping; its
+signature over the grant attests that association. Neither value
+independently selects an account.
 
 The identifier's linkability is fixed at Mission creation, because
 the invariant forbids per-destination substitution afterward.
@@ -936,10 +938,10 @@ individual attribution as a lower assurance class. This
 destination-side rule is distinct from the issuance profile's
 issuer-side injective mapping at approval, which is unchanged.
 
-On redemption of a carrying token, the Resource AS MUST
-establish that the identity grant's subject and `mission.subject`
-resolve to the same destination-local principal, and MUST refuse
-with `invalid_grant` when they do not; neither value may select a
+On redemption of a carrying token, the Resource AS MUST establish
+that the grant's `sub`, qualified by its `iss`, and `mission.subject`
+resolve to the same destination-local principal, and MUST refuse with
+`invalid_grant` when they do not; neither value may select a
 different account than the other.
 
 The local access token keeps ordinary OAuth semantics: `iss` is the
