@@ -187,9 +187,10 @@ The mapping is a lookup, not synthesis: no input grants authority by
 itself, and a key yields only the entries the mapping lists for it.
 The authorization server narrows the candidates under its policy. It
 refuses, with `access_denied` ({{Section 4.1.2.1 of RFC6749}}), a
-request whose inputs match no mapping, or whose candidates policy
-narrows to nothing. Each Mission derived this way takes its own
-approval.
+request whose mapping yields no candidates: one whose inputs match no
+mapping, or whose candidates its policy, or a bound another
+specification sets, removes entirely. Each Mission derived this way
+takes its own approval.
 
 A Mission derived from a mapping records which mapping applied:
 
@@ -261,9 +262,10 @@ This document requests registration of `mission_derivation_supported`
 in the "OAuth Authorization Server Metadata" registry, Reference
 {{metadata}}, and of `proposed_authority`, `proposal_hash`, and
 `policy_version` in the "OAuth Mission Members" registry
-({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record members, `proposal_hash` also in
-the introspection `mission` member, Reference {{proposal}} and
-{{mapping}}.
+({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record
+members that also appear in the Mission Record endpoint's response,
+`proposal_hash` also in the introspection `mission` member, Reference
+{{proposal}} and {{mapping}}.
 
 --- back
 

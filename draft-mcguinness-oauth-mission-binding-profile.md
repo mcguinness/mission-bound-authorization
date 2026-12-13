@@ -147,9 +147,9 @@ layer defines yet are listed in {{not-composed}}.
 
 {::boilerplate bcp14-tagged}
 
-This document uses the terms Mission, Mission Record, Approved
-Authority, and Mission-bound token from {{I-D.draft-mcguinness-oauth-mission-base}}, and Mission
-request from {{I-D.draft-mcguinness-oauth-mission-intent}}.
+This document uses the terms Mission, Mission request, Mission Record,
+Approved Authority, and Mission-bound token from
+{{I-D.draft-mcguinness-oauth-mission-base}}.
 
 Composed document:
 : A document this profile requires a conforming party to implement,
@@ -169,8 +169,9 @@ document the table marks optional:
 | OAuth 2.0 Mission Derivation {{I-D.draft-mcguinness-oauth-mission-derivation}} | Optional layer: proposals and derived candidates ({{choices}}) |
 {: title="Documents this profile composes"}
 
-Intent and Commitments compute their anchors with OAuth 2.0 Mission
-Anchors {{I-D.draft-mcguinness-oauth-mission-anchors}}, which a conforming authorization server
+Intent, Commitments, and, where it is implemented, Derivation compute
+their anchors with OAuth 2.0 Mission Anchors
+{{I-D.draft-mcguinness-oauth-mission-anchors}}, which a conforming authorization server
 therefore also implements.
 
 A conforming client and a conforming resource server implement the
@@ -192,15 +193,13 @@ Where a composed document leaves a choice, this profile fixes it:
 - **Configured mapping under the Intent.** Where the authorization
   server implements OAuth 2.0 Mission Derivation and advertises
   `mission_derivation_supported`, an Intent-bound Mission request can
-  omit `authorization_details`. The trusted mapping is keyed only on
-  structured inputs, such as the Intent's `target_resources`, never on
-  its `goal`, `task_bounds`, or `purpose`; the Intent's resource
-  ceiling bounds the candidates, an entry outside it is omitted, its
-  lifetime ceiling bounds the Mission's expiry, and the authorization
-  server presents the remaining entries for approval. If none
-  remain, it refuses with `access_denied`. An explicit proposal
-  remains the ceiling. An entry in it outside the Intent's
-  resource ceiling causes `invalid_request`.
+  omit `authorization_details`. Derivation governs the mapping's
+  inputs, presentation, and refusals
+  ({{I-D.draft-mcguinness-oauth-mission-derivation}}, Section
+  "Derivation Without a Proposal"), and the Intent's ceiling bounds
+  both the derived candidates and an explicit proposal
+  ({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+  Ceiling").
 - **A Mission-governed client cannot drop the Mission.** An
   authorization server that registers a client as Mission-governed
   MUST refuse, with `invalid_request`, an authorization request from it
@@ -233,19 +232,33 @@ Where a composed document leaves a choice, this profile fixes it:
 
 The client that receives the first token response verifies both
 confirmations, including when a different party submitted the request.
-Such a creation path binds the request to the receiving client and
-defines how that client obtains the expected Intent and account
-through an authenticated channel. A client that cannot establish
-the required values MUST NOT attach or use the result.
+It compares `mission_intent_hash` with the Intent it expects. For the
+account, it either compares `mission_subject` with the account it
+expects, or, where its flow lets the Approver choose the Subject during
+approval, attaches the Mission to the returned pair
+({{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}, Section
+"Confirming the Subject"). A creation path on which a different party
+submits the request binds the request to the receiving client and
+defines how that client obtains, through an authenticated channel, the
+Intent it expects and any account it expects. A client MUST NOT attach
+the Mission to an account or use its tokens for the work when either
+confirmation is absent, when it cannot obtain the Intent it expects, or
+when a returned value differs from the value it expects.
 
 A direct approval uses the ceremony for that instance. A standing
 activation applies the activation requirements of
-{{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}. The exact Intent must fit the disclosed
-class. The instance carries its own approval event and commitments.
-An uncovered template, device or deferred path precludes the profile
-declaration even when the authorization-code path conforms. Each composed document's
-error responses, security considerations, and privacy considerations
-apply unchanged.
+{{I-D.draft-mcguinness-oauth-mission-approval-ceremony}}. Under this profile the disclosed class
+also bounds each instance's Intent, so the activation check that the
+instance fits the class covers its exact Intent. The instance carries
+its own approval event and commitments.
+
+An authorization server that offers a creation path that does not
+apply this profile's choices, such as a template, device, or deferred
+path that carries no Intent, does not apply this profile to every
+Mission, so it does not advertise `mission_binding_profile_supported`
+({{conformance}}), even when its authorization-code path conforms.
+Each composed document's error responses, security considerations, and
+privacy considerations apply unchanged.
 
 # Conformance and Discovery {#conformance}
 
@@ -267,7 +280,9 @@ Mission: a server can implement all four and still issue Missions
 without an Intent. A client relies on this profile's promises only at
 an authorization server that advertises
 `mission_binding_profile_supported`, and still confirms each Mission
-through `mission_intent_hash` and `mission_subject` ({{choices}}).
+through `mission_intent_hash` and `mission_subject` ({{choices}}), and
+its commitments, where it relies on them, as OAuth 2.0 Mission
+Commitments defines.
 Those confirmations establish the client's own task and Subject, not
 the authorization server's policy for other Missions, which the
 metadata member declares.
@@ -294,21 +309,21 @@ citations each received.
 | Contract part (citations) | Defined in |
 |---|---|
 | Resource Server Enforcement (16) | Base, "Resource Server Enforcement" and "Challenge Attributes", in part: `mission_denial` defines only `mission_required` here, and Mission-Bound Authorization's values, `insufficient_user_authentication`, and the rule against inferring the approved agent from `client_id` are not composed |
-| Integrity Anchors (15) | Anchors, "Anchors"; Commitments, "The Authority Commitment"; Intent, "The Intent Anchor" |
-| Mission Approval (13) | Base, "Approval and Creation"; Approval Ceremony. Activation requires a verified earlier ceremony |
-| Mission Authority (13) | Base, "Approval and Creation"; Intent, "The Intent Ceiling" |
+| Integrity Anchors (15) | Anchors, "Anchors"; Commitments, "The Authority Commitment"; Intent, "The Intent Anchor"; optional Derivation, "Proposals" (`proposal_hash`) |
+| Mission Approval (13) | Base, "Approval and Creation"; Approval Ceremony, in part: the Ceremony states the checks an activation under a standing approval makes, and standing consent management, including the record of an activated instance, is not composed |
+| Mission Authority (13) | Base, "Approval and Creation"; Intent, "The Intent Ceiling"; optional Derivation, "Proposals" and "Derivation Without a Proposal", in part: declared transformation capabilities are not composed |
 | Mission Termination (13) | Base, "Lifecycle" and "The Mission Record", in part: termination when the Subject is deprovisioned is not composed |
 | Principals and Approval Basis (12) | Approval Ceremony, "Principals" and "The Recorded Approval", in part: the Ceremony records a lighter `approver`, and `approval_basis` with its `consent_principal` is not composed |
 | Subset Rule (12) | Base, "The Subset Rule" |
 | Issuance Gating (12) | Base, "Issuance Gating", where `mission_error` reports only an ended Mission and `mission_refusal` a refusal while it continues. The minimum checks for issuance paths a companion defines are not composed |
-| Mission Record (10) | Base, "The Mission Record", with the facts each layer records; member names match Mission-Bound Authorization for OAuth 2.0 (`authority_set`, `created_at`), and optional Derivation defines `policy_version` |
+| Mission Record (10) | Base, "The Mission Record", with the facts each layer records, in part: shared member names match Mission-Bound Authorization for OAuth 2.0 (`authority_set`, `created_at`), and optional Derivation defines `policy_version`; the base's `sub` has no counterpart in that document's record, and `approval_basis` is not composed |
 | Submitting a Mission Intent (9) | Intent, "Requesting an Intent-Bound Mission" and "The Submission Envelope"; Intent also sets the conditions for direct submission on other creation paths |
 | Revocation (8) | Base, "Lifecycle" and "Mission Record Endpoint": revoking a refresh token ends the Mission, and an authorized operator ends one at the record endpoint |
 | Binding the Mission to the Grant (8) | Base, "Mission Grant Lineage", in part: one lineage per Mission, started only by the grant that creates it; further grant bindings and the consent-reuse rule are not composed |
 | Caller Authorization and Minimization (8) | Base, "Disclosure of Mission Facts"; each layer's "Disclosure" for its own members |
 | Mission State via Token Introspection (7) | Base, "Mission Record Endpoint" (`GET`); introspection reports activity, not the Mission's state |
 | Intent Submission Evidence (7) | Intent, "The Submission Envelope", in part: the evidence element shape and the required-evidence hook are not composed |
-| Mission-Bound Token Issuance (6) | Base, "Mission-Bound Tokens" |
+| Mission-Bound Token Issuance (6) | Base, "Mission-Bound Tokens", in part: scope projection, claim reservation, and the exact echo of the granted `authorization_details` are not composed |
 | Mission Lifecycle (6) | Base, "Lifecycle" |
 | Commitment Mechanisms (5) | Commitments, "Other Commitments"; Anchors, "Anchors" |
 | Authority Sources (5) | Approval Ceremony, "Authority Sources" |
@@ -366,6 +381,12 @@ needs one cites that document for it until a layer defines it:
 - **Further termination reasons**, such as supersession, which a layer
   registers in the base's termination reasons registry.
 - **Error and challenge mapping** as one table, and conformance roles.
+- **Rules keyed to this profile's metadata member**: a client that
+  requires this profile never falling back to a bare OAuth request; an
+  authorization server that advertises the member publishing
+  `pushed_authorization_request_endpoint` and advertising
+  `authorization_details_types_metadata_endpoint`; and the exact echo
+  of the granted `authorization_details` in every token response.
 - **Guarantees no composed document carries**: termination
   when the Subject is deprovisioned; the consent-reuse rule; the
   `mission_denial` values `insufficient_authority` and
@@ -412,3 +433,6 @@ Metadata" registry, Reference {{conformance}}.
 - Initial version: Mission-Bound Authorization composed from OAuth 2.0
   Mission and the Intent, Approval Ceremony, and Commitments
   layers, with profile choices and a citation map.
+- The client verifies an expected account or attaches the one chosen
+  in the ceremony; the not-composed list names the binding rules keyed
+  to the profile's metadata member.

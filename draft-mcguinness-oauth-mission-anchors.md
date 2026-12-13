@@ -106,9 +106,9 @@ another. A specification that commits an object defines its `typ`
 value, which MUST be a collision-resistant name, for example a short
 name prefixed within a namespace the defining specification controls,
 following the Collision-Resistant Name guidance of
-{{Section 2 of RFC7519}}. Values with the `mission-` prefix form a
-namespace that this document lists ({{namespace}}); there is no IANA
-registry of `typ` values.
+{{Section 2 of RFC7519}}. Anchor `typ` values with the `mission-`
+prefix form a namespace that this document lists ({{namespace}});
+there is no IANA registry of `typ` values.
 
 ## Canonicalization {#canonicalization}
 
@@ -150,19 +150,25 @@ an implied value.
 
 ## The mission- Namespace {#namespace}
 
-This document lists every value with the `mission-` prefix. Each entry
-gives the exact value, the specification that defines it, and the
-object it commits. A listed value never changes and is never reused
-for another object, so anchors and test vectors computed under it
-stay valid. OAuth 2.0 Mission Intent and OAuth 2.0 Mission Commitments
-use `mission-intent`, `mission-authority-set`, and
-`mission-authority-entry` for the same objects as the specification
-that defines them.
+This document lists every anchor `typ` value with the `mission-`
+prefix. Other identifiers that share the prefix, such as JOSE `typ`
+header values and media types, are not anchor `typ` values and are not
+listed. Each entry gives the exact value, the specification that
+defines it, and the object it commits. A listed value never changes
+and is never reused for another object, so anchors and test vectors
+computed under it stay valid. The values `mission-intent`,
+`mission-authority-set`, `mission-authority-entry`, and
+`mission-proposed-authority`, which OAuth 2.0 Mission Intent,
+Commitments, and Derivation define, commit the same objects as the
+same values of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}}, so an anchor computed under
+either document verifies under the other.
 
 | Value | Defined by | Committed object |
 |---|---|---|
 | `mission-activation-policy` | draft-mcguinness-mission-approval-governance | an activation policy snapshot: its media type and exact bytes |
 | `mission-approval-context-v1` | draft-mcguinness-mission-approval-governance | the approval context manifest |
+| `mission-approval-context-v2` | draft-mcguinness-mission-approval-governance | none: reserved as the wrong value of that document's wrong-`typ` test vector |
 | `mission-approval-policy` | draft-mcguinness-mission-approval-governance | an approval policy snapshot: its media type and exact bytes |
 | `mission-authority-ceiling` | draft-mcguinness-oauth-mission-progressive | an authority ceiling and its drawdown policy |
 | `mission-authority-entry` | draft-mcguinness-oauth-mission-commitments | one entry of the approved authority, as recorded |
@@ -173,6 +179,7 @@ that defines them.
 | `mission-derivation-entries` | draft-mcguinness-mission-audit | the `authorization_details` of an issued token |
 | `mission-intent` | draft-mcguinness-oauth-mission-intent | the approved Mission Intent |
 | `mission-intent-evidence` | draft-mcguinness-oauth-mission | one submission evidence entry, as presented |
+| `mission-origin-subject` | draft-mcguinness-mission-runtime-evidence | an origin principal: the closed `{iss, sub}` object |
 | `mission-policy-view` | draft-mcguinness-mission-runtime | a materialized policy view manifest |
 | `mission-proposed-authority` | draft-mcguinness-oauth-mission-derivation | the submitted `authorization_details`, as recorded |
 | `mission-shaping-evidence` | draft-mcguinness-mission-shaping | a shaping evidence object |
@@ -181,7 +188,7 @@ that defines them.
 | `mission-template` | draft-mcguinness-oauth-mission-template | a Mission Template |
 | `mission-unwind-plan` | draft-mcguinness-mission-orchestration | a step's unwind plan |
 | `mission-work-product-provenance` | draft-mcguinness-oauth-mission-work-products | a work product's provenance object |
-{: title="Values with the mission- prefix"}
+{: title="Anchor typ values with the mission- prefix"}
 
 The change controller of this document, its author until a working
 group adopts it, maintains this list. A specification adds a value by
@@ -223,4 +230,4 @@ This document has no IANA actions.
 
 - Initial version: the anchor construction, separated from OAuth 2.0
   Mission so that the base defines no construction it does not use,
-  and the list of values with the `mission-` prefix.
+  and the list of anchor `typ` values with the `mission-` prefix.

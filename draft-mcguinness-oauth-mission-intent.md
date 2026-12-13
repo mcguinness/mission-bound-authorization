@@ -132,13 +132,14 @@ What this document records reaches a resource server only through
 introspection, to a caller the authorization server authorizes
 ({{disclosure}}).
 
-This document defines the Mission Intent and the Submission envelope
-with the members and meaning they have in Mission-Bound Authorization
-for OAuth 2.0 {{I-D.draft-mcguinness-oauth-mission}}, and computes
-`intent_hash` with the construction of OAuth 2.0 Mission Anchors
-{{I-D.draft-mcguinness-oauth-mission-anchors}} ({{intent-hash}}). A Mission created under this
-document has its base's record, lifecycle, and tokens, and the names
-it shares with that document have the same meaning.
+This document defines the Mission Intent and the Submission envelope,
+and computes `intent_hash` with the construction of OAuth 2.0 Mission
+Anchors {{I-D.draft-mcguinness-oauth-mission-anchors}}
+({{intent-hash}}). Their members and names are intended to match those
+of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}}; this document's definitions
+govern. A Mission created under this document has its base's record,
+lifecycle, and tokens.
 
 ## Conventions and Terminology {#terminology}
 
@@ -193,11 +194,10 @@ The authorization server MUST refuse, with `invalid_request`, a
 `mission_intent` on a front-channel authorization request that does not
 use a pushed `request_uri`, and ignores one on the request that redeems
 a `request_uri`. It MUST refuse, with `invalid_request`, a request that
-carries `mission_intent` but is not a Mission request of its base, or
-that carries no `authorization_details` where the authorization server
-implements no derivation specification ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
-"Derived Authority"); a derivation specification states the refusal
-when its mapping yields no candidates.
+carries `mission_intent` but is not a Mission request of its base. Its
+base governs a Mission request without `authorization_details`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Requesting a
+Mission").
 
 ## Other Creation Paths {#other-paths}
 
@@ -224,8 +224,7 @@ The Submission envelope is a JSON object with exactly these members:
 : OPTIONAL. A non-empty array of evidence entries, each a JSON object
   whose `type` member names its evidence type.
 
-The Mission Intent has these members, with the meaning
-{{I-D.draft-mcguinness-oauth-mission}} gives them:
+The Mission Intent has these members:
 
 `goal`:
 : REQUIRED. A string of at most 4096 characters: the task, for
@@ -303,28 +302,44 @@ The Intent bounds the authority a Mission can approve:
   with a requested entry that names any other resource, or that names
   no resource and so cannot be bounded, with `invalid_request`. It
   omits a candidate entry that fails this way, and treats a request
-  whose candidates all fail as one whose mapping yields none.
+  whose candidates all fail as one whose mapping yields no candidates.
 - **Lifetime.** The Mission's expiry MUST NOT be later than the
   Intent's `expires_at`, in addition to any bound its base sets. An
   approval decision made at or after `expires_at` creates no Mission, and the
   authorization server refuses it with `access_denied`
   ({{Section 4.1.2.1 of RFC6749}}).
 - **Audiences.** The authorization server MUST NOT issue a resource
-  token for an Intent-bound Mission unless its audience is among the
-  recorded `target_resources` or is the bound recipient below, at code redemption, refresh, or Token
-  Exchange, wherever its base issues a resource token, and refuses such
-  a request with `invalid_target` ({{Section 2 of RFC8707}},
-  {{Section 2.2.2 of RFC8693}}), before the base's subset rule, so a
-  request that fails both is refused with `invalid_target`. A type can explicitly bind a distinct service recipient to an
-  approved target. Only that recipient can represent that exact
-  target, and only when the relationship is disclosed, recorded in
-  the approved entry, committed wherever that entry is committed,
-  and enforced at issuance and use. A service root grants no access
-  to sibling targets. An issuer handoff is not a resource audience.
+  token for an Intent-bound Mission, at code redemption, refresh, or
+  Token Exchange, wherever its base issues a resource token, unless
+  each of its audiences is among the recorded `target_resources` or
+  is a recipient that an entry of the Approved Authority names. An
+  entry names a recipient only through a member its type defines as
+  naming the service that receives tokens for the entry's resources.
+  That member is part of the entry, so the resource owner is shown it
+  with the authority and it is committed wherever the entry is
+  committed. A service root grants no access to sibling targets, and
+  an issuer handoff is not a resource audience. The authorization
+  server refuses a request that fails this bound with `invalid_target`
+  ({{Section 2 of RFC8707}}, {{Section 2.2.2 of RFC8693}}).
 
 The resource and lifetime bounds apply at approval. The audience bound
 applies at every issuance, alongside the base's subset rule against the
-Approved Authority.
+Approved Authority, and the authorization server checks it at this
+point on each path:
+
+- at code redemption, with the audience checks its base makes before
+  issuance gating, so a refusal leaves the code usable and the Mission
+  unchanged;
+- at refresh, after it authenticates the client and confirms the
+  refresh token's lineage, and before issuance gating, so a refusal
+  leaves the Mission unchanged; and
+- at Token Exchange, in its base's subset step, the last of the
+  ordered exchange checks, before the subset rule's own conditions,
+  so an exchange under an ended Mission is refused by issuance gating
+  first.
+
+A request that fails both the audience bound and the subset rule is
+refused with `invalid_target`.
 
 # Approval {#approval}
 
@@ -373,6 +388,17 @@ Mission is created:
 These facts are members of the Mission Record ({{I-D.draft-mcguinness-oauth-mission-base}}). OAuth 2.0 Mission
 Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} can commit the authority
 separately from the task.
+
+The recorded `intent` is the description of the work disclosed at
+approval, which the base requires the authorization server to preserve
+with the decision ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "What the Decision
+Fixes"). The authorization server keeps it unchanged for as long as it
+keeps the Mission Record: at least until the Mission ends, and then
+for a period after the ending that the deployment documents. A caller
+it authorizes to read `intent` ({{disclosure}}) verifies the decision
+by recomputing `intent_hash` over it and comparing the result with an
+`intent_hash` it obtained from the authorization server, such as the
+client's `mission_intent_hash` ({{confirming}}).
 
 ## The Intent Anchor {#intent-hash}
 
@@ -473,10 +499,7 @@ discloses each anchor only to a caller authorized for it
 This document requests registration of:
 
 - `mission_intent` in the "OAuth Parameters" registry, usage location
-  authorization request, Reference {{request}}.
-  {{I-D.draft-mcguinness-oauth-mission}} requests the same
-  registration with the same meaning, and the documents are expected
-  to converge on one registration;
+  authorization request, Reference {{request}};
 - `mission_intent_hash` in the "OAuth Parameters" registry, usage
   location token response, Reference {{confirming}}; and
 - `mission_intent_supported` in the "OAuth Authorization Server
@@ -484,17 +507,17 @@ This document requests registration of:
 
 This document also requests registration of
 `invalid_mission_intent_evidence` in the "OAuth Extensions Error"
-registry {{RFC6749}}, with usage locations authorization code grant
-error response and token error response, and Reference {{envelope}}.
-{{I-D.draft-mcguinness-oauth-mission}} requests the same registration
-with the same meaning, and the documents are expected to converge on
-one registration.
+registry ({{Section 11.4 of RFC6749}}), with usage locations
+authorization code grant error response and token error response,
+related protocol extension OAuth 2.0 Mission Intent, change controller
+IETF, and Reference {{envelope}}.
 
 This document requests registration of `intent`, `intent_hash`, and
 `submission_evidence` in the "OAuth Mission Members" registry
-({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record members, `intent_hash` also in
-the introspection `mission` member and the endpoint's response,
-Reference {{record}}.
+({{I-D.draft-mcguinness-oauth-mission-base}}), as Mission Record
+members, `intent_hash` also in the introspection `mission` member, and
+`intent` and `intent_hash` also in the Mission Record endpoint's
+response, Reference {{record}}.
 
 --- back
 
@@ -570,7 +593,7 @@ for the payment service, a refresh token, and the confirmation:
 {
   "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
   "token_type": "DPoP",
-  "expires_in": 300,
+  "expires_in": 240,
   "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
   "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
   "mission_expires_at": "2026-12-01T00:00:00Z",
@@ -613,6 +636,9 @@ the access token and receives, among other members:
 -00
 
 - Initial version: a Mission Intent layered on a Mission base,
-  narrowing only, with the Intent restated with the meaning
-  Mission-Bound Authorization for OAuth 2.0 gives it, and an intent
-  anchor computed with OAuth 2.0 Mission Anchors.
+  narrowing only, with the Intent defined here to match
+  Mission-Bound Authorization for OAuth 2.0, and an intent anchor
+  computed with OAuth 2.0 Mission Anchors.
+- The audience bound has a fixed position on each issuance path, and
+  a distinct recipient only through an approved entry; Intent is the
+  one registration of its parameters and error code.

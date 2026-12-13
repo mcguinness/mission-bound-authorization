@@ -128,14 +128,14 @@ base:
   token response names the Subject ({{confirming}}).
 
 This document grants no authority, and adds requirements to its base
-without relaxing any. Its terms
-Approver, Subject, and authority source, and the record members
-`subject` and `authority_source`, have the meaning they have in
-Mission-Bound Authorization for OAuth 2.0
-{{I-D.draft-mcguinness-oauth-mission}}. A Mission created under this
-document is not a Mission of that document. Facts another layer adds
-to the approval, such as the description of the work that OAuth 2.0
-Mission Intent {{I-D.draft-mcguinness-oauth-mission-intent}} adds, fall under the same
+without relaxing any. Its terms Approver, Subject, and authority source,
+and the record members `subject` and `authority_source`, are intended to
+match those of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}}; this document's definitions
+govern. A Mission created under this document is not a Mission of that
+document. Facts another layer adds to the approval, such as the
+description of the work that OAuth 2.0 Mission Intent
+{{I-D.draft-mcguinness-oauth-mission-intent}} adds, fall under the same
 presentation and change rules ({{presentation}}, {{changes}}).
 
 ## Conventions and Terminology {#terminology}
@@ -199,17 +199,26 @@ and Subject, the selected entries and end conditions fit the
 disclosed class, and current policy permits the instance. It binds
 the instance to the actual prior decision, activation actor, time,
 policy version, selected authority and exact work approved. The
-activation specification defines how an authorized verifier obtains
-those immutable facts and distinguishes them from a direct approval.
+specification that defines the standing approval and its activation
+path defines the record members that hold those facts, how an
+authorized verifier obtains them, and how it distinguishes an
+activated instance from a direct approval; this document defines none
+of them.
 
-The original authentication time and strength remain those of the
-Approver. Activation MUST NOT advance that time. Evaluate requested
-strength, maximum age, account selection and the high-risk floor for
-this instance. Where any cannot be established, obtain a fresh
-ceremony or refuse before creating a Mission. A policy alone cannot
-supply missing evidence of a ceremony under this specification.
-The rules below apply to the underlying ceremony and to any fresh
-approval. Ending one instance leaves the standing basis unchanged.
+For an activated instance, `approver` and `approver_authentication`
+({{record}}) record the Approver of the ceremony the instance relies
+on, the original ceremony or a fresh one, and that ceremony's achieved
+authentication. The activation actor is a separate fact, never
+recorded in `approver`. Activation MUST NOT advance the recorded
+`auth_time`. The authorization server MUST evaluate the requested
+strength, maximum age, account selection, and the high-risk floor
+({{authentication}}) for this instance against that authentication.
+Where any of them cannot be established, it MUST obtain a fresh
+ceremony or refuse the activation with `access_denied` ({{errors}})
+before creating a Mission. A policy alone cannot supply missing
+evidence of a ceremony under this specification. The rules below
+apply to the underlying ceremony and to any fresh approval. Ending one
+instance leaves the standing basis unchanged.
 
 # Principals {#principals}
 
@@ -462,11 +471,13 @@ response ({{Section 4.1.2.1 of RFC6749}}):
 | Authentication misses the floor or a requested strength | `access_denied` |
 | The Approver is not authorized for the Subject or the source | `access_denied` |
 | The source is unrecognized, or the authority exceeds it | `access_denied` |
+| An activation's authentication or account selection cannot be established, and no fresh ceremony is obtained | `access_denied` |
 {: title="Approval refusals"}
 
-A creation path that delivers the approval outcome by polling
-reports these refusals through the polling response, using the
-path's mapping where its protocol requires a particular error.
+A creation path that delivers the approval outcome by polling, or that
+activates a standing approval, reports these refusals through its own
+response, using the path's mapping where its protocol requires a
+particular error.
 No refused approval creates a Mission or a grant that starts its
 lineage.
 
@@ -644,3 +655,6 @@ The recorded approval keeps the home pair:
   with the Approver and Subject distinct, the authentication floor and
   requested strength, authority sources, presentation, and the recorded
   approval.
+- Activation under a standing approval: the checks, what `approver`
+  records for an instance, and an `access_denied` refusal before any
+  Mission exists.

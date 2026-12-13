@@ -104,17 +104,18 @@ This document adds those as a layer on the base:
   ({{entry-commitment}});
 - `approval_event_id`, which identifies the approval event and keeps a
   retried approval from creating a second Mission ({{approval-event}});
-  and
 - the rules other specifications follow to define further commitments
-  ({{other-commitments}}).
+  ({{other-commitments}}); and
+- how a client confirms that a Mission carries these facts
+  ({{confirming}}).
 
 The commitments are provenance and grant no authority. This document
-adds requirements to its base and relaxes none. The construction, its `typ` values, and the members
-`authority_hash` and `approval_event_id` have the meaning they have in
-Mission-Bound Authorization for OAuth 2.0
-{{I-D.draft-mcguinness-oauth-mission}}, and produce the same bytes for
-the same inputs. A Mission created under this document is not a Mission
-of that document.
+adds requirements to its base and relaxes none. The construction, its
+`typ` values, and the members `authority_hash` and `approval_event_id`
+are intended to match those of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}} and to produce the same bytes for
+the same inputs; this document's definitions govern. A Mission created
+under this document is not a Mission of that document.
 
 ## Conventions and Terminology {#terminology}
 
@@ -223,8 +224,8 @@ The authorization server:
 
 A specification can commit other objects with the construction of
 {{construction}}. It defines a new `typ` value under the naming rule
-of {{I-D.draft-mcguinness-oauth-mission-anchors}}, which lists every value with the `mission-`
-prefix.
+of {{I-D.draft-mcguinness-oauth-mission-anchors}}, which lists every anchor `typ` value with
+the `mission-` prefix.
 
 A commitment can take one of three forms, and a specification that
 defines one states which:
@@ -261,6 +262,20 @@ carry them, each under the base's rule for disclosing Mission facts
 ({{I-D.draft-mcguinness-oauth-mission-base}}). A party that holds the Mission's recorded Approved Authority
 verifies `authority_hash` by recomputing it.
 
+# Confirming the Commitments {#confirming}
+
+A client that relies on this document's facts for a Mission confirms
+them for that Mission. It reads the Mission's `approval_event_id`,
+where the authorization server authorizes it to, from the Mission
+Record endpoint's `GET` response or from an introspection response for
+a token issued under the Mission ({{disclosure}}). Every Mission an
+implementing authorization server creates records `approval_event_id`
+({{approval-event}}), so its presence confirms that the Mission was
+created under this document. A client that cannot read it does not
+rely on this document's facts for that Mission
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Extension
+Points").
+
 # Use by Other Layers {#composition}
 
 Another layer commits the objects it records with the construction of
@@ -276,10 +291,9 @@ This document defines one authorization server metadata parameter
 
 `mission_commitments_supported`:
 : A boolean. `true` declares that the authorization server implements
-  this document. Absent means
-  `false`. Because this document applies to every Mission an
-  implementing authorization server creates, this member is a client's
-  confirmation that a Mission carries its facts.
+  this document. Absent means `false`. It shows only that this
+  document is implemented, not that a particular Mission carries its
+  facts, which a client confirms for each Mission ({{confirming}}).
 
 # Security Considerations {#security}
 
@@ -406,3 +420,5 @@ entry_commitment =
 - Initial version: the authority and entry commitments, computed with
   OAuth 2.0 Mission Anchors, and the approval event identifier,
   layered on a Mission base.
+- A client confirms the commitments for each Mission through
+  `approval_event_id`; the metadata member shows implementation only.
