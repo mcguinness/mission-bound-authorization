@@ -330,9 +330,9 @@ point on each path:
 - at code redemption, with the audience checks its base makes before
   issuance gating, so a refusal leaves the code usable and the Mission
   unchanged;
-- at refresh, after it authenticates the client and confirms the
-  refresh token's lineage, and before issuance gating, so a refusal
-  leaves the Mission unchanged; and
+- at refresh, after issuance gating, with its base's subset rule, so a
+  refresh under an ended Mission is refused by issuance gating first
+  and a refusal leaves the Mission unchanged; and
 - at Token Exchange, in its base's subset step, the last of the
   ordered exchange checks, before the subset rule's own conditions,
   so an exchange under an ended Mission is refused by issuance gating

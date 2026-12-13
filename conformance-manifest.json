@@ -119019,7 +119019,7 @@
    "id": "intent.ceiling.audience-at-refresh",
    "spec": "draft-mcguinness-oauth-mission-intent.md",
    "anchor": "ceiling",
-   "text": "at refresh, after it authenticates the client and confirms the refresh token's lineage, and before issuance gating, so a refusal leaves the Mission unchanged;",
+   "text": "at refresh, after issuance gating, with its base's subset rule, so a refresh under an ended Mission is refused by issuance gating first and a refusal leaves the Mission unchanged; and",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -119029,7 +119029,7 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "An out-of-bound audience at refresh is refused with invalid_target after client and lineage checks, and the Mission's state is unchanged."
+    "normative": "A refresh under an ended Mission naming an out-of-bound audience gets mission_error; under an active Mission an out-of-bound audience at refresh is refused with invalid_target and the Mission state is unchanged."
    },
    "level": "endpoint",
    "coverage": "todo",
