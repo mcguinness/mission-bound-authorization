@@ -5694,21 +5694,10 @@ which no IANA registry exists; no action is required for it.
 
 ## OAuth Extensions Error Registration {#oauth-extensions-error-registration}
 
-This document requests registration of the following in the "OAuth
-Extensions Error" registry {{RFC6749}}:
-
-- Error name: `invalid_mission_intent_evidence`
-- Error usage location: authorization code grant error response,
-  token error response
-- Related protocol extension: Intent Submission Evidence
-  ({{intent-submission-evidence}})
-- Change controller: IETF
-- Specification document(s): this document,
-  {{intent-submission-evidence}}
-
-A code distinct from `invalid_request` lets a client tell a malformed
-submission from missing or untrusted evidence, and remedy each
-differently.
+Intent registers `invalid_mission_intent_evidence` in the "OAuth
+Extensions Error" registry
+({{I-D.draft-mcguinness-oauth-mission-intent}}). This document uses
+that registration and requests none.
 
 ## JSON Web Token Claims Registration {#json-web-token-claims-registration}
 
