@@ -1,0 +1,709 @@
+/**
+ * @spec mission-base#exchange, mission#self-exchange (#2095, D1378 ruling 1):
+ * the narrowing exchange at the token endpoint. The Mission's client presents
+ * a Mission access token it holds and receives one access token for the same
+ * Mission, no broader, with no refresh token, counting one derivation; the
+ * checks run in the base's order; an operation is selected by a parameter it
+ * names or by a verified property of the subject token.
+ */
+import { browserApprovalHeaders, floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { ApprovalSessionStore } from "../src/index.js";
+
+import type { Server } from "node:http";
+import {
+  type AuthorityDependencyDeclaration,
+  AuthorityDependencyEvidence,
+  AuthorityDependencyResolver,
+} from "@mission/core";
+import { AUTHORITY_DEPENDENCIES, CANONICAL_RESOURCE, parseIdentityState, TOPOLOGY } from "@mission/demo-data";
+import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { asTokenSigningKeyPair, resignWith } from "./subject-possession.helper.js";
+
+/**
+ * The controlled clock every component here reads, installed before any
+ * import runs (D1091): nothing asserted here moves with the host's date.
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+/** The ports this file binds, one per authorization server. */
+const PORTS = { main: 15551, dependency: 15552, delegationOnly: 15553 } as const;
+const REDIRECT_URI = "http://localhost:9999/cb";
+const RESOURCE = CANONICAL_RESOURCE;
+const PLAIN = TOPOLOGY.resources.plainRs;
+const SUBAGENT = "subagent-invoice-extractor";
+const FAR_EXP = "2027-01-01T00:00:00Z";
+
+type Keys = { privateKey: CryptoKey; publicKey: CryptoKey };
+type Body = Record<string, unknown>;
+type Client = "ap-agent" | typeof SUBAGENT;
+type Reply = { status: number; body: Body; headers: Headers };
+
+const sessions = new ApprovalSessionStore();
+
+/** One authorization server under test, with its client keys. */
+interface Harness {
+  as: BuiltAs;
+  server: Server;
+  issuer: string;
+  keys: Map<Client, CryptoKey>;
+}
+
+/** The test-held AS access-token signing key, so a test can re-sign a real token's claims. */
+let asTokenKey: CryptoKey;
+let asTokenJwk: JWK;
+const dpop = new Map<Client, Keys>();
+
+async function harness(port: number, options: Record<string, unknown>): Promise<Harness> {
+  const issuer = `http://localhost:${port}`;
+  const as = await buildAuthorizationServer({
+    issuer,
+    testTokenSigningJwk: asTokenJwk,
+    allowHeadlessAdjudication: true,
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    approvalSessions: sessions,
+    designableClients: [SUBAGENT],
+    ...options,
+  } as never);
+  const server = as.provider.listen(port);
+  const keys = new Map<Client, CryptoKey>([
+    ["ap-agent", (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey],
+    [SUBAGENT, (await importJWK(as.childClientJwk as never, "ES256")) as CryptoKey],
+  ]);
+  return { as, server, issuer, keys };
+}
+
+const assertion = (h: Harness, client: Client) =>
+  new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: `${client}-auth` })
+    .setIssuer(client)
+    .setSubject(client)
+    .setAudience(h.issuer)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(h.keys.get(client) as CryptoKey);
+
+async function proof(h: Harness, keys: Keys, extra: Record<string, unknown> = {}): Promise<string> {
+  return new SignJWT({ htu: `${h.issuer}/token`, htm: "POST", ...extra })
+    .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: await exportJWK(keys.publicKey) })
+    .setIssuedAt()
+    .setJti(crypto.randomUUID())
+    .sign(keys.privateKey);
+}
+
+async function token(h: Harness, client: Client, keys: Keys, params: Record<string, string>): Promise<Reply> {
+  const send = async (extra: Record<string, unknown> = {}) =>
+    fetch(`${h.issuer}/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", dpop: await proof(h, keys, extra) },
+      body: new URLSearchParams({
+        ...params,
+        client_assertion: await assertion(h, client),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }).toString(),
+    });
+  let res = await send();
+  const nonce = res.headers.get("dpop-nonce");
+  if (res.status === 400 && nonce) res = await send({ nonce });
+  return { status: res.status, body: (await res.json()) as Body, headers: res.headers };
+}
+
+function storeCookies(res: Response, jar: Map<string, string>): void {
+  for (const line of res.headers.getSetCookie()) {
+    const [pair] = line.split(";");
+    const eq = (pair as string).indexOf("=");
+    jar.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+  }
+}
+const cookieHeader = (jar: Map<string, string>) => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+
+/** The Mission's payments entry: two actions, delegable to an `ai_agent` sub-agent. */
+const payments = () => ({
+  type: "mission_resource_access",
+  resource: RESOURCE,
+  actions: ["payments:invoice.read", "payments:remittance.send"],
+  constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
+  delegation: { max_depth: 2, allowed_delegates: [{ sub_profile: "ai_agent" }] },
+});
+
+/** PAR, approval and code exchange as ap-agent: an active Mission and its access token. */
+async function baseMission(
+  h: Harness,
+  expiresAt: string = FAR_EXP,
+): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
+  const jar = new Map<string, string>();
+  const verifier = "narrowing-exchange-verifier-0123456789-0123456789-0123";
+  const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))).toString("base64url");
+  const par = await fetch(`${h.issuer}/request`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: "ap-agent",
+      response_type: "code",
+      redirect_uri: REDIRECT_URI,
+      resource: RESOURCE,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      login_hint: "alice",
+      mission_intent: JSON.stringify({ intent: { goal: "Pay Acme invoices", target_resources: [RESOURCE], expires_at: expiresAt } }),
+      authorization_details: JSON.stringify([payments()]),
+      client_assertion: await assertion(h, "ap-agent"),
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    }).toString(),
+  });
+  const pushed = (await par.json()) as { request_uri?: string };
+  expect(par.status, JSON.stringify(pushed)).toBe(201);
+  let res = await fetch(`${h.issuer}/auth?${new URLSearchParams({ client_id: "ap-agent", request_uri: pushed.request_uri as string })}`, { redirect: "manual" });
+  storeCookies(res, jar);
+  let location = res.headers.get("location") as string;
+  const uid = location.split("/interaction/")[1] as string;
+  const decideHeaders = { ...floorApprovalHeaders(sessions, uid, cookieHeader(jar)), "content-type": "application/json" };
+  const render_revision = await renderedRevision(h.issuer, uid, decideHeaders);
+  res = await fetch(`${h.issuer}/interaction/${uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers: decideHeaders,
+    body: JSON.stringify({ decision: "approve", render_revision }),
+  });
+  storeCookies(res, jar);
+  location = res.headers.get("location") as string;
+  while (location?.startsWith(h.issuer)) {
+    res = await fetch(location, { redirect: "manual", headers: { cookie: cookieHeader(jar) } });
+    storeCookies(res, jar);
+    location = res.headers.get("location") as string;
+  }
+  const code = new URL(location).searchParams.get("code") as string;
+  const tok = await token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier,
+    resource: RESOURCE,
+  });
+  expect(tok.status, JSON.stringify(tok.body)).toBe(200);
+  const accessToken = tok.body.access_token as string;
+  return {
+    missionId: (decodeJwt(accessToken) as { mission: { id: string } }).mission.id,
+    accessToken,
+    refreshToken: tok.body.refresh_token as string,
+  };
+}
+
+interface NarrowOpts {
+  /** Extra or replacing request parameters. */
+  extra?: Record<string, string>;
+  /** Request parameters to leave out. */
+  omit?: string[];
+  /** The requested entries (sent as `authorization_details`). */
+  details?: unknown[];
+  client?: Client;
+  keys?: Keys;
+}
+
+/** A narrowing exchange: `subjectToken` for `resource` RESOURCE, as ap-agent under its own key. */
+function narrow(h: Harness, subjectToken: string, o: NarrowOpts = {}): Promise<Reply> {
+  const params: Record<string, string> = {
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: subjectToken,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    resource: RESOURCE,
+    ...(o.details ? { authorization_details: JSON.stringify(o.details) } : {}),
+    ...o.extra,
+  };
+  for (const p of o.omit ?? []) delete params[p];
+  const client = o.client ?? "ap-agent";
+  return token(h, client, o.keys ?? (dpop.get(client) as Keys), params);
+}
+
+/** A designation: ap-agent names `designee` for the presented token. */
+const designate = (h: Harness, subjectToken: string, designee: string = SUBAGENT) =>
+  token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: subjectToken,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    audience: designee,
+  });
+
+/** A delegated exchange: the sub-agent redeems the designation for RESOURCE. */
+const redeem = (h: Harness, designation: string, extra: Record<string, string> = {}, omit: string[] = []) => {
+  const params: Record<string, string> = {
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: designation,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    resource: RESOURCE,
+    ...extra,
+  };
+  for (const p of omit) delete params[p];
+  return token(h, SUBAGENT, dpop.get(SUBAGENT) as Keys, params);
+};
+
+const derivations = (h: Harness, missionId: string) => (h.as.kernel.get(missionId) as { derivation_count?: number }).derivation_count ?? 0;
+const jktOf = async (keys: Keys) => calculateJwkThumbprint(await exportJWK(keys.publicKey));
+const claimsOf = (jwt: string) => decodeJwt(jwt) as Body & { exp: number; mission: unknown; authorization_details: Body[] };
+
+/** A refusal that carries neither Mission member and no token. */
+function expectBareRefusal(reply: Reply, status: number, error: string, label = ""): void {
+  expect(reply.status, `${label} ${JSON.stringify(reply.body)}`).toBe(status);
+  expect(reply.body.error, label).toBe(error);
+  expect(reply.body, label).not.toHaveProperty("mission_error");
+  expect(reply.body, label).not.toHaveProperty("mission_refusal");
+  expect(reply.body, label).not.toHaveProperty("access_token");
+}
+
+/** Make the Mission's stored lifecycle unreadable, and restore it. */
+const corruptLifecycle = (h: Harness, missionId: string) =>
+  h.as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", missionId);
+const restoreLifecycle = (h: Harness, missionId: string) =>
+  h.as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(missionId);
+
+/** Run `request` with Date fixed at `atMs`. */
+async function at<T>(atMs: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(atMs);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+let main: Harness;
+let delegationOnly: Harness;
+
+beforeAll(async () => {
+  const signing = await asTokenSigningKeyPair();
+  asTokenKey = signing.privateKey;
+  asTokenJwk = (await exportJWK(signing.privateKey)) as JWK;
+  for (const c of ["ap-agent", SUBAGENT] as Client[]) dpop.set(c, await generateKeyPair("ES256", { extractable: true }));
+  main = await harness(PORTS.main, { capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "delegation"]) });
+  delegationOnly = await harness(PORTS.delegationOnly, { capabilities: new Set(["delegation"]) });
+});
+afterAll(() => {
+  for (const h of [main, delegationOnly]) h?.server.close();
+  controlledClock.restore();
+});
+
+describe("the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095)", () => {
+  it("issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const read = (claimsOf(accessToken).authorization_details as Body[]).filter((e) =>
+      (e.actions as string[]).includes("payments:invoice.read"),
+    );
+    expect(read).toHaveLength(1);
+    const reply = await narrow(main, accessToken, { details: read });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    expect(reply.headers.get("cache-control")).toBe("no-store");
+    expect(reply.body.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    expect(reply.body.token_type).toBe("DPoP");
+    expect(reply.body).not.toHaveProperty("refresh_token");
+    expect(typeof reply.body.expires_in).toBe("number");
+    expect(reply.body.expires_in as number).toBeGreaterThan(0);
+    const record = main.as.kernel.get(missionId);
+    expect(reply.body.mission_id).toBe(missionId);
+    expect(reply.body.mission_expires_at).toBe(record?.expires_at);
+    expect(reply.body.authorization_details).toEqual(read);
+    const issued = claimsOf(reply.body.access_token as string);
+    expect(issued.authorization_details).toEqual(read);
+    expect(issued.aud).toBe(RESOURCE);
+    expect(issued.client_id).toBe("ap-agent");
+    expect(issued.mission).toEqual(claimsOf(accessToken).mission);
+    expect((issued.cnf as { jkt: string }).jkt).toBe(await jktOf(dpop.get("ap-agent") as Keys));
+    expect(issued.act).toBeUndefined();
+  });
+
+  it("issues a token that expires no later than the presented token, for the Mission the presented token names", async () => {
+    const { accessToken } = await baseMission(main);
+    const presented = claimsOf(accessToken);
+    // The same token, its expiry 60 s out: shorter than the access-token lifetime.
+    const shortLived = await resignWith(accessToken, asTokenKey, (c) => {
+      c.exp = (c.iat as number) + 60;
+    });
+    const reply = await narrow(main, shortLived);
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    const issued = claimsOf(reply.body.access_token as string);
+    expect(issued.exp).toBe((presented.iat as number) + 60);
+    expect(issued.mission).toEqual(presented.mission);
+    // The original token, with its full lifetime, narrows to no later than its own expiry either.
+    const full = await narrow(main, accessToken);
+    expect(full.status, JSON.stringify(full.body)).toBe(200);
+    expect(claimsOf(full.body.access_token as string).exp).toBeLessThanOrEqual(presented.exp);
+  });
+
+  it("names its target: with neither resource nor audience, the presented token's own single resource audience; an actor_token is refused invalid_request", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const assigned = await narrow(main, accessToken, { omit: ["resource"] });
+    expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
+    expect(claimsOf(assigned.body.access_token as string).aud).toBe(RESOURCE);
+    const before = derivations(main, missionId);
+    const actor = await narrow(main, accessToken, {
+      extra: { actor_token: accessToken, actor_token_type: ACCESS_TOKEN_TOKEN_TYPE },
+    });
+    expectBareRefusal(actor, 400, "invalid_request", "actor_token");
+    expect(actor.body.error_description).toBe("actor_token is not supported on this exchange");
+    expect(derivations(main, missionId)).toBe(before);
+  });
+});
+
+describe("the narrowing exchange counts one derivation per success (@spec mission-base#exchange, derivation-limits#counted-operations, #2095)", () => {
+  it("counts exactly one derivation for each success, a retry included, and returns the count when the token's save fails after it", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    expect((await narrow(main, accessToken)).status).toBe(200);
+    expect(derivations(main, missionId)).toBe(before + 1);
+    // The same request again: a new exchange, counted again (no idempotent replay).
+    expect((await narrow(main, accessToken)).status).toBe(200);
+    expect(derivations(main, missionId)).toBe(before + 2);
+    const save = vi
+      .spyOn(main.as.provider.AccessToken.prototype, "save")
+      .mockRejectedValueOnce(new Error("storage failure after the count"));
+    try {
+      const failed = await narrow(main, accessToken);
+      expect(failed.status, JSON.stringify(failed.body)).toBeGreaterThanOrEqual(400);
+      expect(failed.body).not.toHaveProperty("access_token");
+    } finally {
+      save.mockRestore();
+    }
+    expect(derivations(main, missionId)).toBe(before + 2);
+  });
+});
+
+describe("the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095)", () => {
+  it("issuance gating precedes the token's own validity: an expired token under an ended Mission gets mission_error, the same expired token under an active Mission gets no Mission member", async () => {
+    const ended = await baseMission(main);
+    const live = await baseMission(main);
+    // Each token re-signed with its expiry in the past, its jti kept.
+    const expire = (jwt: string) =>
+      resignWith(jwt, asTokenKey, (c) => {
+        c.exp = (c.iat as number) - 1;
+      });
+    main.as.kernel.transition(ended.missionId, "revoke");
+    const revoked = await narrow(main, await expire(ended.accessToken));
+    expect(revoked.status, JSON.stringify(revoked.body)).toBe(400);
+    expect(revoked.body.error).toBe("invalid_request");
+    expect(revoked.body.mission_error).toBe("revoked");
+    expect(revoked.body).not.toHaveProperty("access_token");
+
+    const before = derivations(main, live.missionId);
+    const expired = await narrow(main, await expire(live.accessToken));
+    expectBareRefusal(expired, 400, "invalid_request", "expired token, active Mission");
+    expect(derivations(main, live.missionId)).toBe(before);
+
+    // A Mission whose expires_at has passed ends `expired`, and that answers first too.
+    const lapsed = await baseMission(main);
+    main.as.kernel.db.prepare("UPDATE missions SET expires_at = ? WHERE id = ?").run("2026-01-01T00:00:00Z", lapsed.missionId);
+    const past = await narrow(main, await expire(lapsed.accessToken));
+    expect(past.status, JSON.stringify(past.body)).toBe(400);
+    expect(past.body.error).toBe("invalid_request");
+    expect(past.body.mission_error).toBe("expired");
+  });
+
+  it("a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member", async () => {
+    // A Mission expires_at at a whole second plus 500 ms, 30 s out.
+    const expiryMs = (Math.floor(Date.now() / 1000) + 30) * 1000 + 500;
+    const short = await baseMission(main, new Date(expiryMs).toISOString());
+    const shortBefore = derivations(main, short.missionId);
+    const lastSecond = await at(expiryMs - 900, () => narrow(main, short.accessToken));
+    expect(lastSecond.status, JSON.stringify(lastSecond.body)).toBe(400);
+    expect(lastSecond.body.error).toBe("invalid_request");
+    expect(lastSecond.body.mission_error).toBe("expired");
+    expect(lastSecond.body).not.toHaveProperty("access_token");
+    expect(main.as.kernel.get(short.missionId)?.state).toBe("active");
+    expect(derivations(main, short.missionId)).toBe(shortBefore);
+
+    const { missionId, accessToken } = await baseMission(main);
+    const exp = claimsOf(accessToken).exp;
+    const before = derivations(main, missionId);
+    const tokenLastSecond = await at(exp * 1000 - 500, () => narrow(main, accessToken));
+    expectBareRefusal(tokenLastSecond, 400, "invalid_request", "token under one second");
+    expect(derivations(main, missionId)).toBe(before);
+    // With a second and a half left, the token narrows and the result expires with it.
+    const inTime = await at(exp * 1000 - 1_500, () => narrow(main, accessToken));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(claimsOf(inTime.body.access_token as string).exp).toBe(exp);
+  });
+
+  it("a presented token whose issuance is not recorded for the Mission it names is refused invalid_request with no Mission member, counting nothing", async () => {
+    const own = await baseMission(main);
+    const other = await baseMission(main);
+    const before = derivations(main, own.missionId);
+    // Signed by this AS, naming its own Mission: one under a jti never issued,
+    // one under the jti of another Mission's token.
+    const unissued = await resignWith(own.accessToken, asTokenKey, (c) => {
+      c.jti = crypto.randomUUID();
+    });
+    const borrowed = await resignWith(own.accessToken, asTokenKey, (c) => {
+      c.jti = claimsOf(other.accessToken).jti;
+    });
+    for (const [label, subject] of [
+      ["unissued jti", unissued],
+      ["another Mission's jti", borrowed],
+    ] as const) {
+      const reply = await narrow(main, subject);
+      expectBareRefusal(reply, 400, "invalid_request", label);
+      expect(reply.body.error_description, label).toMatch(/issuance is not recorded for its Mission/);
+    }
+    expect(derivations(main, own.missionId)).toBe(before);
+    expect((await narrow(main, own.accessToken)).status).toBe(200);
+  });
+
+  it("a stored lifecycle the AS cannot read is refused 503 temporarily_unavailable with neither Mission member, counting nothing, at the narrowing, the designation and the delegated exchange; once readable, each is served", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const designation = await designate(main, accessToken);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    const before = derivations(main, missionId);
+    corruptLifecycle(main, missionId);
+    try {
+      for (const [label, request] of [
+        ["narrowing", () => narrow(main, accessToken)],
+        ["designation", () => designate(main, accessToken)],
+        ["delegated", () => redeem(main, designation.body.access_token as string)],
+      ] as const) {
+        const reply = await request();
+        expectBareRefusal(reply, 503, "temporarily_unavailable", label);
+        expect(reply.headers.get("retry-after"), label).not.toBeNull();
+      }
+    } finally {
+      restoreLifecycle(main, missionId);
+    }
+    expect(derivations(main, missionId)).toBe(before);
+    expect((await narrow(main, accessToken)).status).toBe(200);
+    expect((await redeem(main, designation.body.access_token as string)).status).toBe(200);
+  });
+});
+
+describe("the access-token exchange's selection (@spec mission-base#exchange, #2095)", () => {
+  it("an access-token subject with requested_token_type omitted is a narrowing exchange; one requesting another token type is refused invalid_request", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const omitted = await narrow(main, accessToken, { omit: ["requested_token_type"] });
+    expect(omitted.status, JSON.stringify(omitted.body)).toBe(200);
+    expect(omitted.body.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    expect(omitted.body).not.toHaveProperty("refresh_token");
+    const before = derivations(main, missionId);
+    for (const type of ["urn:ietf:params:oauth:token-type:id_token", "urn:ietf:params:oauth:token-type:saml2"]) {
+      const other = await narrow(main, accessToken, { extra: { requested_token_type: type } });
+      expectBareRefusal(other, 400, "invalid_request", type);
+      expect(other.body.error_description, type).toMatch(/token type this exchange does not issue/);
+    }
+    expect(derivations(main, missionId)).toBe(before);
+  });
+
+  it("a subject token that verifies as a designation selects the delegated exchange, with or without requested_token_type; with an Expansion parameter too, the request selects more than one operation and is refused invalid_request, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const designation = (await designate(main, accessToken)).body.access_token as string;
+    const delegated = await redeem(main, designation);
+    expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
+    expect(claimsOf(delegated.body.access_token as string).act).toMatchObject({ sub: SUBAGENT });
+    const untyped = await redeem(main, designation, {}, ["requested_token_type"]);
+    expect(untyped.status, JSON.stringify(untyped.body)).toBe(200);
+    expect(claimsOf(untyped.body.access_token as string).act).toMatchObject({ sub: SUBAGENT });
+    const before = derivations(main, missionId);
+    for (const [param, value] of [
+      ["mission_intent", JSON.stringify({ intent: { goal: "More", target_resources: [RESOURCE] } })],
+      ["creation_request_id", crypto.randomUUID()],
+      ["predecessor", missionId],
+      ["deferral_code", "dc_unknown"],
+    ] as const) {
+      const both = await redeem(main, designation, { [param]: value });
+      expectBareRefusal(both, 400, "invalid_request", param);
+      expect(both.body.error_description, param).toBe("the request selects more than one operation");
+    }
+    expect(derivations(main, missionId)).toBe(before);
+  });
+
+  it("an operation this deployment recognizes but does not serve is refused invalid_request before anything is read or counted", async () => {
+    const { missionId, accessToken } = await baseMission(delegationOnly);
+    const before = derivations(delegationOnly, missionId);
+    const expansion = await narrow(delegationOnly, accessToken, {
+      extra: {
+        mission_intent: JSON.stringify({ intent: { goal: "More", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+        creation_request_id: crypto.randomUUID(),
+      },
+      omit: ["resource"],
+    });
+    expectBareRefusal(expansion, 400, "invalid_request", "expansion off");
+    expect(expansion.body.error_description).toMatch(/\(expansion\) is not enabled/);
+    expect(derivations(delegationOnly, missionId)).toBe(before);
+    expect(delegationOnly.as.kernel.get(missionId)?.state).toBe("active");
+  });
+
+  it("a token the narrowing exchange issued is designatable: its issuance is the Mission's origin, at depth 0", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const narrowed = await narrow(main, accessToken);
+    expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
+    const narrowedToken = narrowed.body.access_token as string;
+    const issuance = main.as.tokenIssuanceStore.resolve(main.issuer, claimsOf(narrowedToken).jti as string);
+    expect(issuance).toMatchObject({ missionId, depth: 0, chain: [] });
+    const designation = await designate(main, narrowedToken);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    const delegated = await redeem(main, designation.body.access_token as string);
+    expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
+    expect(claimsOf(delegated.body.access_token as string).act).toMatchObject({ sub: SUBAGENT });
+  });
+
+  it("an Expansion request naming an audience is refused invalid_request, creating and counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    const missions = main.as.kernel.allMissions().length;
+    // With requested_token_type access_token, and with it omitted.
+    for (const omit of [["resource"], ["resource", "requested_token_type"]]) {
+      const res = await narrow(main, accessToken, {
+        extra: {
+          audience: RESOURCE,
+          mission_intent: JSON.stringify({ intent: { goal: "More", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+          creation_request_id: crypto.randomUUID(),
+        },
+        omit,
+      });
+      expectBareRefusal(res, 400, "invalid_request", `expansion with audience, omitting ${omit.join(", ")}`);
+    }
+    expect(derivations(main, missionId)).toBe(before);
+    expect(main.as.kernel.allMissions().length).toBe(missions);
+  });
+});
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
+ * ruling 5): a dependency known to have failed refuses `invalid_grant`, state
+ * the AS cannot establish 503; both at issuance gating, before the subset rule.
+ */
+describe("the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095)", () => {
+  const SHIPPED = [{ sub: "alice" }, { sub: "bob" }, { sub: "dana" }];
+  const VERIFIER = "narrowing-dependency-verifier-0123456789-0123456789-01";
+  let source: unknown = SHIPPED;
+  /** The resolver's own clock, apart from Date. */
+  let readAtMs = Date.now();
+  const resolver = new AuthorityDependencyResolver({
+    issuer: `http://localhost:${PORTS.dependency}`,
+    read: async () => {
+      if (source instanceof Error) throw source;
+      return source;
+    },
+    parse: (raw) => parseIdentityState(raw),
+    now: () => readAtMs,
+  });
+  const observe = async (records: unknown) => {
+    source = records;
+    return resolver.refresh();
+  };
+  let dep: Harness;
+
+  beforeAll(async () => {
+    dep = await harness(PORTS.dependency, {
+      authorityDependency: {
+        declaration: AUTHORITY_DEPENDENCIES[0] as AuthorityDependencyDeclaration,
+        resolver,
+        evidence: new AuthorityDependencyEvidence(),
+        now: () => readAtMs,
+      },
+    });
+  });
+  afterAll(() => {
+    dep?.server.close();
+  });
+
+  /** A user-delegated Mission on the reports resource for Alice, approved by her, and its access token. */
+  async function aliceMission(): Promise<{ missionId: string; accessToken: string }> {
+    const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
+    const pushed = await fetch(`${dep.issuer}/request`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: "ap-agent",
+        response_type: "code",
+        redirect_uri: REDIRECT_URI,
+        resource: PLAIN,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        mission_intent: JSON.stringify({ intent: { goal: "Read the quarterly reports", target_resources: [PLAIN], expires_at: FAR_EXP } }),
+        client_assertion: await assertion(dep, "ap-agent"),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }).toString(),
+    });
+    expect(pushed.status).toBe(201);
+    const requestUri = ((await pushed.json()) as { request_uri: string }).request_uri;
+    const jar = new Map<string, string>();
+    const opened = await fetch(`${dep.issuer}/auth?${new URLSearchParams({ client_id: "ap-agent", request_uri: requestUri })}`, { redirect: "manual" });
+    storeCookies(opened, jar);
+    const uid = (opened.headers.get("location") ?? "").split("/interaction/")[1] as string;
+    const headers = { ...browserApprovalHeaders(sessions, uid, { sub: "alice", acr: "mfa" }, cookieHeader(jar)), "content-type": "application/json" };
+    const render_revision = await renderedRevision(dep.issuer, uid, headers);
+    let res = await fetch(`${dep.issuer}/interaction/${uid}/decide`, {
+      method: "POST",
+      redirect: "manual",
+      headers,
+      body: JSON.stringify({ decision: "approve", render_revision }),
+    });
+    expect(res.status, await res.clone().text()).toBeLessThan(400);
+    storeCookies(res, jar);
+    let location = res.headers.get("location") ?? "";
+    while (location.startsWith(dep.issuer)) {
+      res = await fetch(location, { redirect: "manual", headers: { cookie: cookieHeader(jar) } });
+      storeCookies(res, jar);
+      location = res.headers.get("location") ?? "";
+    }
+    const code = new URL(location).searchParams.get("code") as string;
+    const tok = await token(dep, "ap-agent", dpop.get("ap-agent") as Keys, {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: VERIFIER,
+      resource: PLAIN,
+    });
+    expect(tok.status, JSON.stringify(tok.body)).toBe(200);
+    const accessToken = tok.body.access_token as string;
+    return { missionId: (decodeJwt(accessToken) as { mission: { id: string } }).mission.id, accessToken };
+  }
+
+  it("a disabled Subject is refused invalid_grant with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows", async () => {
+    readAtMs = Date.now();
+    await observe(SHIPPED);
+    const { missionId, accessToken } = await aliceMission();
+    // A request beyond the presented token: the subset rule refuses it.
+    const beyond = (claimsOf(accessToken).authorization_details as Body[]).map((e) => ({ ...e, actions: [...(e.actions as string[]), "reports:report.delete"] }));
+    const toPlain = (o: NarrowOpts = {}) => narrow(dep, accessToken, { ...o, extra: { resource: PLAIN, ...o.extra } });
+    const control = await toPlain({ details: beyond });
+    expect(control.status, JSON.stringify(control.body)).toBe(400);
+    expect(control.body.error).toBe("invalid_authorization_details");
+
+    await observe([{ sub: "alice", status: "disabled" }, { sub: "bob" }, { sub: "dana" }]);
+    const before = dep.as.kernel.get(missionId);
+    for (const [label, o] of [["no request", {}], ["beyond the token", { details: beyond }]] as const) {
+      expectBareRefusal(await toPlain(o), 400, "invalid_grant", label);
+    }
+    const after = dep.as.kernel.get(missionId);
+    expect([after?.state, after?.version, after?.derivation_count]).toEqual([before?.state, before?.version, before?.derivation_count]);
+
+    await observe(SHIPPED);
+    expect((await toPlain()).status).toBe(200);
+  });
+
+  it("a dependency the AS cannot establish (a stale observation through a source outage) is refused 503 temporarily_unavailable with neither Mission member, counting nothing", async () => {
+    readAtMs = Date.now();
+    await observe(SHIPPED);
+    const { missionId, accessToken } = await aliceMission();
+    const base = readAtMs;
+    expect(await observe(new Error("identity source unreachable"))).toBe(false);
+    readAtMs = base + 300_000;
+    try {
+      const before = derivations(dep, missionId);
+      const reply = await narrow(dep, accessToken, { extra: { resource: PLAIN } });
+      expectBareRefusal(reply, 503, "temporarily_unavailable", "stale");
+      expect(reply.headers.get("retry-after")).not.toBeNull();
+      expect(derivations(dep, missionId)).toBe(before);
+      expect(dep.as.kernel.get(missionId)?.state).toBe("active");
+    } finally {
+      readAtMs = Date.now();
+      await observe(SHIPPED);
+    }
+    expect((await narrow(dep, accessToken, { extra: { resource: PLAIN } })).status).toBe(200);
+  });
+});

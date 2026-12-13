@@ -722,10 +722,14 @@ describe("who presents which proof (@spec mission#designation, mission#delegatio
   it("an access token issued for resource access is not a designation, even presented by an eligible delegate", async () => {
     const { missionId, accessToken } = await baseMission(on);
     const before = derivations(on, missionId);
+    // @spec mission-base#exchange (#2095): it carries no `may_act`, so it
+    // selects no delegated exchange; the narrowing exchange refuses a token
+    // issued to another client.
     const res = await redeem(on, accessToken);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_request");
-    expect(res.body.error_description).toMatch(/not a designation naming the requesting client/);
+    expect(res.body.error_description).toMatch(/not issued to the requesting client/);
+    expect(res.body.access_token).toBeUndefined();
     expect(derivations(on, missionId)).toBe(before);
   });
 
@@ -1274,17 +1278,24 @@ describe("the JWT customizer backstop on a real delegated mint (@spec mission#rs
 });
 
 describe("runtime enablement is opt-in (@spec mission#conformance, D449)", () => {
-  it("with no capability set, delegation is off and both shapes route as before", async () => {
+  it("with no capability set, delegation is off: an audience naming another client is no designation", async () => {
     const { missionId, accessToken } = await baseMission(off);
     const before = derivations(off, missionId);
     const designation = await designate(off, accessToken, SUBAGENT);
     expect(designation.status).toBe(400);
     expect(designation.body.error).toBe("invalid_target");
     expect(designation.body.error_description).toMatch(/delegation handle's audience/);
+    expect(derivations(off, missionId)).toBe(before);
+  });
+
+  it("with no capability set, delegation is off: a redemption-shaped request reaches the narrowing exchange, which refuses a token issued to another client", async () => {
+    const { missionId, accessToken } = await baseMission(off);
+    const before = derivations(off, missionId);
     const redemption = await redeem(off, accessToken);
     expect(redemption.status).toBe(400);
     expect(redemption.body.error).toBe("invalid_request");
-    expect(redemption.body.error_description).toMatch(/creation_request_id required/);
+    expect(redemption.body.error_description).toMatch(/not issued to the requesting client/);
+    expect(redemption.body.access_token).toBeUndefined();
     expect(derivations(off, missionId)).toBe(before);
   });
 

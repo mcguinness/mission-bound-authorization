@@ -136,6 +136,7 @@ import {
 } from "./dispatch-handoff.js";
 import { DELEGATION_HANDLE_CONFLICTS, handleDelegationHandleExchange } from "./delegation-handle.js";
 import { EXPANSION_SELECTORS, handleDelegatedExchange, handleDesignationExchange } from "./delegation-exchange.js";
+import { handleNarrowingExchange } from "./narrowing-exchange.js";
 import {
   childErrorCode,
   firstIssuanceConfirmations,
@@ -392,6 +393,21 @@ export async function verifyTokenEndpointDpop(
 }
 
 /**
+ * @spec mission#designation, mission-base#exchange (#2095): whether the
+ * request's subject token is a designation: an access token this AS signed,
+ * verified under its access-token key with its expiry left to the delegated
+ * exchange, whose claims carry `may_act`. Only a designation of this AS
+ * carries that claim, and the signature binds it.
+ */
+async function presentsDesignation(opts: AdapterOptions, params: Record<string, unknown>): Promise<boolean> {
+  if (params.subject_token_type !== ACCESS_TOKEN_TOKEN_TYPE) return false;
+  const subjectToken = params.subject_token;
+  if (typeof subjectToken !== "string" || !subjectToken) return false;
+  const verified = await verifyAccessTokenSubject(opts, subjectToken, { deferExpiry: true });
+  return verified.ok && verified.claims.may_act !== undefined;
+}
+
+/**
  * Handle the RFC 8693 token-exchange grant. Client authentication
  * (private_key_jwt) has already run, so `ctx.oidc.client` is the authenticated
  * presenter. Returns by setting the response on `ctx` directly (the ID-JAG is
@@ -459,8 +475,13 @@ export async function handleTokenExchangeGrant(
   // count). The Chain Presentation exchange, which takes `audience` itself,
   // is not one of them.
   const asyncSelected = params.request_refresh_token === "true" || params.request_refresh_token === true;
-  const handleSelected =
-    params.requested_token_type === ACCESS_TOKEN_TOKEN_TYPE && params.subject_token_type !== CHAIN_TOKEN_TYPE;
+  // @spec mission-base#exchange (#2095, D1378 ruling 1): an access-token
+  // exchange, by `requested_token_type` access_token, or by an access-token
+  // subject with `requested_token_type` omitted (RFC 8693 makes it OPTIONAL).
+  const accessTokenExchange =
+    params.requested_token_type === ACCESS_TOKEN_TOKEN_TYPE ||
+    (params.requested_token_type === undefined && params.subject_token_type === ACCESS_TOKEN_TOKEN_TYPE);
+  const handleSelected = accessTokenExchange && params.subject_token_type !== CHAIN_TOKEN_TYPE;
   if (params.audience !== undefined && (asyncSelected || handleSelected)) {
     singleResource();
     const conflict = DELEGATION_HANDLE_CONFLICTS.find((p) => params[p] !== undefined);
@@ -521,7 +542,10 @@ export async function handleTokenExchangeGrant(
     await handleChildCreationExchange(opts, provider, ctx);
     return;
   }
-  if (params.requested_token_type === ACCESS_TOKEN_TOKEN_TYPE) {
+  // @spec mission-base#exchange: in the access-token exchange, each operation
+  // is selected by a parameter it names or by a verified property of the
+  // subject token, never by the absence of parameters.
+  if (accessTokenExchange) {
     singleResource();
     // @spec continuation#transport-async (#1157, D358): `audience` selects the
     // delegation-handle request (expansion never carries it); its conflicts
@@ -539,16 +563,37 @@ export async function handleTokenExchangeGrant(
       await handleDelegationHandleExchange(opts, provider, ctx);
       return;
     }
-    // @spec mission#delegation (#869, D449): where delegation is on, an
-    // access-token exchange carrying none of Expansion's parameters is a
-    // delegated exchange (the redemption of a designation). Off, it is
-    // Expansion's, which refuses the missing parameters as today.
-    if (!EXPANSION_SELECTORS.some((p) => params[p] !== undefined) && capabilityEnabled(opts, "delegation")) {
+    // @spec mission-base#exchange: Expansion is selected by one of its own
+    // parameters; the delegated exchange (mission#delegation, #869, D449) by
+    // a subject token that verifies as a designation (it carries `may_act`,
+    // which only a designation of this AS does). A request selecting both is
+    // refused before anything is read or counted. A request selecting neither
+    // is the narrowing exchange, served wherever the exchange grant is.
+    const expansion = EXPANSION_SELECTORS.some((p) => params[p] !== undefined);
+    const designation = await presentsDesignation(opts, params);
+    if (expansion && designation) {
+      txError(ctx, 400, "invalid_request", "the request selects more than one operation");
+      return;
+    }
+    if (expansion) {
+      if (profileDisabled("expansion")) return;
+      await handleExpansionExchange(opts, provider, ctx);
+      return;
+    }
+    if (designation) {
+      if (profileDisabled("delegation")) return;
       await handleDelegatedExchange(opts, provider, ctx);
       return;
     }
-    if (profileDisabled("expansion")) return;
-    await handleExpansionExchange(opts, provider, ctx);
+    await handleNarrowingExchange(opts, provider, ctx);
+    return;
+  }
+  // @spec mission-base#exchange: an access-token subject requesting another
+  // token type than an access token, a JWT authorization grant (child
+  // creation) or the issuer relationship's ID-JAG is refused.
+  if (params.subject_token_type === ACCESS_TOKEN_TOKEN_TYPE && params.requested_token_type !== ID_JAG_TOKEN_TYPE) {
+    singleResource();
+    txError(ctx, 400, "invalid_request", "requested_token_type names a token type this exchange does not issue");
     return;
   }
   if (profileDisabled("continuation")) return;
@@ -1903,11 +1948,20 @@ const ACCESS_TOKEN_JWT_TYP = "at+jwt";
 export async function verifyAccessTokenSubject(
   opts: AdapterOptions,
   token: string,
+  options: {
+    /**
+     * @spec mission-base#exchange (#2095): leave the token's own expiry to the
+     * caller, which checks it after issuance gating, so an ended Mission's
+     * refusal takes precedence over the token's expiry. Every other check runs.
+     */
+    deferExpiry?: boolean;
+  } = {},
 ): Promise<{ ok: true; claims: Record<string, unknown> } | { ok: false; description: string }> {
   try {
     const { payload } = await jwtVerify(token, createLocalJWKSet(opts.accessTokenJwks as never), {
       issuer: opts.issuer,
       typ: ACCESS_TOKEN_JWT_TYP,
+      ...(options.deferExpiry ? { clockTolerance: Number.POSITIVE_INFINITY } : {}),
     });
     return { ok: true, claims: payload as Record<string, unknown> };
   } catch (e) {
