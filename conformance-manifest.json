@@ -62087,7 +62087,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a repeated dispatch_event_id whose most recently recorded delivery is still valid and still authorized returns that same token, saving no token and leaving derivation_count unchanged; after expiry, or after containment narrowed the instance, the retry mints one replacement for the same instance, counted once and never as a second Dispatch, and a further retry recovers that replacement; a retry against a revoked instance is refused invalid_grant with its mission_error, and against a suspended instance mission_refused with mission_refusal suspended and no mission_error, counting nothing; concurrent requests under one dispatch_event_id recover one delivery, counted once",
+    "normative": "a repeated dispatch_event_id whose most recently recorded delivery is still valid and still authorized returns that same token, saving no token and leaving derivation_count unchanged; after expiry, or after containment narrowed the instance, the retry mints one replacement for the same instance, counted once and never as a second Dispatch, and a further retry recovers that replacement; a retry against an ended instance is refused invalid_grant with its mission_error, and against a suspended instance mission_refused with mission_refusal suspended and no mission_error, counting nothing; concurrent requests under one dispatch_event_id recover one delivery, counted once",
     "local": "Not solved by this row: serialization is per process (serializeDispatch), so concurrent retries across processes are not covered (multi-process claiming is #641); and the derivation is counted at token save while the delivery is recorded after it, so a crash in that window leaves no delivery to recover and the next retry mints and counts again, the ambiguous-delivery gap #250's authoritative issuance commit and #935 own."
    },
    "level": "endpoint",
@@ -62130,7 +62130,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#250 (PR #1653); the reading is settled by #1661 (D793, Template clarified in #1679): a replacement after expiry or narrowing is an ordinary delivery counted once, not the fresh creation this sentence excludes. Promoted on the owner's go (D801). Mutation, fresh on main after #1679: disabling the replay or the delivery record fails the replay and further-retry witnesses; removing the expiry guard fails the expiry witness; removing the authority guard fails the narrowing witness; removing the active guard fails the suspended case (a revoked instance is still refused, by the release fence instead of the gate); removing the serialization fails both concurrency witnesses."
+   "notes": "#250 (PR #1653); the reading is settled by #1661 (D793, Template clarified in #1679): a replacement after expiry or narrowing is an ordinary delivery counted once, not the fresh creation this sentence excludes. Promoted on the owner's go (D801). Mutation, fresh on main after #1679: disabling the replay or the delivery record fails the replay and further-retry witnesses; removing the expiry guard fails the expiry witness; removing the authority guard fails the narrowing witness; removing the active guard fails the suspended case (a revoked instance is still refused, by the release fence instead of the gate); removing the serialization fails both concurrency witnesses. D1371: a suspended instance's retry is refused mission_refused with mission_refusal (template.dispatch.retry-refusal-signal); revoked is the witnessed ended reason. The cited inactive-instance test title still says invalid_grant for both states (stale title, coordinator renames)."
   },
   {
    "id": "template.dispatch.retry-refusal-signal",
@@ -62147,7 +62147,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Dispatch retry under a revoked instance is refused invalid_grant with mission_error revoked and no mission_refusal; under a suspended instance it is refused mission_refused with mission_refusal suspended and no mission_error; neither issues a token or counts a derivation"
+    "normative": "a Dispatch retry under an ended instance is refused invalid_grant with its mission_error and no mission_refusal; under a suspended instance it is refused mission_refused with mission_refusal suspended and no mission_error; neither issues a token or counts a derivation"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -62159,7 +62159,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1371): the base leaves the code of a non-ending refusal at a re-presentable grant to the creation path; Template names mission_refused at a Dispatch retry. The it.each cases (suspended, revoked) assert the code and the presence and absence of each member, no token and an unchanged count. The test title still says invalid_grant for both states (stale title, coordinator renames). Not proved by mutation in this round."
+   "notes": "#2095 (D1371): the base leaves the code of a non-ending refusal at a re-presentable grant to the creation path; Template names mission_refused at a Dispatch retry. The it.each cases (suspended, revoked; revoked is the witnessed ended reason, and every termination reason takes the same refusal branch) assert the code and the presence and absence of each member, no token and an unchanged count. The test title still says invalid_grant for both states (stale title, coordinator renames). Not proved by mutation in this round."
   },
   {
    "id": "template.dispatch.fingerprint-mismatch-refusal",
@@ -63071,7 +63071,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission without template lineage is refused invalid_grant; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error; a revoked, completed, or expired instance is refused invalid_request with mission_error revoked, completed or expired and no mission_refusal; no handoff grant is issued"
+    "normative": "a Mission without template lineage is refused invalid_grant; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error; a revoked, completed, or expired instance is refused invalid_request with mission_error revoked, completed or expired; no handoff grant is issued"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -63095,7 +63095,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The lineage case presents an AS-signed token for an ordinary Mission (the test holds the AS token key). Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369, D1371: the inactive-instance refusal at this exchange is invalid_request, with mission_error for an ended instance and mission_refusal for a suspended one (template.handoff.exchange-inactive-refusal); the redemption answers invalid_grant or mission_refused (template.handoff.redemption-refusal-signal). The expired case does not assert the absence of mission_refusal; the it.each cases assert presence and absence of both members."
+   "notes": "The lineage case presents an AS-signed token for an ordinary Mission (the test holds the AS token key). Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369, D1371: the inactive-instance refusal at this exchange is invalid_request, with mission_error for an ended instance and mission_refusal for a suspended one (template.handoff.exchange-inactive-refusal); the redemption answers invalid_grant or mission_refused (template.handoff.redemption-refusal-signal)."
   },
   {
    "id": "template.handoff.exchange-inactive-refusal",
