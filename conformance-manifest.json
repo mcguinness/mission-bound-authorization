@@ -4590,7 +4590,7 @@
    "surface": "derivation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "MUST name the requesting client's registration at the target Resource AS in `client_id`"
+    "normative": "a cross-domain grant's `client_id` is the requesting client's registration at the target Resource AS as the destination-scoped mapping resolves it: a distinct identifier where the mapping names one, and the same string where both domains register the client under it"
    },
    "level": "cross-component",
    "coverage": "partial",
@@ -4631,7 +4631,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "MUST carry the `mission` claim with `id`, `issuer` and `expires_at` unchanged"
+    "normative": "a cross-domain grant the Mission Issuer mints carries a `mission` claim whose `id`, `issuer` and `expires_at` equal the Mission's, `expires_at` never replaced by the grant's own `exp`"
    },
    "level": "cross-component",
    "coverage": "partial",
@@ -4714,7 +4714,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "MUST be sender-constrained ({{RFC7800}}) to the presenting client."
+    "normative": "every cross-domain grant the Mission Issuer mints carries a `cnf` binding it to the key the presenting client proved on the exchange, never no binding"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -26422,12 +26422,19 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "The assertion's `aud` MUST be the AS's issuer identifier {{RFC8414}} as its sole value, the client authentication audience of {{I-D.draft-ietf-oauth-rfc7523bis}}; the AS MUST reject an assertion with any other `aud`."
+    "normative": "a private-key-JWT Lifecycle request whose assertion `aud` is anything but the AS's issuer identifier as its sole value (the endpoint URL, the token endpoint, or an array adding either) is refused as an authentication failure"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses a client assertion whose aud is anything but the issuer identifier as its sole value",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. Tested again on the Lifecycle witness."
   },
   {
    "id": "status.auth.client-assertion-typ",
@@ -26444,12 +26451,19 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The client SHOULD set the JWS `typ` header to `client-authentication+jwt`."
+    "normative": "a client authenticating to the Lifecycle endpoint by private-key JWT types its assertion `client-authentication+jwt`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > the reference console types its client assertion client-authentication+jwt, names the issuer as its sole aud, and revokes a Mission whose tokens it does not hold",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. Tested again on the reference console's witness."
   },
   {
    "id": "status.auth.mechanism-supported",
@@ -26466,12 +26480,25 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The AS MUST support at least one of the following paths."
+    "normative": "the Lifecycle endpoint authenticates a request on at least one of the two paths: client authentication with an advertised registry method that uses no shared client secret, or a sender-constrained access token"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses a client assertion whose aud is anything but the issuer identifier as its sole value",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > accepts an assertion typed client-authentication+jwt, an untyped one and a generic JWT, and refuses one explicitly typed as another kind of JWT",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. Tested again on the Lifecycle witnesses (private_key_jwt accepted)."
   },
   {
    "id": "status.auth.unauthenticated-refused",
@@ -26488,12 +26515,25 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "The AS MUST refuse a request not authenticated on one of the two paths, with the outcome {{mission-status-auth-failures}} assigns."
+    "normative": "a Lifecycle request carrying no credential, or one whose selected client authentication method the endpoint does not advertise (a shared-secret method or `none` included), is refused with the outcome Authentication Failures assigns, and nothing is executed"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses a request with no credential, a client secret, Basic or an access token invalid_client (HTTP 400) with no challenge",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > answers a shared-secret method (client_secret_basic, client_secret_post, client_secret_jwt) and none exactly as a request that presented no credential, leaving the Mission unchanged",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. Tested again on the Lifecycle witnesses."
   },
   {
    "id": "status.auth.client-no-shared-secret",
@@ -26510,12 +26550,19 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A method that authenticates with a shared client secret, such as `client_secret_basic`, `client_secret_post`, or `client_secret_jwt`, MUST NOT be used, and `none` is not client authentication."
+    "normative": "a client of the Lifecycle endpoint never authenticates with a shared client secret (`client_secret_basic`, `client_secret_post`, `client_secret_jwt`) and never relies on `none`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > the reference console types its client assertion client-authentication+jwt, names the issuer as its sole aud, and revokes a Mission whose tokens it does not hold",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. The reference console authenticates by private-key JWT; no assertion checks that it sends no shared secret, so the row is partial. The Status consumer witness (services/pdp) no longer applies."
   },
   {
    "id": "status.auth.unadvertised-method-as-no-credential",
@@ -26532,12 +26579,19 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "A request whose selected method the endpoint does not advertise, including a shared-secret method such as HTTP Basic, is answered as one that presented no credential"
+    "normative": "a Lifecycle request whose selected client authentication method the endpoint does not advertise (a shared-secret method such as `client_secret_basic`, `client_secret_post` or `client_secret_jwt`, or `none`) receives exactly the outcome a request with no credential receives"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint client authentication methods (@spec status#mission-status-authentication, status#as-metadata) > answers a shared-secret method (client_secret_basic, client_secret_post, client_secret_jwt) and none exactly as a request that presented no credential, leaving the Mission unchanged",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. Tested again on the Lifecycle witness."
   },
   {
    "id": "status.auth.advertised-assertion-algs",
@@ -26554,12 +26608,19 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "The AS accepts only the JWS {{RFC7515}} algorithms it advertises for that endpoint ({{as-metadata}}); `none` MUST NOT be used."
+    "normative": "a Lifecycle client assertion signed with an algorithm the endpoint does not advertise, or unsecured, is refused, even from a client whose registered key uses that algorithm"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376. Direct client authentication applies to Lifecycle POST only. A signed GET requires an access token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint client-assertion algorithms (@spec status#mission-status-authentication, status#as-metadata, #1191) > refuses an assertion signed with an algorithm the endpoint does not advertise, none included, from a client registered for it",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. Tested again on the Lifecycle witness."
   },
   {
    "id": "status.read.coverage-by-policy",
@@ -60486,12 +60547,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "At redemption the consuming AS MUST resolve the current state and Effective Authority Set"
+    "normative": "at each redemption the consuming AS resolves the Mission's current state and Effective Authority Set before it issues"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: the refresh half of the former clause left with the profile's refresh tokens. No witness: the reference AS has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.refresh.no-renewal-authority",
@@ -60623,7 +60684,7 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "Consumption is atomic with issuance."
+    "normative": "a grant is consumed exactly when a token is issued under it: a redemption that fails before issuance leaves the grant redeemable, and of two concurrent redemptions one issues and the other is refused"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -60635,7 +60696,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.transient-failure.grant-preserved",
@@ -60709,12 +60770,12 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "When a request specifies entries, refuse any that exceed the surviving authority with `invalid_authorization_details` {{RFC9396}}, including a mixed request for permitted and removed entries."
+    "normative": "a request that specifies entries exceeding the surviving authority, a mix of permitted and removed entries included, is refused `invalid_authorization_details`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: the clause keeps the request-fault refusal for specified entries. No witness."
   },
   {
    "id": "issuance-grant.effective-set-projection.equivalent-source-properties",
@@ -60862,12 +60923,12 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "the authenticated client equals it, or the public client's identifier matches it."
+    "normative": "a redemption whose authenticated client is not the grant's `client_id`, or whose public client identifier does not match it, is refused `invalid_grant`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: the public-client `cnf` condition moved to issuance-grant.grant.cnf-possession. No witness."
   },
   {
    "id": "issuance-grant.redemption.confidential-client-authentication",
@@ -61275,12 +61336,19 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The consuming AS MUST bind the access token issued at redemption or reserved code exchange to the grant's confirmation value"
+    "normative": "the access token issued at redemption or at reserved code exchange carries the grant's confirmation value: `cnf.jkt` with `token_type` `DPoP` for a `jkt` grant, or `cnf.x5t#S256` for an `x5t#S256` grant"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path. It asserts the issued token's `cnf.jkt`; `token_type` and the certificate-bound case are not exercised."
   },
   {
    "id": "issuance-grant.token-issuance.no-bearer-fallback",
@@ -61536,12 +61604,12 @@
    "surface": "evidence-emission",
    "assertion": "output-bound",
    "observation": {
-    "normative": "consuming AS MUST record each issuance with the issuer-qualified Mission reference, grant `jti`, decision identifier, granted entries and result digest."
+    "normative": "every issuance under a grant has a consuming-AS record naming the issuer-qualified Mission reference, the grant's `jti`, the decision identifier, the granted entries and a digest of the result"
    },
    "level": "unit",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: the record names the decision and result instead of `authority_hash`. No witness."
   },
   {
    "id": "issuance-grant.records.reconcile",
@@ -61664,12 +61732,19 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "In both cases the grant carries `cnf` and the request proves possession of that key"
+    "normative": "a grant redeemed by a confidential or a public client carries `cnf`, and a redemption that does not prove possession of that key is refused `invalid_grant`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path. It asserts a redemption with a failed proof is refused; a grant without `cnf` is not exercised."
   },
   {
    "id": "issuance-grant.token-issuance.lifetime-cap",
@@ -61685,7 +61760,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The consuming AS MUST NOT issue a token that expires later than the grant's `exp` or the Mission's `expires_at`."
+    "normative": "every token the consuming AS issues under a grant expires no later than the grant's `exp` and the Mission's `expires_at`"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -61697,7 +61772,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.token-issuance.token-response",
@@ -62063,7 +62138,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Issued tokens carry the grant's `mission` object unchanged."
+    "normative": "every token the consuming AS issues under a grant carries the grant's `mission` object unchanged as its `mission` claim"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -62075,7 +62150,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
    "id": "issuance-grant.minting-rules.audience-scoping",
@@ -69681,7 +69756,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "MUST verify that the grant's client claim (`client_id`) identifies the authenticated client."
+    "normative": "a Resource AS redeems a cross-domain grant only when its `client_id` identifies the client the Resource AS authenticated; a grant naming another client, or none, is refused"
    },
    "level": "unit",
    "coverage": "partial",
@@ -69716,7 +69791,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "On redemption of a carrying token, the Resource AS MUST establish that the grant's `sub`, qualified by its `iss`, and `mission.subject` resolve to the same destination-local principal"
+    "normative": "on redemption of a carrying token the Resource AS resolves the grant's `sub`, qualified by its `iss`, and `mission.subject` to destination-local principals, and redeems only when both resolve to the same one"
    },
    "level": "unit",
    "coverage": "partial",
@@ -70211,7 +70286,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The local token preserves the `mission` claim (`id`, `issuer` and `expires_at`) unchanged from the cross-domain grant"
+    "normative": "a local token a Resource AS mints from a cross-domain grant carries the grant's `mission` claim `id`, `issuer` and `expires_at` unchanged, `expires_at` byte-identical and never the grant's `exp`"
    },
    "level": "cross-component",
    "coverage": "partial",
@@ -70568,7 +70643,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "MUST verify the grant's sender-constraint by the proof-of-possession mechanism in {{cross-domain-grant}}."
+    "normative": "a Resource AS redeems a cross-domain grant only for a presenter that proves the key the grant's `cnf` names, by the grant's mechanism (a DPoP proof for its token endpoint, or the bound mutual TLS certificate)"
    },
    "level": "unit",
    "coverage": "partial",
@@ -70743,12 +70818,12 @@
    "surface": "introspection",
    "assertion": "privacy",
    "observation": {
-    "normative": "It MUST omit `mission.state` and `mission.termination`."
+    "normative": "a Resource AS's introspection response for a local token minted from a cross-domain grant carries neither `mission.state` nor `mission.termination`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "#2095 fix round: the clause is unchanged in meaning. No witness."
   },
   {
    "id": "cross-domain.introspection-at-resource-as.no-authority-hash",
