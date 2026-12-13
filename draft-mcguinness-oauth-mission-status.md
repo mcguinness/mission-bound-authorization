@@ -1610,10 +1610,9 @@ reconciliation.
 This section is OPTIONAL and applies only to a deployment that adopts
 one or more of the extensions above. An AS advertises the surfaces it
 supports through the following authorization server metadata members
-{{RFC8414}}, in addition to the issuance profile's
-`mission_binding_profile_supported`
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Authorization Server
-Metadata").
+{{RFC8414}}, in addition to the base's `mission_supported` and
+`mission_record_endpoint` ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Authorization Server Metadata").
 
 `mission_status_supported`:
 : OPTIONAL. Boolean. True advertises signed GET on the Mission
@@ -1643,7 +1642,8 @@ Metadata").
   methods the Mission Lifecycle endpoint ({{mission-lifecycle-endpoint}})
   accepts. Use only OAuth Token Endpoint Authentication Methods
   {{RFC7591}} that meet this endpoint's authentication rules.
-  Do not list shared-secret methods or `none`.
+  It MUST NOT list a method that authenticates with a shared client
+  secret, or `none`.
   REQUIRED when the Lifecycle endpoint accepts client authentication.
 
 `mission_lifecycle_endpoint_auth_signing_alg_values_supported`:
@@ -1677,7 +1677,7 @@ this document defines no sender-constraint member.
 
 A discovery response from
 `https://as.example.com/.well-known/oauth-authorization-server`,
-showing the issuance profile and extension members:
+showing the base and extension members:
 
 ~~~ http-message
 HTTP/1.1 200 OK
@@ -1692,9 +1692,9 @@ Cache-Control: max-age=3600
   "jwks_uri":
     "https://as.example.com/.well-known/jwks.json",
   "introspection_signing_alg_values_supported": ["ES256"],
-  "mission_binding_profile_supported": true,
-
+  "mission_supported": true,
   "mission_record_endpoint": "https://as.example.com/missions",
+
   "mission_status_supported": true,
   "mission_status_signing_alg_values_supported": ["ES256"],
   "mission_lifecycle_endpoint":
@@ -1942,17 +1942,18 @@ in {{mission-status-request}}. The change controller is the IETF.
 
 This document requests IANA actions for OAuth AS metadata members,
 OAuth extensions error codes, a media type, and one entry in each of
-two issuance-profile registries. It defines no registry of its own:
+two registries of {{I-D.draft-mcguinness-oauth-mission-base}}. It
+defines no registry of its own:
 endpoint authentication methods are values of the existing OAuth Token
 Endpoint Authentication Methods registry {{RFC7591}}
 ({{as-metadata}}), and Mission Lifecycle `operation` values have no
 IANA registry: a companion profile registers an extension operation
 by defining it in its own specification ({{lifecycle-operations}}).
-The lifecycle values
-`suspended` and `completed` ({{mission-lifecycle-endpoint}}) need no
-registration, because the issuance profile's `mission_error` member
-has no registry of values; {{iana-lifecycle-registrations}} requests
-their registration as a lifecycle state and a termination reason.
+Of the lifecycle values ({{mission-lifecycle-endpoint}}), `suspended`
+is a state, which a refusal names in `mission_refusal`, and
+`completed` is a termination reason, which `mission_error` carries;
+{{iana-lifecycle-registrations}} registers them in the base's Mission
+Lifecycle States and Mission Termination Reasons registries.
 
 This document registers no Well-Known URI: its metadata members
 ({{as-metadata}}) are published at
@@ -2103,9 +2104,9 @@ IANA is requested to register the following media type per
 
 ## Mission Lifecycle Registrations {#iana-lifecycle-registrations}
 
-This document requests registration of one state in the issuance
-profile's Mission Lifecycle States registry
-({{I-D.draft-mcguinness-oauth-mission}}), under that registry's
+This document requests registration of one state in the Mission
+Lifecycle States registry
+({{I-D.draft-mcguinness-oauth-mission-base}}), under that registry's
 Specification Required policy:
 
 | Value | Terminal | Semantics | Change Controller | Reference |
@@ -2113,9 +2114,9 @@ Specification Required policy:
 | `suspended` | no | A paused Mission that derives no tokens until resumed. | IETF | this document, {{mission-lifecycle-endpoint}} |
 {: title="Mission Lifecycle States registration"}
 
-It also requests registration of one reason in the issuance profile's
-Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}), under the same policy:
+It also requests registration of one reason in the Mission
+Termination Reasons registry
+({{I-D.draft-mcguinness-oauth-mission-base}}), under the same policy:
 
 | Value | Semantics | Members | Change Controller | Reference |
 |---|---|---|---|---|
@@ -2126,17 +2127,21 @@ Mission Termination Reasons registry
 
 # Document History {#document-history}
 
-- Move signed reporting to authenticated GET on the Mission Record.
-  Use DELETE for revocation, preserve scheduled transitions, and
-  serialize suspension with refresh rotation.
-
 \[\[ To be removed from the final specification ]]
-
-- Changes requirements (#2094). Serialize suspension with refresh and distinguish
-  continuing refusals from terminal reasons.
 
 -01
 
+- Signed reporting is an authenticated `GET` on the base's Mission
+  Record endpoint, advertised by `mission_status_supported`, with the
+  nonce and audience in the `Mission-Nonce` and `Mission-Audience`
+  header fields: `mission_status_endpoint`, its authentication
+  metadata members and
+  the client-authenticated read are removed, and the `mission_status`
+  scope is `mission:read`. Revocation is the base's record `DELETE`;
+  the Lifecycle endpoint refuses `revoke` and keeps scheduled
+  transitions. Suspension is serialized with refresh rotation, a
+  continuing refusal is distinct from a termination reason, and
+  `suspended` and `completed` are registered in the base's registries.
 - Mission Status Operation and Revocation Propagation cite the OAuth
   binding's Resource Server Enforcement, Issuance Gating, and Mission
   State via Token Introspection sections, where the stateless baseline
@@ -2169,10 +2174,6 @@ Mission Termination Reasons registry
   the Mission Status operation and introspection.
 - The Lifecycle `mission_id` member and base-operations list point to
   the Mission Status request and the Legal Transitions table.
-- Where the Lifecycle endpoint is the issuance profile's
-  token-independent revocation means, the AS accepts `revoke` through
-  client authentication without requiring any token, and still
-  authorizes the caller (#1895, D1114).
 
 -00
 
