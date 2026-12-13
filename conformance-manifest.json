@@ -14949,7 +14949,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated. A delegation family's grant never ends the Mission. Proved by removing the termination and by answering the replay with the ended Mission's mission_error. The independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
+   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated, whose recorded termination and version the replay leaves as they are. A delegation family's grant never ends the Mission. Proved by removing the termination, by answering the replay with the ended Mission's mission_error, and by overwriting a recorded termination. The independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
@@ -118993,7 +118993,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response delivers a child grant (token_type N_A), and the child's jwt-bearer redemption of it, which issues the first access token under the child Mission, carries neither member (#2095)."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response and the carryover retrieval each deliver a child grant (token_type N_A), and the child's jwt-bearer redemption of that grant, which issues the first access token under the child Mission, carries neither member (#2095)."
   },
   {
    "id": "intent.request.par-carriage",
@@ -119895,7 +119895,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response delivers a child grant (token_type N_A), and the child's jwt-bearer redemption of it, which issues the first access token under the child Mission, carries neither member (#2095)."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery. Partial: the child creation response and the carryover retrieval each deliver a child grant (token_type N_A), and the child's jwt-bearer redemption of that grant, which issues the first access token under the child Mission, carries neither member (#2095)."
   },
   {
    "id": "approval-ceremony.reading.approver-ends",

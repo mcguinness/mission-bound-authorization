@@ -16,7 +16,7 @@
  */
 import { type Server } from "node:http";
 import { intentHash, type JsonValue } from "@mission/core";
-import { CANONICAL_RESOURCE } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
@@ -410,22 +410,39 @@ describe("revoking the lineage ends the Mission revoked (@spec mission-base#gati
   });
 
   it("a Mission another path already terminated keeps its own reason when its code is replayed or its replaced refresh token is presented again", async () => {
+    // Completed through the Lifecycle endpoint; the recorded termination and
+    // state version are what the replay must leave as they are.
+    let nonce = 0;
+    const complete = async (missionId: string) => {
+      const res = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+        body: JSON.stringify({ operation: "complete", nonce: `nonce-replay-${(nonce += 1)}` }),
+      });
+      expect(res.status, await res.clone().text()).toBe(200);
+      const record = as.kernel.get(missionId);
+      expect(record?.termination?.reason).toBe("completed");
+      return { termination: record?.termination, version: record?.version };
+    };
+
     const completedByCode = await issue();
-    as.kernel.transition(completedByCode.missionId, "complete");
+    const codeEnded = await complete(completedByCode.missionId);
     const code = await redeemCode(completedByCode.code, await newKeys());
     expect(code.status).toBe(400);
     expect(code.body.error).toBe("invalid_grant");
-    expect(as.kernel.get(completedByCode.missionId)?.termination?.reason).toBe("completed");
+    const afterCode = as.kernel.get(completedByCode.missionId);
+    expect({ termination: afterCode?.termination, version: afterCode?.version }).toEqual(codeEnded);
 
     const completedByRefresh = await issue();
     pastSeventyPercent();
     const rotated = await refresh(completedByRefresh.refreshToken, completedByRefresh.keys);
     expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
-    as.kernel.transition(completedByRefresh.missionId, "complete");
+    const refreshEnded = await complete(completedByRefresh.missionId);
     const replay = await refresh(completedByRefresh.refreshToken, completedByRefresh.keys);
     expect(replay.status).toBe(400);
     expect(replay.body.error).toBe("invalid_grant");
-    expect(as.kernel.get(completedByRefresh.missionId)?.termination?.reason).toBe("completed");
+    const afterRefresh = as.kernel.get(completedByRefresh.missionId);
+    expect({ termination: afterRefresh?.termination, version: afterRefresh?.version }).toEqual(refreshEnded);
   });
 
   it("RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked", async () => {

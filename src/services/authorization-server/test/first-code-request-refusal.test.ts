@@ -17,6 +17,7 @@ import { CANONICAL_RESOURCE, pinnedToCurrentContract } from "@mission/demo-data"
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationServer, type BuiltAs, GateError } from "../src/index.js";
+import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -308,6 +309,31 @@ describe("a stored lifecycle the AS cannot read is transient at the first code r
     readable(missionId);
     const redeemed = await redeem(code);
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  });
+
+  it("a deferred grant poll under a Mission whose stored state is one this AS never writes is refused 503 temporarily_unavailable with Retry-After and neither Mission member, counting nothing; once the lifecycle reads again the approved deferral redeems", async () => {
+    const { code, missionId } = await approvedCode();
+    const keys = await newKeys();
+    const params = { redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: RESOURCE };
+    const redeemed = await token({ grant_type: "authorization_code", code, ...params }, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const requested = (as.kernel.get(missionId)?.authority_set ?? [])
+      .map((e) => ({ ...e, actions: e.actions.filter((a) => a === READ) }))
+      .filter((e) => e.actions.length > 0);
+    const opened = await token(
+      { grant_type: DEFERRED_GRANT_TYPE, deferred_authorization: JSON.stringify({ mission_id: missionId, requested }) },
+      keys,
+    );
+    expect(opened.body.error, JSON.stringify(opened.body)).toBe("authorization_pending");
+    const deferralCode = opened.body.deferral_code as string;
+    as.deferrals.approve(deferralCode, new Date(Date.now() + 120_000).toISOString());
+    const counted = as.kernel.get(missionId)?.derivation_count;
+    as.kernel.db.prepare("UPDATE missions SET state = 'quantum_supervened' WHERE id = ?").run(missionId);
+    expectTransient(await token({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: deferralCode }, keys));
+    readable(missionId);
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(counted);
+    const delivered = await token({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: deferralCode }, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
   });
 
   it("a lifecycle that becomes unreadable after the save-time gate is refused at release 503 temporarily_unavailable; the derivation it counted is returned and the code stays unconsumed", async () => {
