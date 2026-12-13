@@ -19264,6 +19264,30 @@
    "notes": "#2072 (D1326). Witnessed at the mixed Resource Server (services/mixed-rs), the reference server that reads both: its write path never reads scope, so a token carrying reports.read and reports.write with no covering entry is refused, and an over-limit write is refused despite the read scope, both with no effect, under locally signed and AS-issued tokens. Mutation, restored: the write path granting on any scope value fails both unit tests and the cross-component test. The other Mission-aware reference servers (mcp-payments, mcp-saas) authorize on authorization_details alone and never read scope; plain-rs is scope-only and receives only projections the AS proves safe."
   },
   {
+   "id": "core.rs-enforcement.missing-mission-challenge",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "rs-enforcement",
+   "text": "MUST, when configured to require the `mission` claim for a Mission-governed resource, challenge with the `invalid_token` error code a request whose token lacks it, with the `resource_metadata` parameter and the `mission_denial` value `mission_required` as the base requires",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a resource server that requires the mission claim answers a token without it with HTTP 401 invalid_token carrying resource_metadata, and adds mission_denial=\"mission_required\" once the token is otherwise valid, addressed to it and presented by its holder"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095: item 5 states the base's resource_metadata and mission_required members, which the error table's row also names. No reference resource server under this binding is cited for the challenge members yet; the base-only bounded-work demo asserts mission_denial=\"mission_required\" (src/demo/test/bounded-work/independent.test.ts), which is not this binding's resource server."
+  },
+  {
    "id": "core.introspection.composite-active",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "composite-active",

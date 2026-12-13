@@ -3842,7 +3842,10 @@ A resource server:
    the Mission Record ({{mission-record}}) at the issuer.
 5. MUST, when configured to require the `mission` claim for a
    Mission-governed resource, challenge with the `invalid_token` error
-   code a request whose token lacks it. The issuance-side duty that
+   code a request whose token lacks it, with the `resource_metadata`
+   parameter and the `mission_denial` value `mission_required` as the
+   base requires ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+   "Resource Server Enforcement"). The issuance-side duty that
    pairs with this challenge is stated in {{mission-governed}}, the
    downgrade it prevents in {{downgrade-by-omission}}, and the
    metadata that advertises the requirement in
@@ -4558,7 +4561,7 @@ exchange rows of the third table.
 
 | Surface / failing input | Base OAuth error and optional detail |
 |---|---|
-| Protected resource: a token lacking the `mission` claim, where the resource requires it ({{rs-enforcement}}) | `invalid_token` ({{Section 3.1 of RFC6750}}). Detail: none |
+| Protected resource: a token lacking the `mission` claim, where the resource requires it ({{rs-enforcement}}) | `invalid_token` ({{Section 3.1 of RFC6750}}) with `resource_metadata` ({{Section 5.1 of RFC9728}}). Detail: `mission_denial` with the value `mission_required` once the token is otherwise valid, addressed to the resource server and presented by its holder ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Resource Server Enforcement") |
 | Protected resource: weak or stale authentication of the token's Subject, where the deployment conveys it ({{rs-enforcement}}) | `insufficient_user_authentication` ({{Section 3 of RFC9470}}). Detail: `acr_values` or `max_age` |
 | Protected resource: DPoP proof missing, invalid, or mismatched ({{rs-enforcement}}) | `DPoP` `invalid_token` challenge ({{Section 7.1 of RFC9449}}). Detail: none |
 | Protected resource: DPoP nonce required, missing, or stale ({{rs-denials}}) | `DPoP` `use_dpop_nonce` challenge ({{Section 9 of RFC9449}}). Detail: fresh nonce |
