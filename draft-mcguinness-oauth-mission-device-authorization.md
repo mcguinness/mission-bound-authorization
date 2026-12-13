@@ -400,7 +400,9 @@ checks both confirmations before using the tokens.
 A `device_code` yields at most one successful token response. The AS
 MUST refuse every later device access token request presenting that
 `device_code`, concurrent requests included, with the `invalid_grant`
-error code.
+error code. A presentation after that response is a replay; a pending
+poll, a presentation of a code that a refusal left unconsumed, and a
+request concurrent with one not yet answered are not.
 
 At the creation commit the AS binds the Mission to the session's
 device grant: the accepted `device_code` is the root of the Mission's
@@ -610,7 +612,8 @@ A further request presenting the same `device_code` receives
 - Changes requirements (#2094). Bind the lifetime to the session
   and confirm the Intent and Subject on first delivery.
 
-- Changes requirements (#2094). Preserve approved codes on a continuing refusal.
+- Changes requirements (#2094). Preserve approved codes on a continuing
+  refusal, and name which re-presentations of a code are replay.
 
 -00
 
