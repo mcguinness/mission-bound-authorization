@@ -50,6 +50,14 @@ normative:
   RFC9052:
   RFC9943:
   I-D.draft-ietf-cose-hash-envelope:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -667,8 +675,8 @@ transition as a minimal JSON object with these members, JCS-canonicalized
   Termination").
 - `prior_state` (string, optional): the state immediately before the
   transition, never `terminated` (for example `active`, or the status
-  profile's `suspended`, {{I-D.draft-mcguinness-oauth-mission}},
-  Section "Mission Lifecycle States Registry"): a `terminated` Mission
+  profile's `suspended`, {{I-D.draft-mcguinness-oauth-mission-base}},
+  Section "Mission Lifecycle States"): a `terminated` Mission
   makes no further transition.
 - `transitioned_at` (string, required): an RFC 3339 {{RFC3339}}
   date-time at which the transition was committed.

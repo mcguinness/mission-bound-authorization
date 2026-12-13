@@ -36,6 +36,14 @@ normative:
   RFC8259:
   RFC8414:
   RFC9325:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -165,10 +173,12 @@ delegated-authority layer
 Both capabilities share one endpoint, one request shape, one
 authentication and authorization model, one signing discipline, and
 one audit rule; a request's `operation` member selects between them.
-Bulk operations apply the status profile's per-Mission lifecycle
-semantics unchanged, so this document adds no state, no transition,
-and no event type to the lifecycle state space. It is optional and
-does not restate the issuance profile
+A bulk `revoke` applies the revocation of OAuth 2.0 Mission
+{{I-D.draft-mcguinness-oauth-mission-base}}, and the other bulk
+operations apply the status profile's per-Mission lifecycle
+semantics, each unchanged, so this document adds no state, no
+transition, and no event type to the lifecycle state space. It is
+optional and does not restate the issuance profile
 {{I-D.draft-mcguinness-oauth-mission}} or the status profile; a
 deployment that does not adopt it is unaffected.
 
@@ -212,9 +222,12 @@ form encoding of the status profile's single-Mission operations. Every
 request carries:
 
 `operation`:
-: REQUIRED. A string. `enumerate` ({{enumeration}}) or one of the
-  status profile's lifecycle operations `revoke`, `suspend`,
-  `resume`, `complete`, applied in bulk ({{bulk-lifecycle}}).
+: REQUIRED. A string. `enumerate` ({{enumeration}}), or an
+  operation applied in bulk ({{bulk-lifecycle}}): `revoke`, the
+  revocation a `DELETE` at the base's Mission Record endpoint
+  performs ({{I-D.draft-mcguinness-oauth-mission-base}}), or one of
+  the status profile's lifecycle operations `suspend`, `resume`,
+  `complete`.
 
 `filter`:
 : REQUIRED. An object ({{filter}}) selecting the Missions the
@@ -569,11 +582,12 @@ caller, filter, purpose, and result count in its audit log.
 
 # Bulk Mission Lifecycle {#bulk-lifecycle}
 
-A bulk request applies one lifecycle operation of the status profile
-(`revoke`, `suspend`, `resume`, `complete`) to every Mission a filter
-matches, in two steps: a REQUIRED dry run returning the match count
-and a bulk token pinning the evaluated membership, then an execute
-presenting that token. In addition to the common members
+A bulk request applies one per-Mission operation, the base's
+revocation (`revoke`) or a lifecycle operation of the status profile
+(`suspend`, `resume`, `complete`), to every Mission a filter matches,
+in two steps: a REQUIRED dry run returning the match count and a bulk
+token pinning the evaluated membership, then an execute presenting
+that token. In addition to the common members
 ({{management-endpoint}}), the request carries:
 
 `mode`:
@@ -585,10 +599,10 @@ presenting that token. In addition to the common members
 
 `reason`:
 : REQUIRED. A string, maximum 1024 characters. Recorded in audit
-  ({{filter-scope}}) and applied as each per-Mission transition's
-  `reason` under the status profile, so it surfaces in per-Mission
-  audit and, where signals run, in each emitted event
-  ({{I-D.draft-mcguinness-oauth-mission-signals}}).
+  ({{filter-scope}}) and with each per-Mission transition (for a
+  status profile operation, as that transition's `reason`), so it
+  surfaces in per-Mission audit and, where signals run, in each
+  emitted event ({{I-D.draft-mcguinness-oauth-mission-signals}}).
 
 `suspend_until`, `on_expiry`:
 : OPTIONAL and CONDITIONAL respectively, valid only when `operation`
@@ -676,15 +690,23 @@ transition commits. The token is then consumed: it is single-use
 whatever the outcome.
 
 The AS applies the operation to each member of the bound membership
-individually, under the status profile's lifecycle semantics
-unchanged: legality per its Legal Transitions, idempotency,
-per-transition evidence and audit, and, where signals run, one
-`mission.lifecycle-change` SET per committed transition
+individually, as an operation on that Mission with its own outcome
+({{manifest}}). A `revoke` is the base's `DELETE` on each member
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Record
+Endpoint"): a member that has not ended becomes `terminated` with
+reason `revoked`, and a member that has ended is unchanged. The
+caller's authorization for a bulk `revoke` over its filter scope
+({{filter-scope}}) is its authorization to end each member that scope
+covers. The other operations follow the status profile's lifecycle
+semantics unchanged: legality per its Legal Transitions and
+idempotency. Every committed transition has its per-transition
+evidence and audit, and, where signals run, one
+`mission.lifecycle-change` SET
 ({{I-D.draft-mcguinness-oauth-mission-signals}}). There is no bulk
 event type and no transactionality: transitions commit independently,
 and a failure on one member MUST NOT roll back another.
 
-For a `suspend`, those semantics include the status profile's schedule
+For a `suspend`, the status profile's semantics include its schedule
 rules ({{I-D.draft-mcguinness-oauth-mission-status}}): on a member
 already `suspended`, a request that omits
 `suspend_until` and `on_expiry` leaves the member's recorded schedule
@@ -725,7 +747,7 @@ The outcomes:
 | Outcome | Meaning |
 |---|---|
 | `applied` | The operation succeeded: the transition was committed, or the Mission already stood in the operation's resulting non-terminal state (the status profile's idempotent case). |
-| `already_terminal` | The Mission was already `terminated`, whatever its termination reason, and is unchanged; when that reason is the operation's own (`revoked` for `revoke`, `completed` for `complete`), this is the status profile's idempotent case, reported distinctly for operator clarity, and otherwise it is the status profile's conflict, reported here because the bulk objective is met. |
+| `already_terminal` | The Mission was already `terminated`, whatever its termination reason, and is unchanged. For `revoke` this is the base's `DELETE` of a Mission that has already ended, which changes nothing; for `complete` on a Mission terminated with reason `completed` it is the status profile's idempotent case; each is reported distinctly for operator clarity. Otherwise it is the status profile's conflict, reported here because the bulk objective is met. |
 | `illegal_transition` | The operation is not legal from the Mission's current non-terminal state; the Mission is unchanged. |
 | `stale_version` | The Mission's current state version differs from the version the dry run pinned for it ({{execution}}); the operation was not applied and the Mission is unchanged. The symbol is the status profile's. |
 | `error` | The AS failed to process this Mission; its state is unverified. |
@@ -784,8 +806,8 @@ Decoded dry-run response payload:
 
 The count is 3, more than the enumeration above: without `state` the
 filter also matches a suspended Mission and one terminated with
-reason `completed` (`revoke` is legal from `suspended`, so suspended
-Missions belong in the sweep).
+reason `completed` (revocation ends a Mission in any state other
+than `terminated`, so suspended Missions belong in the sweep).
 The responder executes,
 re-sending the same `operation` and `filter` with `mode` of `execute`,
 the `bulk_token`, the same `reason`, and a fresh `nonce`
@@ -918,9 +940,9 @@ A **Management-capable Mission Issuer**:
 - serves `enumerate` ({{enumeration}}) and the bulk lifecycle
   operations ({{bulk-lifecycle}}) with dry-run-then-execute and the
   bulk token bindings of {{dry-run}};
-- applies bulk transitions per Mission under the status profile's
-  lifecycle semantics, emitting per-Mission evidence and signals
-  ({{execution}});
+- applies bulk transitions per Mission under the base's revocation
+  and the status profile's lifecycle semantics, emitting per-Mission
+  evidence and signals ({{execution}});
 - audit-logs every management request per {{filter-scope}}; and
 - advertises `mission_management_endpoint` ({{as-metadata}}).
 
@@ -1118,6 +1140,9 @@ this surface.
 
 \[\[ To be removed from the final specification ]]
 
+- A bulk `revoke` is the base's `DELETE` on each member, with its own
+  outcome, under the caller's bulk `revoke` authorization; a member
+  that has already ended is unchanged.
 - Mission summaries carry `termination` beside `state`, and a
   superseded Mission's `successor` inside it; for a transition period
   a terminal state value in `filter.state` matches a Mission

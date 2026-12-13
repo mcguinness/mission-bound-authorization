@@ -3521,9 +3521,20 @@ shows the denial:
 
 # Document History {#document-history}
 
-- Discover the Mission Record endpoint and its signed GET representation.
-
 \[\[ To be removed from the final specification ]]
+
+- The MAS serves the base's Mission Record endpoint and Mission
+  Status's signed `GET` in place of the dedicated Mission Status
+  endpoint.
+  `GET` needs `mission:read`; `DELETE` needs `mission:end` or mutual
+  TLS authentication of an operator authorized to end that Mission,
+  which a token issuance failure cannot disable. Revocation is the
+  record `DELETE` alone, and the Lifecycle endpoint's full operation
+  set is `suspend`, `resume` and `complete`. Discovery carries
+  `mission_record_endpoint` and `mission_status_supported` in place
+  of `mission_status_endpoint` and its authentication members, and
+  the submission endpoint authenticates on the Lifecycle endpoint's
+  paths.
 
 - A Mission created from a submission carrying a proposal records
   `proposed_authority`, its `proposal_hash` recorded or implied

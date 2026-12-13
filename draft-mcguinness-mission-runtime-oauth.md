@@ -37,6 +37,14 @@ normative:
   RFC9449:
   RFC9700:
   RFC9728:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -317,8 +325,8 @@ neither reference is established, the PEP MUST refuse. An external
 reference never substitutes for the claim where the protected resource
 requires Mission-bound tokens: a resource that advertises
 `mission_required` rejects a token that lacks the
-`mission` claim ({{I-D.draft-mcguinness-oauth-mission}}, Section
-"Protected Resource Metadata"), whatever reference the deployment could
+`mission` claim ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Resource Server Enforcement"), whatever reference the deployment could
 establish externally.
 
 ## Boundary and Audience {#boundary-audience}

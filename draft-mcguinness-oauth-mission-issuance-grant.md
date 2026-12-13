@@ -869,12 +869,13 @@ precedes scope projection above: an AS that models authority as
 
 When a request specifies entries, refuse any that exceed the surviving
 authority with `invalid_authorization_details` {{RFC9396}}, including
-a mixed request for permitted and removed entries. Never truncate
-the request. An excessive `scope` yields `invalid_scope`. Without
-specified entries, return `invalid_target` if none survive for the
-resource. None of these responses carries a Mission diagnostic.
-Containment {{I-D.draft-mcguinness-oauth-mission-containment}} can
-remove an entry without terminating the Mission.
+a mixed request for permitted and removed entries. The AS MUST NOT
+truncate the request to the surviving authority. An excessive `scope`
+yields `invalid_scope`. Without specified entries, return
+`invalid_target` if none survive for the resource. None of these
+responses carries a Mission diagnostic. Containment
+{{I-D.draft-mcguinness-oauth-mission-containment}} can remove an entry
+without terminating the Mission.
 
 ### Transient Source Failure {#transient-failure}
 
@@ -1164,9 +1165,7 @@ statement declares:
 
 - which authorization servers consume grants and how they coordinate release;
 - the staleness bound of each one's state gating, and the bound on
-  its Mission Status re-queries ({{mission-state-source}});
-- whether each claims containment- or discharge-aware issuance
-  ({{no-state-integration}}); and
+  its Mission Status re-queries ({{mission-state-source}}); and
 - its reconciliation posture ({{records}}): the window within which
   minting and redemption records are reconciled, or that they are
   not.
@@ -1350,7 +1349,9 @@ Server Metadata" registry {{RFC8414}}:
 
 - Require holder proof and coordinated single use. Replace local
   refresh families with fresh MAS grants and reserve PAR deliveries.
-  Separate terminal signals from temporary refusals.
+  Separate terminal signals from temporary refusals. Issuance requires
+  current Mission state, so the deployment statement no longer
+  declares containment- or discharge-aware issuance.
 
 - Mission-Binding Profile states the grant, authority bound, state
   check (with and without a Mission-state integration), and consumer

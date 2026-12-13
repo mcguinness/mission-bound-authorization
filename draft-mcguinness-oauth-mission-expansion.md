@@ -34,6 +34,14 @@ normative:
   RFC8705:
   RFC8785:
   RFC9449:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -1223,10 +1231,10 @@ token claims omitted):
 
 # The Superseded Termination Reason {#superseded-state}
 
-This document adds one termination reason to the issuance profile's
-Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission Termination
-Reasons Registry"), used only by expansion:
+This document adds one termination reason to the Mission Termination
+Reasons registry of OAuth 2.0 Mission
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission
+Termination Reasons"), used only by expansion:
 
 `superseded`:
 : The reason a predecessor Mission is `terminated` when a successor
@@ -1263,7 +1271,8 @@ The transition has these properties:
   it: derivation proceeds only from an `active` Mission
   ({{I-D.draft-mcguinness-oauth-mission}}). The refusal's
   `mission_error` value is `superseded`
-  ({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance Gating").
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+  Gating").
   New authority for the task flows through the successor.
 - **Already-issued predecessor tokens.** Tokens already derived under
   the predecessor before it was superseded remain valid until their own
@@ -2303,9 +2312,9 @@ value on the carrier requests its own registration in it.
 
 ## Mission Termination Reasons Registration {#iana-lifecycle-registration}
 
-This document requests registration of one reason in the issuance
-profile's Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}), under that registry's
+This document requests registration of one reason in the Mission
+Termination Reasons registry of OAuth 2.0 Mission
+({{I-D.draft-mcguinness-oauth-mission-base}}), under that registry's
 Specification Required policy:
 
 | Value | Semantics | Members | Change Controller | Reference |
@@ -2479,6 +2488,10 @@ approved, not the predecessor's authority plus a delta.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- `superseded` is registered in the Mission Termination Reasons
+  registry of OAuth 2.0 Mission, and its `mission_error` follows that
+  document's Issuance Gating.
 
 - The `mission_continuation` and `mission_interaction_required`
   registrations note that the child delegation profile also uses them,

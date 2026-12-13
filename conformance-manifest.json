@@ -29649,6 +29649,27 @@
    "notes": "#997 (D995). No reference implementation of Mission Management exists; `bulk_token` is unimplemented. Planned test surface: the Mission Management endpoint. Dry run a bulk `resume` over two suspended members; through the status endpoint, resume and re-suspend one of them; then execute. That member reports `stale_version` and stays suspended, the other reports `applied`, and a member terminated in between reports `already_terminal`. The witness also covers a concurrent change between the version comparison and the commit: the guard protects each member's transition without requiring a transaction across the batch (owner review of #1870)."
   },
   {
+   "id": "management.bulk.revoke-as-record-delete",
+   "spec": "draft-mcguinness-oauth-mission-management.md",
+   "anchor": "execution",
+   "text": "A `revoke` is the base's `DELETE` on each member ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Mission Record Endpoint\"): a member that has not ended becomes `terminated` with reason `revoked`, and a member that has ended is unchanged.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "at execute of a bulk revoke, each pinned member that has not ended, whatever its non-terminal state, becomes terminated with reason revoked, and each member that has already ended keeps its state and recorded termination unchanged"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095 (plan decision 5: bulk revocation follows the base's revocation rule, one operation and one outcome per Mission). No reference implementation of Mission Management exists (#997). Planned test surface: the Mission Management endpoint. Execute a bulk revoke over an active, a suspended and a completed member; the first two end with reason revoked, and the completed member reports already_terminal and keeps its termination."
+  },
+  {
    "id": "management.filter.created-window",
    "spec": "draft-mcguinness-oauth-mission-management.md",
    "anchor": "filter",

@@ -47,6 +47,14 @@ normative:
   RFC8785:
   RFC9126:
   RFC9449:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -1802,8 +1810,8 @@ whose root ancestor is non-active is refused derivation even before
 its own cascade transition commits. When the refused Child Mission is
 `terminated` with reason `parent_terminated`, or reported so ahead of
 its own transition (below), the refusal's `mission_error` value is
-`parent_terminated` ({{I-D.draft-mcguinness-oauth-mission}}, Section
-"Issuance Gating").
+`parent_terminated` ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Issuance Gating").
 
 For an otherwise active child gated by a suspended ancestor, use
 `mission_refusal` with `ancestor_suspended`. Do not disclose the
@@ -2385,7 +2393,8 @@ restrict child delegation evidence to authorized audit consumers.
 # IANA Considerations {#iana}
 
 This document requests registration of `ancestor_suspended` in
-the OAuth Mission Refusal Reasons registry. It means a suspended
+the OAuth Mission Refusal Reasons registry
+({{I-D.draft-mcguinness-oauth-mission-base}}). It means a suspended
 ancestor prevents issuance under an otherwise active child.
 
 
@@ -2442,9 +2451,8 @@ reason of {{denial-reasons}}, each with its semantics as defined
 there, Change Controller IETF, and Reference this document,
 {{denial-reasons}}.
 
-It requests registration of one reason in the issuance profile's
-Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}):
+It requests registration of one reason in the Mission Termination
+Reasons registry ({{I-D.draft-mcguinness-oauth-mission-base}}):
 
 | Value | Semantics | Members | Change Controller | Reference |
 |---|---|---|---|---|
@@ -2547,6 +2555,10 @@ apply unchanged.
   the confirmations at redemption by the child.
 
 - Changes requirements (#2094). Distinguish a suspended ancestor from termination.
+
+- `parent_terminated` is registered in the Mission Termination
+  Reasons registry of OAuth 2.0 Mission, and its `mission_error`
+  follows that document's Issuance Gating.
 
 - Interactive Completion: interactive child creation uses Mission
   Expansion's interactive handoff by reference, with
