@@ -1191,8 +1191,9 @@ access token, the represented party is part of the delegation context
 the AS evaluates, which a policy authorizing the Mission's Subject or
 Approver matches.
 
-Typical deployments authorize `revoke` to the Mission's Subject or
-Approver and to administrators; `suspend` and `resume` to
+Typical deployments authorize revocation, the record `DELETE` of
+{{I-D.draft-mcguinness-oauth-mission-base}}, to the Mission's Subject
+or Approver and to administrators; `suspend` and `resume` to
 administrators; and `complete` to the Mission's client or an
 administrator.
 
