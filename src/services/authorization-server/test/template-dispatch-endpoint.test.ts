@@ -1206,14 +1206,15 @@ describe("a Dispatch retry recovers its delivery (@spec mission-template#grant-t
   it.each([
     ["suspended", "suspend", "suspended"],
     ["revoked", "revoke", "revoked"],
-  ] as const)("a retry against an instance %s after its Dispatch is refused by the instance's own gate: invalid_grant, no token, nothing counted", async (_label, op, missionError) => {
+  ] as const)("a retry against an instance %s after its Dispatch is refused by the instance's own gate: invalid_grant when ended, mission_refused when suspended, no token, nothing counted", async (_label, op, missionError) => {
     const { templateId, evt, id } = await dispatched();
     as.kernel.transition(id, op);
 
     const [retry, issued] = await issuedDuring(() => send(templateId, evt));
     expect(retry.status, JSON.stringify(retry.body)).toBe(400);
     expect(retry.body.error).toBe(missionError === "suspended" ? "mission_refused" : "invalid_grant");
-    expect(retry.body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);    expect(retry.body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
+    expect(retry.body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+    expect(retry.body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
     expect(retry.body.access_token).toBeUndefined();
     expect(issued).toBe(0);
     expect(as.kernel.get(id)?.derivation_count).toBe(1);

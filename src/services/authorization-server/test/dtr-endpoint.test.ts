@@ -890,7 +890,7 @@ describe("the AROP deferral is bound to the Mission's client and the opening key
 });
 
 describe("the release fence on the AROP deferral's deferred grant (@spec mission#issuance-gating, #250)", () => {
-  it("AROP deferral: a poll whose Mission is revoked after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member, and the redeemed deferral_code is spent", async () => {
+  it("AROP deferral: a poll whose Mission is revoked after the save-time gate and the signature is refused access_denied with mission_error revoked and no token member, and the redeemed deferral_code is spent", async () => {
     // A Mission of its own: the file's shared base Mission stays active.
     const own = await issueBaseMissionToken();
     const base = (as.kernel.get(own.missionId) as { authority_set: AuthorityEntry[] }).authority_set;
@@ -953,7 +953,7 @@ describe("the AROP deferred grant against a Mission that is not active (@spec mi
   it.each([
     ["revoked", "revoke"],
     ["suspended", "suspend"],
-  ] as const)("an approved deferral whose Mission is %s before the poll is refused invalid_grant with that mission_error, issuing nothing and counting nothing", async (state, op) => {
+  ] as const)("an approved deferral whose Mission is %s before the poll is refused, access_denied with mission_error once revoked and authorization_pending with mission_refusal while suspended, issuing nothing and counting nothing", async (state, op) => {
     const { id, code } = await openOn(true);
     const before = count(id);
     as.kernel.transition(id, op);
