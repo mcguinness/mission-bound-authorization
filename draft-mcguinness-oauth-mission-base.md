@@ -129,8 +129,9 @@ a particular approval ceremony, signed receipt or family profile.
 The framework for approved bounded work
 {{I-D.draft-liu-mcguinness-oauth-bounded-work}} describes the problem
 independently of a wire protocol. {{bounded-work-mapping}} states
-which properties this protocol supplies and which a realization must
-complete. {{extension-points}} gives the contract for doing so.
+which properties this protocol supplies and which a specification
+that extends Missions, or the deployment, must complete.
+{{extension-points}} gives the contract for doing so.
 Mission-Bound Authorization for OAuth 2.0
 {{I-D.draft-mcguinness-oauth-mission}} is one such composition.
 
@@ -289,15 +290,16 @@ creation. For self-approval, `sub` identifies the decision maker.
 A specification separating these roles defines the association
 between the subject and the accountable approver.
 
-Where a realization discloses a description of the work or a
-completion criterion, it MUST preserve the disclosed version with
-the decision. A protected, immutable reference suffices if an
-authorized reader can resolve it for the stated retention period.
-A mutable template or an unverifiable digest cannot serve this
-purpose. The realization specifies that period, who can verify the
-decision and how. These facts do not belong in a resource credential.
-Successful verification of historical approval MUST NOT replace a
-check of current state or entitlement, or reopen a terminated Mission.
+Where the authorization server discloses a description of the work
+or a completion criterion at approval, it MUST preserve the disclosed
+version with the decision. A protected, immutable reference suffices
+if an authorized reader can resolve it for the stated retention
+period. A mutable template or an unverifiable digest cannot serve
+this purpose. The specification that defines the description
+specifies that period, who can verify the decision and how. These
+facts do not belong in a resource credential. Successful
+verification of historical approval MUST NOT replace a check of
+current state or entitlement, or reopen a terminated Mission.
 
 ## Other Creation Paths {#creation-paths}
 
@@ -420,11 +422,6 @@ record, or a part of it, is exchanged.
 
 ## Token Response {#token-response}
 
-An extension that a client requires for the work defines how the
-client verifies its use on this particular approval. If that
-confirmation is absent or inconsistent, the client MUST NOT use the
-result for the work. Discovery alone cannot confirm the decision.
-
 The token response that starts issuance from the Mission's grant
 lineage by redeeming its code or the grant a creation path defines
 MUST carry a refresh token, so that the client can always end its Mission
@@ -442,7 +439,9 @@ MUST carry a refresh token, so that the client can always end its Mission
 
 Any other token response under a Mission SHOULD carry `mission_id`
 and `mission_expires_at`. A receiving issuer issues no refresh
-token ({{receiving-issuer}}).
+token ({{receiving-issuer}}). Before it uses a token response for the
+work, a client confirms each extension it requires, as
+{{extension-points}} describes.
 
 A public client's refresh token MUST be sender-constrained or rotated
 on each use ({{Section 2.2.2 of RFC9700}}), since it carries the
@@ -481,8 +480,11 @@ member grants or widens authority.
 ## The Subset Rule {#subset}
 
 Every access token the authorization server issues under a Mission,
-and every token or grant that carries a Mission to another issuer
-({{other-issuers}}), has an audience. For an access token, this is
+and every credential that carries a Mission to another issuer
+({{other-issuers}}), has an audience. Such a credential is a carrying
+token, which Token Exchange issues ({{carrying-token}}), or a direct
+grant, which the Mission's issuer issues from its record
+({{receiving-issuer}}). For an access token, the audience is
 the resource the request names with `resource` ({{RFC8707}}), with
 `resource` or `audience` at Token Exchange ({{RFC8693}}), or one the
 authorization server assigns when the request names none. For a
@@ -493,15 +495,16 @@ entry of `authorization_details` MUST meet three conditions:
    unchanged, or a narrowing of one such entry under a comparison that
    the entry's type defines, and it never combines rights from several
    entries. At the first issuance and at refresh, the bound is the
-   Approved Authority: a refresh can ask for any authority the Mission's grant
-   lineage holds, as a refresh under {{Section 6 of RFC6749}} can ask
-   for any scope originally granted. At Token Exchange, the bound is
-   the subject token's `authorization_details`, so an exchange never
-   restores authority the subject token does not carry, and a chain of
-   exchanges only narrows. For a direct grant the bound is the
-   Mission's current authority within the Approved Authority. At a
-   receiving issuer, the bound at redemption and each later issuance
-   is the redeemed credential's `authorization_details`
+   Approved Authority: a refresh can ask for any authority the
+   Mission's grant lineage holds, as a refresh under
+   {{Section 6 of RFC6749}} can ask for any scope originally granted.
+   At Token Exchange, the bound is the subject token's
+   `authorization_details`, so an exchange never restores authority
+   the subject token does not carry, and a chain of exchanges only
+   narrows. For a direct grant, the bound is the Approved Authority,
+   as further limited by the specification that defines the grant.
+   At a receiving issuer, the bound at redemption and each later
+   issuance is the redeemed credential's `authorization_details`
    ({{receiving-issuer}}).
 2. **Within the request.** Where the request carries
    `authorization_details`, the entry is a requested entry or a
@@ -541,11 +544,12 @@ token.
 
 This operation preserves the Mission. A request for a new approval
 carried in the same grant type is a separate creation path. Its
-specification defines a distinct selector, proof of the source,
-idempotency and authority for the new decision. A server MUST reject
-a mixture of selectors, or an unsupported requested operation, with
-`invalid_request` before consumption or issuance. An audience alone
-never selects delegation or a new approval.
+specification defines how a request selects it, proof of the source,
+idempotency and authority for the new decision. The authorization
+server MUST refuse with `invalid_request`, before it consumes or
+issues anything, a request that selects more than one operation it
+recognizes, or one operation it recognizes but does not support. An
+audience alone never selects delegation or a new approval.
 
 A client exchanges a Mission-bound access token for another with a
 Token Exchange request ({{Section 2.1 of RFC8693}}) whose
@@ -643,23 +647,22 @@ A client MAY present the same access token in another exchange.
 The Mission's issuer MUST apply every exchange check again,
 including the Mission gate and any applicable limit. Each success
 produces a distinct carrying token with its own single use. A new
-exchange neither restores a spent token nor resets a Mission limit.
-At introspection the issuer MUST NOT report a carrying token active
-after redemption or while the Mission is inactive.
+exchange neither restores a spent token nor resets any limit a
+specification places on the Mission. At introspection the issuer
+MUST NOT report a carrying token active after redemption or while
+the Mission is inactive.
 
 #### Redemption and Issuance {#receiving-issuer}
 
 These requirements also apply when a specification adopts them
-for a grant that a Mission authority issues directly from its
-record. That specification defines how the authority authenticates
-and authorizes the requester, checks the active Mission, and bounds
-the grant by the current authority and expiry of that Mission.
-Such a grant has one receiving issuer and a bound holder. It does
-not require the authority to issue an access token or perform
-Token Exchange.
+for a direct grant, which the Mission's issuer issues from its
+record. That specification defines how the Mission's issuer
+authenticates and authorizes the requester, checks that the Mission
+is active, and bounds the grant within the Approved Authority and
+the Mission's `expires_at`. A direct grant has one receiving issuer
+and a bound holder. It does not require the Mission's issuer to
+issue an access token or perform Token Exchange.
 
-The Mission authority is the Mission's issuer in an exchange or
-the authority responsible for the record in a direct grant.
 The receiving issuer MUST verify the credential's issuer and
 integrity, its own audience, the client and holder binding, and
 expiry before disclosing a Mission refusal. It MUST accept a
@@ -673,26 +676,27 @@ For any later issuance the specification permits, the receiving
 issuer retains the verified Mission reference, holder binding,
 authority and expiry of the redeemed credential. That issuance
 requires a fresh proof by the holder and a fresh check of the
-Mission with its authority, independent of the spent credential.
-The specification defines that check, how to authenticate it and
-which error codes carry the signals in {{gating}}. An unavailable
-check establishes neither termination nor a reason for refusal.
+Mission with the Mission's issuer, independent of the spent
+credential. The specification defines that check, how to
+authenticate it and which error codes carry the signals in
+{{gating}}. An unavailable check establishes neither termination nor
+a reason for refusal.
 
 At redemption and at each later issuance, the receiving issuer
 MUST establish that the Mission is active. It MUST order its
-final decision to release each result with the Mission authority's
-revocation commit ({{gating}}). For example, the authority can
-commit the decision for one specific prepared result together
-with its state check and, at redemption, the single use. An earlier
-introspection response alone cannot establish that order. If the
-issuer cannot establish the state or that order, it MUST issue
-nothing.
+final decision to release each result with the revocation commit
+of the Mission's issuer ({{gating}}). For example, the Mission's
+issuer can commit the decision for one specific prepared result
+together with its state check and, at redemption, the single use. An
+earlier introspection response alone cannot establish that order.
+If the issuer cannot establish the state or that order, it MUST
+issue nothing.
 
 The receiving issuer issues only sender-constrained access tokens
 that preserve the Mission reference and stay within the authority
 and expiry of the redeemed credential. It MUST NOT issue a refresh
 token. Renewal requires a new exchange or a new direct grant at the
-Mission authority. The limits of {{extension-points}} bind the
+Mission's issuer. The limits of {{extension-points}} bind the
 receiving issuer. A resource server accepts its tokens only under
 the specified relationship ({{rs-enforcement}}).
 
@@ -756,10 +760,11 @@ whether a refusal under it is because of the Mission or the request.
 presented grant remains usable. A refusal with this code MUST NOT
 consume, rotate or revoke the grant. At refresh the authorization
 server MUST decide whether to issue and whether to rotate the
-refresh token atomically with respect to suspension. If suspension
-takes effect first, the server MUST refuse the refresh without
-consuming, rotating or revoking its otherwise usable token. If
-refresh succeeds first, suspension preserves the resulting current
+refresh token atomically with respect to the Mission's entry into a
+state another specification registers. If that entry takes effect
+first, the authorization server MUST refuse the refresh without
+consuming, rotating or revoking its otherwise usable token. If the
+refresh succeeds first, the entry preserves the resulting current
 token. Neither case extends a token's lifetime.
 
 A client that receives `mission_refusal` keeps its grant and
@@ -898,19 +903,20 @@ than `active`, including one it does not recognize, as permitting no issuance or
 treat `terminated`, with any reason, including one it does not
 recognize, as an ended Mission.
 
-When the server ends a Mission it preserves the first cause and time.
-A realization distinguishing completion, abandonment, withdrawal,
-administrative termination and expiry records the authenticated source
-of each report or the authoritative deadline. Several causes can have
-the same public reason. A failed attempt or restart alone establishes
-no intent to abandon. Ending does not undo accepted effects.
+When the authorization server ends a Mission it preserves the first
+cause and time. Where a specification distinguishes completion,
+abandonment, withdrawal, administrative termination and expiry, the
+authorization server records the authenticated source of each report
+or the authoritative deadline. Several causes can have the same
+public reason. A failed attempt or restart alone establishes no
+intent to abandon. Ending does not undo accepted effects.
 
 ## Acceptance Window {#window}
 
 Issuance stops at the ending. The acceptance window bounds subsequent
-resource access. It begins when the authority commits the ending, or
-at the approved deadline if earlier. For this protocol the maximum
-is 300 seconds. This limit includes propagation, reuse of observations
+resource access. It begins when the authorization server commits the
+ending, or at the approved deadline if earlier. For this protocol the
+maximum is 300 seconds. This limit includes propagation, reuse of observations
 and clock tolerance. A party that learns of an ending MUST refuse
 further reliance immediately. No acceptance window extends the
 approved deadline.
@@ -948,12 +954,13 @@ Mission Record endpoint, which it advertises as
 the endpoint, at which `GET` and `DELETE` act: the endpoint URL
 followed by `/` and the Mission Identifier as a path segment.
 
-The endpoint acts as a protected resource. An authority using an
-external token issuer identifies its trusted authorization server
-in protected resource metadata {{RFC9728}}. The endpoint validates
-issuer, audience, expiration, any sender binding and the permissions
-below. It MUST reject a request combining token presentation and
-direct client authentication. Responses carry `Cache-Control: no-store`.
+The endpoint acts as a protected resource. Where it accepts access
+tokens that another authorization server issues, its protected
+resource metadata {{RFC9728}} names that authorization server. The
+endpoint validates issuer, audience, expiration, any sender binding
+and the permissions below. It MUST reject a request combining token
+presentation and direct client authentication. Responses carry
+`Cache-Control: no-store`.
 
 A request for an access token for the endpoint is not a Mission
 request. The token's audience is the endpoint URL, which the request
@@ -1014,11 +1021,8 @@ authorizes to read the Approved Authority.
 `DELETE` moves a Mission that has not ended to `terminated` with
 reason `revoked` and returns HTTP 204. A `DELETE` for a Mission that
 has already ended changes nothing and returns HTTP 204. The
-response confirms that the Mission has ended. It does not establish
-which request ended it. A signed representation obtained by a
-subsequent `GET` attests to the state alone. The caller needs
-separate read authorization for it. Revocation never depends on
-that read.
+response confirms that the Mission has ended; it does not establish
+which request ended it. Revocation never depends on a read.
 
 This endpoint is the one operation that reads, and the one that
 revokes, a Mission by its identifier that this document requires; a
@@ -1032,7 +1036,7 @@ status reporting, belong to the specifications that define them
 A reference identifies work and authorizes nothing. An authorized
 verifier obtains the association from a validated token or an
 authenticated response of its issuer. For opaque credentials the
-issuer retains the association for the audit period its realization
+issuer retains the association for the audit period the deployment
 defines. An audit lookup can use a protected token identifier or a
 retained issuance record. It MUST NOT require publishing raw
 credentials or changing an inactive introspection response to active. The authorization server MUST
@@ -1244,11 +1248,13 @@ ignores it ({{mission-claim}}).
 
 An authorization server's metadata shows which extensions it
 implements, through the members each extension's specification
-defines. A client that relies on an extension for a Mission confirms
-it as that extension's specification defines, and otherwise does not
-rely on it for that Mission: an authorization server that does not
-implement the extension can ignore what the client sent for it and
-still create the Mission.
+defines. Discovery alone cannot confirm that an extension applied to
+a particular Mission: an authorization server that does not implement
+the extension can ignore what the client sent for it and still create
+the Mission. An extension that a client requires for the work defines
+how the client confirms its use on that Mission. If that confirmation
+is absent or inconsistent, the client MUST NOT use the result for the
+work.
 
 A specification registers the names of the members it adds in the
 OAuth Mission Members registry ({{iana-members}}), so independent
@@ -1457,20 +1463,20 @@ framework for approved bounded work
 | Row in Section 5.1 of revision -00 | Rule and observable result |
 |---|---|
 | R1 | {{record}} and {{lineage}}. Two approvals for the same client and subject have distinct issuer-qualified references. Rotation preserves identity. |
-| R2 | {{decision}} and {{record}}. More authority requires a fresh decision. A full realization supplies the disclosed work, accountable approver, completion criterion and authorized verification. Bare authority entries alone give partial coverage. |
+| R2 | {{decision}} and {{record}}. More authority requires a fresh decision. A specification that extends Missions supplies the disclosed work, accountable approver, completion criterion and authorized verification for full coverage. Bare authority entries alone give partial coverage. |
 | R3 | {{subset}} and {{rs-enforcement}}. An exchange cannot recover authority lost at an earlier hop. A type supplies any comparison beyond an unchanged entry. |
 | R4 | {{gating}}. After ending, test every enabled issuance path, including at other issuers under {{other-issuers}}. |
 | R5 | {{management}}. An authorized operator can end one Mission while token issuance is unavailable. Other Missions continue. |
 | R6 | {{window}}. Verify denial at the cutoff and on earlier knowledge, including across issuers. |
-| R7 | {{mission-claim}} and {{disclosure}}. An authorized verifier can associate a credential with one Mission. The realization identifies its audit path. |
+| R7 | {{mission-claim}} and {{disclosure}}. An authorized verifier can associate a credential with one Mission. The deployment identifies its audit path. |
 | R8 | {{management}}. Read state by identifier before and after ending. |
 | R9 | {{governed}} and {{rs-enforcement}}. Discover the requirement and reject an ordinary token on a protected operation. |
 {: title="Bounded work requirements"}
 
 The framework distinguishes five causes of ending ({{lifecycle}}).
-A realization supplies any additional cause records and completion
-or abandonment operations. A party learning of termination can stop
-without understanding the particular reason.
+A specification that extends Missions supplies any additional cause
+records and completion or abandonment operations. A party learning
+of termination can stop without understanding the particular reason.
 
 # Example {#example}
 {:numbered="false"}

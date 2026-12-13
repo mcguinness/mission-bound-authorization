@@ -116465,7 +116465,7 @@
   {
    "id": "base.token-response.no-downgrade",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "token-response",
+   "anchor": "extension-points",
    "text": "If that confirmation is absent or inconsistent, the client MUST NOT use the result for the work.",
    "role": "client",
    "strength": "MUST NOT",
