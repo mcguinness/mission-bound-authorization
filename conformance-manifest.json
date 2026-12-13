@@ -116596,7 +116596,7 @@
    "id": "base.mission-claim.jwt-lifetime",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "mission-claim",
-   "text": "its lifetime (`exp` minus `iat`) MUST be shorter than the acceptance window ({{window}})",
+   "text": "its lifetime (`exp` minus `iat`) MUST NOT exceed the acceptance window ({{window}})",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -116606,7 +116606,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A JWT access token issued under a Mission has a lifetime (`exp` minus `iat`) shorter than the acceptance window: under 300 seconds, or under a shorter window a specification selects."
+    "normative": "A JWT access token issued under a Mission has a lifetime (`exp` minus `iat`) no longer than the acceptance window: 300 seconds, or a shorter window a specification selects."
    },
    "level": "endpoint",
    "coverage": "todo",

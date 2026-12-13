@@ -469,7 +469,7 @@ The `mission` claim is a JSON object:
 A JWT access token {{RFC9068}} issued under a Mission MUST carry the
 `mission` claim and the `authorization_details` it grants. Its `exp`
 MUST NOT be later than the Mission's `expires_at`, and its lifetime
-(`exp` minus `iat`) MUST be shorter than the acceptance window
+(`exp` minus `iat`) MUST NOT exceed the acceptance window
 ({{window}}), since the authorization server cannot know whether a
 resource server validates the token locally. An introspection
 response {{RFC7662}} for an opaque Mission-bound access
@@ -936,7 +936,7 @@ age of any reused observation of the Mission's state, and clock
 tolerance. No acceptance window extends the Mission's `expires_at`.
 
 The authorization server keeps the lifetime of every JWT access token
-it issues under a Mission shorter than the window ({{mission-claim}}),
+it issues under a Mission within the window ({{mission-claim}}),
 and a token issued by exchange expires no later than its subject token
 ({{exchange}}), so an exchange cannot start a fresh interval.
 
