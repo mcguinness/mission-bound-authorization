@@ -3402,7 +3402,7 @@
    "notes": "#1535 (D649, finding 10). Proven by a failed read that: falls back to the held answer (fails, and so does a fallback for 429 alone and for a dropped connection alone); re-stamps the held answer's bounds (fails); evicts it (fails). A read that must reach the source now (`fresh: true`, a commit-phase decision) takes no fallback to a held answer at all: stricter than the profile, and conforming."
   },
   {
-   "id": "status.read.mission-status-scope",
+   "id": "status.auth.signed-read-scope",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-authentication",
    "text": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`.",
@@ -3416,11 +3416,17 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`."
+    "normative": "the AS answers a signed GET only when it presents an access token issued for the Mission Record endpoint that carries `mission:read`; a signed GET without one is refused and receives no signed response"
    },
    "level": "endpoint",
    "coverage": "partial",
    "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses a signed read without an endpoint token carrying mission:read",
+     "level": "endpoint",
+     "surface": "verification"
+    },
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
@@ -3428,7 +3434,36 @@
      "surface": "verification"
     }
    ],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.read.mission-status-scope and status.metadata.status-auth-methods (a `mission_status` scope or equivalent client grant at the dedicated POST endpoint), a clause the draft no longer states."
+  },
+  {
+   "id": "status.auth.insufficient-scope-before-lookup",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-authentication",
+   "text": "A valid token without `mission:read` receives HTTP 403 `insufficient_scope` before lookup.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a signed GET whose otherwise valid endpoint access token lacks `mission:read` is refused HTTP 403 `insufficient_scope`, alike for an existing and an unknown Mission identifier"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses a signed read without an endpoint token carrying mission:read",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint."
   },
   {
    "id": "status.read.processing-order",
@@ -3473,7 +3508,7 @@
    "notes": "#1535 finding 3 (D649); #1407. Partial: step 3's audience authorization is not implemented (status.request.served-audience-authorization), so a request's audience is not checked against a per-caller configuration. The development GET /missions/:id/status route keeps its own order (service-token authentication answered 401, then mayReadStatus answered not_found). #1535 Item C (D704, D708): the parse-before-authentication exception and the repeated-parameter order are normative in step 1 and step 2, rowed separately. Its applicability (status.mission-status) follows #1563's re-scoping, and the three new step 1 and step 2 rows take the same."
   },
   {
-   "id": "status.read.unparseable-body-refused",
+   "id": "status.request.signed-read-malformed-refused",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-request",
    "text": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`.",
@@ -3487,15 +3522,28 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`."
+    "normative": "a signed read that carries a body, repeats a request field, combines values in one field, or carries a field value of invalid syntax is refused `invalid_request`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses a signed read whose nonce is not 16 to 128 ASCII letters, digits, hyphens or underscores",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Only invalid `Mission-Nonce` syntax is exercised; a body, a repeated field and combined values are not. Replaces status.read.unparseable-body-refused and status.read.repeated-parameter-malformed (an unparseable POST body and a repeated form parameter), a clause the draft no longer states."
   },
   {
-   "id": "status.read.repeated-auth-parameter",
+   "id": "status.auth.duplicate-auth-fields-refused",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-authentication",
    "text": "Reject duplicate authentication fields with `invalid_request`.",
@@ -3509,34 +3557,12 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "Reject duplicate authentication fields with `invalid_request`."
+    "normative": "a signed read that repeats an authentication field, such as `Authorization` or `DPoP`, is refused `invalid_request`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
-  },
-  {
-   "id": "status.read.repeated-parameter-malformed",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-request",
-   "text": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "status.mission-status"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "Reject a body, duplicate fields, combined values or invalid syntax with `invalid_request`."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: Replaces status.read.repeated-auth-parameter (a repeated client authentication parameter failing authentication as `invalid_client`), a clause the draft no longer states. No witness."
   },
   {
    "id": "status.read.no-state-before-authorization",
@@ -25196,7 +25222,7 @@
    "notes": "Planned test surface: a deployment running two narrowing mechanisms (for example an adopted Entry Discharge companion's discharge mechanism and the Mission Containment overlay), asserting every derivation and authority-reporting surface reflects both reductions from one shared computation. #1535 finding 6 (D649): scoped to a Mission Issuer claiming any extension of this document. The gate names the extensions the model has capabilities for; the Mission Status operation and the introspection projection have none, so a deployment claiming only those is not gated in until the model gains them. Re-quoted when Status came to cite only its dependencies (the companion pointer left the sentence)."
   },
   {
-   "id": "status.conformance.revoke-only-class",
+   "id": "status.lifecycle.revoke-operation-refused",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "lifecycle-operations",
    "text": "A POST with `operation=revoke` MUST fail with `invalid_request`.",
@@ -25208,14 +25234,14 @@
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
-   "assertion": "output-bound",
+   "assertion": "refusal",
    "observation": {
-    "normative": "A POST with `operation=revoke` MUST fail with `invalid_request`."
+    "normative": "a Lifecycle endpoint request with `operation=revoke` is refused `invalid_request`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class (a revoke-only Lifecycle conformance class), a clause the draft no longer states. No witness: the reference Lifecycle endpoint still serves `revoke` (lifecycle-revoke-only.test.ts), contrary to this clause."
   },
   {
    "id": "status.conformance.suspend-with-resume",
@@ -25282,7 +25308,7 @@
    "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint."
   },
   {
-   "id": "status.lifecycle.rfc7009-not-by-itself",
+   "id": "status.lifecycle.rfc7009-access-token-leaves-mission",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
    "text": "An {{RFC7009}} revocation of an access token alone leaves a Mission intact.",
@@ -25296,34 +25322,48 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "An {{RFC7009}} revocation of an access token alone leaves a Mission intact."
+    "normative": "after an RFC 7009 revocation of one of its access tokens, with no refresh token revoked, the Mission stays active"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "ends a Mission when its client revokes the refresh token and not when it revokes an access token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.lifecycle.rfc7009-not-by-itself (no RFC 7009 revocation, a refresh token included, revoking a Mission), a clause the draft no longer states."
   },
   {
-   "id": "status.lifecycle.rfc7009-coupled-revoke-transition",
+   "id": "status.lifecycle.refresh-lineage-revocation-ends-mission",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "Revoking its refresh lineage ends it. No separate request or additional scope is needed. The AS commits one termination with the same version and event rules as a record DELETE.",
+   "text": "Revoking its refresh lineage ends it.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.rfc7009-mission-coupling"
+    "capability": "status.lifecycle"
    },
    "profiles": [],
-   "surface": "lifecycle-endpoint",
+   "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Revoking its refresh lineage ends it. No separate request or additional scope is needed. The AS commits one termination with the same version and event rules as a record DELETE."
+    "normative": "an RFC 7009 revocation of a Mission's refresh token terminates the Mission with reason `revoked`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "ends a Mission when its client revokes the refresh token and not when it revokes an access token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.lifecycle.rfc7009-coupled-revoke-transition (a coupling only where a deployment's revocation policy chose it)."
   },
   {
    "id": "status.lifecycle.rfc7009-coupling-no-endpoint-or-scope",
@@ -25346,6 +25386,28 @@
    "coverage": "todo",
    "tests": [],
    "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+  },
+  {
+   "id": "status.lifecycle.rfc7009-termination-as-delete",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-lifecycle-endpoint",
+   "text": "The AS commits one termination with the same version and event rules as a record DELETE. Repetition preserves the first committed termination.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.lifecycle"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a refresh-lineage revocation commits one termination, with a new state version and the transition event a record DELETE commits, and a repeated revocation leaves that first termination unchanged"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: the commitment rule of the retired status.lifecycle.rfc7009-coupled-revoke-transition, now unconditional. No witness: the fixture asserts the termination, not its version, event or repetition."
   },
   {
    "id": "status.lifecycle.tls",
@@ -25558,7 +25620,7 @@
    "notes": "`kernel.signedStatus` is the implementing surface: the test verifies the signed Status JWS under the issuer's key and asserts `termination.carried_to` on the carried child's `parent_terminated` projection and its absence for an excluded child. The same assertion covers `introspectionProjection`. Re-anchored from Status's Response section to Child Delegation's Carryover Evidence and Observation, which defines `carried_to` and now states both halves; this row stays the Status-surface holder of that duty, beside the observation row."
   },
   {
-   "id": "status.lifecycle.refresh-suspension-precheck",
+   "id": "status.lifecycle.suspension-serialized-with-refresh",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
    "text": "The AS MUST serialize suspension with refresh issuance and rotation.",
@@ -25570,25 +25632,13 @@
    },
    "profiles": [],
    "surface": "token-endpoint",
-   "assertion": "no-side-effect",
+   "assertion": "concurrency",
    "observation": {
-    "normative": "Concurrent refresh and suspension have one serial outcome. The precheck alone is insufficient."
+    "normative": "a suspension and a refresh of the same Mission that race resolve in one order: either the suspension commits first and the refresh issues nothing, or the refresh commits first and the suspension refuses only later derivations"
    },
    "level": "endpoint",
    "coverage": "partial",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > delegation-family grant: a family refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
      "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension before the issuance gate preserves the presented refresh token",
@@ -25602,7 +25652,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376. HTTP races force both orders at the issuance gate in a single provider process. Shared-store recovery is outside this adapter."
+   "notes": "#2095 fix round: replaces status.lifecycle.refresh-suspension-precheck (a SHOULD pre-check before consuming the refresh token). The witnesses force both orders at the issuance gate in one provider process; serialization across a shared store is not exercised."
   },
   {
    "id": "status.lifecycle.refresh-suspension-no-consume",
@@ -25652,10 +25702,10 @@
    "notes": "D1376. HTTP races force both orders at the issuance gate in a single provider process. Shared-store recovery is outside this adapter."
   },
   {
-   "id": "status.lifecycle.mission-error-diagnostic",
+   "id": "status.lifecycle.suspension-refusal-signal",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "After grant validation, suspension at refresh yields `mission_refused` with `mission_refusal` set to `suspended`. At exchange use `invalid_request` with the same member. Completion yields the terminal response with `mission_error` set to `completed`.",
+   "text": "After grant validation, suspension at refresh yields `mission_refused` with `mission_refusal` set to `suspended`. At exchange use `invalid_request` with the same member.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -25666,7 +25716,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Suspension returns mission_refusal while completion returns mission_error."
+    "normative": "a refresh that passes grant validation while the Mission is suspended is refused with error `mission_refused` and `mission_refusal` `suspended`; a Token Exchange refused for the suspension is refused `invalid_request` with `mission_refusal` `suspended`"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -25679,30 +25729,41 @@
     },
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > delegation-family grant: a family refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension before the issuance gate preserves the presented refresh token",
      "level": "endpoint",
      "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
-     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b0) consumption is atomic with issuance (#617 review 1): a redemption refused at the Mission gate leaves the ICA UNCONSUMED; the SAME assertion redeems once the gate reopens",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
+    }
+   ],
+   "notes": "#2095 fix round: replaces status.lifecycle.mission-error-diagnostic (a SHOULD `mission_error` naming `suspended` or `completed`). The refresh half is witnessed; the Token Exchange half is not (the reference continuation exchange answers suspension under its profile's own code)."
+  },
+  {
+   "id": "status.lifecycle.completion-terminal-signal",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-lifecycle-endpoint",
+   "text": "Completion yields the terminal response with `mission_error` set to `completed`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.lifecycle"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a derivation refused because the Mission terminated with reason `completed` receives the terminal refusal carrying `mission_error` `completed`"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
      "name": "mission_error for Mission Status states (@spec status#mission-lifecycle-endpoint) > approval grant on a completed Mission: the refresh is refused invalid_grant with mission_error completed",
      "level": "endpoint",
      "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "mission_error for Mission Status states (@spec status#mission-lifecycle-endpoint) > the value names the Mission's own state: a lineage refusal while its own state is active identifies a suspended ancestor",
-     "level": "unit",
-     "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "#2095 fix round: split from the retired status.lifecycle.mission-error-diagnostic. Only the refresh path is witnessed; a Token Exchange is not."
   },
   {
    "id": "status.response.termination-version",
@@ -25809,39 +25870,10 @@
    "notes": "#963 decision D1; #1535 finding 12 (D649). todo: the advertised Mission Status endpoint (#1407) and the development GET route both pass the request's `audience` straight through to the signed response; no per-caller audience configuration exists (provider.ts), checked against neither a per-caller audience configuration nor the caller's client_id; no such configuration exists, and no consuming-Authorization-Server caller class or issuance-grant redemption path exists in src."
   },
   {
-   "id": "status.request.client-id-mtls",
+   "id": "status.auth.client-authentication-not-read-credential",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-authentication",
-   "text": "Direct client authentication is not a read credential.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "status.mission-status"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "Direct client authentication is not a read credential."
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
-     "level": "endpoint",
-     "surface": "verification"
-    }
-   ],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
-  },
-  {
-   "id": "status.request.private-key-jwt-params",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
-   "text": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read.",
+   "text": "Direct client authentication is not a read credential. A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -25852,12 +25884,47 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read."
+    "normative": "a signed GET that presents only client authentication (a client secret, a client assertion or a client certificate) and no endpoint access token carrying `mission:read` is refused and receives no signed response"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses a signed read without an endpoint token carrying mission:read",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Only a client secret (HTTP Basic) is exercised; a client assertion and a certificate alone are not. Replaces status.request.client-id-mtls, status.request.private-key-jwt-params, status.metadata.status-assertion-algs and status.metadata.status-auth-methods-no-shared-secret (client authentication parameters and metadata at the dedicated POST endpoint), a clause the draft no longer states."
+  },
+  {
+   "id": "status.auth.mixed-authentication-refused",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-authentication",
+   "text": "The AS MUST reject mixed authentication.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a signed GET that presents more than one kind of credential, such as an access token together with client authentication, is refused"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: the signed read's mixed-credential refusal had no row. No witness at the signed GET."
   },
   {
    "id": "status.request.header-credentials-stay",
@@ -25882,10 +25949,127 @@
    "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
-   "id": "status.request.form-post",
+   "id": "status.request.no-query-string",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "Never place these values or credentials in the query string.",
+   "role": "verifier",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a consumer's signed read carries no request member and no credential in the query string"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: no row stated this consumer duty. No witness."
+  },
+  {
+   "id": "status.request.signed-read-get",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-request",
    "text": "The consumer sends HTTPS GET to the Mission URL defined by the base, with no body.",
+   "role": "verifier",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a consumer reads Mission Status by HTTPS GET to the base's Mission URL and sends no body"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: Replaces status.request.form-post (an HTTPS POST with a form body), a clause the draft no longer states. No witness: the fixture's reads are test code, not a consumer under test, and the reference consumer (services/pdp) still reads by form POST."
+  },
+  {
+   "id": "status.request.signed-accept",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "A consumer requiring a signed read MUST send `Accept: application/mission-status-response+jwt`.",
+   "role": "verifier",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a consumer that requires a signed read sends `Accept: application/mission-status-response+jwt`"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: no row stated this consumer duty. No witness."
+  },
+  {
+   "id": "status.request.unsupported-signed-406",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "An unsupported signed representation returns HTTP 406.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "an AS that does not serve the signed representation answers a signed read with HTTP 406 and does not answer it with the JSON representation"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses a signed read on a base-only server without falling back to JSON",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint."
+  },
+  {
+   "id": "status.request.no-unsigned-json",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "Never accept unsigned JSON as evidence of a signed response.",
+   "role": "verifier",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a consumer that requested a signed read does not accept an unsigned JSON response as Mission Status evidence"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: no row stated this consumer duty. No witness: the fixture's verifier is test code."
+  },
+  {
+   "id": "status.request.no-store-vary",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "All responses use `Cache-Control: no-store` and vary by `Accept`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -25896,7 +26080,7 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The consumer sends HTTPS GET to the Mission URL defined by the base, with no body."
+    "normative": "every response to a Mission Record endpoint read carries `Cache-Control: no-store` and varies by `Accept`"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -25906,12 +26090,18 @@
      "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. `Cache-Control: no-store` is asserted on a signed response and a 401; variation by `Accept` is not."
   },
   {
-   "id": "status.request.nonce-syntax",
+   "id": "status.request.mission-nonce-syntax",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-request",
    "text": "The `nonce` value is 16 to 128 ASCII characters from letters, digits, hyphen and underscore.",
@@ -25925,19 +26115,63 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "The `nonce` value is 16 to 128 ASCII characters from letters, digits, hyphen and underscore."
+    "normative": "a signed read whose `Mission-Nonce` is shorter than 16 or longer than 128 characters, or has a character other than an ASCII letter, digit, hyphen or underscore, is refused `invalid_request`; one of 16 or of 128 such characters is answered with that nonce in the signed response"
    },
    "level": "endpoint",
    "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
+     "name": "refuses a signed read whose nonce is not 16 to 128 ASCII letters, digits, hyphens or underscores",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.request.nonce-syntax (a form `nonce` of 1 to 255 Unicode code points), a clause the draft no longer states."
+  },
+  {
+   "id": "status.request.mission-nonce-unique",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "The nonce MUST be unique per request within the response lifetime.",
+   "role": "verifier",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a consumer sends a different `Mission-Nonce` on each signed read within the response lifetime"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: no row stated this consumer duty. No witness."
+  },
+  {
+   "id": "status.request.rs-names-audience",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "A resource server requesting authority MUST name its audience.",
+   "role": "RS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a resource server that requests authority on a signed read sends `Mission-Audience` naming its own audience"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: no row stated this resource-server duty. No witness."
   },
   {
    "id": "status.response.authority-hash-disclosure",
@@ -26662,7 +26896,7 @@
    "notes": "Status interface audit (#705); #1191 (D416)."
   },
   {
-   "id": "status.metadata.status-endpoint",
+   "id": "status.metadata.status-supported",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "as-metadata",
    "text": "True advertises signed GET on the Mission Record endpoint. Absent means false.",
@@ -26676,12 +26910,12 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "True advertises signed GET on the Mission Record endpoint. Absent means false."
+    "normative": "an AS serving signed GET on its Mission Record endpoint advertises `mission_status_supported` as true, and an AS whose metadata omits the member does not serve it"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: Replaces status.metadata.status-endpoint (the `mission_status_endpoint` URL member), a clause the draft no longer states. No witness: the fixture advertises the member but no test asserts it."
   },
   {
    "id": "status.metadata.lifecycle-auth-methods",
@@ -26768,72 +27002,6 @@
     }
    ],
    "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1535 finding 5 (D649): REQUIRED whenever the endpoint lists private_key_jwt, which the reference always does; gated on either Lifecycle class. Witness: dropping the member from the discovery builder fails both discovery tests."
-  },
-  {
-   "id": "status.metadata.status-auth-methods",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
-   "text": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "status.mission-status"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "A signed GET MUST carry an access token for the Mission Record endpoint with `mission:read`."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
-  },
-  {
-   "id": "status.metadata.status-auth-methods-no-shared-secret",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
-   "text": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read.",
-   "role": "AS",
-   "strength": "MUST NOT",
-   "applicability": {
-    "kind": "capability",
-    "capability": "status.mission-status"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "A signed GET MUST NOT accept client secrets, client assertions or a certificate alone as authorization to read."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
-  },
-  {
-   "id": "status.metadata.status-assertion-algs",
-   "spec": "draft-mcguinness-oauth-mission-status.md",
-   "anchor": "mission-status-authentication",
-   "text": "Direct client authentication is not a read credential.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "status.mission-status"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "Direct client authentication is not a read credential."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
   },
   {
    "id": "status.lifecycle.auth-discovery",
@@ -27048,26 +27216,26 @@
    "notes": "The reference AS emits no WWW-Authenticate on the Status or Lifecycle endpoint and publishes no Protected Resource Metadata for them, so resource_metadata has no target. Todo until the AS publishes that metadata (#1946, moved from #972 item 18 by D1088). #1563 review: the authentication capability is scoped to the endpoint using it, so supporting a mode at one endpoint does not activate the other endpoint's rows."
   },
   {
-   "id": "status.auth.protected-resource-metadata",
+   "id": "status.auth.read-resource-identifier",
    "spec": "draft-mcguinness-oauth-mission-status.md",
-   "role": "AS",
-   "strength": "stated",
-   "profiles": [],
-   "surface": "verification",
-   "level": "endpoint",
    "anchor": "mission-status-authentication",
    "text": "The resource identifier is the endpoint URL in its Protected Resource Metadata {{RFC9728}}.",
+   "role": "AS",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "status.mission-status"
    },
+   "profiles": [],
+   "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The resource identifier is the endpoint URL in its Protected Resource Metadata {{RFC9728}}."
+    "normative": "the Protected Resource Metadata the AS publishes for the Mission Record endpoint names the endpoint URL as its `resource` identifier"
    },
+   "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: Replaces status.auth.protected-resource-metadata (Protected Resource Metadata listing the `mission_status` scope for the dedicated endpoint), a clause the draft no longer states. No witness."
   },
   {
    "id": "status.lifecycle.protected-resource-metadata",
@@ -27092,7 +27260,7 @@
    "notes": "#972 (D1088): no row quoted this clause before. The reference does not claim the access-token path, which the draft permits, and publishes no Protected Resource Metadata for the Status or Lifecycle endpoint (see `status.auth.challenge-resource-metadata`); todo with #1946. The quote's MUST belongs to the token-audience rule, which `status.lifecycle.token-audience` covers; this row's obligation is the present-tense publication, so its strength is stated. #1948 (#1864 item 6) defines the same row."
   },
   {
-   "id": "status.lifecycle.revocation-means-client-auth",
+   "id": "status.lifecycle.operator-delete-mtls",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
    "text": "An authorized operator can send DELETE with direct mutual TLS client authentication under the base even when issuance is down.",
@@ -27106,12 +27274,12 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "An authorized operator can send DELETE with direct mutual TLS client authentication under the base even when issuance is down."
+    "normative": "an operator authorized to end a Mission, authenticated by mutual TLS client authentication alone, ends it with a DELETE on its Mission URL, presenting no access token, while token issuance is unavailable"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. Replacement for the former dedicated read or revocation path. Integrated service coverage is open."
+   "notes": "#2095 fix round: Replaces status.lifecycle.revocation-means-client-auth (`revoke` on the Lifecycle endpoint through client authentication), a clause the draft no longer states. No witness: the fixture's operator DELETE authenticates with a client secret."
   },
   {
    "id": "status.auth.invalid-client",
