@@ -265,7 +265,9 @@ Mission: a server can implement all four and still issue Missions
 without an Intent. A client relies on this profile's promises only at
 an authorization server that advertises
 `mission_binding_profile_supported`, and still confirms each Mission
-through `mission_intent_hash` and `mission_subject` ({{choices}}).
+through `mission_intent_hash` and `mission_subject` ({{choices}}), and
+its commitments, where it relies on them, as OAuth 2.0 Mission
+Commitments defines.
 Those confirmations establish the client's own task and Subject, not
 the authorization server's policy for other Missions, which the
 metadata member declares.
