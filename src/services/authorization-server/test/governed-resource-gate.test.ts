@@ -547,7 +547,7 @@ describe("the refusal is invalid_target once the request is otherwise processabl
     expect(answer.body).not.toHaveProperty("access_token");
   });
 
-  it("a refresh under a grant bound to a Mission is issued for a governed resource while the Mission is active, and once it is suspended keeps the Issuance Gating refusal (invalid_grant), never invalid_target", async () => {
+  it("a refresh under a grant bound to a Mission is issued for a governed resource while the Mission is active, and once it is suspended gets the Issuance Gating refusal (mission_refused), never invalid_target", async () => {
     const { missionId, code } = await approvedMissionCode("Read the quarterly reports (suspended before refresh)");
     const keys = await newKeys();
     const redeemed = await tokenRequest(redeemParams(code, PLAIN), "ap-agent", { dpop: keys });

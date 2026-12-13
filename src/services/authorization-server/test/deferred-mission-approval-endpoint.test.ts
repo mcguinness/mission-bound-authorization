@@ -686,7 +686,7 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     expect(r.body).not.toHaveProperty("access_token");
   });
 
-  it("refuses a resolving poll for a Mission suspended after the approval decision with invalid_grant and mission_error suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)", async () => {
+  it("refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
     const deferralCode = await openDeferral(keys);
@@ -1353,7 +1353,7 @@ describe("governed policy completion over the wire (@spec deferred-approval#poli
 });
 
 describe("the release fence on the Mission approval deferral's deferred grant (@spec mission#issuance-gating, #250)", () => {
-  it("Mission approval deferral: a resolving poll whose new Mission is revoked after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member, and the approval is spent", async () => {
+  it("Mission approval deferral: a resolving poll whose new Mission is revoked after the save-time gate and the signature is refused access_denied with mission_error revoked and no token member, and the approval is spent", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
     const before = missionCount();

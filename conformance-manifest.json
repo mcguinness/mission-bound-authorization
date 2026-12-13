@@ -6651,7 +6651,7 @@
     },
     {
      "file": "src/services/authorization-server/test/governed-resource-gate.test.ts",
-     "name": "the refusal is invalid_target once the request is otherwise processable; earlier failures keep their errors (@spec mission#authority-proposal, #1531) > a refresh under a grant bound to a Mission is issued for a governed resource while the Mission is active, and once it is suspended keeps the Issuance Gating refusal (invalid_grant), never invalid_target",
+     "name": "the refusal is invalid_target once the request is otherwise processable; earlier failures keep their errors (@spec mission#authority-proposal, #1531) > a refresh under a grant bound to a Mission is issued for a governed resource while the Mission is active, and once it is suspended gets the Issuance Gating refusal (mission_refused), never invalid_target",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -14129,7 +14129,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/tracer.test.ts",
-     "name": "M1 tracer slice > suspend gates refresh with invalid_grant; resume restores issuance",
+     "name": "M1 tracer slice > suspend gates refresh with mission_refused suspended; resume restores issuance",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14248,7 +14248,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/tracer.test.ts",
-     "name": "M1 tracer slice > suspend gates refresh with invalid_grant; resume restores issuance",
+     "name": "M1 tracer slice > suspend gates refresh with mission_refused suspended; resume restores issuance",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14650,7 +14650,7 @@
     },
     {
      "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
-     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with invalid_grant and mission_error suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14759,7 +14759,7 @@
     },
     {
      "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
-     "name": "the release fence on the Mission approval deferral's deferred grant (@spec mission#issuance-gating, #250) > Mission approval deferral: a resolving poll whose new Mission is revoked after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member, and the approval is spent",
+     "name": "the release fence on the Mission approval deferral's deferred grant (@spec mission#issuance-gating, #250) > Mission approval deferral: a resolving poll whose new Mission is revoked after the save-time gate and the signature is refused access_denied with mission_error revoked and no token member, and the approval is spent",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -85180,7 +85180,7 @@
     },
     {
      "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
-     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with invalid_grant and mission_error suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }

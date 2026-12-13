@@ -319,7 +319,7 @@ describe("M1 tracer slice", () => {
     expect(Number(payload.exp)).toBeLessThanOrEqual(Number(payload.iat) + ceiling);
   });
 
-  it("suspend gates refresh with invalid_grant; resume restores issuance", async () => {
+  it("suspend gates refresh with mission_refused suspended; resume restores issuance", async () => {
     // The state the signed Lifecycle response reports (@spec status#mission-lifecycle-endpoint).
     const lifecycle = async (operation: string): Promise<string> => {
       const res = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
