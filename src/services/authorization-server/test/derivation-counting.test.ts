@@ -235,6 +235,35 @@ describe("a derivation that fails after admission (@spec mission#issuance-gating
     expect(derivations(m.missionId)).toBe(2); // rolled back with the transaction
   });
 
+  it("narrowing exchange: a failure after the cap check, before the token leaves, returns the count", async () => {
+    const m = await issue();
+    expect(derivations(m.missionId)).toBe(1); // the code exchange
+    // @spec mission-base#exchange (#2095, #935, D772): the narrowing exchange
+    // counts at the gate; its token's save then fails, after the count.
+    let gated = false;
+    const gate = as.kernel.gateDerivation.bind(as.kernel);
+    vi.spyOn(as.kernel, "gateDerivation").mockImplementation((id) => {
+      const record = gate(id);
+      gated = true;
+      return record;
+    });
+    vi.spyOn(as.provider.AccessToken.prototype, "save").mockRejectedValueOnce(new Error("injected: the narrowed token's save fails"));
+    const res = await token(
+      {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: m.accessToken,
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        resource: RESOURCE,
+      },
+      m.keys,
+    );
+    expect(gated).toBe(true); // the cap check passed and the count ran
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.body.access_token).toBeUndefined();
+    expect(derivations(m.missionId)).toBe(1); // returned
+  });
+
   it("the provider access-token hook: a code exchange that fails after the count, before the token leaves, returns the count (#935, D772)", async () => {
     const pushed = await issueCode();
     const missionId = pushed.missionId;

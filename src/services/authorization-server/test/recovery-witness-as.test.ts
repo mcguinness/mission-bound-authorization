@@ -229,6 +229,35 @@ describe("the AS on a witnessed kernel store (@spec control-plane#rollback, #250
     expect(witness.committed).toBeGreaterThan(before);
   });
 
+  it("runs the code exchange, a refresh and a narrowing Token Exchange with every write guarded: nothing escapes, and the witness and the store advance together", async () => {
+    const t = await start(14978);
+    const before = marker(t);
+    const m = await issue(t);
+    const refreshed = await token(t, { grant_type: "refresh_token", refresh_token: m.refreshToken }, m.keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the Mission access token.
+    const narrowed = await token(
+      t,
+      {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: m.accessToken,
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        resource: RESOURCE,
+      },
+      m.keys,
+    );
+    expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
+    t.as.kernel.transition(m.missionId, "suspend");
+    t.as.kernel.transition(m.missionId, "resume");
+
+    expect(t.as.kernel.recoveryUncertainty()).toBeUndefined();
+    const witness = readRecoveryWitness(t.paths.witness) as RecoveryWitnessRecord;
+    expect(witness.intent).toBeNull();
+    expect(witness.committed).toBe(marker(t));
+    expect(witness.committed).toBeGreaterThan(before);
+  });
+
   it("a running AS whose kernel became uncertain answers every state-dependent request 503 temporarily_unavailable, and still serves discovery and the key set", async () => {
     const t = await start(14972);
     const m = await issue(t);

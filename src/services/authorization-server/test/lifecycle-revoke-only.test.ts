@@ -311,6 +311,43 @@ describe("revoke-only Lifecycle deployment: revocation by a party holding no tok
     expect(as.kernel.get(m.missionId)?.derivation_count).toBe(derivations);
   });
 
+  it("a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing", async () => {
+    const m = await issue();
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the Mission access token.
+    const narrowing = () =>
+      token(
+        {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: m.accessToken,
+          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+        },
+        m.keys,
+      );
+    // The same exchange delivers before the revocation, so the refusal below
+    // is the revocation's and not the request's.
+    const before = await narrowing();
+    expect(before.status, JSON.stringify(before.body)).toBe(200);
+
+    const revoked = await lifecycle(m.missionId, { operation: "revoke", nonce: crypto.randomUUID() });
+    expect(revoked.status, revoked.text).toBe(200);
+    expect(revoked.json).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    const derivations = as.kernel.get(m.missionId)?.derivation_count;
+
+    const after = await countingSaves(async () => [await refresh(m.refreshToken, m.keys), await narrowing()]);
+    for (const res of after.result) {
+      expect(res.status, JSON.stringify(res.body)).toBe(400);
+      expect(res.body.access_token).toBeUndefined();
+      expect(res.body.refresh_token).toBeUndefined();
+    }
+    expect(after.result[0]?.body.error).toBe("invalid_grant");
+    expect(after.result[1]?.body.error).toBe("invalid_request");
+    expect(after.result[1]?.body.mission_error).toBe("revoked");
+    expect(after.saved).toBe(0);
+    expect(as.kernel.get(m.missionId)?.derivation_count).toBe(derivations);
+  });
+
   it("a racing refresh either commits before the revoke or is refused: a revoke landing after the refresh pre-check is still refused at the save-time gate", async () => {
     const committedFirst = await issue();
     const first = await refresh(committedFirst.refreshToken, committedFirst.keys);

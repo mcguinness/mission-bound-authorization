@@ -207,6 +207,23 @@ async function handle(base: string, keys: Keys): Promise<string> {
   return res.body.access_token as string;
 }
 
+/**
+ * The narrowing Token Exchange of the Mission access token `base`, under the
+ * key it is bound to (@spec mission-base#exchange, #2095).
+ */
+const narrowing = (base: string, keys: Keys, resource: string, extra: Record<string, string> = {}) =>
+  token(
+    {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: base,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource,
+      ...extra,
+    },
+    keys,
+  );
+
 /** The trusted browser login, for the approvals an ID Token can describe (#826). */
 const SESSIONS = new ApprovalSessionStore();
 
@@ -735,6 +752,32 @@ describe("scope projection on derived tokens (@spec mission#scope-projection)", 
     expect(refused.body.error_description).toMatch(/no safe scope projection/);
     expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
   });
+
+  it("Token Exchange projects the narrowed token's scope from its confined subset, and refuses an unenforced constraint before counting a derivation", async () => {
+    const base = await issue([entry([READ, WRITE])]);
+    expect(base.status, JSON.stringify(base.body)).toBe(200);
+    const acting = base.keys;
+    const exchange = (authorizationDetails: AuthorityEntry[]) =>
+      narrowing(base.body.access_token as string, acting, PLAIN, { authorization_details: JSON.stringify(authorizationDetails) });
+
+    const narrowed = await exchange([entry([READ])]);
+    expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
+    expect(narrowed.body.scope).toBe("reports.read");
+    expect(narrowed.body.refresh_token).toBeUndefined();
+    const at = narrowed.body.access_token as string;
+    expect(decodeJwt(at).scope).toBe("reports.read");
+    expect((await callRs(RS_PORT, "GET", at, acting)).status).toBe(200);
+    expect((await callRs(RS_PORT, "POST", at, acting)).status).toBe(403);
+
+    const missionId = (decodeJwt(base.body.access_token as string).mission as { id: string }).id;
+    const count = as.kernel.get(missionId)?.derivation_count;
+    const refused = await exchange([entry([READ], { constraints: { vendors: ["acme"] } })]);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_target");
+    expect(refused.body.error_description).toMatch(/no safe scope projection/);
+    expect(refused.body.access_token).toBeUndefined();
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
+  });
 });
 
 describe("scope projection on the dispatch and expansion-successor mints (@spec mission#scope-projection)", () => {
@@ -1022,6 +1065,67 @@ describe("unsupported actor context on the async-delegation exchange (@spec cont
     expect(handleRefused.status, JSON.stringify(handleRefused.body)).toBe(400);
     expect(handleRefused.body.error).toBe("invalid_request");
     expect(handleRefused.body.error_description).toMatch(/actor context \(act\) is not supported/);
+  });
+});
+
+describe("unsupported actor context on the narrowing exchange (@spec mission-base#exchange, #2095)", () => {
+  const actorAssertion = (acting: Keys) =>
+    new SignJWT({ cnf: { jkt: "delegate" } })
+      .setProtectedHeader({ alg: "ES256", typ: "JWT" })
+      .setIssuer("https://delegates.example")
+      .setSubject("subagent-invoice-extractor")
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .sign(acting.privateKey);
+
+  it("refuses invalid_request any exchange presenting an actor_token, to a scope-only or a Mission-aware target, spending no derivation; the same exchange with no actor succeeds with the projected scope", async () => {
+    const base = await issue([entry([READ])]);
+    expect(base.status, JSON.stringify(base.body)).toBe(200);
+    const baseToken = base.body.access_token as string;
+    const missionId = (decodeJwt(baseToken).mission as { id: string }).id;
+    const acting = base.keys;
+    const count = as.kernel.get(missionId)?.derivation_count;
+    const actor = {
+      actor_token: await actorAssertion(acting),
+      actor_token_type: "urn:ietf:params:oauth:token-type:jwt",
+    };
+
+    for (const target of [PLAIN, PAYMENTS]) {
+      const refused = await narrowing(baseToken, acting, target, actor);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("invalid_request");
+      expect(refused.body.error_description).toBe("actor_token is not supported on this exchange");
+      expect(refused.body.access_token).toBeUndefined();
+    }
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
+
+    const self = await narrowing(baseToken, acting, PLAIN);
+    expect(self.status, JSON.stringify(self.body)).toBe(200);
+    expect(self.body.scope).toBe("reports.read");
+    const claims = decodeJwt(self.body.access_token as string);
+    expect(claims.scope).toBe("reports.read");
+    expect(claims.act).toBeUndefined();
+    expect((await callRs(RS_PORT, "GET", self.body.access_token as string, acting)).status).toBe(200);
+  });
+
+  it("refuses invalid_request a subject_token that already carries act, rather than stripping it", async () => {
+    const base = await issue([entry([READ])]);
+    expect(base.status, JSON.stringify(base.body)).toBe(200);
+    const claims = decodeJwt(base.body.access_token as string);
+    const missionId = (claims.mission as { id: string }).id;
+    const count = as.kernel.get(missionId)?.derivation_count;
+    const withAct = await new SignJWT({ ...claims, act: { iss: ISSUER, sub: "subagent-invoice-extractor" } })
+      .setProtectedHeader({ alg: "RS256", kid: "as-token", typ: "at+jwt" })
+      .sign(signingKey);
+    // Under the token's own key and under another: the actor context answers first.
+    for (const keys of [base.keys, await newKeys()]) {
+      const refused = await narrowing(withAct, keys, PLAIN);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("invalid_request");
+      expect(refused.body.error_description).toMatch(/actor context \(act\) is not supported/);
+      expect(refused.body.access_token).toBeUndefined();
+    }
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
   });
 });
 
@@ -1379,20 +1483,7 @@ describe("ungrantable requested scope (@spec mission#scope-projection, mission#e
     const base = await issue([entry([READ])]);
     expect(base.status, JSON.stringify(base.body)).toBe(200);
     const acting = base.keys;
-    const subject = await handle(base.body.access_token as string, acting);
-    const exchange = (scope: string) =>
-      token(
-        {
-          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-          request_refresh_token: "true",
-          subject_token: subject,
-          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          resource: PLAIN,
-          creation_request_id: crypto.randomUUID(),
-          scope,
-        },
-        acting,
-      );
+    const exchange = (scope: string) => narrowing(base.body.access_token as string, acting, PLAIN, { scope });
     const missionId = (decodeJwt(base.body.access_token as string).mission as { id: string }).id;
     const count = as.kernel.get(missionId)?.derivation_count;
     const unsafe = await exchange("reports.write");
@@ -1401,7 +1492,7 @@ describe("ungrantable requested scope (@spec mission#scope-projection, mission#e
     const oidc = await exchange("openid");
     expect(oidc.status, JSON.stringify(oidc.body)).toBe(400);
     expect(oidc.body.error).toBe("invalid_scope");
-    // Refused before the family, its reservation, or its derivation count exist.
+    // Refused before any derivation is counted.
     expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
     const ok = await exchange("reports.read");
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
@@ -1465,26 +1556,24 @@ describe("async-delegation idempotency covers the requested scope (@spec continu
 });
 
 describe("refresh preserved on a projection refusal (@spec mission#scope-projection)", () => {
-  /** A rotating (async-delegation family) refresh token for a plain RS Mission over READ and WRITE. */
-  async function family(): Promise<{ rt: string; acting: Keys }> {
+  /**
+   * A rotating refresh token for a plain RS Mission over READ and WRITE: the
+   * approval grant's own (@spec mission-base#exchange, #2095), rotated on each
+   * refresh while `run` runs. The grant rotates once past 70% of its
+   * lifetime; the spy stands in for that age, not a clock change.
+   */
+  async function rotating(run: (rt: string, acting: Keys) => Promise<void>): Promise<void> {
     const base = await issue([entry([READ, WRITE])]);
     expect(base.status, JSON.stringify(base.body)).toBe(200);
-    const acting = base.keys;
-    const subject = await handle(base.body.access_token as string, acting);
-    const fam = await token(
-      {
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        request_refresh_token: "true",
-        subject_token: subject,
-        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        resource: PLAIN,
-        creation_request_id: crypto.randomUUID(),
-      },
-      acting,
-    );
-    expect(fam.status, JSON.stringify(fam.body)).toBe(200);
-    expect(fam.body.scope).toBe("reports.read reports.write");
-    return { rt: fam.body.refresh_token as string, acting };
+    expect(base.body.scope).toBe("reports.read reports.write");
+    const aged = vi
+      .spyOn(as.provider.RefreshToken.prototype as unknown as { ttlPercentagePassed(): number }, "ttlPercentagePassed")
+      .mockReturnValue(80);
+    try {
+      await run(base.body.refresh_token as string, base.keys);
+    } finally {
+      aged.mockRestore();
+    }
   }
   const dropped = {
     version: "dropped-1",
@@ -1494,47 +1583,49 @@ describe("refresh preserved on a projection refusal (@spec mission#scope-project
   };
 
   it("a refused rotating refresh leaves the same refresh token valid: once the trusted mapping is repaired it succeeds once, and its reuse gets the ordinary replay treatment", async () => {
-    const { rt, acting } = await family();
-    await withPlain(dropped, async () => {
-      const refused = await refresh(rt, acting);
-      expect(refused.status).toBe(400);
-      expect(refused.body.error).toBe("invalid_target");
-      const narrowed = await refresh(rt, acting, "reports.write");
-      expect(narrowed.status).toBe(400);
-      expect(narrowed.body.error).toBe("invalid_scope");
+    await rotating(async (rt, acting) => {
+      await withPlain(dropped, async () => {
+        const refused = await refresh(rt, acting);
+        expect(refused.status).toBe(400);
+        expect(refused.body.error).toBe("invalid_target");
+        const narrowed = await refresh(rt, acting, "reports.write");
+        expect(narrowed.status).toBe(400);
+        expect(narrowed.body.error).toBe("invalid_scope");
+      });
+      const repaired = await refresh(rt, acting);
+      expect(repaired.status, JSON.stringify(repaired.body)).toBe(200);
+      expect(repaired.body.scope).toBe("reports.read reports.write");
+      expect(repaired.body.refresh_token).not.toBe(rt);
+      const replay = await refresh(rt, acting);
+      expect(replay.status).toBe(400);
+      expect(replay.body.error).toBe("invalid_grant");
+      expect(replay.body.error_description).toMatch(/grant request is invalid|already used/);
+      // Reuse detection revoked the grant: its rotated successor is gone too.
+      const successor = await refresh(repaired.body.refresh_token as string, acting);
+      expect(successor.body.error).toBe("invalid_grant");
     });
-    const repaired = await refresh(rt, acting);
-    expect(repaired.status, JSON.stringify(repaired.body)).toBe(200);
-    expect(repaired.body.scope).toBe("reports.read reports.write");
-    expect(repaired.body.refresh_token).not.toBe(rt);
-    const replay = await refresh(rt, acting);
-    expect(replay.status).toBe(400);
-    expect(replay.body.error).toBe("invalid_grant");
-    expect(replay.body.error_description).toMatch(/grant request is invalid|already used/);
-    // Reuse detection revoked the family: its rotated successor is gone too.
-    const successor = await refresh(repaired.body.refresh_token as string, acting);
-    expect(successor.body.error).toBe("invalid_grant");
   });
 
   it("a refresh narrowing authorization_details projects the narrowed set: a scope only the dropped entry grants refuses invalid_scope before rotation, and the same token then refreshes (#1303)", async () => {
-    const { rt, acting } = await family();
-    const onlyRead = JSON.stringify([entry([READ])]);
-    const refused = await token(
-      { grant_type: "refresh_token", refresh_token: rt, scope: "reports.write", authorization_details: onlyRead },
-      acting,
-    );
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_scope");
-    const still = await refresh(rt, acting);
-    expect(still.status, JSON.stringify(still.body)).toBe(200);
-    expect(still.body.scope).toBe("reports.read reports.write");
-    const narrowed = await token(
-      { grant_type: "refresh_token", refresh_token: still.body.refresh_token as string, authorization_details: onlyRead },
-      acting,
-    );
-    expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
-    expect(narrowed.body.scope).toBe("reports.read");
-    expect(decodeJwt(narrowed.body.access_token as string).scope).toBe("reports.read");
+    await rotating(async (rt, acting) => {
+      const onlyRead = JSON.stringify([entry([READ])]);
+      const refused = await token(
+        { grant_type: "refresh_token", refresh_token: rt, scope: "reports.write", authorization_details: onlyRead },
+        acting,
+      );
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("invalid_scope");
+      const still = await refresh(rt, acting);
+      expect(still.status, JSON.stringify(still.body)).toBe(200);
+      expect(still.body.scope).toBe("reports.read reports.write");
+      const narrowed = await token(
+        { grant_type: "refresh_token", refresh_token: still.body.refresh_token as string, authorization_details: onlyRead },
+        acting,
+      );
+      expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
+      expect(narrowed.body.scope).toBe("reports.read");
+      expect(decodeJwt(narrowed.body.access_token as string).scope).toBe("reports.read");
+    });
   });
 
   it("a refresh naming a narrower scope is granted exactly it; a value never granted refuses invalid_scope without consuming the token (#871)", async () => {
@@ -1600,18 +1691,19 @@ describe("refresh preserved on a projection refusal (@spec mission#scope-project
     expect(restored.status, JSON.stringify(restored.body)).toBe(200);
     expect(restored.body.scope).toBe("reports.read");
 
-    // A rotating (family) refresh token: the refusal lands before rotation,
-    // so the same token succeeds exactly once after the mapping is restored.
-    const fam = await family();
-    await withPlain(authorizationDetailsMode, async () => {
-      const res = await refresh(fam.rt, fam.acting);
-      expect(res.status, JSON.stringify(res.body)).toBe(400);
-      expect(res.body.error).toBe("invalid_scope");
+    // A rotating refresh token: the refusal lands before rotation, so the
+    // same token succeeds exactly once after the mapping is restored.
+    await rotating(async (rt2, acting) => {
+      await withPlain(authorizationDetailsMode, async () => {
+        const res = await refresh(rt2, acting);
+        expect(res.status, JSON.stringify(res.body)).toBe(400);
+        expect(res.body.error).toBe("invalid_scope");
+      });
+      const once = await refresh(rt2, acting);
+      expect(once.status, JSON.stringify(once.body)).toBe(200);
+      expect(once.body.scope).toBe("reports.read reports.write");
+      expect((await refresh(rt2, acting)).body.error).toBe("invalid_grant");
     });
-    const once = await refresh(fam.rt, fam.acting);
-    expect(once.status, JSON.stringify(once.body)).toBe(200);
-    expect(once.body.scope).toBe("reports.read reports.write");
-    expect((await refresh(fam.rt, fam.acting)).body.error).toBe("invalid_grant");
   });
 
   it("a refresh omitting scope narrows an inherited grant the response can still report: a mode change keeps the OIDC values, an unsafe value drops out, and nothing widens", async () => {
@@ -1647,17 +1739,18 @@ describe("refresh preserved on a projection refusal (@spec mission#scope-project
   });
 
   it("an unauthenticated or wrong-client refresh of a projection-failing token gets the ordinary client error, never a projection error", async () => {
-    const { rt, acting } = await family();
-    await withPlain(dropped, async () => {
-      const anonymous = await refresh(rt, acting, undefined, "none");
-      expect(anonymous.status).toBe(401);
-      expect(anonymous.body.error).toBe("invalid_client");
-      const wrong = await refresh(rt, acting, undefined, "governed-agent");
-      expect(wrong.status).toBe(400);
-      expect(wrong.body.error).toBe("invalid_grant");
+    await rotating(async (rt, acting) => {
+      await withPlain(dropped, async () => {
+        const anonymous = await refresh(rt, acting, undefined, "none");
+        expect(anonymous.status).toBe(401);
+        expect(anonymous.body.error).toBe("invalid_client");
+        const wrong = await refresh(rt, acting, undefined, "governed-agent");
+        expect(wrong.status).toBe(400);
+        expect(wrong.body.error).toBe("invalid_grant");
+      });
+      const ok = await refresh(rt, acting);
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     });
-    const ok = await refresh(rt, acting);
-    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
   });
 });
 
@@ -1789,6 +1882,27 @@ describe("the projection capability gates scope projection (@spec mission#transf
         },
         acting,
       );
+    const missionId = (decodeJwt(base.body.access_token as string).mission as { id: string }).id;
+    const count = as.kernel.get(missionId)?.derivation_count;
+    for (const variant of UNDECLARED_VARIANTS) {
+      await withCapability(CAPS, "projection", variant, async () => {
+        const res = await exchange();
+        expect(res.status, `${variant}: ${JSON.stringify(res.body)}`).toBe(400);
+        expect(res.body.error).toBe("invalid_target");
+        expect(res.body.error_description).toMatch(/no safe scope projection/);
+      });
+    }
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
+    const declared = await exchange();
+    expect(declared.status, JSON.stringify(declared.body)).toBe(200);
+    expect(declared.body.scope).toBe("reports.read");
+  });
+
+  it("the narrowing Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared", async () => {
+    const base = await issue([entry([READ])]);
+    expect(base.status, JSON.stringify(base.body)).toBe(200);
+    const acting = base.keys;
+    const exchange = () => narrowing(base.body.access_token as string, acting, PLAIN);
     const missionId = (decodeJwt(base.body.access_token as string).mission as { id: string }).id;
     const count = as.kernel.get(missionId)?.derivation_count;
     for (const variant of UNDECLARED_VARIANTS) {

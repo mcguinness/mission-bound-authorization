@@ -799,18 +799,16 @@ describe("authority bounds every exchange from the credential and the Mission as
     const { missionId, accessToken } = await baseMission(on, [broadReads()]);
     const recorded = (on.as.kernel.get(missionId)?.authority_set as Body[])[0] as Body;
     expect((recorded.actions as string[]).sort()).toEqual(["payments:invoice.list", "payments:invoice.read"]);
-    // The issuer narrows the credential at the async-delegation exchange: a
-    // family token carrying one of the Mission's two actions.
+    // The issuer narrows the credential at the narrowing exchange
+    // (@spec mission-base#exchange, #2095): a token carrying one of the
+    // Mission's two actions.
     const agent = dpop.get("ap-agent") as Keys;
-    const handle = await designate(on, accessToken, "ap-agent");
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
     const narrow = await token(on, "ap-agent", agent, {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify([{ ...recorded, actions: ["payments:invoice.read"] }]),
     });
     expect(narrow.status, JSON.stringify(narrow.body)).toBe(200);
@@ -1896,15 +1894,13 @@ describe("delegation declared without narrowing: a delegated token carries an en
     const entries = entriesOf(accessToken);
     expect(entries).toHaveLength(2);
     const reads = entries.find((e) => (e.actions as string[]).includes("payments:invoice.read")) as Body;
-    const handle = await designate(h, accessToken, "ap-agent");
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
+    // Narrowed at the narrowing exchange (@spec mission-base#exchange, #2095).
     const credential = await token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify([reads]),
     });
     expect(credential.status, JSON.stringify(credential.body)).toBe(200);

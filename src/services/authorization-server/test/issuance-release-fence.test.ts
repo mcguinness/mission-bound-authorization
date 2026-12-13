@@ -300,6 +300,36 @@ describe("the release fence: a revocation committed after the save-time gate ref
     expectNoTokenMaterial(res.body);
   });
 
+  it("Token Exchange: a narrowing exchange whose Mission is revoked after the gate and the signature is refused invalid_request with mission_error revoked and no token member (D369), where the same exchange without it delivers", async () => {
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the Mission access token.
+    const narrowing = (accessToken: string, keys: Keys) =>
+      token(
+        {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: accessToken,
+          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+        },
+        keys,
+      );
+    const control = await issue();
+    const delivered = await narrowing(control.accessToken, control.keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(typeof delivered.body.access_token).toBe("string");
+    expect(delivered.body.refresh_token).toBeUndefined();
+
+    const m = await issue();
+    const committed = commitAtNextIssue("revoke");
+    const res = await narrowing(m.accessToken, m.keys);
+    expect(committed.missionId()).toBe(m.missionId);
+    expect(as.kernel.get(m.missionId)?.termination?.reason).toBe("revoked");
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.mission_error).toBe("revoked");
+    expectNoTokenMaterial(res.body);
+  });
+
   it("a revocation committed while the request-path drain runs, the last awaited step before release, is still refused invalid_grant with mission_error revoked and no token member", async () => {
     const m = await issue();
     const drain = as.kernel.drainLifecycleOutbox.bind(as.kernel);
