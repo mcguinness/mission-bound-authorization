@@ -4528,6 +4528,28 @@
    "notes": "#1154 (D369)."
   },
   {
+   "id": "cross-domain.cross-domain-grant.no-client-supplied-mission-id",
+   "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
+   "anchor": "cross-domain-grant",
+   "text": "It MUST NOT resolve the Mission from a client-supplied Mission identifier, and rejects a request that supplies one with `invalid_request`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "an exchange that supplies a Mission identifier is refused with `invalid_request`, and the Mission is never resolved from it"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 fix round: restores the prohibition the migration dropped. No witness yet."
+  },
+  {
    "id": "cross-domain.cross-domain-grant.names-destination-client",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "cross-domain-grant",
@@ -26687,9 +26709,9 @@
    "id": "status.metadata.lifecycle-auth-methods-no-shared-secret",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "as-metadata",
-   "text": "Do not list shared-secret methods or `none`.",
+   "text": "It MUST NOT list a method that authenticates with a shared client secret, or `none`.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -26698,7 +26720,7 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Do not list shared-secret methods or `none`."
+    "normative": "`mission_lifecycle_endpoint_auth_methods_supported` lists no method that authenticates with a shared client secret, and not `none`"
    },
    "level": "endpoint",
    "coverage": "todo",
@@ -61120,9 +61142,9 @@
    "id": "issuance-grant.issued-authority.no-truncation",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "issued-authority",
-   "text": "Never truncate the request.",
+   "text": "The AS MUST NOT truncate the request to the surviving authority.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -61131,7 +61153,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "Never truncate the request."
+    "normative": "a request whose specified entries or scope exceed the surviving authority is refused with `invalid_authorization_details` or `invalid_scope`, never issued truncated to the surviving authority"
    },
    "level": "endpoint",
    "coverage": "todo",
@@ -61344,7 +61366,7 @@
    "surface": "deployment-documentation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a deployment claiming this profile publishes a statement naming the consuming authorization servers, which have a Mission-state integration, each one's staleness and re-query bounds, any containment- or discharge-aware claim, and its reconciliation posture"
+    "normative": "a deployment claiming this profile publishes a statement naming the consuming authorization servers, which have a Mission-state integration, each one's staleness and re-query bounds, and its reconciliation posture"
    },
    "level": "unit",
    "coverage": "todo",
@@ -69382,7 +69404,7 @@
    "id": "cross-domain.origin-principal.ras-co-resolution",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "origin-principal-mapping",
-   "text": "On redemption of a carrying token, the Resource AS MUST establish that the identity grant's subject and `mission.subject` resolve to the same destination-local principal",
+   "text": "On redemption of a carrying token, the Resource AS MUST establish that the grant's `sub`, qualified by its `iss`, and `mission.subject` resolve to the same destination-local principal",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -69393,7 +69415,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "On redemption of a carrying token, the Resource AS MUST establish that the identity grant's subject and `mission.subject` resolve to the same destination-local principal"
+    "normative": "On redemption of a carrying token, the Resource AS MUST establish that the grant's `sub`, qualified by its `iss`, and `mission.subject` resolve to the same destination-local principal"
    },
    "level": "unit",
    "coverage": "partial",
