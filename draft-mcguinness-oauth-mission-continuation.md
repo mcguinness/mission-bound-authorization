@@ -388,16 +388,11 @@ lineage ({{I-D.draft-mcguinness-oauth-mission}}, Section "Binding the
 Mission to the Grant"). A Resource Authorization Server's association
 of a continuation handle with the authorization state it establishes is
 not by itself a Mission grant binding; a redeemable grant lineage that
-server establishes and maps to the Mission is one. That draft records
-that the base ID-JAG profile recommends against a Resource
-Authorization Server issuing a refresh token
-({{Section 6 of I-D.draft-mcguinness-oauth-id-continuation-assertion}}); a
-refresh-token family such a server creates by exception is a
-destination-side
-Mission grant binding, under the Mission's authority, state, expiry and
-termination rules ({{authorization-continuity}}). The ID-JAG's own
-expiry bounds only its redemption, not that family's lifetime, which the
-Mission's `expires_at` bounds.
+server establishes and maps to the Mission is one. For this transport the receiving issuer issues no refresh token.
+Each local issuance rechecks the active Mission with the origin
+and expires no later than the grant. A renewed continuation needs
+a fresh grant and proof. The separate cross-domain projection
+transport uses its own carrying token.
 
 The root exchange can coincide with a cross-domain projection exchange
 ({{I-D.draft-mcguinness-oauth-mission-cross-domain}}) where both
@@ -571,8 +566,9 @@ cross-boundary transport: a single-hop grant that carries a Mission into a
 partner trust domain, where a Resource Authorization Server mints a local
 token bounded by the projected authority. This profile adds nothing to
 projection's wire. Its reference ({{transports}}) is the Mission's
-refresh token, which the projection exchange presents as its
-`subject_token` and which resolves to exactly one Mission. The
+access token, which the projection exchange presents as its
+`subject_token`. Its entries and expiry bound every result. The
+exchange uses only the dedicated Mission carrying-token selector. The
 cross-domain grant it yields is the continued grant, and carries the
 `mission` claim naming that Mission
 ({{I-D.draft-mcguinness-oauth-mission-cross-domain}}). It requires that
@@ -691,6 +687,9 @@ constrains their use and introduces none of its own.
 --- back
 
 # Document History {#document-history}
+
+- Require an access token for cross-domain projection and prohibit
+  renewal authority at the receiving issuer.
 
 \[\[ To be removed from the final specification ]]
 

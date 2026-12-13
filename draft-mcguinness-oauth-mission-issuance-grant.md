@@ -28,6 +28,22 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-cross-domain:
+    title: "Mission Cross-Domain Projection for OAuth 2.0"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   RFC6749:
   RFC3339:
   RFC6838:
@@ -105,14 +121,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-cross-domain:
-    title: "Mission Cross-Domain Projection for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-mission-runtime:
     title: "Mission-Bound Runtime Enforcement"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-mission-runtime.html
@@ -132,11 +140,9 @@ for an active Mission: a short-lived, single-use JWT for one client
 and one authorization server. The client presents it at that
 authorization server's token endpoint and receives Mission-bound
 tokens, which carry the Mission, are bounded by the authority the
-grant conveys, and expire no later than the Mission. An authorization
-server that checks Mission state at redemption and at every refresh
-stops issuing and renewing those tokens once the Mission is no longer
-active, and narrows them when its authority is narrowed; one that
-does not issues no refresh tokens. Approval, the Mission record, and
+grant conveys, and expire no later than the grant. The consuming
+server checks current authority at redemption and issues exactly
+one sender-constrained access token. Approval, the Mission record, and
 its lifecycle stay at the Mission Authority Server.
 
 --- middle
@@ -162,18 +168,12 @@ issues for an active Mission and the client presents to the AS as a
 JWT authorization grant {{RFC7523}}. RFC 7523 defines how a client
 presents a JWT as an authorization grant and how the AS validates it.
 This profile defines what the grant contains, how the MAS issues it,
-what the AS issues in return, and how the AS keeps issuance and
-refresh bounded by the Mission's current state and authority.
-
-Every grant is minted against current Mission state, so a Mission
-that is not active receives no new grants. An AS with a Mission-state
-integration ({{conventions}}) also checks the Mission at redemption
-and at every refresh; one without issues no refresh tokens. Either
-way, every path to new tokens passes a Mission-state check, an
-issuance gate a MAS alone does not provide
-({{I-D.draft-mcguinness-mission-authority-server}}). Where that check
-is the grant's minting, the grant's remaining lifetime adds to the
-issued token's ({{security-considerations}}).
+what the AS issues in return, and how both issuers apply the direct
+grant rules of {{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Redemption and Issuance". The MAS mints from its active record.
+It need not issue an access token or accept a token exchange.
+The consuming AS commits one result with the MAS at redemption.
+A separate grant is required for renewal.
 
 The AS implements none of the issuance profile's intake, approval
 ceremony, authority derivation, record, or lifecycle surfaces; those
@@ -186,8 +186,8 @@ authorization servers and keep the Mission Join at others
 {::boilerplate bcp14-tagged}
 
 This document uses Mission, Mission Intent, Authority Set, Mission
-Issuer, the `mission` claim, the subset rule, and the integrity
-anchor `authority_hash` as the issuance profile defines them; Mission
+Issuer, the `mission` claim and the subset rule as the issuance
+profile defines them. It uses Mission
 Authority Server (MAS), Mission Join, and the Enterprise Mapping
 Contract as {{I-D.draft-mcguinness-mission-authority-server}} defines
 them; and Effective Authority Set as
@@ -210,23 +210,9 @@ Consuming Authorization Server (consuming AS):
 
 Mission-state integration:
 : A consuming AS's means of resolving the Mission's current state and
-  Effective Authority Set at redemption and at every refresh
-  ({{mission-state-source}}). A consuming AS either has one and
-  applies {{effective-set-projection}}, or has none and issues no
-  refresh tokens under a grant ({{no-state-integration}}).
-
-Refresh family:
-: The refresh tokens descended from one redemption of a grant (under
-  the authorization code flow carriage, one code exchange), including
-  every rotation, and the authorization they carry.
-
-Family ceiling:
-: The remaining authority a consuming AS persists for a refresh
-  family ({{refresh}}): after each successful issuance, the surviving
-  authority of that issuance (items 1 to 3 of {{issued-authority}}). A
-  narrowing the client requests at the token endpoint does not reduce
-  it, and it is not the contents of the last access token issued for
-  one audience.
+  Effective Authority Set and committing one result with the MAS
+  ({{mission-state-source}}, {{single-use}}). This integration is
+  required of every consuming AS.
 
 # The Issuance Join {#issuance-join}
 
@@ -245,11 +231,9 @@ MAS, and a consuming AS:
     |                         |<-- (D) Status, per audience -|
     |                         |--- state and Effective ----->|
     |                         |    Authority Set             |
-    |<-- (E) access token (and refresh token) ---------------|
-    |                         |                              |
-    |-- (F) refresh request -------------------------------->|
-    |                         |<-- (D) repeated -------------|
-    |<-- (E) new tokens -------------------------------------|
+    |                         |<-- commit exact result ------|
+    |                         |--- committed or refused ---->|
+    |<-- (E) one sender-constrained access token ------------|
 ~~~
 
 (A) The client requests a grant from the MAS for an active Mission,
@@ -261,7 +245,7 @@ MAS, and a consuming AS:
 (C) The client presents the grant at the consuming AS's token
     endpoint as a JWT authorization grant ({{redemption}}).
 
-(D) A consuming AS with a Mission-state integration resolves the
+(D) The consuming AS resolves the
     Mission's current state and Effective Authority Set, with one
     Mission Status request per audience the grant's entries are
     relevant to ({{effective-set-projection}}).
@@ -269,9 +253,7 @@ MAS, and a consuming AS:
 (E) The consuming AS issues Mission-bound tokens within the grant's
     authority and that set ({{token-issuance}}).
 
-(F) Each refresh repeats (D) before (E). A consuming AS without a
-    Mission-state integration skips (D) and issues no refresh token
-    ({{no-state-integration}}).
+The MAS commits release and consumption together ({{single-use}}).
 
 ## Trust {#trust}
 
@@ -293,7 +275,7 @@ projection applies instead ({{relationships}}).
 
 The MAS holds the approval event, the record and its anchors, the
 lifecycle, and grant minting. The consuming AS holds client
-authentication, token issuance bounded by the grant, and refresh.
+authentication, token issuance bounded by the grant, and recovery.
 
 # The Mission Issuance Grant {#grant}
 
@@ -345,7 +327,7 @@ Claims:
   serves ({{minting-rules}}).
 
 `cnf`:
-: OPTIONAL. A confirmation claim {{RFC7800}} binding redemption to a
+: REQUIRED. A confirmation claim {{RFC7800}} binding redemption to a
   key: the `jkt` member for OAuth 2.0 Demonstrating Proof of
   Possession (DPoP, {{Section 6.1 of RFC9449}}), or the `x5t#S256`
   member for mutual TLS ({{Section 3.1 of RFC8705}}). The MAS sets it
@@ -374,8 +356,7 @@ example of {{minting-request}} presents a DPoP proof, so the grant's
   "mission": {
     "id": "msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9-",
     "issuer": "https://mas.example.com",
-    "authority_hash":
-      "sha-256:rspctkzaH13fMUjC6FxL5npl9HREFVrQIk0WN8O_CGs",
+
     "expires_at": "2026-12-31T23:59:59Z"
   },
   "authorization_details": [
@@ -396,18 +377,14 @@ example of {{minting-request}} presents a DPoP proof, so the grant's
 
 The grant's `mission` claim is the issuance profile's `mission` claim
 object ({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission
-Claim"), with two members that object does not otherwise require:
+Claim"), with these rules:
 
 - **`expires_at`.** REQUIRED here, although OPTIONAL in the issuance
   profile's claim. The Lifetime rule ({{token-issuance}}) caps every
   token issued under the grant at this value.
-- **`authority_hash`.** The `mission` object MUST carry
-  `authority_hash` ({{I-D.draft-mcguinness-oauth-mission}}, Section
-  "Integrity Anchors"), which the issuance profile's baseline claim
-  omits. It names the approved Authority Set the grant derives from,
-  for a consuming AS that, without a Mission-state integration, has
-  no other channel back to the Mission Issuer. The consuming AS
-  records it with each issuance ({{records}}) and does not verify it.
+- **Disclosure.** The MAS and consuming AS MUST NOT carry
+  `authority_hash` on the grant or resulting access token. Use the
+  issuer-qualified Mission reference and mint identifier in {{records}}.
 
 ## Entry Types {#entry-types}
 
@@ -583,8 +560,8 @@ The MAS MUST apply the following rules:
    Where the Mission's established `derivation_limit` is set, the MAS
    MUST count grants against it atomically and refuse beyond it, as
    {{I-D.draft-mcguinness-oauth-mission-derivation-limits}}, Section
-   "Mission Issuance Grant Minting", defines; redemption and refresh
-   at a consuming AS are not counted.
+   "Mission Issuance Grant Minting", defines. Redemption never
+   consumes a second count, even after the last permitted mint.
 5. **Key binding.** When the MAS verified a sender constraint on the
    grant request ({{minting-request}}), it MUST include `cnf` with that
    key: the public key of the request's DPoP proof, as `jkt`, or,
@@ -597,9 +574,9 @@ The MAS MUST apply the following rules:
    a client assertion authenticates the client, and DPoP is not client
    authentication ({{Section 3 of RFC9449}}), so the binding comes
    only from a sender constraint verified independently on the
-   request, even where its key is the one the assertion used. A
-   request with no verified sender constraint yields a grant without
-   `cnf`, which a public client cannot redeem ({{redemption}}).
+   request, even where its key is the one the assertion used. The
+   MAS MUST reject a request without verified holder proof with
+   `invalid_request` before minting or counting.
 6. **Subject.** The MAS MUST derive the grant's `sub` from the
    Mission's recorded (`subject.iss`, `subject.sub`) pair by an
    injective mapping established before it mints, as the issuance
@@ -670,12 +647,10 @@ not the recorded client, so the response is not a membership oracle.
 `invalid_audience`, `mission_not_active`,
 `invalid_authorization_details`, and `derivations_exhausted` reach
 only the authenticated recorded client, to which Mission state is
-already visible. `mission_not_active` is returned during a suspension
-and after termination alike; the Mission's state tells the two apart.
-`derivations_exhausted` reports the condition the `mission_error`
-value of that name reports at a token endpoint
-({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}), and no
-fresh grant under that Mission cures it.
+already visible. HTTP 409 carries `mission_refusal` for suspension
+or `derivations_exhausted`, and `mission_error` only for an ending.
+No refusal counts or creates a grant. An unavailable state source
+returns HTTP 503 `unavailable` with neither member.
 
 # Redemption {#redemption}
 
@@ -722,10 +697,8 @@ any check fails:
 3. the `mission` claim carries `id`, a string in the Mission
    Identifier character set ({{I-D.draft-mcguinness-oauth-mission}},
    Section "Mission Identifier Format"); `expires_at`, an RFC 3339
-   date-time {{RFC3339}} later than the current time; and
-   `authority_hash`, in
-   the form of the issuance profile's Section "Integrity Anchors",
-   which the consuming AS does not recompute;
+   date-time {{RFC3339}} later than the current time. The
+   grant MUST NOT contain `authority_hash`;
 4. `aud` is a single string identical to this AS's issuer
    identifier, compared as a literal string with no normalization, so
    an array, a token endpoint URL, or another alias fails; `exp` is no
@@ -737,8 +710,8 @@ any check fails:
    `jti` being retained until `exp` plus that leeway passes
    ({{single-use}});
 5. the client is the grant's `client_id` ({{redemption}}): the
-   authenticated client equals it, or, for a public client, the grant
-   carries `cnf`; and whenever `cnf` is present, the request proves
+   authenticated client equals it, or the public client's identifier
+   matches it. In both cases the grant carries `cnf` and the request proves
    possession of that key, with a DPoP proof
    ({{Section 4.3 of RFC9449}}) whose public key has the `jkt`
    thumbprint or a client certificate on the TLS connection whose
@@ -753,12 +726,11 @@ any check fails:
 
 ## Token Issuance {#token-issuance}
 
-On success the consuming AS mints tokens under these rules:
+On success the consuming AS mints one access token under these rules:
 
 - **`mission` claim.** Issued tokens carry the grant's `mission`
-  object as the issuance profile's `mission` claim, unchanged except
-  that they need not carry `authority_hash`; `id`, `issuer`, and
-  `expires_at` always carry over ({{mission-claim}}).
+  object unchanged. The `id`, `issuer` and `expires_at` always
+  carry over ({{mission-claim}}).
 - **Subset.** Issued `authorization_details` MUST be a subset of the
   grant's. The consuming AS's own policy can only narrow them: it
   MUST NOT widen, remap, or supplement them. Representing them as
@@ -777,24 +749,18 @@ On success the consuming AS mints tokens under these rules:
   Projection rule requires ({{I-D.draft-mcguinness-oauth-mission}},
   Section "Scope Projection"), so it supports {{RFC9396}} even where
   its targets consume only `scope`.
-- **Lifetime.** The consuming AS MUST NOT issue an access or refresh
-  token under the grant with an expiry later than the `mission`
-  object's `expires_at`. That ceiling is the Mission's expiry, not a
-  liveness bound, so access tokens issued under a grant SHOULD be
-  short-lived ({{security-considerations}}).
-- **Key binding.** When the grant carries `cnf`, the consuming AS MUST
-  bind every access token it issues under the grant, at redemption, at
-  code exchange under the PAR carriage, and at each refresh, to that
+- **Lifetime.** The consuming AS MUST NOT issue a token that
+  expires later than the grant's `exp` or the Mission's `expires_at`.
+  An earlier local deadline and the base acceptance window also apply.
+- **Key binding.** The consuming AS MUST bind the access token
+  issued at redemption or reserved code exchange to the grant's
   confirmation value: as a DPoP-bound access token with `token_type`
   `DPoP` ({{Section 5 of RFC9449}}) for `jkt`, or as a
   certificate-bound access token ({{Section 3 of RFC8705}}) for
   `x5t#S256`. It MUST NOT issue such a token as a bearer token or bind
-  it to any other key. Refresh tokens follow the issuance profile's
-  rules ({{I-D.draft-mcguinness-oauth-mission}}, Section "Refresh
-  Tokens"), and every refresh still proves possession of the grant's
-  `cnf` key ({{refresh}}).
-- **Effective Authority Set projection.** A consuming AS with a
-  Mission-state integration also applies {{effective-set-projection}}.
+  it to any other key.
+- **Effective Authority Set projection.** Every consuming AS applies
+  {{effective-set-projection}}.
 - **No re-approval.** The approval event already occurred at the
   Mission Issuer. The consuming AS MUST NOT prompt the Subject or
   any user for consent at redemption.
@@ -828,13 +794,12 @@ Cache-Control: no-store
 
 ## Effective Authority Set Projection {#effective-set-projection}
 
-A consuming AS with a Mission-state integration applies this section
-at redemption and at every refresh.
+Every consuming AS applies this section to direct redemption and
+to the reserved authorization code exchange.
 
 ### Mission State Source {#mission-state-source}
 
-A consuming AS with a Mission-state integration MUST, at redemption
-and at every refresh, resolve the Mission's current state and
+At redemption the consuming AS MUST resolve the current state and
 Effective Authority Set through the Mission Status operation
 ({{I-D.draft-mcguinness-oauth-mission-status}}) or an equivalent
 state source, and refuse when the Mission is not established
@@ -844,26 +809,14 @@ serves, carries the Mission's current `authorization_details` and
 a monotonic state `version`, and answers within a staleness bound
 the deployment publishes ({{conformance}}).
 
-The consuming AS MUST NOT rely on a response it validated earlier,
-at a later redemption or refresh, unless all of the following hold:
+The consuming AS MUST NOT rely on a response it validated earlier
+to release a token. A signed observation can inform preparation.
+The final release requires {{single-use}} even when the observation
+is fresh. A withdrawal, containment, discharge or loss of local
+entitlement before commitment invalidates the preparation.
 
-- it is within its reliance bound
-  ({{I-D.draft-mcguinness-oauth-mission-status}}, Section "Caching")
-  and within the staleness bound the deployment publishes, measured
-  from the response's `iat`, whichever ends first;
-- it is for the same Mission (`mission.issuer` and `mission.id`) and
-  the same requested audience; and
-- its `version` is not below the version the AS has retained for the
-  Mission.
-
-Where a held response meets these conditions, a transient failure of
-a new request does not refuse the redemption or refresh
-({{transient-failure}}).
-
-Through the Mission Status operation, the consuming AS resolves
-authority per entry audience, not for an audience of its own. For
-each distinct audience the grant's entries are relevant to (on
-refresh, the family ceiling's entries), resolved as {{entry-types}}
+Through the Mission Status operation the AS resolves authority per
+entry audience. For each relevant audience, resolved as {{entry-types}}
 describes, it sends one request whose `audience` is that audience
 identifier; it sends an entry's `resource` value as the `audience`
 only where that resolution establishes the two are equal. The Mission
@@ -902,8 +855,7 @@ lifecycle state, and a Status List bit carries no
 Where the Mission is `active`, the consuming AS issues the
 intersection of:
 
-1. the grant's `authorization_details`, or on refresh the family
-   ceiling ({{refresh}});
+1. the grant's `authorization_details`;
 2. the current Effective Authority Set;
 3. the consuming AS's own policy, which narrows only
    ({{token-issuance}}); and
@@ -915,18 +867,14 @@ authority, which can be less than the grant's. This projection
 precedes scope projection above: an AS that models authority as
 `scope` maps the narrowed remainder, never the grant's original set.
 
-An empty intersection is refused by its cause. If items 1 to 3
-already intersect to nothing, the authorization itself is exhausted
-and the AS refuses with `invalid_grant` ({{redemption-errors}}).
-Where Containment is composed, whether the refusal carries its
-`authority_contained` reason is Containment's rule
-({{I-D.draft-mcguinness-oauth-mission-containment}}, Section "The
-authority_contained Denial Reason"). Where that authorization
-survives but a narrowing the client requested exceeds it, the
-request is at fault: the refusal is `invalid_scope` where the request
-carried `scope`, or `invalid_authorization_details` {{RFC9396}} where
-it carried `authorization_details`. The AS MUST NOT truncate such a
-request to the surviving authority.
+When a request specifies entries, refuse any that exceed the surviving
+authority with `invalid_authorization_details` {{RFC9396}}, including
+a mixed request for permitted and removed entries. Never truncate
+the request. An excessive `scope` yields `invalid_scope`. Without
+specified entries, return `invalid_target` if none survive for the
+resource. None of these responses carries a Mission diagnostic.
+Containment {{I-D.draft-mcguinness-oauth-mission-containment}} can
+remove an entry without terminating the Mission.
 
 ### Transient Source Failure {#transient-failure}
 
@@ -939,43 +887,23 @@ the OAuth `temporarily_unavailable` error code {{RFC6749}}
 ({{oauth-error-registration}}), carried with HTTP status 503. The
 response MAY carry `Retry-After` per the deployment's declared
 state-recovery policy, which also governs any value forwarded from a
-Mission Status `Retry-After`. A held response that meets the conditions of
-{{mission-state-source}} still satisfies the check, and the failure
-then refuses nothing. For a per-audience resolution, the version
-already observed is the one the AS retained before the resolution
-began ({{mission-state-source}}). The consuming AS leaves the family
-ceiling unchanged. On the refresh path a transient source failure
-MUST NOT consume or rotate the presented refresh token, so the
-client retries with the credential it already holds. `invalid_grant`
-stays for the permanent failures ({{redemption-errors}}).
+Mission Status `Retry-After`. A transient failure cannot authorize
+release. Preserve the otherwise usable grant or reserved code until
+its original deadline. Recover an uncertain decision under
+{{single-use}} before any new attempt.
 
-### Refresh {#refresh}
+### Renewal {#refresh}
 
-A refresh family's ceiling MUST NOT widen across refreshes within
-the same Mission, and no token issued in the family exceeds it. The
-consuming AS MUST persist the narrowed family ceiling atomically with
-each successful issuance, and applies
-the rollback test of {{mission-state-source}} as well: detecting a
-rollback does not replace the persisted ceiling. A refresh that fails
-leaves the family ceiling and the presented refresh token unchanged.
-Concurrent refreshes in one family MUST NOT restore authority that an
-earlier successful issuance in that family removed.
+The consuming AS MUST NOT issue a refresh token or equivalent
+renewal authority. A redeemed grant cannot authorize another token.
+Renewal requires a new direct grant at the MAS, with a new proof
+and a fresh check of the Mission.
 
-Where the grant carried `cnf`, each refresh request MUST prove
-possession of that key: a DPoP proof whose public key has the `jkt`
-thumbprint, or a TLS client certificate whose SHA-256 thumbprint is
-the `x5t#S256` value, and present no DPoP proof for any other key. The
-consuming AS refuses a refresh request that does not as
-{{redemption-errors}} specifies.
+## Unavailable Mission State {#no-state-integration}
 
-## Without a Mission-State Integration {#no-state-integration}
-
-A consuming AS without a Mission-state integration MUST NOT issue
-refresh tokens under a grant, and relies instead on the grant's
-`active`-at-minting gate and the short access-token lifetime
-({{token-issuance}}). A consuming AS that cannot perform the
-projection of {{effective-set-projection}} MUST NOT claim
-containment- or discharge-aware issuance.
+A consuming AS unable to establish current state and coordinate
+release MUST NOT issue from the grant. A deployment without this
+integration cannot advertise this profile.
 
 ## Mission-Binding Profile {#binding-profile}
 
@@ -988,18 +916,12 @@ issuer ({{I-D.draft-mcguinness-oauth-mission}}, Section "Claim Reservation"):
    ({{minting-rules}}), validated by the consuming AS and redeemed
    once ({{grant-validation}}, {{single-use}}).
 2. **Authority bound.** Issued `authorization_details` are a subset of
-   the grant's; a consuming AS with a Mission-state integration also
-   projects them onto the Effective Authority Set
+   the grant's. The consuming AS also projects them onto the
+   Effective Authority Set
    ({{token-issuance}}, {{effective-set-projection}}).
 3. **Mission state.** The MAS establishes that the Mission is `active`
-   when it mints the grant ({{minting-rules}}). A consuming AS with a
-   Mission-state integration also resolves the Mission's state at
-   redemption and at every refresh, within the staleness bound the
-   deployment publishes ({{mission-state-source}}). One without
-   relies on the minting gate and the short access-token lifetime,
-   issues no refresh token, and claims no containment- or
-   discharge-aware issuance ({{no-state-integration}}); its residual is
-   the revocation latency {{security-considerations}} declares.
+   when it mints the grant ({{minting-rules}}). The consuming AS
+   establishes the active Mission again at release ({{single-use}}).
 4. **Consumer checks.** A resource server applies the issuance
    profile's resource-server requirements; the token's `iss` is the
    consuming AS and its `mission.issuer` the Mission's issuer
@@ -1011,23 +933,31 @@ Consumption is atomic with issuance. The single-use `jti` check of
 {{grant-validation}} refuses a grant already recorded; the record
 itself is written atomically with successful issuance, after the
 Mission-state check and the projection of {{effective-set-projection}}
-where they apply. A redemption that fails before issuance, a transient
+and ordering with the authority. A redemption that fails before issuance, a transient
 source failure ({{transient-failure}}) in particular, therefore
 leaves the grant unconsumed and retryable, and concurrent
 redemptions of one grant are resolved by that atomic record: the
-loser is a replay, refused `invalid_grant`. Under the authorization
-code flow carriage, PAR validation is the consuming step instead
-({{par-carriage}}).
+loser is a replay, refused `invalid_grant`. The PAR carriage first
+reserves the grant ({{par-carriage}}).
+
+Both parties MUST apply the authenticated decision and recovery
+messages in {{I-D.draft-mcguinness-oauth-mission-cross-domain}},
+Section "Coordinating a Release", with the MAS as authority and
+`mission-issuance-grant+jwt` as `typ`. This adopts only that
+coordination operation. There is no carrying-token exchange.
+The MAS orders one release with revocation across all receivers.
+Recheck current effective entries and local entitlement at commit.
+Never retry an uncertain issuance with a different prepared token.
 
 ## Redemption Errors {#redemption-errors}
 
-The consuming AS responds to a failed redemption or refresh with an
+The consuming AS responds to a failed redemption with an
 error response as defined in {{Section 5.2 of RFC6749}}. A grant that
 fails any check of {{grant-validation}} is refused with the
 `invalid_grant` error code ({{Section 3.1 of RFC7523}}), except as the
 next sentence says of DPoP proofs, and failed client authentication
 with `invalid_client`. At the PAR endpoint, at redemption, at code
-exchange, and at refresh alike, a DPoP proof that fails the checks of
+exchange alike, a DPoP proof that fails the checks of
 {{Section 4.3 of RFC9449}} is refused with `invalid_dpop_proof`, or
 with `use_dpop_nonce` where the AS requires a nonce
 ({{Section 8 of RFC9449}}). When the grant carries `cnf`, a request
@@ -1037,8 +967,9 @@ presents a DPoP proof for another key is refused with
 
 | Condition | Response |
 |---|---|
-| The Mission is not `active` | `invalid_grant` |
-| The authorization is exhausted ({{issued-authority}}) | `invalid_grant` |
+| The Mission has ended | `invalid_grant` with `mission_error` |
+| The Mission continues but issuance is blocked | `mission_refused` with `mission_refusal` |
+| No entries apply to the target and no entries were requested | `invalid_target` |
 | The requested `scope` exceeds the surviving authority | `invalid_scope` |
 | The requested `authorization_details` exceeds the surviving authority | `invalid_authorization_details` |
 | The state source fails ({{transient-failure}}) | `temporarily_unavailable`, HTTP 503 |
@@ -1054,33 +985,13 @@ A client tells four cases apart:
   untrusted issuer, a wrong audience, an unmappable subject or
   authority) are configuration faults that a fresh grant does not
   cure, and so is a refusal after a Status not-found response.
-- **Wait.** A `suspended` Mission refuses until a `resume` returns it
-  to `active` ({{I-D.draft-mcguinness-oauth-mission-status}}); a fresh
-  grant then cures the refusal. A refused refresh leaves its refresh
-  token unchanged ({{refresh}}), so once the Mission is `active` again
-  the client may instead present that token while it remains valid,
-  with the client authentication of {{Section 6 of RFC6749}} and,
-  where the grant carried `cnf`, a new proof of possession of its key.
-  The consuming AS does not treat that earlier refusal as grounds to
-  refuse the retry. Permission to retry is not a promise of issuance:
-  the consuming AS applies every refresh check to the retry, including
-  its current policy, the family ceiling, and the token's validity,
-  rotation and reuse checks, and a resume restores no authority that
-  an earlier issuance removed.
-- **Stop.** A `terminated` Mission, or one whose `expires_at` has
-  passed, refuses for good: neither a retry nor a fresh grant cures
-  the refusal. The consuming AS refuses every later refresh in a
-  refresh family bound to that Mission. This profile adds no
-  revocation duty and removes none that another specification or the
-  deployment imposes.
-
-The AS SHOULD include the issuance profile's `mission_error` member
-when Mission state reports that the Mission is not `active`, so the
-client can tell Wait from Stop: `suspended` for Wait, and for Stop
-`revoked`, `expired`, or `superseded`
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance Gating")
-or `completed` ({{I-D.draft-mcguinness-oauth-mission-status}}). The
-MAS's own refusals of a fresh grant request are in {{minting-errors}}.
+- **Wait.** A continuing refusal preserves the unspent grant or
+  reserved code. Present it again only while valid, after the
+  blocking condition clears, with fresh proof. An unknown
+  `mission_refusal` stops automatic retries.
+- **Stop.** Any `mission_error` ends this work, including an unknown
+  reason. An invalid credential, proof failure or replay reveals no
+  Mission condition. No refusal here ends an upstream Mission.
 
 # Authorization Code Flow Carriage {#par-carriage}
 
@@ -1105,13 +1016,18 @@ treats the grant as the authorization already obtained.
 It MUST NOT re-prompt for consent; at most it renders the Mission
 reference.
 
-The AS consumes the grant at PAR validation: it records the `jti` as
-seen there, the atomic issuance step of {{single-use}} under this
-carriage, so the grant cannot be replayed into a second authorization
-request. From then on the `request_uri`, and then the authorization
-code, carry the authorization; a flow the user abandons, or the AS
-refuses, after PAR validation leaves the grant consumed, and the
-client obtains a fresh grant.
+At PAR the AS MUST atomically reserve the grant for this pushed
+request with the MAS. The MAS serializes reservation with direct
+redemption and all competing reservations on (`iss`, `jti`).
+Use the same authenticated decision channel with `operation`
+`reserve`, the credential, receiver, client, holder and Mission
+identifiers and `request_id`. Bind the successful reply's unique
+`reservation_id` to the request URI and code, mapped owner, proof
+key, authority and original deadline. Only that flow can commit.
+Abandonment or final failure retires the reservation. A competing
+request receives `invalid_grant`. A caller cannot release a
+reservation for reuse. A service or organizational grant requires
+direct redemption.
 
 When the grant carries `cnf`, the authorization code inherits it. The
 token request at code exchange MUST prove possession of that key, as
@@ -1121,11 +1037,11 @@ arrive over a mutual-TLS connection with that certificate (for
 any other key; the AS refuses a code exchange that does not as
 {{redemption-errors}} specifies.
 
-The grant's window is not re-evaluated at code exchange, since the
-authorization code carries its own lifetime. The other redemption
-rules ({{token-issuance}}, {{effective-set-projection}} or
-{{no-state-integration}}, and {{redemption-errors}}) apply at the
-token request unchanged. A
+At code exchange recheck the original grant deadline, the code's
+own deadline, owner, client, proof, Mission state, reservation and
+authority. Commit against that reservation under {{single-use}}.
+The rules of {{token-issuance}}, {{effective-set-projection}} and
+{{redemption-errors}} apply. A
 transient source failure at code exchange refuses
 `temporarily_unavailable` and MUST NOT consume the authorization code.
 
@@ -1147,12 +1063,10 @@ flow.
 
 The MAS MUST record each minting with the Mission record: the `jti`,
 audience, requested and granted entries, any `cnf`, and time. The
-consuming AS MUST record each issuance under a grant, each refresh
-included, with the grant's `jti`, Mission reference, and
-`authority_hash`. Only the `jti`
-identifies the minting: several grants can share a Mission and an
-`authority_hash`, and the single-use record ({{single-use}}) expires
-with the grant's acceptance window. Together the records attribute
+consuming AS MUST record each issuance with the issuer-qualified
+Mission reference, grant `jti`, decision identifier, granted
+entries and result digest. Only (`iss`, `jti`) identifies the minting.
+Together the records attribute
 what was approved to the MAS and what was issued to
 each consuming AS.
 
@@ -1237,8 +1151,7 @@ grants exactly as {{grant}} requires, and records each minting
 ({{records}}).
 
 A **consuming AS** implements {{redemption}} in full, including
-{{effective-set-projection}} when it has a Mission-state integration
-and {{no-state-integration}} when it has none, and records each
+{{effective-set-projection}} and {{single-use}}, and records each
 issuance ({{records}}). The PAR carriage of {{par-carriage}} is
 OPTIONAL.
 
@@ -1249,8 +1162,7 @@ Section "Enforcement Scope and Conformance") where it publishes one,
 and stand alone otherwise; this profile does not require Runtime. The
 statement declares:
 
-- which authorization servers consume grants, and which of them have
-  a Mission-state integration;
+- which authorization servers consume grants and how they coordinate release;
 - the staleness bound of each one's state gating, and the bound on
   its Mission Status re-queries ({{mission-state-source}});
 - whether each claims containment- or discharge-aware issuance
@@ -1305,28 +1217,12 @@ exclusive validation rules ({{Section 3.11 of RFC8725}} and
 {{Section 3.12 of RFC8725}}) is the defense: every consumer checks
 `typ` first, and none accepts another's type.
 
-**Revocation latency.** New grants stop at the MAS `active` gate when
-the state change commits. A grant already minted can still be
-redeemed within its 300 seconds at a consuming AS without a
-Mission-state integration. The residual there is the grant's
-remaining lifetime and clock-skew leeway ({{grant-validation}}), plus
-the issued token's lifetime, plus that of each further exchange that
-checks no Mission state, capped by `expires_at`. Under the PAR
-carriage the grant is consumed at PAR validation, and the sum then
-runs through the pending authorization request, bounded by the
-`request_uri` lifetime ({{Section 2.2 of RFC9126}}) and any
-resource-owner interaction timeout, and through the authorization
-code's lifetime, before the issued token's; `expires_at` still caps
-it. Hence the short-lifetime recommendation ({{token-issuance}}). In
-either mode,
-issued access tokens run to their own expiry. With a Mission-state
-integration, an outstanding refresh token is refused at its next
-use, and a refresh re-projects through the Effective Authority Set
-({{effective-set-projection}}), so a Mission contained or discharged
-between issuance and refresh does not renew its original, narrowed
-authority, within the staleness bound the deployment publishes
-({{conformance}}). Where the runtime layer is deployed, the Policy
-Decision Point's re-check bounds outstanding-token use independently.
+**Revocation latency.** A revocation committed before release
+blocks both minting and redemption, including after PAR. The
+acceptance window of the base applies to a previously issued
+token. Never add the grant, request URI, authorization code or
+cache lifetime to that bound. A consumer that learns of an ending
+stops immediately.
 
 **Consent integrity.** The approval the grant rests on was rendered
 and committed at the Mission Issuer under the issuance profile's
@@ -1451,6 +1347,10 @@ Server Metadata" registry {{RFC8414}}:
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Require holder proof and coordinated single use. Replace local
+  refresh families with fresh MAS grants and reserve PAR deliveries.
+  Separate terminal signals from temporary refusals.
 
 - Mission-Binding Profile states the grant, authority bound, state
   check (with and without a Mission-state integration), and consumer

@@ -4460,7 +4460,7 @@
     "normative": "RAS-issued authority is a subset of the conveyed grant and the required destination policy; entitlement and local ceiling compose on every base and continuation redemption, with an empty intersection refused before consuming the grant. A ceiling-declared `child_creation_policy` binds under the same comparison, and a surviving entry keeps that reference with its retained-action provenance."
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/ras/test/mapping-entitlement.test.ts",
@@ -4553,7 +4553,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#787 item 1 settles the child-creation term of this comparison. `delegation.children.child_creation_policy` is an issuer-recorded reference that becomes a policy-adjudicated child's approval-basis `root_commitment`, so the destination ceiling compares it rather than setting it aside: where the ceiling entry and the candidate both retain the `children` grant the reference has equal presence and is byte-identical, and a candidate that lacks it, alters it, or drops it while keeping the grant is refused. A ceiling declaring no `children` grant drops the entry carrying one, exactly as an introduced delegation is dropped, so the minted set conveys no child-creation authority. `capability_sources` stays the only member set aside at this config boundary (mission-core withoutCapabilitySources), so a surviving entry carries the reference and its retained-action bindings verbatim into the minted `authorization_details`, and a child creation drawing on that entry records the reference in the existing `approval_basis.activation.policy_id` and `root_commitment` (ApprovalBasisPolicyDrawdown), with no member invented for it. A client cannot inject the reference: derivation carries unrecognized `children` members from the policy ceiling and never from the proposal (derive.ts narrowChildren)."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.cross-domain-grant.inactive-mission-invalid-request",
@@ -4582,7 +4582,7 @@
    "id": "cross-domain.cross-domain-grant.names-destination-client",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "cross-domain-grant",
-   "text": "MUST name the requesting client's registration at the target Resource AS in the claim its grant profile defines for it (`client_id` for the RECOMMENDED profile, {{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}, Section 3.1), resolved as the checks below require;",
+   "text": "MUST name the requesting client's registration at the target Resource AS in `client_id`",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -4593,10 +4593,10 @@
    "surface": "derivation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the cross-domain grant's client_id is the requesting client's registration at the target Resource AS as the destination-scoped mapping resolves it, a distinct identifier where the mapping names one and the same string where both domains register the client under it; the Resource AS redeems that grant for the client it authenticates under that registration"
+    "normative": "MUST name the requesting client's registration at the target Resource AS in `client_id`"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-domain-destination-client.test.ts",
@@ -4616,13 +4616,14 @@
      "level": "cross-component",
      "surface": "derivation"
     }
-   ]
+   ],
+   "notes": "D1376, #2095. Legacy projection exercises a constituent check. Its identity-grant format cannot demonstrate the complete carrying-token path."
   },
   {
    "id": "cross-domain.cross-domain-grant.mission-claim-carries-expiry",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "cross-domain-grant",
-   "text": "MUST carry the `mission` claim ({{I-D.draft-mcguinness-oauth-mission}}, Section \"Mission Claim\") with `id`, `issuer`, and `expires_at` unchanged from the Mission",
+   "text": "MUST carry the `mission` claim with `id`, `issuer` and `expires_at` unchanged",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -4633,19 +4634,25 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a cross-domain grant the Mission Issuer mints carries a `mission` claim whose `id`, `issuer` and `expires_at` equal the Mission's, the `expires_at` never replaced by the grant's own `exp`"
+    "normative": "MUST carry the `mission` claim with `id`, `issuer` and `expires_at` unchanged"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
      "name": "the grant carries the Mission's expires_at to the local token unchanged (@spec cross-domain#cross-domain-grant, #validation-at-resource-as, #1630) > the grant's mission claim carries the Mission's expires_at, never the grant's exp, and the local token preserves the whole claim",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1630, D751 (a normative wire change). The witness mints through issueCrossDomainGrant and asserts each member against the kernel record, and that `expires_at` is not the grant's exp. Mutation: dropping `expires_at` from the issuer payload fails it (and every redemption, which the Resource AS then refuses)."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "cross-domain.cross-domain-grant.destination-client-unresolved-invalid-target",
@@ -4666,7 +4673,7 @@
     "local": "witnessed at the token endpoint on the continuation exchange (ICA -02 Section 5.5.5): a missing or an ambiguous mapping returns HTTP 400 with invalid_target, and the Mission records no new hop and no derivation"
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-domain-destination-client.test.ts",
@@ -4693,13 +4700,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The resolver tests witness the missing, ambiguous and duplicate-entry cases of the mapping; the continuation test witnesses the token-endpoint error mapping. The reference implementation has no HTTP surface for the base refresh-token-mode grant exchange (the demo calls issueCrossDomainGrant directly), so the continuation exchange is the endpoint witness."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.cross-domain-grant.sender-constrained",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "cross-domain-grant",
-   "text": "MUST be sender-constrained ({{RFC7800}}) to the presenting client by the proof-of-possession mechanism the cross-domain grant profile defines",
+   "text": "MUST be sender-constrained ({{RFC7800}}) to the presenting client.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -4710,20 +4717,25 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "every cross-domain grant the Mission Issuer mints carries a `cnf` binding it to the key the presenting client proved on the exchange (for the ID-JAG profile, the `jkt` of its DPoP key), never no binding",
-    "local": "the continuation exchange binds the jkt of the verified token-endpoint DPoP proof, which must equal the ICA's cnf.jkt; the base grant is minted in process from a caller-supplied jkt, since the reference serves no refresh-token-mode exchange"
+    "normative": "MUST be sender-constrained ({{RFC7800}}) to the presenting client."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/continuation-grant.test.ts",
      "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > happy path: mints a Mission-rooted ID-JAG with a fresh handle, deterministic sub, collapsed act, and carried envelope",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2033 (D1266). Proven by disabling the code it covers: deleting the grant's cnf at the mint lets the exchange answer with an unbound grant, and the happy-path test fails at the grant's cnf.jkt. Witnessed on the wire for the continuation exchange only; the base refresh-token-mode grant shares the mint but has no token-endpoint route in the reference."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "cross-domain.error-responses.unresolved-subject-invalid-request",
@@ -60553,8 +60565,8 @@
   {
    "id": "issuance-grant.effective-set-projection.redemption",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "effective-set-projection",
-   "text": "A consuming AS with a Mission-state integration MUST, at redemption and at every refresh, resolve the Mission's current state and Effective Authority Set through the Mission Status operation",
+   "anchor": "mission-state-source",
+   "text": "At redemption the consuming AS MUST resolve the current state and Effective Authority Set",
    "facet": "redemption",
    "role": "AS",
    "strength": "MUST",
@@ -60566,21 +60578,21 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "at grant redemption, a consuming AS that has a Mission-state integration resolves current Mission state and the Effective Authority Set and refuses a non-active Mission, then projects issued authority through that set before minting; no issuance-grant redemption path exists in this implementation (verified by grep: no issuance-grant/grant-redemption code in src), so this facet is unimplemented rather than untested"
+    "normative": "At redemption the consuming AS MUST resolve the current state and Effective Authority Set"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "No issuance-grant redemption endpoint exists in src (inventoried #589): the profile's Mission Authority Server / Consuming AS redemption flow is spec-only here, so the redemption-time duty (which #617 review 4 states unconditionally for every state-integrated consuming AS, split in the conformance section from the refresh-time duty) has no code to observe. The sibling refresh facet is implemented and tested; this row stays todo until a redemption path is built."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.effective-set-projection.refresh",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "effective-set-projection",
-   "text": "A consuming AS with a Mission-state integration MUST, at redemption and at every refresh, resolve the Mission's current state and Effective Authority Set through the Mission Status operation",
+   "anchor": "refresh",
+   "text": "The consuming AS MUST NOT issue a refresh token or equivalent renewal authority.",
    "facet": "refresh",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "MUST NOT",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -60589,73 +60601,19 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "on every refresh, the consuming AS projects the refresh family's own recorded authority through the Mission's current Effective Authority Set, resolved through the authority-source seam (kernel/derive.ts projectRarThroughMission over an EffectiveAuthoritySource, called unconditionally from provider.ts's rarForRefreshTokenResponse hook and never bypassed on an absent containment record); the projection is entry-wise INTERSECTION (#617 review 2), so a partial narrowing issues only the remainder with every constraint intersected (max_amount the smaller, vendors intersected, requires_action_approval OR-ed, delegation carried only where both sides grant it) and the result is a subset of BOTH the credential's authority and the effective set; a full collapse of the family's own ceiling (which may be narrower than the Mission's whole authority_set) refuses invalid_grant, and an active Mission's still-VALID Status List bit does not prevent the narrowing, since the projection never consults that bit",
-    "local": "the endpoint tests exercise the projection through containment, whose remove shape is {resource, actions} only and therefore never narrows a constraint VALUE; the constraint-intersection half of the semantics is proven at the unit level against the primitive itself (with the subset property asserted in both directions on every case), because no mechanism in this implementation narrows a max_amount/vendors/delegation on the effective side yet"
+    "normative": "The consuming AS MUST NOT issue a refresh token or equivalent renewal authority."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "containment refresh-path conformance (derivation MUST NOT carry a contained capability) > full containment (#589): containing exactly the FAMILY's own narrower ceiling fails the refresh invalid_grant, even though the Mission's wider authority_set is not fully contained",
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
      "level": "endpoint",
      "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "containment refresh-path conformance (derivation MUST NOT carry a contained capability) > full containment (#589): containing the WHOLE resource fails a CODE-FLOW refresh invalid_grant (authority fully contained)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "containment refresh-path conformance (derivation MUST NOT carry a contained capability) > #589: an active Mission with a still-VALID Status List bit still narrows on refresh (the bit alone is insufficient)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/effective-set-projection.test.ts",
-     "name": "projectThroughEffective: entry-wise intersection (@spec issuance-grant#effective-set-projection) > intersects max_amount to the SMALLER value: a candidate capped at 1000 through a survivor capped at 100 yields 100",
-     "level": "unit",
-     "surface": "derivation"
-    },
-    {
-     "file": "src/services/authorization-server/test/effective-set-projection.test.ts",
-     "name": "projectThroughEffective: entry-wise intersection (@spec issuance-grant#effective-set-projection) > pairs a candidate entry against EVERY effective entry sharing the resource, not just the first",
-     "level": "unit",
-     "surface": "derivation"
-    },
-    {
-     "file": "src/services/authorization-server/test/effective-set-projection.test.ts",
-     "name": "projectThroughEffective: entry-wise intersection (@spec issuance-grant#effective-set-projection) > INHERITS a cap the effective side alone carries (the candidate was unbounded by it)",
-     "level": "unit",
-     "surface": "derivation"
-    },
-    {
-     "file": "src/services/authorization-server/test/effective-set-projection.test.ts",
-     "name": "projectThroughEffective: entry-wise intersection (@spec issuance-grant#effective-set-projection) > intersects vendors, and drops the fragment when no vendor is permitted by both",
-     "level": "unit",
-     "surface": "derivation"
-    },
-    {
-     "file": "src/services/authorization-server/test/effective-set-projection.test.ts",
-     "name": "projectThroughEffective: entry-wise intersection (@spec issuance-grant#effective-set-projection) > carries delegation only where BOTH sides grant it, then narrows max_depth and allowed_delegates",
-     "level": "unit",
-     "surface": "derivation"
-    },
-    {
-     "file": "src/services/authorization-server/test/effective-set-projection.test.ts",
-     "name": "projectThroughEffective: entry-wise intersection (@spec issuance-grant#effective-set-projection) > drops the fragment for a constraint key this projection cannot intersect, on EITHER side",
-     "level": "unit",
-     "surface": "derivation"
-    },
-    {
-     "file": "src/services/authorization-server/test/effective-set-projection.test.ts",
-     "name": "projectThroughEffective: entry-wise intersection (@spec issuance-grant#effective-set-projection) > regression (the containment shape): narrows actions and leaves the rest of the entry alone",
-     "level": "unit",
-     "surface": "derivation"
     }
-   ]
+   ],
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "issuance-grant.effective-set-projection.fail-closed-source",
@@ -60676,36 +60634,17 @@
     "local": "the authority source is an injectable seam (AdapterOptions.authoritySource over kernel/derive.ts's EffectiveAuthoritySource); a source raising SourceUnavailableError maps to temporarily_unavailable/503 with Retry-After (provider.ts sourceUnavailableError plus the header middleware, continuation-grant.ts txError for the custom grants). The tests drive an injected failing source, which is the only way to reach the class here: the local kernel is the authoritative record and can be neither unreachable nor unverifiable to itself, and the rolled-back-version trigger has no external replica to roll back, so the discrimination BETWEEN the three triggers is the source's own duty and stays unobserved"
    },
    "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "transient authority-source failure (@spec issuance-grant#effective-set-projection) > on refresh: refuses temporarily_unavailable (503 + Retry-After) and consumes neither the presented refresh token nor its rotation; the SAME token then succeeds",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "transient authority-source failure (@spec issuance-grant#effective-set-projection) > at the initial exchange: refuses 503 before the idempotency reservation, so the SAME creation_request_id still redeems",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "transient authority-source failure (@spec issuance-grant#effective-set-projection) > the permanent class is unaffected: a fully narrowed family still refuses invalid_grant with 400, never 503",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "#617 review 1 replaced this rule's invalid_grant mapping: a transient source failure refuses temporarily_unavailable with HTTP 503, so a client tells 'retry this same credential' from 'your authorization is gone' without parsing error_description. Partial rather than tested because the three triggers collapse into one injected signal here; distinguishing them needs the not-yet-built external MAS Mission Status client."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "The earlier async-delegation witness uses a refresh family. Direct MAS redemption requires its own integration test."
   },
   {
    "id": "issuance-grant.effective-set-projection.no-re-widening",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "effective-set-projection",
-   "text": "A refresh family's ceiling MUST NOT widen across refreshes within the same Mission",
+   "anchor": "issued-authority",
+   "text": "Items 1 to 3 give the surviving authority. Without a narrowing requested at the token endpoint (item 4), the AS issues the surviving authority, which can be less than the grant's.",
    "role": "AS",
-   "strength": "MUST NOT",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -60714,19 +60653,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a refresh family's issued authority never widens across a sequence of refreshes spanning multiple containment narrowings within the same Mission: the Mission's state version strictly increases and each refresh's projected remainder is a subset of the previous one, ending in invalid_grant once fully contained",
-    "local": "the test proves the invariant this single-process kernel guarantees by construction (every refresh re-reads the live, monotonically-narrowing kernel record; there is no external cache or replica that could feed back a stale, wider read), not an actual rollback ATTEMPT against a stale source: that scenario has no constructible case here (same gap as the fail-closed-source row) and would need the not-yet-built issuance-grant external-consuming-AS path to exercise the rollback-rejection half of this rule directly"
+    "normative": "Items 1 to 3 give the surviving authority. Without a narrowing requested at the token endpoint (item 4), the AS issues the surviving authority, which can be less than the grant's."
    },
    "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "containment refresh-path conformance (derivation MUST NOT carry a contained capability) > #589: a refresh family never re-widens across a contain sequence; the Mission's state version is monotonic and every refresh observes the current (never a rolled-back) one",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ]
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.effective-set-projection.pre-scope-projection",
@@ -60754,9 +60686,9 @@
    "id": "issuance-grant.effective-set-projection.claim-gate",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "no-state-integration",
-   "text": "A consuming AS that cannot perform the projection of {{effective-set-projection}} MUST NOT claim containment- or discharge-aware issuance.",
+   "text": "A deployment without this integration cannot advertise this profile.",
    "role": "AS",
-   "strength": "MUST NOT",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -60765,20 +60697,20 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a consuming AS incapable of the Effective Authority Set projection (no Mission-state integration, or one that cannot resolve current authorization_details and state version) does not claim containment- or discharge-aware issuance in its conformance statement"
+    "normative": "A deployment without this integration cannot advertise this profile."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "A deployment-conformance/documentation-level statement (what a deployment MAY claim), not a runtime behavior this demo AS exposes a checkable surface for (it has no discovery member asserting containment/discharge-aware issuance to validate against). Todo pending such a claim surface."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.effective-set-projection.atomic-consumption",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "single-use",
-   "text": "the record itself is written atomically with successful issuance, after the Mission-state check and the projection of {{effective-set-projection}} where they apply",
+   "text": "Consumption is atomic with issuance.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -60787,40 +60719,27 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "the single-use record of a redeemed grant is written atomically with successful issuance, after the state gate and the projection, so a redemption that fails before issuance leaves the grant unconsumed and retryable, and two concurrent redemptions of one grant are resolved by that atomic record (the loser is a replay)",
-    "local": "there is no issuance-grant redemption path in src, so the rule is observed on this implementation's OTHER single-use redemption artifact, the Identity Continuation Assertion: its validator now CHECKS the (iss, jti) and the exchange consumes it at issuance commit through the atomic newReplayCache().recordOnce, whose false is the concurrency loser. The grant-jti half of the rule (and the PAR-carriage variant, where recording at PAR validation IS the atomic step) stays unobserved until a redemption path exists."
+    "normative": "Consumption is atomic with issuance."
    },
    "level": "endpoint",
    "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
-     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b0) consumption is atomic with issuance (#617 review 1): a redemption refused at the Mission gate leaves the ICA UNCONSUMED; the SAME assertion redeems once the gate reopens",
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
      "level": "endpoint",
      "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
-     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b) a replayed ICA jti -> rejected (single-use, consumed at issuance commit)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/continuation-assertion.test.ts",
-     "name": "validateContinuationAssertion — rejects > a jti the redeeming caller already consumed",
-     "level": "unit",
-     "surface": "verification"
     }
    ],
-   "notes": "Partial by artifact, not by rule: the ordering and atomicity are implemented and tested on the ICA redemption path (#617 review 1). A Mission Issuance Grant jti store does not exist here."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "issuance-grant.effective-set-projection.refresh-token-not-consumed",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "effective-set-projection",
-   "text": "On the refresh path a transient source failure MUST NOT consume or rotate the presented refresh token",
+   "anchor": "transient-failure",
+   "text": "Preserve the otherwise usable grant or reserved code until its original deadline.",
    "role": "AS",
-   "strength": "MUST NOT",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -60829,19 +60748,12 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "a transient authority-source failure during a refresh neither consumes nor rotates the presented refresh token, so the client retries with the credential it already holds and the retry succeeds",
-    "local": "guaranteed at ONE seam: oidc-provider 9.10.0's refresh_token grant awaits the rotateRefreshToken hook (L133-135) BEFORE refreshToken.consume() (L137), while the rar hook (L212) and at.save() -> extraTokenClaims (L216) both run after it, so the source is resolved in that hook (provider.ts probeAuthoritySource) and the 503 lands pre-consumption; the test proves it by redeeming the SAME refresh token after the refusal, which would fail 'refresh token already used' had the refusal come from either later hook"
+    "normative": "Preserve the otherwise usable grant or reserved code until its original deadline."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "transient authority-source failure (@spec issuance-grant#effective-set-projection) > on refresh: refuses temporarily_unavailable (503 + Retry-After) and consumes neither the presented refresh token nor its rotation; the SAME token then succeeds",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ]
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "containment.denial-reason.causal-attribution",
@@ -60882,10 +60794,10 @@
   {
    "id": "issuance-grant.effective-set-projection.request-fault-errors",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "effective-set-projection",
-   "text": "Where that authorization survives but a narrowing the client requested exceeds it, the request is at fault: the refusal is `invalid_scope` where the request carried `scope`, or `invalid_authorization_details`",
+   "anchor": "issued-authority",
+   "text": "When a request specifies entries, refuse any that exceed the surviving authority with `invalid_authorization_details` {{RFC9396}}, including a mixed request for permitted and removed entries.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -60894,12 +60806,12 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "when the current grant authority survives the projection and only the client's requested narrowing fails to intersect it, the refusal names the request as the fault (invalid_scope for the scope form, invalid_authorization_details for the RFC 9396 form), never invalid_grant, which is reserved for an authorization that is itself exhausted"
+    "normative": "When a request specifies entries, refuse any that exceed the surviving authority with `invalid_authorization_details` {{RFC9396}}, including a mixed request for permitted and removed entries."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "No issuance-grant redemption path exists in src, and this AS's token endpoint does not implement the client-requested narrowing term of the four-way intersection for it (RFC 9396 subset requests at the token endpoint are handled by oidc-provider's own checkRar, which never consults the Effective Authority Set). Todo pending that path; the split was added by #617 review 4."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.effective-set-projection.equivalent-source-properties",
@@ -60943,34 +60855,9 @@
     "local": "#617 review 3: both token-plane hooks read 'no Mission resolved' as 'not a Mission-bound grant' and fell through to the pass-through branch (the stored rar echoed, extraTokenClaims returning {} so the token carried no `mission` claim). A durable, append-only Mission-bound grant index (kernel.missionBoundGrants, its own store handle so a missions-row delete cannot take it along) is the discriminator: miss passes through, hit with an unresolvable Mission refuses invalid_grant."
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "unresolvable Mission fails closed (@spec issuance-grant#effective-set-projection) > a per-delegation family grant whose Mission record is purged refuses refresh instead of reissuing its stale authority",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "unresolvable Mission fails closed (@spec issuance-grant#effective-set-projection) > the Mission's OWN code-flow grant fails closed the same way once its record is purged",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "unresolvable Mission fails closed (@spec issuance-grant#effective-set-projection) > the index is the discriminator: it survives the Mission's deletion, and an unknown grant resolves undefined (the pass-through case)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
-     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > a code whose Mission is gone before its first redemption is refused invalid_grant and issues no token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "A code whose Mission is purged before its first redemption is refused by the bound-grant lookup (`missionForBoundGrant`); disabling that refusal lets the code redeem as a claimless token, which the token customizer's backstop does not see (#826)."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "The earlier async-delegation witness uses a refresh family. Direct MAS redemption requires its own integration test."
   },
   {
    "id": "issuance-grant.par-carriage.transient-not-consume-code",
@@ -61062,9 +60949,9 @@
    "id": "issuance-grant.grant-validation.client-binding",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "grant-validation",
-   "text": "the authenticated client equals it, or, for a public client, the grant carries `cnf`",
+   "text": "the authenticated client equals it, or the public client's identifier matches it.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "unconditional"
    },
@@ -61072,12 +60959,12 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a redemption whose authenticated client is not the grant's client_id is refused invalid_grant, and a public client presenting a grant without cnf is refused invalid_grant"
+    "normative": "the authenticated client equals it, or the public client's identifier matches it."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added by the #963 editorial review for a requirement that review introduced or made explicit; todo until a redemption path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.redemption.confidential-client-authentication",
@@ -61104,29 +60991,7 @@
    "id": "issuance-grant.refresh.ceiling-persisted",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "refresh",
-   "text": "The consuming AS MUST persist the narrowed family ceiling atomically with each successful issuance",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "concurrency",
-   "observation": {
-    "normative": "after each successful issuance in a refresh family, the persisted family ceiling equals the narrowed authority that issuance used, written atomically with it, so a later refresh starts from it and never from the grant or an earlier ceiling"
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q10); todo until that path exists."
-  },
-  {
-   "id": "issuance-grant.refresh.failed-unchanged",
-   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "refresh",
-   "text": "A refresh that fails leaves the family ceiling and the presented refresh token unchanged.",
+   "text": "A redeemed grant cannot authorize another token.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -61135,20 +61000,20 @@
    },
    "profiles": [],
    "surface": "token-endpoint",
-   "assertion": "no-side-effect",
+   "assertion": "concurrency",
    "observation": {
-    "normative": "a refused refresh, whatever the cause, leaves the family ceiling and the presented refresh token as they were"
+    "normative": "A redeemed grant cannot authorize another token."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q10); todo until that path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
-   "id": "issuance-grant.refresh.concurrent-no-restore",
+   "id": "issuance-grant.refresh.failed-unchanged",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "refresh",
-   "text": "Concurrent refreshes in one family MUST NOT restore authority that an earlier successful issuance in that family removed.",
+   "anchor": "par-carriage",
+   "text": "A transient source failure at code exchange refuses `temporarily_unavailable` and MUST NOT consume the authorization code.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -61157,14 +61022,43 @@
    },
    "profiles": [],
    "surface": "token-endpoint",
-   "assertion": "concurrency",
+   "assertion": "no-side-effect",
    "observation": {
-    "normative": "when refreshes in one family race, no issued token carries authority that an earlier successful issuance in that family removed from the family ceiling"
+    "normative": "A transient source failure at code exchange refuses `temporarily_unavailable` and MUST NOT consume the authorization code."
    },
-   "level": "concurrency",
+   "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q10); todo until that path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+  },
+  {
+   "id": "issuance-grant.refresh.concurrent-no-restore",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "single-use",
+   "text": "The MAS orders one release with revocation across all receivers.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "issuance-grant.state-integration"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "The MAS orders one release with revocation across all receivers."
+   },
+   "level": "concurrency",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "issuance-grant.entry-types.mas-unsupported-narrowing",
@@ -61485,7 +61379,7 @@
    "id": "issuance-grant.token-issuance.key-bound",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "token-issuance",
-   "text": "When the grant carries `cnf`, the consuming AS MUST bind every access token it issues under the grant, at redemption, at code exchange under the PAR carriage, and at each refresh, to that confirmation value",
+   "text": "The consuming AS MUST bind the access token issued at redemption or reserved code exchange to the grant's confirmation value",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -61495,12 +61389,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "every access token issued under a cnf grant (redemption, PAR code exchange, each refresh) carries the grant's confirmation value: cnf.jkt with token_type DPoP for a jkt grant, cnf.x5t#S256 for an x5t#S256 grant"
+    "normative": "The consuming AS MUST bind the access token issued at redemption or reserved code exchange to the grant's confirmation value"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q3); todo until that path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.token-issuance.no-bearer-fallback",
@@ -61590,9 +61484,9 @@
    "id": "issuance-grant.refresh.possession",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "refresh",
-   "text": "Where the grant carried `cnf`, each refresh request MUST prove possession of that key",
+   "text": "Renewal requires a new direct grant at the MAS, with a new proof and a fresh check of the Mission.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -61601,20 +61495,20 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a refresh in a family whose grant carried cnf that proves no key, or another one, is refused invalid_grant; a DPoP proof failing RFC 9449 Section 4.3 is refused invalid_dpop_proof"
+    "normative": "Renewal requires a new direct grant at the MAS, with a new proof and a fresh check of the Mission."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q3); todo until that path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.issued-authority.no-truncation",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "issued-authority",
-   "text": "The AS MUST NOT truncate such a request to the surviving authority.",
+   "text": "Never truncate the request.",
    "role": "AS",
-   "strength": "MUST NOT",
+   "strength": "stated",
    "applicability": {
     "kind": "capability",
     "capability": "issuance-grant.state-integration"
@@ -61623,20 +61517,12 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a token request whose requested narrowing exceeds the surviving authority (items 1 to 3) is refused invalid_authorization_details or invalid_scope; no token carrying a truncated subset of the request is issued",
-    "local": "the native reference AS refuses a Token Exchange (asyncDelegate) that opens a family naming a capability containment removed, with invalid_authorization_details rather than issuing the remainder; it is a Mission Issuer, not a consuming AS. Refresh, the scope-request case and the consuming-AS redemption path stay unwitnessed"
+    "normative": "Never truncate the request."
    },
    "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "containment refresh-path conformance (derivation MUST NOT carry a contained capability) > contain, then open a family naming the contained capability: refused invalid_authorization_details as exceeding the Mission authority, though the presented token carries it",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Partial on the #963 precedent of citing native-AS projection tests for these rows (D685 Q5): the cited test, also the error-mapping witness of the OAuth binding, opens a family by Token Exchange naming a contained capability; no refresh is exercised. No consuming-AS redemption path exists in src."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.mission-state-source.not-found-no-mission-error",
@@ -61664,7 +61550,7 @@
    "id": "issuance-grant.mission-state-source.cached-reliance",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "mission-state-source",
-   "text": "The consuming AS MUST NOT rely on a response it validated earlier, at a later redemption or refresh, unless all of the following hold",
+   "text": "The consuming AS MUST NOT rely on an equivalent source unless it is authenticated, is audience-scoped to the entries this AS serves, carries the Mission's current `authorization_details` and a monotonic state `version`, and answers within a staleness bound the deployment publishes ({{conformance}}). The consuming AS MUST NOT rely on a response it validated earlier to release a token.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -61675,12 +61561,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a redemption or refresh decided on a held Status response uses it only within the earlier of its reliance bound and the deployment's staleness bound, for the same mission.issuer, mission.id and audience, and only when its version is not below the retained version; otherwise the AS queries afresh"
+    "normative": "The consuming AS MUST NOT rely on an equivalent source unless it is authenticated, is audience-scoped to the entries this AS serves, carries the Mission's current `authorization_details` and a monotonic state `version`, and answers within a staleness bound the deployment publishes ({{conformance}}). The consuming AS MUST NOT rely on a response it validated earlier to release a token."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q9); todo until that path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.par-carriage.invalid-grant-at-par",
@@ -61749,7 +61635,7 @@
    "id": "issuance-grant.records.consuming-as",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "records",
-   "text": "consuming AS MUST record each issuance under a grant, each refresh included, with the grant's `jti`, Mission reference, and `authority_hash`",
+   "text": "consuming AS MUST record each issuance with the issuer-qualified Mission reference, grant `jti`, decision identifier, granted entries and result digest.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -61759,12 +61645,12 @@
    "surface": "evidence-emission",
    "assertion": "output-bound",
    "observation": {
-    "normative": "every issuance under a grant, each refresh included, has a consuming-AS record naming the grant's jti, the Mission reference and authority_hash"
+    "normative": "consuming AS MUST record each issuance with the issuer-qualified Mission reference, grant `jti`, decision identifier, granted entries and result digest."
    },
    "level": "unit",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q14); todo until that path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.records.reconcile",
@@ -61877,9 +61763,9 @@
    "id": "issuance-grant.grant.cnf-possession",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "grant-validation",
-   "text": "whenever `cnf` is present, the request proves possession of that key, with a DPoP proof",
+   "text": "In both cases the grant carries `cnf` and the request proves possession of that key",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "stated",
    "applicability": {
     "kind": "unconditional"
    },
@@ -61887,18 +61773,18 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a cnf-bound grant redeemed without a DPoP proof whose key's JWK SHA-256 thumbprint equals cnf.jkt, or without a client certificate whose SHA-256 thumbprint equals cnf.x5t#S256, is refused invalid_grant"
+    "normative": "In both cases the grant carries `cnf` and the request proves possession of that key"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added by the #963 editorial review for a requirement that review introduced or made explicit; todo until a redemption path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.token-issuance.lifetime-cap",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "token-issuance",
-   "text": "The consuming AS MUST NOT issue an access or refresh token under the grant with an expiry later than the `mission` object's `expires_at`.",
+   "text": "The consuming AS MUST NOT issue a token that expires later than the grant's `exp` or the Mission's `expires_at`.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -61908,12 +61794,19 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "every access and refresh token issued under a grant, at redemption and at every refresh, expires no later than the grant's mission.expires_at"
+    "normative": "The consuming AS MUST NOT issue a token that expires later than the grant's `exp` or the Mission's `expires_at`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added by the #963 editorial review for a requirement that review introduced or made explicit; todo until a redemption path exists."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "issuance-grant.token-issuance.token-response",
@@ -61940,9 +61833,9 @@
    "id": "issuance-grant.mission-claim.authority-hash",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "mission-claim",
-   "text": "The `mission` object MUST carry `authority_hash`",
+   "text": "The MAS and consuming AS MUST NOT carry `authority_hash` on the grant or resulting access token.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "MUST NOT",
    "applicability": {
     "kind": "unconditional"
    },
@@ -61950,12 +61843,19 @@
    "surface": "derivation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "every grant the MAS mints carries mission.authority_hash, the integrity anchor of the approved Authority Set the grant derives from; this row covers the grant only, since access tokens issued under the grant need not carry it (#963 D7) and the consuming AS records it with each issuance instead"
+    "normative": "The MAS and consuming AS MUST NOT carry `authority_hash` on the grant or resulting access token."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with #963 decision review round 1, narrowed by D7 to grant carriage; todo until that path exists."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "derivation"
+    }
+   ],
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "issuance-grant.minting-rules.effective-set-bound",
@@ -61982,9 +61882,9 @@
    "id": "issuance-grant.redemption-errors.mission-error",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "redemption-errors",
-   "text": "The AS SHOULD include the issuance profile's `mission_error` member",
+   "text": "Any `mission_error` ends this work, including an unknown reason.",
    "role": "AS",
-   "strength": "SHOULD",
+   "strength": "stated",
    "applicability": {
     "kind": "unconditional"
    },
@@ -61992,18 +61892,18 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a redemption or refresh refused because the Mission is terminated with reason revoked, expired, or superseded carries mission_error (revoked, expired, or superseded) beside error invalid_grant"
+    "normative": "Any `mission_error` ends this work, including an unknown reason."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added by the #963 editorial review for a requirement that review introduced or made explicit; todo until a redemption path exists."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.redemption-errors.resume-retry-permitted",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "redemption-errors",
-   "text": "The consuming AS does not treat that earlier refusal as grounds to refuse the retry.",
+   "text": "A continuing refusal preserves the unspent grant or reserved code. Present it again only while valid, after the blocking condition clears, with fresh proof.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -62014,54 +61914,40 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "after a resume returns a suspended Mission to active, a refresh presenting the same still-valid refresh token that was refused during the suspension is not refused for that earlier refusal: the consuming AS applies the usual refresh checks, which can still refuse it",
-    "local": "the native AS runs the Mission gate without counting inside rotateRefreshToken, before oidc-provider consumes the presented token (provider.ts preCheckRefreshMissionState, #914), on both the rotating approval grant and the delegation-family grant, so a refresh refused while suspended consumes nothing and the same token refreshes after the resume. With the pre-check disabled and the tests' earlier no-save assertions muted, the post-resume refresh of the same token fails as reuse (400 invalid_grant) in both tests"
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > delegation-family grant: a family refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Added for #1583 (D702 option a, D707). Witnessed on the native AS's own refresh paths, following #963's precedent for native-AS witnesses; this repository has no issuance-grant redemption path. Partial rather than tested: the pre-check leaves a window (#250) in which a suspension landing between the pre-check and the save-time gate is refused after rotation, so that token is spent and its retry after the resume is reuse (the residual test in the same file records it)."
-  },
-  {
-   "id": "issuance-grant.redemption-errors.resume-restores-nothing",
-   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "redemption-errors",
-   "text": "a resume restores no authority that an earlier issuance removed",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "issuance-grant.state-integration"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "a refresh after a resume is bounded by the family ceiling as an earlier issuance in the family last narrowed it: the resume restores none of the authority that issuance removed"
+    "normative": "A continuing refusal preserves the unspent grant or reserved code. Present it again only while valid, after the blocking condition clears, with fresh proof."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Added for #1583 (D702, D707). Todo: no test narrows a refresh family, suspends and resumes its Mission, and checks the next refresh's authority; the widening rule itself is Section Refresh's."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+  },
+  {
+   "id": "issuance-grant.redemption-errors.resume-restores-nothing",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "single-use",
+   "text": "Recheck current effective entries and local entitlement at commit.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "issuance-grant.state-integration"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Recheck current effective entries and local entitlement at commit."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.redemption-errors.terminated-family-refused",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "redemption-errors",
-   "text": "The consuming AS refuses every later refresh in a refresh family bound to that Mission.",
+   "text": "The Mission has ended | `invalid_grant` with `mission_error`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -62072,12 +61958,12 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "once a Mission is terminated or its expires_at has passed, every later refresh in a refresh family bound to it is refused invalid_grant; this profile requires no revocation beyond that refusal"
+    "normative": "The Mission has ended | `invalid_grant` with `mission_error`"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Added for #1583 (D702, D707). No native test is cited: the native AS refuses such a refresh through several enforcers (the kernel's active gate, the Lifecycle endpoint's grant destruction, the durable delegation-family revocation and the synchronous family projection). A mutation disabling the first three still refused the refreshes in lifecycle-revoke-only.test.ts and scope-projection.test.ts, so no test is yet shown to witness the refusal by itself."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "issuance-grant.mission-state-source.consistent-version",
@@ -62230,7 +62116,7 @@
    "id": "issuance-grant.token-issuance.mission-claim-carriage",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "token-issuance",
-   "text": "Issued tokens carry the grant's `mission` object as the issuance profile's `mission` claim, unchanged except that they need not carry `authority_hash`",
+   "text": "Issued tokens carry the grant's `mission` object unchanged.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -62240,12 +62126,19 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "every token issued under a grant carries the grant's mission object as its mission claim, unchanged except that authority_hash may be absent; id, issuer, and expires_at always equal the grant's, and the consuming AS records authority_hash with the issuance"
+    "normative": "Issued tokens carry the grant's `mission` object unchanged."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with #963 decision D7; todo until that path exists."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "issuance-grant.minting-rules.audience-scoping",
@@ -69607,7 +69500,7 @@
     "local": "the reference keeps its claims in a durable store when one is configured, refuses to start on a missing store or one its init command did not create, and keeps each claim until the grant's exp plus a 300 s margin for clock adjustment"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
@@ -69680,9 +69573,15 @@
      "name": "the as-native launcher in process, OpenFGA client stubbed (D332) > requires MISSION_RAS_REDEMPTIONS with a key ring, and refuses a missing or uninitialized store before anything listens, creating none (#1767)",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1767 (D887). The reference Resource AS claims each grant's (issuer, `jti`) atomically before it mints the local token, and keeps the claim through the grant's `exp` plus a 300 s margin. Witnessed: a second presentation in one process; a base and a continuation ID-JAG replayed after a restart on the durable store, also with the issuer's clock ahead of the Resource AS's; concurrent presentations releasing one token; a grant never redeemed before a restart redeeming once after it; a missing or uninitialized store refused at boot; and each claim's retention and issuer scope. Mutation-proved: claims held only in memory fail the three restart witnesses and the store refusals; a check-then-claim split by an await fails the concurrency witness; a boot floor fails the never-redeemed witness, and a boot floor in place of the store also fails the clock-skew witness; accepting an uninitialized file, or creating a missing one, fails its refusal witness; keying on `jti` alone fails the scope witness; dropping the margin or the pruning fails the retention witness; a claim that always succeeds fails the in-process witness. D901: the owner reviewed these witnesses with #1776, and the composed stack carries the store: `pnpm as-native` requires `MISSION_RAS_REDEMPTIONS` whenever `MISSION_KEY_RING` is set and refuses a missing or uninitialized store before anything connects, creating none. Its composed witness redeems an ID-JAG under the ring's durable `as-continuation` key, restarts the target on the same files, and is refused the replay, while one never redeemed redeems once. Mutation-proved: the stack not giving the RAS its store fails the composed witness at the replay; a key ring not requiring the store, or the launcher not checking it early, fails the gate; shutdown not closing the store fails the second boot. A restored older copy of the store is not detected, a documented limitation (D901)."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "cross-domain.resource-as.authenticates-redeeming-client",
@@ -69702,7 +69601,7 @@
     "normative": "a Resource AS authenticates the redeeming client at redemption by its own mechanism (here, a jkt-keyed client registration distinct from the grant's sender-constraint) and refuses invalid_client on an unrecognized presenter key; a valid, sender-constrained cross-domain grant is not by itself sufficient client authentication"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
@@ -69711,7 +69610,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "src/services/ras: RasConfig.registeredClients is a jkt -> client_id table (this RAS's own client registration); redeem() looks up the proven presenter jkt after sender-constraint verification and before jti consumption, throwing RasError(\"invalid_client\", ...) on a miss. registerClient() onboards a client whose key is generated after RAS construction (this demo's per-session DPoP keys)."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.resource-as.client-id-identifies-redeemer",
@@ -69731,7 +69630,7 @@
     "normative": "a Resource AS's minted local token identifies, as client_id (for an RFC 9068-style JWT local token), the client identity its own redemption-time authentication established, never a value taken from the Mission's approved agent and never a value derived only from the presenter key without a matching registration; distinct registered destination clients each receive their own identifier, and a destination registration whose identifier equals the client's identifier at the originating AS redeems under that same identifier"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
@@ -69758,13 +69657,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "This RAS's client_id is minted only from a matched entry in its own jkt-keyed registration (RasConfig.registeredClients / registerClient()), never a config constant and never the grant's own client_id or the presenter key alone. The two-client mcp-saas test proves neither registered client's key nor identifier leaks onto the other's minted token."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.resource-as.grant-client-id-matches-authenticated-client",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "validation-at-resource-as",
-   "text": "MUST verify that the grant's client claim (`client_id` for the RECOMMENDED profile) identifies the client that authentication established, refusing an absent or different value with `invalid_grant` ({{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}, Section 4.4.1).",
+   "text": "MUST verify that the grant's client claim (`client_id`) identifies the authenticated client.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -69775,10 +69674,10 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a grant whose client_id names a client other than the one the Resource AS authenticated, or that carries no client_id, is refused invalid_grant before its jti is consumed, so the same grant later redeems once the registration it names is the authenticated client"
+    "normative": "MUST verify that the grant's client claim (`client_id`) identifies the authenticated client."
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/ras/test/mapping-entitlement.test.ts",
@@ -69792,13 +69691,14 @@
      "level": "unit",
      "surface": "token-endpoint"
     }
-   ]
+   ],
+   "notes": "D1376, #2095. Legacy projection exercises a constituent check. Its identity-grant format cannot demonstrate the complete carrying-token path."
   },
   {
    "id": "cross-domain.origin-principal.ras-co-resolution",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "origin-principal-mapping",
-   "text": "On redemption of an ID-JAG-carried grant, the Resource AS MUST establish that the identity grant's subject and `mission.subject` resolve to the same destination-local principal, and MUST refuse with `invalid_grant` when they do not; neither value may select a different account than the other.",
+   "text": "On redemption of a carrying token, the Resource AS MUST establish that the identity grant's subject and `mission.subject` resolve to the same destination-local principal",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -69809,7 +69709,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "on redemption of a BASE ID-JAG, the RAS co-resolves the grant's own (iss, sub) and its carried mission.subject via the shared registered-mapping resolver, requiring both to resolve to the SAME destination-local sub, and refuses invalid_grant (never a blind copy of either raw value) on any mismatch or individual resolution failure; the resolved local sub, never the grant's raw sub, is minted as the local token's subject"
+    "normative": "On redemption of a carrying token, the Resource AS MUST establish that the identity grant's subject and `mission.subject` resolve to the same destination-local principal"
    },
    "level": "unit",
    "coverage": "partial",
@@ -69839,7 +69739,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#539 stage 2: fixes the confirmed blind-copy defect (ras/src/index.ts previously .setSubject(String(payload.sub)) with no mapping lookup at all). Partial, by design, not by gap: a continuation ID-JAG (identity_continuation_handle present, read only from the verified payload) carries its own already-resolved, per-audience deterministic sub (a distinct mechanism, id-continuation-assertion) that a static mapping table cannot represent, so co-resolution is intentionally skipped for it (see RAS continuation carve-out tests); entitlement (cross-domain.dual-axis.entitlement-consulted) still runs on that path so no redemption mints a token with zero checks. This is also why authzen.context-mission.origin-principal-only-from-verified-source stays partial rather than flipping to tested."
+   "notes": "D1376, #2095. Legacy projection exercises a constituent check. Its identity-grant format cannot demonstrate the complete carrying-token path."
   },
   {
    "id": "cross-domain.origin-principal.mapping-continuity-hardening",
@@ -69930,7 +69830,7 @@
     "normative": "both origin-principal-mapping entry points (Cross-Org grant adapter, ID-JAG RAS) consult the mapped local principal's current entitlement unconditionally on every redemption (RAS: base AND continuation grants alike) via the shared EntitlementResolver contract, independently of the static authority-ceiling intersection and of the mapping's own validity bound; a missing, negative, stale-beyond-bound, future-dated, or resolver-exception result each refuse the same way as the other dual-axis failures, and never proceeds as entitled. The observation carries two grains. A bare Boolean is audience-scoped: it authorizes the complete already-intersected authorization_details set for that audience, unmodified. An observation carrying the OPTIONAL authority member is action- and resource-scoped: all three consumers (Cross-Org grant adapter, ID-JAG RAS, PDP) intersect the delegated set with it on exact (resource, action) matching, mint or evaluate the surviving subset when the match is partial, and refuse with the existing non-oracular error only when the intersection is empty, so the quoted text's per-entry intersection is exercised, not only its audience-wide instance. RAS minting additionally intersects the result per action with its REQUIRED configured ceiling, preserves constraints and retained-action provenance, and refuses an empty result before consuming the grant. The PDP additionally requires current resource policy to permit an action even when both Mission authority and entitlement cover it."
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
@@ -70119,7 +70019,7 @@
      "surface": "decision-request"
     }
    ],
-   "notes": "#762 adds REQUIRED, runtime-validated, versioned RAS local policy after entitlement and before one-time grant consumption, on base and continuation paths. The configured ceiling supplies the deployment-policy term, preserving restrictions and surviving action bindings; unsupported or too-broad restrictions refuse rather than being discarded. The SaaS read/write pair demonstrates narrowed delegated details; the paired PDP test independently varies resource policy while Mission authority and entitlement remain fixed. Cross-Org already applied localCeiling; retargeting it to the shared primitive establishes one comparison invariant, not a newly demonstrated binding bug. #787 settles the ceiling's child-creation term: a ceiling-declared `child_creation_policy` binds under the lineage rule instead of being stripped, and the minted entry keeps the reference with its retained-action provenance (see cross-domain.resource-as.local-policy-bound). Per-token derivation evidence remains separately tracked as SHOULD/todo."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.resource-as.no-renewal-authority",
@@ -70147,9 +70047,15 @@
      "name": "Resource AS issues no renewal authority on the grant (#1180) > the redemption response carries no refresh_token, and the Resource AS offers no refresh grant",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1180, D378. Partial by design: the witness proves the no-refresh_token facet of the redemption response and that the Resource AS offers no refresh grant, which D378 records as proving only that facet. The clause's \"any equivalent renewal authority\" is wider than any response-shape check can enumerate. Re-presenting the grant itself is refused separately by the one-time jti rule."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "cross-domain.resource-as.delegated-descendant-expiry",
@@ -70194,16 +70100,22 @@
     "normative": "a local access token minted from a Mission-bound cross-domain grant has an exp no later than the grant's exp, including when the grant is redeemed so late that the Resource AS's own local token lifetime would outlive it"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
      "name": "Resource AS issues no renewal authority on the grant (#1180) > delayed redemption: a grant redeemed just before its exp, after the Mission was revoked, yields a local token that expires no later than the grant",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1180, D378. The delayed-redemption witness redeems five seconds before the grant's exp, where the RAS's 120 s local lifetime would outlive the grant, and fails when the grant bound is dropped from the RAS expiry clamp. The older \"M9 scenario 12 > the local token dies with its lease (exp never exceeds the grant)\" test redeems immediately, inside the 300 s grant, and passes with that bound removed, so it is not cited."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "cross-domain.resource-as.refuses-missing-malformed-or-elapsed-expiry",
@@ -70224,7 +70136,7 @@
     "local": "the reference Resource AS checks before the grant's one-time jti is consumed and compares exact instants, fractional seconds included; the elapsed witness redeems the same grant at an earlier clock, so the refusal consumed nothing"
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/ras/test/mapping-entitlement.test.ts",
@@ -70275,13 +70187,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1630, D751. Mutation: removing the check fails every cited test (and the five Continuation refusals); returning to `Date.parse` fails the date-only, no-offset and impossible-date cases; removing only the elapsed check, or comparing with `< 0` instead of `<= 0`, fails the elapsed witness (whose grant keeps a live `exp`, so only the Mission's expiry can refuse it) and the within-second refusal witness; comparing whole seconds, which discards the fraction (the #1644 owner review's finding), fails both fractional-boundary witnesses."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.resource-as.local-token-preserves-expiry",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "validation-at-resource-as",
-   "text": "The local token preserves the `mission` claim (`id`, `issuer`, `authority_hash`, and `expires_at`) unchanged from the cross-domain grant, including a local token from which further credentials are issued.",
+   "text": "The local token preserves the `mission` claim (`id`, `issuer` and `expires_at`) unchanged from the cross-domain grant",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -70292,11 +70204,10 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a local token a Resource AS mints from a cross-domain grant carries the grant's `mission` claim unchanged, `id`, `issuer`, `authority_hash` and `expires_at` included, with `expires_at` byte-identical (an offset and a fraction kept, not normalized) and never the grant's `exp`",
-    "local": "the reference Resource AS mints one kind of local token and copies the verified claim whole onto every one, so a local token used for further issuance carries it the same way"
+    "normative": "The local token preserves the `mission` claim (`id`, `issuer` and `expires_at`) unchanged from the cross-domain grant"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/ras/test/mapping-entitlement.test.ts",
@@ -70309,9 +70220,15 @@
      "name": "the grant carries the Mission's expires_at to the local token unchanged (@spec cross-domain#cross-domain-grant, #validation-at-resource-as, #1630) > the grant's mission claim carries the Mission's expires_at, never the grant's exp, and the local token preserves the whole claim",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1630, D751. Mutation: substituting the grant's exp into the local token's `expires_at` fails both cited tests."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
    "id": "cross-domain.resource-as.expiry-extends-no-lifetime",
@@ -70367,7 +70284,7 @@
     "local": "each carried entry resolves by identity to the audience-scoped candidate it was taken from (kernel/cross-domain.ts conveyedCopy, conveysDelegation); the no-broader test is the whole-entry subset rule against each approved entry"
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-domain-conveyed-delegation.test.ts",
@@ -70466,7 +70383,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1374. Witnessed at both mint branches (kernel) and at the ICA continuation exchange. Proven by disabling the code it covers: conveying the filtered entries unstripped fails every omission witness, kernel and endpoint; keeping on any list origin fails the combination and unresolved witnesses; keeping an entry that resolves to no candidate fails the rebuilt-entry witness; dropping the no-broader check or the list-presence check fails its own witness. A conveyed entry resolving to several approved entries is reached only through the exported keep test: effectiveDelegationCandidates gives each audience-scoped entry one origin, and Child Missions witness combined origins end to end."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.conveyed-delegation.current-hop-unchanged",
@@ -70486,7 +70403,7 @@
     "normative": "at delegation depth above 0 a candidate the delegation gate excludes (policy-denied, or unresolved provenance under a permitting policy) is refused before anything is signed, and an approved entry without delegation is never carried whatever the policy; a policy-origin entry the gate admits is carried, its conveyed copy without delegation"
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-domain-conveyed-delegation.test.ts",
@@ -70513,7 +70430,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1374. Proven by disabling the code it covers: skipping the delegation gate at depth above 0 fails the exclusion and non-delegable witnesses; applying the omission before the gate fails the admitted witnesses (the gate then sees no delegation and narrows the entry out)."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.conveyed-delegation.record-unchanged",
@@ -70533,7 +70450,7 @@
     "normative": "after a projection that omits delegation, the Mission Record's Authority Set, retained provenance and authority_hash read back unchanged, the grant's mission.authority_hash equals the record's, and the approved entries the projection read keep their delegation"
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-domain-conveyed-delegation.test.ts",
@@ -70548,7 +70465,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1374. Proven by disabling the code it covers: deleting the member from the entry in place, instead of conveying a copy, fails the witness on the approved entries the projection read. The store read-backs would detect any write of the record; the mint performs none."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.conveyed-delegation.nested-members-omitted",
@@ -70568,7 +70485,7 @@
     "normative": "an entry conveyed without delegation carries no children grant, although the approved entry it derives from keeps one"
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-domain-conveyed-delegation.test.ts",
@@ -70577,7 +70494,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1374. Proven by disabling the code it covers: conveying the entry unstripped carries the children grant and fails the witness."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.conveyed-delegation.resource-as-non-delegable",
@@ -70633,7 +70550,7 @@
    "id": "cross-domain.resource-as.verifies-sender-constraint",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "validation-at-resource-as",
-   "text": "MUST verify the grant's sender-constraint by the proof-of-possession mechanism the cross-domain grant profile defines.",
+   "text": "MUST verify the grant's sender-constraint by the proof-of-possession mechanism in {{cross-domain-grant}}.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -70644,8 +70561,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Resource AS redeems a cross-domain grant only for a presenter that proves the key the grant's `cnf` names, by the profile's mechanism (for ID-JAG, a DPoP proof for its token endpoint)",
-    "local": "redeem() compares the grant's cnf.jkt with the presenter thumbprint its caller supplies; the reference RAS has no token endpoint and verifies no DPoP proof itself"
+    "normative": "MUST verify the grant's sender-constraint by the proof-of-possession mechanism in {{cross-domain-grant}}."
    },
    "level": "unit",
    "coverage": "partial",
@@ -70657,7 +70573,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2033 (D1266). Partial: the comparison against the grant's cnf.jkt is proven by disabling it (removing the presenter-key check lets a second key of the same registered client redeem the grant), but the reference Resource AS has no token endpoint, so the DPoP proof that establishes the presenter's thumbprint is verified by its caller, not here. The existing \"presenter-key mismatch is rejected (sender-constraint)\" test (mcp-saas cross-domain) is not cited: it presents a key no client registered, so removing the check still refuses it as invalid_client."
+   "notes": "D1376, #2095. Legacy projection exercises a constituent check. Its identity-grant format cannot demonstrate the complete carrying-token path."
   },
   {
    "id": "cross-domain.resource-as.refuses-unbound-grant",
@@ -70713,7 +70629,7 @@
     "normative": "a local token minted from a cross-domain grant carries a `cnf` binding it to the key the grant was bound to and the presenter proved"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/continuation-grant.test.ts",
@@ -70722,7 +70638,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2033 (D1266). Proven by disabling the code it covers: deleting the local token's cnf lets redemption mint a bearer local token, and the end-to-end test fails at the local token's cnf.jkt."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.resource-as.local-token-not-bearer",
@@ -70743,7 +70659,7 @@
     "local": "the binding is the local token's cnf.jkt, which the SaaS resource requires with a matching DPoP proof"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/continuation-grant.test.ts",
@@ -70752,7 +70668,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2033 (D1266). The same witness and mutation as cross-domain.resource-as.local-token-sender-constrained: without the cnf the minted token is a bearer token, and the end-to-end test fails at its cnf.jkt."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.revocation.late-redemption-bounded-by-grant",
@@ -70772,7 +70688,7 @@
     "normative": "after the Mission is revoked and the issuer refuses new grants, an outstanding grant redeemed just before its exp yields a local token that expires no later than the grant, so exposure measured from revocation can exceed one local token lifetime but ends by the grant's exp"
    },
    "level": "cross-component",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
@@ -70781,13 +70697,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1180, D378 (the delayed-redemption witness). The test revokes the Mission, confirms the issuer refuses a new grant, redeems the outstanding grant five seconds before its exp, and shows the partner resource honoring the local token until the grant's exp and refusing it after; exposure from revocation exceeds the 120 s local lifetime. The rest of the sentence, that the Resource AS issues no renewal authority on the grant, is cross-domain.resource-as.no-renewal-authority."
+   "notes": "The old transport exercises a constituent check. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.introspection-at-resource-as.claim-shape-only",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "introspection-at-resource-as",
-   "text": "A Resource AS that supports introspection for a local token it minted from a cross-domain grant returns the claim-shape members only: `id`, `issuer`, and `authority_hash`.",
+   "text": "A Resource AS that supports introspection for a local token it minted from a cross-domain grant returns `mission.id`, `mission.issuer` and `mission.expires_at` with the granted details only for an active token.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -70798,18 +70714,18 @@
    "surface": "introspection",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a Resource AS introspecting a local token minted from a cross-domain grant reports in its `mission` member only `id`, `issuer` and `authority_hash`"
+    "normative": "A Resource AS that supports introspection for a local token it minted from a cross-domain grant returns `mission.id`, `mission.issuer` and `mission.expires_at` with the granted details only for an active token."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2016 (D1266): Cross-Domain is unchanged; the binding's Issuer-Only Members now admits this response generically. Todo: the reference Resource AS serves no introspection endpoint (it exposes registerClient, redeem and metadata only)."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "cross-domain.introspection-at-resource-as.omits-state",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "introspection-at-resource-as",
-   "text": "It MUST omit `mission.state` and `mission.termination` rather than report a stale value as current.",
+   "text": "It MUST omit `mission.state` and `mission.termination`.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -70820,20 +70736,20 @@
    "surface": "introspection",
    "assertion": "privacy",
    "observation": {
-    "normative": "a Resource AS's introspection response for a local token minted from a cross-domain grant carries neither `mission.state` nor `mission.termination`"
+    "normative": "It MUST omit `mission.state` and `mission.termination`."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2016 (D1266): Cross-Domain is unchanged; the binding's Issuer-Only Members now admits this response generically. Todo: the reference Resource AS serves no introspection endpoint (it exposes registerClient, redeem and metadata only)."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "cross-domain.introspection-at-resource-as.carried-not-recomputed",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "introspection-at-resource-as",
-   "text": "`authority_hash`, when included, is the issuer's commitment carried through the grant, not a value the Resource AS recomputes from its audience-scoped subset",
+   "text": "It MUST NOT disclose `authority_hash`.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST NOT",
    "applicability": {
     "kind": "capability",
     "capability": "cross-domain.projection"
@@ -70842,12 +70758,12 @@
    "surface": "introspection",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an `authority_hash` a Resource AS reports is the value the cross-domain grant carried, never one it computed from its audience-scoped subset"
+    "normative": "It MUST NOT disclose `authority_hash`."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2016 (D1266): Cross-Domain is unchanged; the binding's Issuer-Only Members now admits this response generically. Todo: the reference Resource AS serves no introspection endpoint (it exposes registerClient, redeem and metadata only)."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "continuation.ica-transport.refusal-codes",
@@ -71346,7 +71262,7 @@
    "id": "continuation.ica-transport.refresh-family-lifetime",
    "spec": "draft-mcguinness-oauth-mission-continuation.md",
    "anchor": "transport-ica",
-   "text": "The ID-JAG's own expiry bounds only its redemption, not that family's lifetime, which the Mission's `expires_at` bounds.",
+   "text": "Each local issuance rechecks the active Mission with the origin and expires no later than the grant.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -71357,12 +71273,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a refresh-token family a Resource AS issues on a continuation lasts no longer than the Mission's `expires_at`, whatever the ID-JAG's own expiry"
+    "normative": "Each local issuance rechecks the active Mission with the origin and expires no later than the grant."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#1589 (the #1617 owner review). No witness: the reference Resource AS issues no refresh token."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "continuation.ica-transport.hop-record-not-lineage",
@@ -71412,7 +71328,7 @@
    "id": "continuation.ica-transport.ras-refresh-family-binding",
    "spec": "draft-mcguinness-oauth-mission-continuation.md",
    "anchor": "transport-ica",
-   "text": "refresh-token family such a server creates by exception is a destination-side Mission grant binding, under the Mission's authority, state, expiry and termination rules",
+   "text": "For this transport the receiving issuer issues no refresh token.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -71423,12 +71339,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a refresh-token family a Resource AS issues on a continuation is gated by the Mission's state, clamped to its expiry, held within its authority and ended by its termination"
+    "normative": "For this transport the receiving issuer issues no refresh token."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#1589 (D726, Q7). No witness: the reference Resource AS issues no refresh token, following the base profile's recommendation."
+   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
   },
   {
    "id": "continuation.ica-transport.root-exchange-coincides",

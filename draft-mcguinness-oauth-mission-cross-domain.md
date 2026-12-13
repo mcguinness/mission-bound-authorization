@@ -38,7 +38,14 @@ normative:
   RFC9396:
   RFC9449:
   I-D.draft-ietf-oauth-identity-chaining:
-  I-D.draft-ietf-oauth-identity-assertion-authz-grant:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -97,12 +104,7 @@ informative:
       - org: OpenID Foundation
     date: 2026
   I-D.draft-araut-oauth-transaction-tokens-for-agents:
-  MCP-EMA:
-    title: "Model Context Protocol: Enterprise-Managed Authorization"
-    target: https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization
-    author:
-      - org: Model Context Protocol Project
-    date: 2025
+
   I-D.draft-ietf-oauth-transaction-tokens:
   I-D.draft-fletcher-transaction-token-chaining-profile:
   I-D.draft-mcguinness-oauth-id-assertion-framework:
@@ -187,9 +189,9 @@ Mission authority in a short-lived, sender-constrained cross-domain
 grant of the OAuth identity chaining architecture; the Resource AS
 validates the grant and mints its own local tokens, preserving the
 Mission binding unchanged. The Mission record never crosses the
-boundary, and honoring it needs no session with the Mission Issuer.
-The Identity Assertion Authorization Grant
-(ID-JAG) is the recommended grant profile. Single-domain deployments
+boundary. The issuers coordinate the final release of a specific
+result. Single-domain deployments
+
 of the issuance profile are unaffected by this document.
 
 --- middle
@@ -229,10 +231,8 @@ only claim-shape facts and the entries scoped to it
 ({{what-crosses}}). Authority never widens: the projection carries
 the agent's authority preserved and scoped to the audience, and
 nothing the Resource AS mints may widen it
-({{validation-at-resource-as}}). Honoring is session-less: the
-Resource AS verifies pre-established issuer trust and a signature, so
-the Mission Issuer is never on the partner's request path; the cost
-of that independence is a bounded revocation lease
+({{validation-at-resource-as}}). Before releasing a local token the
+Resource AS obtains the origin's decision on that exact issuance
 ({{cross-domain-revocation}}).
 
 This document is the Cross-Domain capability named by the base
@@ -241,14 +241,10 @@ Section "Conformance"). The capability is optional: a deployment whose
 Missions never leave their issuing AS does not implement this
 document, and the issuance profile is complete without it.
 
-Two external dependencies set its deployment posture. The OAuth
-identity chaining architecture
-{{I-D.draft-ietf-oauth-identity-chaining}} is approved for publication
-and in the RFC Editor queue; the Identity Assertion Authorization
-Grant {{I-D.draft-ietf-oauth-identity-assertion-authz-grant}} is a
-working-group document. This document profiles them and cannot advance
-ahead of them; confining them here keeps the issuance profile free of
-in-progress cross-domain dependencies.
+This profile applies the Other Issuers rules of
+{{I-D.draft-mcguinness-oauth-mission-base}}. Projection requires
+a Mission-bound access token. An identity assertion cannot stand
+in for this input.
 
 The capability is orthogonal to the family's Mission Assurance Levels
 ({{I-D.draft-mcguinness-mission-architecture}}): projection changes
@@ -296,38 +292,12 @@ JWT authorization grant audienced to the target authorization server,
 which the client redeems there with the {{RFC7523}} JWT-bearer grant.
 
 This document calls that artifact the **cross-domain grant** and
-attaches Mission context to it ({{cross-domain-grant}}). The Identity
-Assertion Authorization Grant (ID-JAG)
-{{I-D.draft-ietf-oauth-identity-assertion-authz-grant}} is the
-RECOMMENDED profile of the cross-domain grant, and every example in
-this document uses it. Another identity-chaining JWT authorization
-grant profile that meets the requirements of {{cross-domain-grant}}
-MAY be used instead. Where a requirement elsewhere in this document
-names the ID-JAG, it is illustrating with the recommended profile and
-applies equally to any conforming cross-domain grant.
-
-The grant shape this document profiles is already deployed: the
-Model Context Protocol's Enterprise-Managed Authorization extension
-carries the same Identity Assertion JWT
-Authorization Grant between enterprise identity providers and MCP
-applications ({{MCP-EMA}}), a shipped surface
-for the pattern this profile attaches Mission context to.
-
-This document is a thin Mission-bound profile of the cross-domain
-grant, not merely `mission`-claim carriage: beyond attaching and
-validating Mission context, it imposes two security requirements on the
-grant for Mission-bound use, proof-of-possession (by requiring the
-grant profile's own mechanism, which the ID-JAG profile leaves
-OPTIONAL) and single use ({{cross-domain-grant}},
-{{validation-at-resource-as}}). The grant's
-own format, signing, and token-exchange envelope remain defined by the
-cross-domain grant profile (ID-JAG in the recommended case) and its
-underlying {{RFC8693}} and {{RFC7523}}; this document does not redefine
-them.
-
-The two added requirements are a floor: the grant's position at the
-trust boundary demands them ({{grant-at-boundary}}), and its profile
-does not by itself guarantee them.
+The **cross-domain grant** is the Mission carrying token
+({{cross-domain-grant}}). This document defines a distinct JWT type
+and exchange selector. It does not extend an identity assertion
+grant type. The source token fixes a ceiling even where the holder
+also has a grant for broader work. The recipient and origin agree
+on a proof mechanism and a durable release decision before use.
 
 In this model there is exactly one Mission Issuer per Mission (the
 `issuer`) and one or more **Resource ASes** in other domains that
@@ -338,9 +308,10 @@ Mission Issuer and MUST NOT create or alter a Mission.
 
 The projection is exact about what leaves the issuing domain.
 
-Three values cross unchanged: `mission.id`, `mission.issuer`, and
-`authority_hash`, the claim-shape Mission binding every downstream
-token preserves ({{validation-at-resource-as}}). They are audit and
+Two values cross unchanged, `mission.id` and `mission.issuer`.
+Every downstream token preserves them ({{validation-at-resource-as}}).
+They are audit and
+
 correlation anchors, not credentials. The Mission's `expires_at` also
 crosses unchanged, in the same claim, so a Resource AS that issues
 further credentials keeps the Mission's lifetime bound
@@ -359,11 +330,10 @@ authority in the partner domain: when it expires, the client returns
 to the issuer for a new one, which is how the issuer's lifecycle gate
 keeps reaching across the boundary.
 
-Nothing returns across the boundary at validation time. The Resource
-AS honors the grant from pre-established trust
-({{pre-established-trust}}) and the signature alone; its assurance
-that the Mission was `active` is a lease bounded by the grant
-lifetime ({{cross-domain-revocation}}).
+At redemption the Resource AS and the issuer coordinate one release
+under {{pre-established-trust}} and {{cross-domain-revocation}}.
+The signature proves origin. Only the authority can confirm that the
+grant remains usable.
 
 ## Audience-Scoped Authority {#audience-scope}
 
@@ -434,7 +404,7 @@ follows:
 
 - **The Mission reference may ride the transaction chain as
   evidence, never as authority.** The `mission` claim object (`id`,
-  `issuer`, `authority_hash`) may be carried inside that profile's
+  `issuer`) may be carried inside that profile's
   minimized `txn_claims`, exactly as it rides an intra-domain
   Transaction Token in this document's end-to-end example. It is
   inert there: a consumer must not derive, widen, or gate authority
@@ -519,15 +489,15 @@ exists before the first grant is issued.
 - The resource-to-AS mapping: which Resource AS is authoritative for
   which `resource` values, the mapping audience scoping is computed
   under ({{audience-scope}}).
-- The grant profile in use (the ID-JAG in the RECOMMENDED case) and
+- The carrying token type and
   its proof-of-possession mechanism ({{cross-domain-grant}}); binding
   and verification interoperate only if both domains fix the same one.
 - Client registration: the presenting client is registered with and
   authenticates to the Resource AS's token endpoint, as the grant
   profile requires, and the originating AS holds a trusted,
   destination-scoped mapping from each client that may request a
-  projection to its registration at each target Resource AS
-  ({{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}, Section 5).
+  projection to its registration at each target Resource AS.
+
   The two registrations can use the same identifier string.
 - Subject resolution: the account-linking policy by which the
   Resource AS resolves the conveyed Subject in its own namespace
@@ -548,10 +518,10 @@ Issuing a cross-domain grant is a derivation event and is gated like
 any other derivation ({{I-D.draft-mcguinness-oauth-mission}}, Section
 "Issuance Gating"). It counts once against the Mission's
 derivation budget ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}},
-Section "Cross-Domain Issuance"), however many local tokens the partner
-domain later mints: the issuer cannot observe those tokens and does not count
-them, and the Resource AS bounds its own minting by the grant and by
-local policy ({{validation-at-resource-as}}).
+Section "Cross-Domain Issuance"). A refusal consumes no derivation.
+Each success produces one new single-use grant. Redemption issues
+one sender-constrained access token without a second charge, even
+if minting used the final count.
 
 Because each grant lives at most 300 seconds, steady-state partner
 work re-issues grants on a lease cadence and consumes at least 12
@@ -565,99 +535,35 @@ A Mission-bound cross-domain grant:
 - MUST be a JWT authorization grant issued and signed by the Mission
   `issuer`, redeemable at the target Resource AS through the
   {{RFC7523}} JWT-bearer grant;
-- MUST be explicitly typed with the JWT `typ` its grant profile
-  defines (`oauth-id-jag+jwt` for the RECOMMENDED profile), so the
-  grant is mechanically distinguishable from every other issuer-signed
-  Mission artifact; a Mission Mandate
-  ({{I-D.draft-mcguinness-mission-mandate}}) is never redeemable as a
-  grant, and the `typ` is what a token endpoint separates them by;
-- MUST be audienced to the target Resource AS;
+- MUST have `typ` `mission-carrying-token+jwt`. The Resource AS
+  accepts only configured asymmetric algorithms and issuer keys.
+  It requires `iss`, `sub`, `aud`, `client_id`, `iat`, `exp`, `jti`,
+  `cnf`, `mission` and `authorization_details`. The single `aud` is
+  the exact receiving issuer identifier. `jti` is unique at `iss`.
+  `exp` is no later than `iat` plus 300 seconds, the source expiry
+  and the Mission deadline. The shortest limit wins;
 - MUST name the requesting client's registration at the target
-  Resource AS in the claim its grant profile defines for it
-  (`client_id` for the RECOMMENDED profile,
-  {{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}, Section
-  3.1), resolved as the checks below require;
-- MUST NOT have a lifetime exceeding 300 seconds (a short lifetime
-  bounds cross-domain revocation latency; see
-  {{cross-domain-revocation}});
-- MUST have an `exp` that does not exceed the Mission's
-  `expires_at`, per the issuance profile's expiry rule
-  ({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission-Bound
-  Token Issuance");
-- MUST be sender-constrained ({{RFC7800}}) to the presenting client by
-  the proof-of-possession mechanism the cross-domain grant profile
-  defines; this document defines no new PoP mechanism. For the
-  RECOMMENDED profile that mechanism is the ID-JAG's own
-  proof-of-possession
-  ({{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}): a `cnf`
-  claim ({{RFC7800}}) carrying the `jkt` thumbprint ({{RFC9449}}) of
-  the presenting client's key, control of which the client proves with
-  a DPoP proof. That `cnf` is OPTIONAL in the ID-JAG profile; for
-  Mission-bound cross-domain use it is REQUIRED, so the grant is never
-  a bearer credential at the trust boundary ({{grant-at-boundary}}). A
-  deployment MAY additionally sender-constrain the grant to a client
-  certificate, a Mission profile of certificate-bound key confirmation
-  aligning with the mTLS support ID-JAG is expected to add: for such a
-  grant the `cnf` carries the certificate's `x5t#S256` thumbprint
-  ({{RFC8705}}) in place of a `jkt`, and the client proves control over
-  an mTLS session. Binding and verification MUST use the same
-  mechanism;
-- MUST carry a `jti` for one-time use, so the bound party cannot
-  replay it within its lifetime ({{validation-at-resource-as}},
-  {{RFC7523}} Section 3);
-- MUST carry the `mission` claim
-  ({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission Claim")
-  with `id`, `issuer`, and `expires_at` unchanged from the Mission,
-  and the audience-scoped `authorization_details`
-  ({{audience-scope}}). Its `expires_at` is the Mission's, never the
-  grant's own `exp`: a Resource AS issues further credentials from
-  the grant, so that section's rule for downstream minting applies.
-  This profile REQUIRES `authority_hash` on that claim too, reintroducing
-  it beyond the issuance profile's baseline as this profile's own
-  lineage and audit anchor for the party receiving the grant across
-  the trust-domain hop; and
-- MUST convey the Mission's Subject in the form the identity chaining
-  architecture defines, so the Resource AS can resolve it locally
-  ({{validation-at-resource-as}}).
+  Resource AS in `client_id` and convey the Mission Subject as `sub`;
+- MUST be sender-constrained ({{RFC7800}}) to the presenting client.
+  Use the source key proved at exchange, identified by `cnf.jkt`
+  for DPoP or `cnf.x5t#S256` for mutual TLS. Reject a missing,
+  conflicting or unproved binding;
+- MUST carry the `mission` claim with `id`, `issuer` and `expires_at`
+  unchanged, and the audience-scoped entries ({{audience-scope}}).
+  The issuer MUST NOT carry `authority_hash` on the grant or local
+  tokens. Full approval commitments remain with the record.
 
-The ID-JAG profile meets these requirements and is RECOMMENDED; in it
-the artifact is the ID-JAG and the issuance request carries a
-`requested_token_type` of `urn:ietf:params:oauth:token-type:id-jag`.
-
-The client obtains the grant with an {{RFC8693}} token exchange. The
-`subject_token` MUST be the Mission's refresh token, with
-`subject_token_type` of
-`urn:ietf:params:oauth:token-type:refresh_token`, and the `audience`
-identifies the target Resource AS.
-
-ID-JAG defines the refresh-token subject mode
-({{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}) alongside
-its identity-assertion `subject_token` modes (`id_token` or `saml2`);
-this profile REQUIRES the refresh-token mode and restricts Mission
-cross-domain projection to it, so the exchange resolves a Mission
-rather than a bare subject assertion. This refresh-token mode is what
-binds the request to a Mission: the AS resolves the Mission from the
-presented grant per the issuance profile's grant binding
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Binding the Mission
-to the Grant"), exactly as on any other refresh, and the grant
-therefore projects the agent's full Mission authority
-(audience-scoped), never a narrowed delegate's.
-
-The refresh-token subject mode is the only mode this profile permits,
-and fixing it is deliberate: the refresh token resolves to exactly
-one Mission and its full authority, where an access token or
-delegated token could carry a narrowed or actor-specific subset that
-a trust-boundary crossing could re-widen. Other Mission-bound
-subject-token modes, such as an access-token mode bounding the
-projection by the presenting token, are left to future profiles. The
-cost is that this OPTIONAL capability is unavailable to a deployment
-that issues no refresh token; such a deployment uses the
-single-domain issuance profile, which needs none.
-
-The AS MUST reject an access token or a delegated token presented as
-`subject_token` for cross-domain issuance. The AS MUST NOT resolve the
-Mission from a client-supplied `mission_id`, nor from an identity
-assertion that carries no Mission binding ({{error-responses}}).
+The client presents a Mission-bound access token as `subject_token`
+with `subject_token_type` `urn:ietf:params:oauth:token-type:access_token`,
+`requested_token_type` `urn:ietf:params:oauth:token-type:mission-carrying-token`
+and exactly one `audience` naming the Resource AS. The origin
+applies the base exchange checks in order, including client and key
+proof. It rejects a refresh token, a delegated source, a bare
+assertion, conflicting selectors or a supplied Mission identifier
+with `invalid_request`. It MUST NOT reconstruct permissions from the
+Mission when the source omits them. Apply the entry type's narrowing
+rule to the immediate source, requested resources and current
+authority together. Unmapped or ambiguous targets fail closed.
 
 Before issuing, the AS MUST verify:
 
@@ -675,30 +581,20 @@ Before issuing, the AS MUST verify:
   approved agent never substitutes for the requesting client.
 
 The token-exchange response carries `issued_token_type` of
-`urn:ietf:params:oauth:token-type:id-jag` (for the RECOMMENDED
-profile) and `token_type` of `N_A`, per {{RFC8693}} Section 2.2.1.
+`urn:ietf:params:oauth:token-type:mission-carrying-token` and
+`token_type` of `N_A` per {{RFC8693}} Section 2.2.1. There is no
+refresh token. An access token presented at a resource server
+cannot be replaced by a carrying token.
 
 A delegate, rather than the agent, crossing a trust domain directly
 and carrying its own narrowed authority into another domain is out of
 scope for this document, except through the cross-organizational
 delegation companion's verified attenuation chain
 ({{I-D.draft-mcguinness-oauth-mission-cross-org-delegation}}).
-Cross-domain issuance here always projects the agent's Mission
-authority; delegation within the target domain is performed by the
-Resource AS ({{validation-at-resource-as}}). A sub-agent acting in a
-different trust domain under its own narrowed authority uses that
-companion's chain; this document's single hop does not cover it.
-
-Two roles are distinct and easily conflated. The grant the client
-presents to *obtain* the cross-domain grant (the Mission's refresh
-token) is the input to the exchange and selects the Mission; the
-Mission-bound access token plays no part here. The identity the
-issued grant conveys *to* the Resource AS is the Mission's Subject,
-which the AS populates from the Mission's recorded `subject` and
-which the Resource AS resolves locally per the identity chaining
-rules ({{validation-at-resource-as}}; account linking stays local,
-and the Origin Principal profile standardizes the mapping input and
-its invariants, {{origin-principal}}).
+Cross-domain issuance here always projects a subset of the client's
+source token. The Origin Principal profile ({{origin-principal}})
+specifies additional account-linking checks. Delegation in the
+receiving domain follows {{validation-at-resource-as}}.
 
 Sender-constraining is REQUIRED for the cross-domain grant, stronger
 than the {{RFC9700}} recommendation the issuance profile adopts for the
@@ -725,24 +621,22 @@ A Resource AS consuming a Mission-bound cross-domain grant:
   cross-domain grant presented for redemption, not to the local token
   the Resource AS later mints, whose `iss` is the Resource AS while
   `mission.issuer` remains the originating AS.
-- MUST validate the grant's explicit `typ` (per the grant profile in
-  use; `oauth-id-jag+jwt` for the RECOMMENDED profile), signature,
+- MUST validate the grant's explicit `typ` (`mission-carrying-token+jwt`),
+  required claims, lifetime bounds, signature,
   and expiry, and verify its `aud` is the Resource AS's own
   identifier: it rejects a grant minted for a different Resource AS,
   and rejects a JWT of any other type presented as this grant,
   whatever Mission facts it carries.
-  - Because this document defines no cross-domain status query,
-    freshness is the Resource AS's only check that the Mission was
-    active at issuance; the short grant lifetime bounds the staleness.
+  It applies the coordinated release check ({{cross-domain-revocation}})
+  after proof and replay checks, even for a newly signed grant.
+
 - MUST reject, with `invalid_grant`, a grant whose `mission` claim
   lacks `expires_at`, carries a value that is not an RFC 3339
   {{RFC3339}} date-time, or carries one already elapsed.
 - MUST verify the grant's sender-constraint by the proof-of-possession
-  mechanism the cross-domain grant profile defines. For the ID-JAG
-  profile this is a DPoP proof ({{RFC9449}}) for the Resource AS's own
-  token endpoint, presenting the key whose `jkt` thumbprint the grant's
-  `cnf` claim ({{RFC7800}}) carries
-  ({{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}). Where the
+  mechanism in {{cross-domain-grant}}. For DPoP this is a proof
+  ({{RFC9449}}) for the Resource AS's token endpoint presenting the
+  key whose `jkt` thumbprint the grant's `cnf` carries. Where the
   deployment uses the certificate-bound option of
   {{cross-domain-grant}}, the `cnf` carries an `x5t#S256` thumbprint
   instead, and the Resource AS verifies that the presented mTLS client
@@ -765,17 +659,15 @@ A Resource AS consuming a Mission-bound cross-domain grant:
   presenter holds the grant's bound key; it is not, by itself, client
   authentication at the Resource AS's own token endpoint and MUST NOT
   be treated as satisfying this requirement.
-- MUST verify that the grant's client claim (`client_id` for the
-  RECOMMENDED profile) identifies the client that authentication
-  established, refusing an absent or different value with
-  `invalid_grant`
-  ({{I-D.draft-ietf-oauth-identity-assertion-authz-grant}}, Section
-  4.4.1).
+- MUST verify that the grant's client claim (`client_id`) identifies
+  the authenticated client. An absent or different value is
+  `invalid_grant`.
+
 - When issuing local access tokens for its resources, the Resource AS
   uses the subject-resolution rules of the underlying cross-domain
   grant and identity chaining specifications. The local token preserves
-  the `mission` claim (`id`, `issuer`, `authority_hash`, and
-  `expires_at`) unchanged from the cross-domain grant, including a
+  the `mission` claim (`id`, `issuer` and `expires_at`) unchanged from
+  the cross-domain grant, including a
   local token from which further credentials are issued. The issuing
   `iss` is the Resource AS; `mission.issuer` remains the originating
   AS. Such a local token:
@@ -805,9 +697,7 @@ A Resource AS consuming a Mission-bound cross-domain grant:
     server MAY impose stronger actor-chain requirements but MUST NOT
     reinterpret `client_id`.
 - MUST NOT issue a refresh token, or any equivalent renewal
-  authority, on a Mission-bound grant. This tightens
-  {{Section 4.4.3 of I-D.draft-ietf-oauth-identity-assertion-authz-grant}},
-  which recommends against returning a refresh token for an ID-JAG:
+  authority, on a Mission-bound grant. All
   renewal returns to the originating AS for a new grant
   ({{what-crosses}}).
 - MUST bound the issued `authorization_details` by what the
@@ -842,8 +732,8 @@ A Resource AS consuming a Mission-bound cross-domain grant:
   derivation: the consumed grant's `jti` and conveyed
   `authorization_details`, and the local token's own identifier or
   digest (`jti`), `iss`, `aud`, `iat`, `exp`, and issued
-  `authorization_details`. The issuer cannot observe local tokens
-  ({{cross-domain-revocation}}), so this record is the only evidence
+  `authorization_details`. The origin's release decision identifies a
+  prepared result ({{cross-domain-revocation}}). This record supplies evidence
   tying a local token to the grant it was minted from and showing
   its authority did not widen; without it, cross-domain minting is
   unaccountable to both domains. Whether the Resource AS keeps this
@@ -877,14 +767,13 @@ vocabulary.
 
 This document defines no universal account-linking protocol. A
 Resource AS consuming a Mission-bound cross-domain grant resolves the
-subject of any local token according to the cross-domain grant
-profile in use (the Identity Assertion Authorization Grant profile in
-the recommended case), the OAuth identity chaining architecture, and
+subject of any local token according to this profile and
+
 its local trust and account-linking policy. The Origin Principal
 profile ({{origin-principal}}) standardizes the mapping input, the
 continuity invariant, and the authorization rule while leaving the
 mapping itself local. This document requires that the Mission binding
-(`mission.id`, `mission.issuer`, and `authority_hash`) and the
+(`mission.id` and `mission.issuer`) and the
 audience-scoped `authorization_details` remain bounded as described
 here.
 
@@ -895,20 +784,9 @@ relation to the approved set) and the Resource AS's local re-mint is
 `decide_anew` (a fresh decision under local policy): local issuance
 is never a silent attenuation of the origin's authority.
 
-Downstream, `authority_hash` is an immutable audit and correlation
-anchor to the originating AS's consent commitment. A Resource AS and
-its resource servers hold only the audience-scoped subset, never the
-full Authority Set, so they cannot recompute `authority_hash`
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Integrity Anchors");
-its integrity rests on the signature chain (the originating AS signs
-the ID-JAG; the Resource AS validates issuer trust and signs its local
-token). It is verifiable only against the originating AS, which this
-document does not require to be exposed.
-
-A Resource AS or auditor that needs to verify the conveyed entries
-against the approved commitment MAY obtain a Mission Mandate
-({{I-D.draft-mcguinness-mission-mandate}}) and recompute
-`authority_hash` per that profile.
+An authorized auditor can separately verify a Mission Mandate
+({{I-D.draft-mcguinness-mission-mandate}}). The carrying token cannot
+establish approval of any omitted entry.
 
 ## Mission-Binding Profile of the Local Token {#local-token-binding-profile}
 
@@ -927,10 +805,10 @@ a path whose minter is not the Mission's issuer
    ({{validation-at-resource-as}}); the Resource AS holds no full
    Authority Set to compare against ({{audience-scope}}).
 3. **Mission state.** The originating AS establishes that the Mission
-   is `active` when it issues the grant ({{cross-domain-grant}}). The
-   Resource AS makes no state query: the grant's short lifetime bounds
-   the staleness it relies on, and the local token's `exp` does not
-   exceed the grant's ({{cross-domain-revocation}}).
+   is `active` when it issues the grant. The Resource AS establishes
+   active state again at redemption and at each later issuance.
+   The ordering rule in {{cross-domain-revocation}} applies.
+
 4. **Consumer checks.** A resource server applies the issuance
    profile's resource-server requirements; the local token's `iss` is
    the Resource AS and its `mission.issuer` the originating AS
@@ -1014,7 +892,7 @@ the current agent, approver, Mission owner, tenant, or a local
 account selected by the client.
 
 The profile composes with the identity grant; it does not replace
-it. On a cross-domain grant carried as an ID-JAG
+it. On a cross-domain grant carried as a carrying token
 ({{cross-domain-grant}}), the grant's issuer-qualified `sub` remains
 the identity grant's subject, and `mission.subject` remains the
 immutable Mission-record origin principal. At issuance the Mission
@@ -1061,7 +939,7 @@ individual attribution as a lower assurance class. This
 destination-side rule is distinct from the issuance profile's
 issuer-side injective mapping at approval, which is unchanged.
 
-On redemption of an ID-JAG-carried grant, the Resource AS MUST
+On redemption of a carrying token, the Resource AS MUST
 establish that the identity grant's subject and `mission.subject`
 resolve to the same destination-local principal, and MUST refuse
 with `invalid_grant` when they do not; neither value may select a
@@ -1146,7 +1024,7 @@ The origin issuer's chain and both destination tokens carry:
 "mission": {
   "id": "msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9-",
   "issuer": "https://as.origin.example",
-  "authority_hash": "sha-256:5bIi6JURtxBtod8WtezufytnypnNE86se44ndaL6-W0",
+
   "expires_at": "2026-12-31T23:59:59Z",
   "subject": { "iss": "https://id.origin.example", "sub": "p-7QxT2m" }
 }
@@ -1169,7 +1047,7 @@ At issuance (the token exchange at the Mission Issuer,
 
 | Condition | Error |
 |---|---|
-| `subject_token_type` is not `refresh_token`, or an access, delegated, or bare identity-assertion token is presented | `invalid_request` |
+| The subject is not an eligible Mission-bound access token or the exchange selectors conflict | `invalid_request` |
 | The subject token does not resolve to a Mission | `invalid_request` |
 | The Mission is not `active` | `invalid_request` |
 | The target Resource AS is not authorized for the requested resources under the Authority Set | `invalid_target` |
@@ -1184,10 +1062,14 @@ At redemption (the JWT-bearer grant at the Resource AS,
 | Untrusted issuer; the grant's `iss` not equal to its `mission.issuer`; wrong or missing `typ`; signature, audience, or expiry failure; a sender-constraint absent, unverifiable, or bound to a different client; a grant client claim absent or not identifying the authenticated client; a replayed `jti`; a malformed `mission` claim, including one whose `expires_at` is absent or not an RFC 3339 date-time; a Mission `expires_at` already elapsed; or a grant carrying none where the deployment's pre-established trust requires Mission binding for the requested resources ({{validation-at-resource-as}}) | `invalid_grant` |
 | The request names a resource outside the conveyed entries | `invalid_target` |
 
-A Resource AS rejecting a grant reveals no Mission state it does not
-hold: `invalid_grant` at redemption speaks to the presented grant,
-not to the Mission's current lifecycle state, which the Resource AS
-cannot know ({{introspection-at-resource-as}}).
+Only after successful validation may either issuer disclose state.
+At exchange use `invalid_request` with `mission_error` for an ending
+or `mission_refusal` for a continuing refusal. At redemption use
+`invalid_grant` with `mission_error` for an ending and `mission_refused`
+with `mission_refusal` otherwise. A continuing refusal preserves the
+unspent grant until its original expiry. An unavailable decision
+returns HTTP 503 with `temporarily_unavailable` and neither member.
+A replay gets `invalid_grant` without a Mission diagnostic.
 
 # Introspection at a Resource AS {#introspection-at-resource-as}
 
@@ -1198,19 +1080,12 @@ Section "Mission State via Token Introspection"). This section
 specifies the non-issuer half of that rule.
 
 A Resource AS that supports introspection for a local token it minted
-from a cross-domain grant returns the claim-shape members only: `id`,
-`issuer`, and `authority_hash`. It MUST omit `mission.state` and
-`mission.termination` rather than report a stale value as current. It
-holds the token, not the Mission: it knows the Mission state only as
-of grant validation and has no query to the issuer keyed by
-`mission_id` (neither this document nor the issuance profile defines
-one). This response is the introspection representation of a local
-token minted under {{local-token-binding-profile}}.
-
-`authority_hash`, when included, is the issuer's commitment carried
-through the grant, not a value the Resource AS recomputes from its
-audience-scoped subset ({{I-D.draft-mcguinness-oauth-mission}},
-Section "Consent Binding").
+from a cross-domain grant returns `mission.id`, `mission.issuer` and
+`mission.expires_at` with the granted details only for an active token.
+It MUST omit `mission.state` and `mission.termination`. It MUST NOT
+disclose `authority_hash`. The Resource AS verifies the Mission's
+active state with the origin independently of the spent grant. A
+failed or unavailable check cannot establish an active token.
 
 A Resource AS claiming the Origin Principal profile additionally
 reports `mission.subject` on this response, under that profile's
@@ -1308,76 +1183,88 @@ architecture {{I-D.draft-ietf-oauth-identity-chaining}} apply.
 
 ## Cross-Domain Revocation Latency {#cross-domain-revocation}
 
-Resource ASes MUST issue short-lived local tokens for Mission-bound
-interactions. The originating AS bounds grant lifetimes by the
-300-second cap of {{cross-domain-grant}}, so a revoked Mission cannot
-continue to seed new downstream tokens for long. The rest of this
-section explains the exposure those bounds contain.
+The Resource AS MUST order release with the Mission authority's
+revocation commit. It uses mutually authenticated communication
+under {{pre-established-trust}}. The authority checks the destination,
+holder, issuer-qualified grant identifier, deadline, effective
+entries, Mission state and any applicable count together. A cached
+response, a signature and a grant's remaining lifetime are each
+insufficient. A receiver without this coordination MUST NOT issue.
 
-Single-domain revocation is prompt: the AS that issued a token also
-honors its revocation ({{I-D.draft-mcguinness-oauth-mission}}, Section
-"Revocation"). The cross-domain case is strictly weaker. When a
-Mission is revoked at the originating AS, that AS can stop issuing new
-cross-domain grants, but it cannot revoke a token a Resource AS has
-already minted in another domain: that token remains valid until its
-own expiry.
+For example, the receiver persists a prepared, undisclosed result
+with an unpredictable operation identifier and a digest of the
+exact bytes. The origin binds that identifier to the receiver, grant,
+operation, holder, entries, expiration and digest. In one transaction
+it checks the above conditions, records the outcome and consumes
+the grant on successful redemption. Every receiver instance shares
+this decision. The grant becomes inactive at introspection. Changing
+the operation or digest cannot recover a success.
 
-Exposure measured from revocation is therefore bounded by the
-remaining lifetime of the outstanding grant. A grant redeemed late
-still yields a local token whose `exp` cannot exceed the grant's, and
-the Resource AS issues no renewal authority on the grant
-({{validation-at-resource-as}}), so the exposure can exceed one local
-token lifetime but not the grant's remaining lifetime. The grant
-lifetime is the state lease the partner domain runs on: the longest a
-Resource AS may treat Mission state established at issuance as current
-({{I-D.draft-mcguinness-mission-runtime}}).
+On an uncertain outcome the receiver recovers that authenticated
+decision for the same preparation. It never issues again by assuming
+failure or by releasing a substitute. Discard a refused preparation.
+Do not deliver an expired result. The spent grant authorizes no later issuance. Renewal requires a new
+exchange. Where another profile permits onward delegation from the
+issued access token, that operation requires its own authority, fresh
+holder proof and a new coordinated decision under the retained ceiling.
 
-The issuance profile's token introspection closes the revocation gap
-only single-domain: it requires the introspecting AS to hold the
-Mission, and a Resource AS has no query to the issuer keyed by
-`mission_id` ({{introspection-at-resource-as}}), so short downstream
-lifetimes remain the only cross-domain control. Deployments needing a
-tighter lease add the companion mechanisms this document does not
-require: Mission Status
-{{I-D.draft-mcguinness-oauth-mission-status}} gives any consumer
-holding the `mission_id`, including a Resource AS, a state query
-against the issuer, and Mission Lifecycle Signals
-{{I-D.draft-mcguinness-oauth-mission-signals}} pushes lifecycle
-transitions to the partner domain.
+A grant redeemed late still yields a local token whose `exp` cannot
+exceed the grant's `exp`. The base acceptance window includes all
+hops, cache time and clock tolerance. A resource that learns of
+termination stops at once. Status {{I-D.draft-mcguinness-oauth-mission-status}}
+and Signals {{I-D.draft-mcguinness-oauth-mission-signals}} can
+shorten resource exposure. Neither authorizes a new issuance.
 
-Origin containment narrows a live Mission without ending it
-({{I-D.draft-mcguinness-oauth-mission-containment}}), and a
-cross-domain grant issued after a contain transition already carries
-the narrowed authority: grant issuance is a derivation, gated on the
-Mission's Effective Authority Set like any other. Parallel to the
-point above, containment cannot reach a projection grant a Resource AS
-has already redeemed: the local tokens it keeps minting from that
-grant run to the grant's own lifetime, exactly as an already-minted
-token runs to its own expiry under revocation. Deployments relying on
-containment to bound cross-domain authority SHOULD use short grant
-lifetimes and a frequent re-lease cadence
-({{cross-domain-grant}}), so containment takes effect on the Mission's
-next lease rather than waiting out a long-lived grant.
+## Coordinating a Release {#release-decision}
 
-This posture bounds a single issuer-mediated hop: the only required
-control is the bounded credential lifetime, the 300-second grant cap
-({{cross-domain-grant}}) and the Resource AS's short local-token
-lifetimes; no state query is required. Status and Signals are optional
-tightening beyond that minimum. Mission Cross-Organizational
-Delegation for OAuth 2.0
-({{I-D.draft-mcguinness-oauth-mission-cross-org-delegation}}) governs
-a different case: a recursive, holder-mediated chain with no issuer
-mediation past the root mint, and not governed by this profile's caps.
-For a Chain Presentation redeemed at a Resource AS, that document's
-minimum required check differs: its Destination Verification step 9
-establishes the Mission is active from a locally available state
-source within the declared freshness bound, mandatory where this
-profile requires no state query at all. Which check applies follows
-from the artifact a Resource AS redeems, a cross-domain grant or a
-Chain Presentation (registered
-`application/mission-delegation-chain+json`), not from the deployment;
-an ordinary local access token minted on either path does not carry
-its provenance in its type.
+For this profile and direct grants that adopt this section, the
+issuers configure an HTTPS decision endpoint and authenticate each
+other with mutual TLS {{RFC8705}}. Pin the peer to the configured
+issuer. Never follow a credential-supplied endpoint. Requests use
+POST and JSON. All replies carry `Cache-Control: no-store`.
+
+For `operation` `commit` the receiver supplies these required members:
+
+- `request_id`, an unpredictable identifier of at least 128 bits,
+  unique at the receiver, and `receiver`, its issuer identifier;
+- `issuer`, `typ` and `jti` of the credential, `mission` with its
+  original `issuer` and `id`, `client_id` and the verified `cnf`;
+- `resource`, the exact target, `authorization_details`, the proposed
+  issued entries, `version`, the authority version checked, and
+  `exp`, the prepared result's expiration as a NumericDate;
+- `result_digest`, the unpadded base64url SHA-256 digest of the
+  exact access-token octets. Include `reservation_id` only for a
+  reserved direct grant, where it is required.
+
+The authority checks those values against its minting record and
+current state. It serializes the decision with consumption, revocation
+and every change to the effective set. The receiver holds its local
+entitlement decision valid through this commit or aborts without
+release. A changed version requires discarding the preparation and
+rechecking the grant under a new request identifier. No positive
+cached state permits commitment. Never combine entries. If requested
+details exceed the surviving authority return
+`invalid_authorization_details`. If none apply to the target and no
+details were requested return `invalid_target`. Neither carries
+Mission state.
+
+The authority binds (`receiver`, `request_id`) to the authenticated
+request and exact result. It answers HTTP 200 with those two fields,
+`result_digest` and `outcome` equal to `committed` or `refused`.
+A refusal also carries the applicable `error` and, only for a proven
+Mission condition, the corresponding Mission member. A divergent
+reuse or competing redemption returns HTTP 409 and cannot authorize
+release. Unauthenticated requests fail before lookup.
+
+For recovery send `operation` `recover` with `receiver`, `request_id`
+and `result_digest` over the same authenticated channel. Return only
+the exact stored decision to that receiver. Unknown or mismatched
+keys yield HTTP 404. Persist decisions through every possible
+delivery and recovery deadline. The receiver MUST NOT deliver on a missing, inconsistent or unknown
+outcome. A receiver can finish
+only the original, provably undelivered, unexpired result. On
+uncertain delivery retire it. Never send the result on a new client
+redemption.
 
 ## The Grant at the Trust Boundary {#grant-at-boundary}
 
@@ -1394,10 +1281,6 @@ from that position:
   its own; and
 - everything the Resource AS honors is bounded by the
   audience-scoped entries the grant conveyed, interpreted fail-closed.
-
-Downstream of the issuer, `authority_hash` is an audit and correlation
-anchor, not a recomputable proof: its integrity rests on the signature
-chain ({{validation-at-resource-as}}).
 
 One companion mechanism composes here beyond the trust publication
 methods of {{pre-established-trust}}: a consumer that needs
@@ -1451,7 +1334,7 @@ carries human-readable PII. Logs and evidence keep digests where the
 raw value is not needed ({{origin-principal-disclosure}}).
 
 The cross-domain grant and every local token minted from it carry the
-canonical `mission_id`, `mission.issuer`, and `authority_hash`
+canonical `mission.id` and `mission.issuer`
 unchanged, so a Resource AS and its resource servers can correlate a
 Mission's activity across domains, and `mission.issuer` identifies the
 issuing AS to the partner domain. This is the deliberate correlation
@@ -1463,10 +1346,13 @@ sees Authority Set entries addressed to other audiences.
 
 # IANA Considerations
 
-This document has no IANA actions. The `mission` JWT claim and the
-`mission` introspection response member are defined by the issuance
-profile {{I-D.draft-mcguinness-oauth-mission}}; the
-`mission_resource_access` authorization details type it carries is
+This document requests the OAuth URI registration
+`urn:ietf:params:oauth:token-type:mission-carrying-token` for the
+Mission carrying token ({{cross-domain-grant}}). The change
+controller is the IETF. The `mission` JWT claim and introspection
+member are defined in {{I-D.draft-mcguinness-oauth-mission-base}}.
+The `mission_resource_access` authorization details type is
+
 defined by that profile's Mission Resource Access Profile
 ({{I-D.draft-mcguinness-oauth-mission-resource-access}}).
 
@@ -1490,14 +1376,14 @@ appended.
 The chain crosses boundaries in two distinct ways, and seeing why is
 the point of the example:
 
-- The **Identity Assertion Authorization Grant (ID-JAG)** crosses
+- The **Mission carrying token** crosses
   *between* trust domains: from the home domain (`as.example.com`)
   to the partner domain (`ras.partner.example.com`).
 - **Transaction Tokens** propagate *within* the partner trust domain:
   from the partner's resource server through its internal services.
 
 The Mission is the durable anchor across both: `mission.id`,
-`mission.issuer`, and `authority_hash` ride unchanged through every
+and `mission.issuer` ride unchanged through every
 hop. OAuth authority is audience-scoped by the Mission Issuer and
 Resource AS; deployment-local transaction context then narrows the
 operation for internal services. In this baseline walkthrough no hop
@@ -1534,14 +1420,15 @@ identifies `https://erp.partner.example.com` as the operation target
 ({{I-D.draft-mcguinness-oauth-mission-resource-access}}). Actions and
 constraints determine the permitted operations within that service.
 
-## Stage 2: Cross-Domain Projection via ID-JAG (Between Domains)
+## Stage 2: Cross-Domain Projection via carrying token (Between Domains)
 
 The agent needs the partner ERP, behind the Resource AS
-`ras.partner.example.com`. It presents its Mission refresh token as
-the `subject_token` of a token exchange requesting an ID-JAG
-({{cross-domain-grant}}); the home AS resolves the Mission from that
-grant, gates on Mission `active`, and mints a Mission-bound ID-JAG
+`ras.partner.example.com`. The agent presents its Mission access token
+for the ERP as the `subject_token`. Its token already carries the
+ERP entries below and expires no earlier than the requested grant.
+The home AS applies {{cross-domain-grant}} and issues a carrying token
 audienced to that Resource AS, carrying the `mission` claim and the
+
 audience-scoped authority for the ERP:
 
 ~~~ json
@@ -1575,15 +1462,14 @@ audience-scoped authority for the ERP:
   "mission": {
     "id": "msn_dYrf3sza_VS0UXcy-OHITvyReMNXzlOY",
     "issuer": "https://as.example.com",
-    "authority_hash":
-      "sha-256:fDkcX0Bc8GNrBpE-PU3ICbZlkNzSTEvie6phyNUrocM",
+
     "expires_at": "2026-12-31T23:59:59Z"
   }
 }
 ~~~
 
-The ID-JAG is short-lived (300 s), explicitly typed
-(`oauth-id-jag+jwt` in its JWT header), and sender-constrained to the
+The carrying token is short-lived (300 s), explicitly typed
+(`mission-carrying-token+jwt` in its JWT header), and sender-constrained to the
 agent. Its `exp` does not exceed the Mission's `expires_at`, which
 its `mission` claim carries unchanged ({{cross-domain-grant}}). Its
 `client_id` is the agent's
@@ -1599,14 +1485,14 @@ Record identified by `mission.id`. The read entry keeps its
 
 ## Stage 3: The Resource AS Issues a Local Access Token
 
-`ras.partner.example.com` validates the ID-JAG
-({{validation-at-resource-as}}): it
+`ras.partner.example.com` validates the carrying token and commits
+release with the home AS ({{cross-domain-revocation}}). Under {{validation-at-resource-as}} it
 establishes issuer trust in `as.example.com`, verifies the signature,
 checks that `aud` is itself, checks the expiry and the Mission's
 `expires_at`, and verifies the sender-constraint proof. It then issues
 its own access token for the
 ERP, preserving the `mission` claim unchanged and capping `exp` at the
-ID-JAG's `exp`. The agent redeems the ID-JAG under its own
+carrying token's `exp`. The agent redeems the carrying token under its own
 registration with `ras.partner.example.com`
 ({{pre-established-trust}}); the Resource AS checks that the
 grant's `client_id` names the client it authenticated, and the local
@@ -1643,18 +1529,17 @@ token's `client_id` names that registration:
   "mission": {
     "id": "msn_dYrf3sza_VS0UXcy-OHITvyReMNXzlOY",
     "issuer": "https://as.example.com",
-    "authority_hash":
-      "sha-256:fDkcX0Bc8GNrBpE-PU3ICbZlkNzSTEvie6phyNUrocM",
+
     "expires_at": "2026-12-31T23:59:59Z"
   }
 }
 ~~~
 
 The issuing `iss` is now the Resource AS, but `mission.issuer` remains
-the home AS. The token's `exp` (1793606690) is below the ID-JAG's
+the home AS. The token's `exp` (1793606690) is below the carrying token's
 (1793606710) and far below the Mission's `expires_at`. The Resource
 AS-local `sub` is illustrative; its value is determined by the
-subject-resolution rules of the ID-JAG and identity chaining profiles,
+subject-resolution rules of the carrying token and identity chaining profiles,
 not by this document. `client_id` (`partner-agent-042`) is the
 Resource AS's own registration for the presenting client, per
 {{RFC8693}} Section 4.3 and {{RFC9068}} Section 2.2, established by
@@ -1664,18 +1549,13 @@ does not carry. That identity remains recoverable at the home AS from
 the Mission Record identified by `mission.id`
 ({{validation-at-resource-as}}).
 
-Revoking the Mission now stops new ID-JAGs, but the local token the
-Resource AS minted stays usable until its `exp` (260 seconds), bounded
-by the 300-second ID-JAG cap ({{cross-domain-revocation}}). Tighter
-cross-domain revocation is opt-in, and the two companions do different
-things: a Mission Status freshness lease shortens how long the partner
-relies on stale state by forcing a pull or per-request re-check, while a
-Mission Lifecycle Signal notifies the partner on a Mission transition so
-it can react without polling.
+Revoking the Mission stops new issuance in both domains. An unaware
+resource can accept the local token only within the remaining 260
+seconds and the applicable acceptance window.
 
-The Resource AS holds only this audience's subset and cannot recompute
-`authority_hash`. It records both sides of the derivation, the
-consumed ID-JAG and the minted token ({{validation-at-resource-as}}),
+The Resource AS records both sides of the derivation, the
+
+consumed carrying token and the minted token ({{validation-at-resource-as}}),
 so an auditor can identify the exact local token, tie it to the grant
 it was minted from, and check its authority is a subset of that
 grant.
@@ -1733,8 +1613,7 @@ operation:
   "mission": {
     "id": "msn_dYrf3sza_VS0UXcy-OHITvyReMNXzlOY",
     "issuer": "https://as.example.com",
-    "authority_hash":
-      "sha-256:fDkcX0Bc8GNrBpE-PU3ICbZlkNzSTEvie6phyNUrocM",
+
     "expires_at": "2026-12-31T23:59:59Z"
   }
 }
@@ -1750,24 +1629,22 @@ narrowed again, to one ledger lookup for one invoice, while the
 
 The ledger service receives the Transaction Token, validates it under
 partner-domain policy, reads the Mission context and local transaction
-authorization, and enforces them for the internal operation. Like
-every consumer downstream of the home AS, it treats `authority_hash`
-as an audit and correlation anchor it cannot recompute, and it makes
-no call to `mission.issuer`.
+authorization, and enforces them for the internal operation. It uses
+the issuer-qualified reference for correlation.
 
 ## What Rode Through, and What Narrowed
 
 | Hop (mechanism) | Mission anchor | Authority or context | Expiry |
 |---|---|---|---|
-| ID-JAG (between domains) | unchanged | ERP: read + write | 1793606710 |
+| carrying token (between domains) | unchanged | ERP: read + write | 1793606710 |
 | Resource AS token | unchanged | ERP: read + write | 1793606690 |
 | Txn Token (within domain) | unchanged | one ledger lookup | 1793606520 |
 
-The Mission anchor (`id`, `issuer`, `authority_hash`) and the
+The Mission anchor (`id`, `issuer`) and the
 Mission's `expires_at` are constant end to end. OAuth authority is preserved or narrowed at the cross-domain
 boundary, and local transaction context narrows the internal operation
 inside the partner domain. The lifetime shrinks at every hop and never
-exceeds the Mission's `expires_at`. The ID-JAG carried identity
+exceeds the Mission's `expires_at`. The carrying token carried identity
 *between* trust domains; the Transaction Token carried context
 *within* one. The Mission bound both.
 
@@ -1776,6 +1653,9 @@ exceeds the Mission's `expires_at`. The ID-JAG carried identity
 \[\[ To be removed from the final specification ]]
 
 -01
+
+- Replace identity-grant projection with single-use access-token exchange,
+  coordinated release and a dedicated carrying token. Keep commitments off tokens.
 
 - The End-to-End Example starts from the base profile's Stage 1,
   since that profile's example no longer has an agent-identity stage,
