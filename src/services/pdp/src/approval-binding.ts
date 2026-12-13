@@ -118,6 +118,9 @@ function readTxnToken(payload: JWTPayload): VerifiedApproval | undefined {
   ) {
     return undefined;
   }
+  const issued = new Date(payload.iat * 1000);
+  const expires = new Date(payload.exp * 1000);
+  if (!Number.isFinite(issued.getTime()) || !Number.isFinite(expires.getTime())) return undefined;
   const details = payload.authorization_details;
   const contract = Array.isArray(details)
     ? (details[0] as { resource_contract?: unknown } | undefined)?.resource_contract
@@ -126,8 +129,8 @@ function readTxnToken(payload: JWTPayload): VerifiedApproval | undefined {
     id: txnApprovalId(payload.jti),
     mission,
     parameter_digest: payload.parameter_digest,
-    approved_at: new Date(payload.iat * 1000).toISOString(),
-    approved_until: new Date(payload.exp * 1000).toISOString(),
+    approved_at: issued.toISOString(),
+    approved_until: expires.toISOString(),
     ...(contract !== undefined ? { resource_contract: contract } : {}),
   };
 }
@@ -181,6 +184,7 @@ export async function verifyApprovalBinding(
     if (anchor.typ !== typ) continue;
     const keys = typeof anchor.keys === "function" ? anchor.keys : createLocalJWKSet(anchor.keys as never);
     let payload: JWTPayload;
+    let expired = false;
     try {
       payload = await verifyUnderKeys(material, keys, {
         typ: anchor.typ,
@@ -189,12 +193,19 @@ export async function verifyApprovalBinding(
         currentDate: now,
       });
     } catch (e) {
-      // jose checks `exp` after the signature, `typ`, `iss` and `aud`.
-      if (e instanceof errors.JWTExpired) return { kind: "expired" };
-      continue;
+      if (!(e instanceof errors.JWTExpired)) continue;
+      // Use the signed claims only to classify the denial. Expiry alone
+      // cannot establish which approval and Mission the material binds.
+      payload = e.payload;
+      expired = true;
     }
     const approval = anchor.typ === ARAP_APPROVAL_TYP ? readArapState(payload) : readTxnToken(payload);
     if (approval === undefined || approval.id !== presented.id) return { kind: "unverifiable" };
+    // A completion in the future cannot establish that approval has occurred.
+    // Check this before offering a replacement for an expired approval.
+    const grantTime = Date.parse(approval.approved_at ?? "");
+    if (!Number.isFinite(grantTime) || grantTime > now.getTime()) return { kind: "unverifiable" };
+    if (expired) return { kind: "expired" };
     return { kind: "verified", approval };
   }
   return { kind: "unverifiable" };
