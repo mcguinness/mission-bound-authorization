@@ -14625,13 +14625,19 @@
    "coverage": "partial",
    "tests": [
     {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "ends a Mission when its client revokes the refresh token and not when it revokes an access token",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round: Replaces core.revocation.token-revocation-not-mission (no token revocation, a refresh token included, revoking a Mission by itself), a clause the draft no longer states. The only witness is the independent bounded-work fixture, not the reference AS. The retired row's citation (delegation-exchange.test.ts, a delegation family's refresh token revoked while the Mission stays active) does not witness this clause and is not carried over."
+   "notes": "#2095 fix round: Replaces core.revocation.token-revocation-not-mission (no token revocation, a refresh token included, revoking a Mission by itself), a clause the draft no longer states. The reference AS witnesses the refresh-token half; only the independent fixture witnesses that revoking an access token leaves the Mission active. The retired row's citation (delegation-exchange.test.ts, a delegation family's refresh token revoked while the Mission stays active) does not witness this clause and is not carried over."
   },
   {
    "id": "core.revocation.state-beyond-token-lifetime",
@@ -25456,7 +25462,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, whose RFC 7009 revocation of a refresh token does not end the Mission. Replaces status.lifecycle.rfc7009-not-by-itself (no RFC 7009 revocation, a refresh token included, revoking a Mission), a clause the draft no longer states."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. Replaces status.lifecycle.rfc7009-not-by-itself (no RFC 7009 revocation, a refresh token included, revoking a Mission), a clause the draft no longer states."
   },
   {
    "id": "status.lifecycle.refresh-lineage-revocation-ends-mission",
@@ -25476,8 +25482,14 @@
     "normative": "an RFC 7009 revocation of a Mission's refresh token terminates the Mission with reason `revoked`"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "ends a Mission when its client revokes the refresh token and not when it revokes an access token",
@@ -25485,7 +25497,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, whose RFC 7009 revocation of a refresh token does not end the Mission. Replaces status.lifecycle.rfc7009-coupled-revoke-transition (a coupling only where a deployment's revocation policy chose it)."
+   "notes": "#2095 fix round. The reference AS ends the Mission `revoked` on an RFC 7009 revocation of its refresh token (proved by removing the termination on the revoked grant); the independent fixture asserts the same. Replaces status.lifecycle.rfc7009-coupled-revoke-transition (a coupling only where a deployment's revocation policy chose it)."
   },
   {
    "id": "status.lifecycle.rfc7009-coupling-no-endpoint-or-scope",
@@ -25514,7 +25526,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, whose RFC 7009 revocation of a refresh token does not end the Mission. The ending is unconditional, so the row applies with the Lifecycle extension rather than a coupling capability."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The ending is unconditional, so the row applies with the Lifecycle extension rather than a coupling capability."
   },
   {
    "id": "status.lifecycle.rfc7009-termination-as-delete",
@@ -118999,7 +119011,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The independent fixture has no RFC 7009 endpoint."
+   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
