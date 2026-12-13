@@ -62063,7 +62063,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a repeated dispatch_event_id whose most recently recorded delivery is still valid and still authorized returns that same token, saving no token and leaving derivation_count unchanged; after expiry, or after containment narrowed the instance, the retry mints one replacement for the same instance, counted once and never as a second Dispatch, and a further retry recovers that replacement; a retry against an instance no longer active is refused by that instance's gate with invalid_grant and its mission_error, counting nothing; concurrent requests under one dispatch_event_id recover one delivery, counted once",
+    "normative": "a repeated dispatch_event_id whose most recently recorded delivery is still valid and still authorized returns that same token, saving no token and leaving derivation_count unchanged; after expiry, or after containment narrowed the instance, the retry mints one replacement for the same instance, counted once and never as a second Dispatch, and a further retry recovers that replacement; a retry against a revoked instance is refused invalid_grant with its mission_error, and against a suspended instance mission_refused with mission_refusal suspended and no mission_error, counting nothing; concurrent requests under one dispatch_event_id recover one delivery, counted once",
     "local": "Not solved by this row: serialization is per process (serializeDispatch), so concurrent retries across processes are not covered (multi-process claiming is #641); and the derivation is counted at token save while the delivery is recorded after it, so a crash in that window leaves no delivery to recover and the next retry mints and counts again, the ambiguous-delivery gap #250's authoritative issuance commit and #935 own."
    },
    "level": "endpoint",
@@ -62107,6 +62107,35 @@
     }
    ],
    "notes": "#250 (PR #1653); the reading is settled by #1661 (D793, Template clarified in #1679): a replacement after expiry or narrowing is an ordinary delivery counted once, not the fresh creation this sentence excludes. Promoted on the owner's go (D801). Mutation, fresh on main after #1679: disabling the replay or the delivery record fails the replay and further-retry witnesses; removing the expiry guard fails the expiry witness; removing the authority guard fails the narrowing witness; removing the active guard fails the suspended case (a revoked instance is still refused, by the release fence instead of the gate); removing the serialization fails both concurrency witnesses."
+  },
+  {
+   "id": "template.dispatch.retry-refusal-signal",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "dispatch-idempotency",
+   "text": "A retry whose instance has ended is refused with `invalid_grant` and `mission_error`, and one refused because of the instance while it has not ended, such as a `suspended` instance, with `mission_refused` and `mission_refusal`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a Dispatch retry under a revoked instance is refused invalid_grant with mission_error revoked and no mission_refusal; under a suspended instance it is refused mission_refused with mission_refusal suspended and no mission_error; neither issues a token or counts a derivation"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
+     "name": "a Dispatch retry recovers its delivery (@spec mission-template#grant-type, expansion#creation-recovery, #250) > a retry against an instance %s after its Dispatch is refused by the instance's own gate: invalid_grant, no token, nothing counted",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1371): the base leaves the code of a non-ending refusal at a re-presentable grant to the creation path; Template names mission_refused at a Dispatch retry. The it.each cases (suspended, revoked) assert the code and the presence and absence of each member, no token and an unchanged count. The test title still says invalid_grant for both states (stale title, coordinator renames). Not proved by mutation in this round."
   },
   {
    "id": "template.dispatch.fingerprint-mismatch-refusal",
@@ -63018,7 +63047,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission without template lineage is refused invalid_grant; an instance suspended, revoked, completed, or past its expires_at is refused invalid_request with mission_error suspended, revoked, completed or expired, and no handoff grant is issued"
+    "normative": "a Mission without template lineage is refused invalid_grant; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error; a revoked, completed, or expired instance is refused invalid_request with mission_error revoked, completed or expired and no mission_refusal; no handoff grant is issued"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -63042,13 +63071,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The lineage case presents an AS-signed token for an ordinary Mission (the test holds the AS token key). Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369: the inactive-instance refusal at this exchange is invalid_request with mission_error (template.handoff.exchange-inactive-refusal); the redemption keeps invalid_grant."
+   "notes": "The lineage case presents an AS-signed token for an ordinary Mission (the test holds the AS token key). Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369, D1371: the inactive-instance refusal at this exchange is invalid_request, with mission_error for an ended instance and mission_refusal for a suspended one (template.handoff.exchange-inactive-refusal); the redemption answers invalid_grant or mission_refused (template.handoff.redemption-refusal-signal). The expired case does not assert the absence of mission_refusal; the it.each cases assert presence and absence of both members."
   },
   {
    "id": "template.handoff.exchange-inactive-refusal",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "A Mission that is not `active` is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}), carrying the `mission_error` member ({{I-D.draft-mcguinness-oauth-mission}}).",
+   "text": "A Mission that is not `active` is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}), carrying `mission_error` when the instance has ended and `mission_refusal` when it has not, as for a `suspended` instance",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -63059,7 +63088,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "the handoff exchange refuses a suspended, revoked, completed or expired instance with invalid_request and mission_error suspended, revoked, completed or expired, issuing no handoff grant; a Mission without template lineage stays invalid_grant"
+    "normative": "the handoff exchange refuses a suspended instance with invalid_request and mission_refusal suspended, without mission_error, and a revoked, completed or expired instance with invalid_request and mission_error revoked, completed or expired, issuing no handoff grant; a Mission without template lineage stays invalid_grant"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -63083,7 +63112,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D369 (#1154): a Token Exchange's inactive-Mission refusal is invalid_request, a profile may assign the code, and mission_error is preserved. The handoff exchange refuses an inactive instance itself, before any token save, so #1172's grant-type-aware save-time gate does not reach it; this is its own check. The redemption keeps invalid_grant (template.handoff.redemption-active). Proved by disabling the check (D369 mutations: the code, the mission_error member, the expiry mapping)."
+   "notes": "D369 (#1154): a Token Exchange's inactive-Mission refusal is invalid_request. D1371: mission_error only for an ended instance; a suspended instance carries mission_refusal instead (the base's Issuance Gating). The handoff exchange refuses an inactive instance itself, before any token save, so #1172's grant-type-aware save-time gate does not reach it; this is its own check. The redemption's signals are template.handoff.redemption-refusal-signal. D369's mutation proofs (the code, the mission_error member, the expiry mapping) predate the D1371 split; the suspended case's mission_refusal and the ended cases' absence of it are asserted by the it.each cases and not re-proved by mutation here. The cited test titles still say 'with its mission_error' for all three states (stale titles, coordinator renames)."
   },
   {
    "id": "template.handoff.recipient-from-record",
@@ -63346,7 +63375,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a suspended instance refuses redemption with invalid_grant and mission_error suspended, without consuming the grant, which redeems after resume"
+    "normative": "a suspended instance refuses redemption with mission_refused and mission_refusal suspended, without consuming the grant, which redeems after resume"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -63358,7 +63387,48 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The activity check is the reserved derivation's state gate; its refusal releases the grant, so a grant presented while its instance is suspended stays redeemable within its lifetime. Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369: the redemption, a JWT-bearer grant, keeps invalid_grant."
+   "notes": "The activity check is the reserved derivation's state gate; its refusal releases the grant, so a grant presented while its instance is suspended stays redeemable within its lifetime. Proved by disabling the check (dispatch-handoff mutation harness, #1158). D1371: the redemption, a JWT-bearer grant, refuses a suspended instance with mission_refused and mission_refusal; an ended instance is invalid_grant with mission_error (template.handoff.redemption-refusal-signal)."
+  },
+  {
+   "id": "template.handoff.redemption-refusal-signal",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "A redemption under an instance that has ended is refused with `invalid_grant` and `mission_error`. One refused because of the instance while it has not ended, such as a `suspended` instance or an exhausted derivation limit, is refused with `mission_refused` and `mission_refusal`, and leaves the grant redeemable (step 4)",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a handoff redemption under an ended instance is refused invalid_grant with its mission_error; under a suspended instance, or one whose derivation limit is exhausted, it is refused mission_refused with mission_refusal suspended or derivations_exhausted, issues no token, and the same grant redeems once the instance can be issued to again"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a suspended instance refuses redemption without consuming the grant; after resume it redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: a redemption that issues no token leaves the grant redeemable (#1163 review) > a derivation refused after the grant is taken releases it; once derivable again, the same grant redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, so a retry is refused as already redeemed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1371): the base leaves the code of a non-ending refusal at a re-presentable grant to the path; Template names mission_refused at redemption. The suspended and exhausted witnesses assert mission_refused with mission_refusal and that the same grant then redeems. Partial: the ended case is witnessed only through the release fence (a revocation committed after the gate, invalid_grant with mission_error revoked); a redemption presented under an instance already ended is not asserted, and no witness asserts the absence of mission_error on the non-ending refusals. Not proved by mutation in this round."
   },
   {
    "id": "template.handoff.single-use",
@@ -63569,7 +63639,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "each successful handoff exchange increments the instance's derivation_count by exactly one, apart from its redemption's; an exchange refused before admission (a wrong key, a wrong client, an inactive instance) counts nothing; at the instance's limit the exchange is refused invalid_grant with mission_error derivations_exhausted, issues no grant and counts nothing",
+    "normative": "each successful handoff exchange increments the instance's derivation_count by exactly one, apart from its redemption's; an exchange refused before admission (a wrong key, a wrong client, an inactive instance) counts nothing; at the instance's limit the exchange is refused invalid_request with mission_refusal derivations_exhausted, issues no grant and counts nothing",
     "local": "the reference counts once the grant is signed, under the grant's jti; a release-fence refusal after admission keeps the count, as the redemption's does: the documented exception, tracked as a #935 limitation (owner ruling on PR #1650), not compliance with the failed-derivations rule"
    },
    "level": "endpoint",
@@ -63606,7 +63676,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1648, D764: count the successful exchange once, separately from redemption, against the instance; no exemption to keep the old behavior. Mutation: removing the reservation fails the count, limit, happy-path and fence witnesses; mapping the limit refusal to invalid_request fails the limit witness; counting before the refusal checks fails the refusal witness."
+   "notes": "#1648, D764: count the successful exchange once, separately from redemption, against the instance; no exemption to keep the old behavior. D1371: an exhausted limit is a continuing Token Exchange refusal, invalid_request with mission_refusal. Mutation: removing the reservation fails the count, limit, happy-path and fence witnesses; counting before the refusal checks fails the refusal witness. The cited limit witness's title still says invalid_grant with mission_error (stale title, coordinator renames); its assertions are invalid_request with mission_refusal derivations_exhausted, and its code mapping is not re-proved by mutation here."
   },
   {
    "id": "template.handoff.agent-continues",
@@ -63850,7 +63920,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the self-dispatching Dispatcher's handle exchange increments the instance's derivation_count by exactly one, the family it opens by one more, and the family's refresh by none; a suspended, revoked or completed instance is refused invalid_request with its mission_error, issuing no handle and counting nothing (the OAuth binding's Token Exchange gating, D369); a refused wrong-client or wrong-key request counts nothing"
+    "normative": "the self-dispatching Dispatcher's handle exchange increments the instance's derivation_count by exactly one, the family it opens by one more, and the family's refresh by none; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error, and a revoked or completed instance invalid_request with its mission_error, issuing no handle and counting nothing (the base's Token Exchange gating, D369, D1371); a refused wrong-client or wrong-key request counts nothing"
    },
    "level": "endpoint",
    "coverage": "tested",

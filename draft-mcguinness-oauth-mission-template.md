@@ -52,6 +52,14 @@ normative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission-submission-evidence:
     title: "Mission Intent Submission Evidence for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-submission-evidence.html
@@ -1086,7 +1094,12 @@ the Mission Issuer MUST verify the recorded template identity,
 `template_version`, and fingerprint; the requester's continued
 membership in `allowed_dispatchers` and possession of the recorded
 `cnf`; and that the created Mission remains `active`, before
-recovering it. Current template applicability, including whether the
+recovering it. A retry whose instance has ended is refused with
+`invalid_grant` and `mission_error`, and one refused because of the
+instance while it has not ended, such as a `suspended` instance, with
+`mission_refused` and `mission_refusal`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating"). Current template applicability, including whether the
 checked `template_version` is still in force, is NOT re-evaluated for
 a completed operation: a template's own lifecycle already governs
 retirement, which stops further dispatch but does not terminate a
@@ -1219,8 +1232,10 @@ not as a value other than `true`. It then MUST:
 A failure of steps 1 or 2, or a Mission without the `template` lineage
 member, is refused with `invalid_grant`. A Mission that is not `active`
 is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}),
-carrying the `mission_error` member
-({{I-D.draft-mcguinness-oauth-mission}}).
+carrying `mission_error` when the instance has ended and
+`mission_refusal` when it has not, as for a `suspended` instance
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating").
 
 A successful exchange is a derivation from the instance, gated and
 counted as the issuance profile requires
@@ -1324,6 +1339,14 @@ proof under its own key. The Mission Issuer MUST:
 The Mission Issuer resolves the instance from the authenticated
 `mission` claim of the grant that step 1 verifies, and applies steps 2
 through 5 to that instance.
+
+A redemption under an instance that has ended is refused with
+`invalid_grant` and `mission_error`. One refused because of the
+instance while it has not ended, such as a `suspended` instance or an
+exhausted derivation limit, is refused with `mission_refused` and
+`mission_refusal`, and leaves the grant redeemable (step 4)
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating").
 
 The token issued at redemption is the Agent's delegation handle: its
 audience identifies the Agent and it is sender-constrained to the
@@ -1877,6 +1900,13 @@ IANA action. Following the restraint of the sibling profiles:
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- A Dispatch retry, the handoff exchange and the handoff redemption
+  signal an ended instance with `mission_error` and a refusal that
+  leaves it running, such as suspension, with `mission_refusal`, under
+  the base's Issuance Gating: `mission_refused` at a retry or a
+  redemption, `invalid_request` at the exchange. OAuth 2.0 Mission
+  becomes a normative reference.
 
 - An instance created from a Dispatch carrying a proposal records
   `proposed_authority`, its `proposal_hash` recorded or implied
