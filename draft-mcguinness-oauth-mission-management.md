@@ -599,10 +599,10 @@ that token. In addition to the common members
 
 `reason`:
 : REQUIRED. A string, maximum 1024 characters. Recorded in audit
-  ({{filter-scope}}) and applied as each per-Mission transition's
-  `reason` under the status profile, so it surfaces in per-Mission
-  audit and, where signals run, in each emitted event
-  ({{I-D.draft-mcguinness-oauth-mission-signals}}).
+  ({{filter-scope}}) and with each per-Mission transition (for a
+  status profile operation, as that transition's `reason`), so it
+  surfaces in per-Mission audit and, where signals run, in each
+  emitted event ({{I-D.draft-mcguinness-oauth-mission-signals}}).
 
 `suspend_until`, `on_expiry`:
 : OPTIONAL and CONDITIONAL respectively, valid only when `operation`
@@ -690,14 +690,15 @@ transition commits. The token is then consumed: it is single-use
 whatever the outcome.
 
 The AS applies the operation to each member of the bound membership
-individually, as an operation on that Mission under the caller's
-authorization for it ({{filter-scope}}), with its own outcome
-({{manifest}}). A `revoke` ends a member as a `DELETE` at its Mission
-Record URL does ({{I-D.draft-mcguinness-oauth-mission-base}},
-Section "Mission Record Endpoint"): a member that has not ended
-becomes `terminated` with reason `revoked`, and a member that has
-ended is unchanged. The other operations follow the status profile's
-lifecycle semantics unchanged: legality per its Legal Transitions and
+individually, as an operation on that Mission with its own outcome
+({{manifest}}). A `revoke` is the base's `DELETE` on each member
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Record
+Endpoint"): a member that has not ended becomes `terminated` with
+reason `revoked`, and a member that has ended is unchanged. The
+caller's authorization for a bulk `revoke` over its filter scope
+({{filter-scope}}) is its authorization to end each member that scope
+covers. The other operations follow the status profile's lifecycle
+semantics unchanged: legality per its Legal Transitions and
 idempotency. Every committed transition has its per-transition
 evidence and audit, and, where signals run, one
 `mission.lifecycle-change` SET
@@ -805,8 +806,8 @@ Decoded dry-run response payload:
 
 The count is 3, more than the enumeration above: without `state` the
 filter also matches a suspended Mission and one terminated with
-reason `completed` (`revoke` is legal from `suspended`, so suspended
-Missions belong in the sweep).
+reason `completed` (revocation ends a Mission in any state other
+than `terminated`, so suspended Missions belong in the sweep).
 The responder executes,
 re-sending the same `operation` and `filter` with `mode` of `execute`,
 the `bulk_token`, the same `reason`, and a fresh `nonce`
@@ -1139,9 +1140,9 @@ this surface.
 
 \[\[ To be removed from the final specification ]]
 
-- A bulk `revoke` applies the base's revocation: each member ends as
-  a `DELETE` at its Mission Record URL ends it, with its own outcome,
-  and a member that has already ended is unchanged.
+- A bulk `revoke` is the base's `DELETE` on each member, with its own
+  outcome, under the caller's bulk `revoke` authorization; a member
+  that has already ended is unchanged.
 - Mission summaries carry `termination` beside `state`, and a
   superseded Mission's `successor` inside it; for a transition period
   a terminal state value in `filter.state` matches a Mission

@@ -29607,7 +29607,7 @@
    "id": "management.bulk.revoke-as-record-delete",
    "spec": "draft-mcguinness-oauth-mission-management.md",
    "anchor": "execution",
-   "text": "A `revoke` ends a member as a `DELETE` at its Mission Record URL does ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Mission Record Endpoint\"): a member that has not ended becomes `terminated` with reason `revoked`, and a member that has ended is unchanged.",
+   "text": "A `revoke` is the base's `DELETE` on each member ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Mission Record Endpoint\"): a member that has not ended becomes `terminated` with reason `revoked`, and a member that has ended is unchanged.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
