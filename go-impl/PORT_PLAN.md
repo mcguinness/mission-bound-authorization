@@ -1,6 +1,18 @@
 # Go port: clean, learning-oriented reconstruction
 
-## Active milestone: stored payment record admission
+## Architecture and checkpoint status
+
+Read [Go port architecture](ARCHITECTURE.md) before scoping a slice. It separates
+accepted decisions, implemented boundaries, proposed repairs and open questions.
+[Progress](PROGRESS.md) tracks acceptance. For each new authority operation,
+identify the trusted configuration, show what the host checks independently,
+and name the second model that would exercise the same Go path. Admission does
+not imply support for derivation, classification, projection or enforcement.
+Prove each operation when needed; do not design a universal interface up front.
+See [learning sequence and integration gates](ARCHITECTURE.md#learning-sequence-and-integration-gates).
+An experimental parser or historical default is not the extension contract.
+
+## Stored record admission compatibility baseline
 
 Default admission checks the wire envelope, record relationships and original
 JCS commitments before selecting a stored role. The host registers the embedded
@@ -48,11 +60,13 @@ Build the complete Go reimplementation of the frozen reference, not just the hea
 
 ## Patch and learning gates
 
+- Check the [architecture remediation register](PROGRESS.md#architecture-remediation-register) before scoping and at review. Record affected IDs (or why none), tests and remaining gaps. Block overdue repairs, new domain shortcuts and unsupported closure claims. AR-03 precedes any new trusted consumer of creation, recovery or CAS. AR-04 precedes each boundary switch or removal.
+- Require AR-07 before integration or generic claims. The second-model proof may be a separately scoped, immediately following patch with no intervening production expansion. Show a working first-model baseline and a separate delta limited to artifacts, declarative registration and tests.
 - One runnable capability, its trust-boundary tests and a short progress update per patch. No inherited scaffolding just to remove it later.
 - Before writing code, state the question, exact pinned reading, supported/refused/deferred inputs, observable acceptance, file scope and estimated additions plus deletions.
-- Keep the Mission envelope and Intent concrete in Go. Prospectively, authority domains use schema plus semantic artifacts, not domain Go structs/callbacks or string-key Go policy dispatch; introducing code_review must require artifacts only. Small consumer-owned schema/policy interfaces isolate one engine. Preserve original JSON/presence for commitments; comment trust boundaries. This supersedes the earlier authority-field rule, not the C00-C10c-2 history.
+- Keep the Mission envelope and Intent concrete in Go. Prospectively, authority domains use schema plus semantic artifacts, not domain Go structs/callbacks or string-key Go policy dispatch; introducing `code_review` must require only artifacts, declarative registration and tests. Small consumer-owned schema/policy interfaces isolate one engine. Preserve original JSON/presence for commitments; comment trust boundaries. This supersedes the earlier authority-field rule, not the C00-C10c-2 history.
 - Target 100–300 changed lines; hard ceiling 400, including tests, fixtures, documentation, generated/new/untracked files and deletions. Provisional estimates below are not exceptions.
-- If a complete safe capability will not fit, stop before implementation and propose a coherent split or request an explicit exception. Never omit validation, negative tests or required behavior to meet a line target.
+- A small standalone private sub-capability qualifies if fully safe within scope: validate inputs and outputs, test success and refusal, and explicitly reject unsupported semantics. This is not AR-01 closure. If it will not fit, stop before implementation and propose a coherent split or request an explicit exception. Never drop checks to meet a line target.
 - Measure the entire patch from the last approved checkpoint, not the last edit. Review the combined tracked/staged delta to that checkpoint plus complete untracked files; count actual additions plus deletions for that same file set. Ordinary working-tree numstat misses new files. Reject binaries unless separately approved.
 - The eventual commit must contain exactly the reviewed file set/content. Changes after approval require renewed review/checks. One accepted patch per commit; no combined 800-line checkpoint, donor merge/cherry-pick or blanket donor-directory restore.
 - Also inspect the cumulative diff from BASE and each intervening commit's full stat. Report cumulative size separately: the port grows, but net diffs must not hide oversized intermediate imports or removals.
@@ -94,9 +108,9 @@ C10 was split into C10a–C10c after the learner rejected the uncommitted map-dr
 
 ## Declarative authority gate before C11
 
-The production checkpoint is `ea9fc9f8f210c32d689aa48dc64bc009258b33f3`, not the prototype. C00-C10c-2 remain historical capabilities, not retroactively artifact-based implementations. C10d refines P1a-02/MOD-01 before ownership; later derivation/projection, source trust, request matching, runtime and companions stay at their existing stages.
+The pre-C10d production checkpoint was `ea9fc9f8f210c32d689aa48dc64bc009258b33f3`, not the prototype. C00-C10c-2 remain historical capabilities, not retroactively artifact-based implementations. C10d refines P1a-02/MOD-01 before ownership; later derivation/projection, source trust, request matching, runtime and companions stay at their existing stages.
 
-GO-to-implement permits the bounded private C10d-1 seam. GO-to-replace is separate: no validator/type removal until its boundary has executed parity and retained Go regression evidence. The owner selected CEL plus JSON Schema; specific Go libraries/versions and production integration remain implementation decisions. OPA remains historical comparison evidence, not a planned dependency. The nine-case frozen runner passed at the pinned reference. See PROGRESS.md for the separate stored-record comparison.
+GO-to-implement permits the bounded private C10d-1 seam. GO-to-replace is separate: before switching or removing each boundary, require executed parity comparisons, compatibility evidence and retained Go regressions (AR-04). The owner selected CEL plus JSON Schema; specific Go libraries/versions and production integration remain implementation decisions. OPA remains historical comparison evidence, not a planned dependency. The nine-case frozen runner passed at the pinned reference. See PROGRESS.md for the separate stored-record comparison.
 
 Keep Cedar possible without adding it now: consumer-owned interfaces distinguish decision evaluation from structured authority transformation, expose no engine-native types, and refuse unsupported operations without fallback. A future Cedar adapter may implement decision evaluation without pretending to implement transformations; no universal policy-artifact portability is promised. CEL artifacts are engine-specific and their identity must be pinned.
 
