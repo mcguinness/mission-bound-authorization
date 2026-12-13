@@ -13432,9 +13432,27 @@
      "name": "the Dispatch Handoff settles a known in-process failure before delivery (@spec derivation-limits#counted-operations, #935, D942) > Dispatch Handoff redemption: a 200 releases its fresh reservation and counts once; a held reservation a retry replays keeps its count though that retry's drain fails",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "a rotation lost after the provider answered delivers nothing (@spec mission-base#gating, derivation-limits#counted-operations, #2095) > under a Mission that continues, the refusal is invalid_grant with neither Mission member, and the derivation the response counted is returned",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "a concurrent presentation of the current refresh token is transient (@spec mission-base#gating, #2095) > while one refresh rotates the token, a second presentation of it is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the rotation completes and its successor refreshes",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a poll refused mission_refused at the save-time gate while the Mission is suspended spends nothing; after resume one poll redeems the code and a later one is refused invalid_grant",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#869: a delegated exchange whose accounting cannot be recorded counts nothing; a save refused after the count is settled (#935, D772)."
+   "notes": "#869: a delegated exchange whose accounting cannot be recorded counts nothing; a save refused after the count is settled (#935, D772). #2095 fix round: a refresh rotation lost after the provider answered returns the derivation its response counted; a concurrent presentation refused 503 and a device poll refused for suspension count nothing."
   },
   {
    "id": "derivation-limits.counting.async-family-refreshes-uncounted",
@@ -14248,9 +14266,51 @@
      "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > an unrelated client holding the predecessor's token and key gets no predecessor state or mission_error on the expansion refusal; the predecessor's own client does (@spec expansion#verification-order, mission#issuance-gating, #1179)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "a rotation lost after the provider answered delivers nothing (@spec mission-base#gating, derivation-limits#counted-operations, #2095) > a revocation committed after the fence's check and before the rotation commits is refused invalid_grant with mission_error revoked and no token member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a Mission that ended after approval is refused invalid_grant with mission_error and no mission_refusal",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "a rotation lost after the provider answered delivers nothing (@spec mission-base#gating, derivation-limits#counted-operations, #2095) > under a Mission that continues, the refusal is invalid_grant with neither Mission member, and the derivation the response counted is returned",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "a replaced refresh token presented again is reuse (@spec mission-base#gating, mission-base#lifecycle, #2095) > refuses the replaced token invalid_grant with neither mission_error nor mission_refusal, and the lineage's current token is refused after it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "a concurrent presentation of the current refresh token is transient (@spec mission-base#gating, #2095) > while one refresh rotates the token, a second presentation of it is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the rotation completes and its successor refreshes",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a poll refused mission_refused at the save-time gate while the Mission is suspended spends nothing; after resume one poll redeems the code and a later one is refused invalid_grant",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a transient refusal at the gate leaves the code unconsumed, and the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round: the AS half of the retired core.lifecycle.mission-error-diagnostic (an AS SHOULD that read as a diagnostic); the client duty is core.lifecycle.client-stops-on-mission-error. Citations carried unchanged from the retired row; they exercise a subset of grants and refusals, so the row stays partial."
+   "notes": "#2095 fix round: the AS half of the retired core.lifecycle.mission-error-diagnostic (an AS SHOULD that read as a diagnostic); the client duty is core.lifecycle.client-stops-on-mission-error. Citations carried unchanged from the retired row; they exercise a subset of grants and refusals, so the row stays partial. The refresh-settlement and device-redemption witnesses add both halves on the refresh and device grants: an ended Mission's refusal carries `mission_error`, and a lost rotation, reuse, a concurrent presentation, a suspension and a transient failure under a continuing Mission carry none."
   },
   {
    "id": "core.lifecycle.client-stops-on-mission-error",
