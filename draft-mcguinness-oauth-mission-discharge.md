@@ -112,9 +112,10 @@ informative:
 
 --- abstract
 
-The Mission Status and Lifecycle profile for OAuth 2.0 defines a
-Mission Lifecycle endpoint with Mission-level `revoke`, `suspend`,
-`resume`, and `complete` operations, but has no notion of a single
+OAuth 2.0 Mission revokes a Mission at its Mission Record endpoint,
+and the Mission Status and Lifecycle profile for OAuth 2.0 defines a
+Mission Lifecycle endpoint with Mission-level `suspend`, `resume`,
+and `complete` operations, but neither has a notion of a single
 approved Authority Set entry being done independently of the Mission
 as a whole. This document defines that entry grain: `terminal_when`,
 an OPTIONAL Common Constraint on a `mission_resource_access` entry
