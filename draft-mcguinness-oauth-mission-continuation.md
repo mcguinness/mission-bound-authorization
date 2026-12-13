@@ -25,6 +25,14 @@ normative:
   RFC6749:
   RFC8693:
   RFC9449:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -416,9 +424,14 @@ A refusal at this exchange uses that draft's codes
 in place of the issuance profile's `invalid_request`: a terminal Mission
 is `invalid_continuation`, a suspended Mission is `unauthorized_client`,
 no remaining authority for the audience is `invalid_target`, and a
-derivation or hop-count limit is `invalid_grant`. The issuance
-profile's requirements for the `mission_error` diagnostic
-({{I-D.draft-mcguinness-oauth-mission}}) apply unchanged.
+derivation or hop-count limit is `invalid_grant`. These codes replace
+only the error code; the members follow the base
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating"). A refusal for a terminated Mission carries `mission_error`
+with its termination reason. One for a suspended Mission or ancestor,
+or for an exhausted derivation limit, carries `mission_refusal` and no
+`mission_error`. One for the hop-count limit, or for no remaining
+authority for the audience, carries neither.
 The assertion carries no user subject: the IdP resolves the subject for
 each target from the hop, so continuation preserves the Mission's
 subject rather than projecting it; the actor is rebound per hop.
@@ -692,6 +705,11 @@ constrains their use and introduces none of its own.
   renewal authority at the receiving issuer.
 
 \[\[ To be removed from the final specification ]]
+
+- The Identity Continuation Transport's refusals carry the base's
+  members: `mission_error` only for a terminated Mission, and
+  `mission_refusal` for a suspended Mission or ancestor or an
+  exhausted derivation limit.
 
 - The Identity Continuation Transport requires the root and onward
   ID-JAGs to identify the originating Mission through the `mission`

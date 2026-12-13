@@ -64,6 +64,16 @@ import { confirmRing } from "./ring-confirm.helper.js";
 import { liveCapabilities, UNDECLARED_VARIANTS, withCapability } from "./transformation-capabilities.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
+/**
+ * The controlled clock every component here reads, installed before any
+ * import runs, so module-level timestamps (the relative fixture expiries) are
+ * taken on it too (D1091; review of #1959).
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
 const PORT = 14475;
 const ISSUER = `http://localhost:${PORT}`;
 /**
@@ -484,6 +494,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   asServer?.close();
+  controlledClock.restore();
 });
 
 describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion)", () => {
@@ -784,8 +795,8 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(refused.status, JSON.stringify(refusedBody)).toBe(400);
     // A suspended Mission is reversible, so the chain has not ended: never
     // invalid_continuation (ICA -02 5.5.6; owner ruling 2026-10-01). The
-    // issuance profile's mission_error still applies under the profile's
-    // code, with Mission Status's value for a suspended Mission.
+    // base's mission_refusal rides under the profile's code, naming the
+    // suspended state (#2095).
     expect(refusedBody.error).toBe("unauthorized_client");
     expect(refusedBody.error_description).toMatch(/gate refused issuance/);
     expect(refusedBody.mission_refusal).toBe("suspended");
@@ -893,6 +904,57 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("unauthorized_client");
     expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(before);
+  });
+
+  it("the refusals carry the base's members (@spec continuation#transport-ica, mission-base#gating, #2095): mission_refusal and no mission_error for a suspended Mission or an exhausted derivation limit, mission_error and no mission_refusal for a terminated one, neither for an audience with no remaining authority", async () => {
+    type Refusal = { error?: string; mission_error?: string; mission_refusal?: string };
+    const refuse = async (handle: string): Promise<Refusal> => {
+      const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+      const body = (await res.json()) as Refusal;
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      return body;
+    };
+
+    const suspended = newLineage("apev-sig-suspended");
+    as.kernel.transition(suspended.missionId, "suspend");
+    const s = await refuse(suspended.handle);
+    expect(s.error).toBe("unauthorized_client");
+    expect(s.mission_refusal).toBe("suspended");
+    expect(s.mission_error).toBeUndefined();
+
+    const limited = newLineage("apev-sig-limit", {}, MISSION_EXP, { requested_derivation_limit: 1 });
+    const first = await tokenExchange({ subjectToken: await mintICA(limited.handle) });
+    expect(first.status, await first.clone().text()).toBe(200);
+    const l = await refuse(limited.handle);
+    expect(l.error).toBe("invalid_grant");
+    expect(l.mission_refusal).toBe("derivations_exhausted");
+    expect(l.mission_error).toBeUndefined();
+
+    // Terminated at the gate: the store's fan-out is undone so the gate, not
+    // the terminal-handle path, refuses (as in (b4)).
+    const revoked = newLineage("apev-sig-revoked");
+    as.kernel.transition(revoked.missionId, "revoke");
+    as.continuationStore.db.prepare("UPDATE continuation_anchors SET state = 'active' WHERE mission_id = ?").run(revoked.missionId);
+    as.continuationStore.db.prepare("UPDATE continuation_handles SET state = 'active' WHERE mission_id = ?").run(revoked.missionId);
+    const t = await refuse(revoked.handle);
+    expect(t.error).toBe("invalid_continuation");
+    expect(t.mission_error).toBe("revoked");
+    expect(t.mission_refusal).toBeUndefined();
+
+    const contained = newLineage("apev-sig-contained");
+    as.kernel.contain(contained.missionId, {
+      event: {
+        type: "tainted_read",
+        source: "https://siem.example/detections",
+        observed_at: new Date().toISOString(),
+        event_id: "evt-apev-sig-contained",
+      },
+      remove: [{ resource: RESOURCE, actions: ["payments:invoice.read"] }],
+    });
+    const c = await refuse(contained.handle);
+    expect(c.error).toBe("invalid_target");
+    expect(c.mission_error).toBeUndefined();
+    expect(c.mission_refusal).toBeUndefined();
   });
 
   it("(b) a replayed ICA jti -> rejected (single-use, consumed at issuance commit)", async () => {
@@ -2081,6 +2143,18 @@ describe("continuation hop-count limit (@spec id-continuation-assertion)", () =>
     const other = as2.continuationStore.mint({ anchorId, missionId, actor: ACT2, audience: ISSUER2 });
     const ok = await tokenExchange({ subjectToken: await mintICA(other, { aud: ISSUER2, act: ACT2 }) }, target2);
     expect(ok.status, await ok.clone().text()).toBe(200);
+  });
+
+  it("a refusal at the hop-count limit carries neither mission_error nor mission_refusal (@spec continuation#transport-ica, mission-base#gating, #2095)", async () => {
+    const { handle } = approveLineage("apev-hop-limit-members", as2);
+    const first = await tokenExchange({ subjectToken: await mintICA(handle, { aud: ISSUER2, act: ACT2 }) }, target2);
+    expect(first.status, await first.clone().text()).toBe(200);
+    const refused = await tokenExchange({ subjectToken: await mintICA(handle, { aud: ISSUER2, act: ACT2 }) }, target2);
+    const body = (await refused.json()) as Record<string, unknown>;
+    expect(refused.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_grant");
+    expect(body.error_description).toMatch(/hop-count limit/);
+    expect(Object.keys(body).sort()).toEqual(["error", "error_description"]);
   });
 
   it("the build refuses an unbounded or non-positive hop-count limit", async () => {

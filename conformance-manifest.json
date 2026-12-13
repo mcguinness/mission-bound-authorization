@@ -70487,7 +70487,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "at the ICA continuation exchange the AS refuses a terminal Mission (expired, or revoked whether or not the continuation store has already ended its handles) with invalid_continuation, a suspended Mission with unauthorized_client, fully contained authority with invalid_target, and an exhausted derivation cap or the chain hop-count limit with invalid_grant",
-    "local": "codes only: mission_error stays at the issuance profile's SHOULD and is not asserted by this row ((b1) and (b3) happen to carry it; the ordinary revocation path through a store-terminated handle, (g), returns invalid_continuation without it). The exhausted (non-contained) empty-authority case is not separately exercised."
+    "local": "codes only; the members each refusal carries are the rows continuation.ica-transport.terminated-mission-error, continuation-refusal-members and request-refusal-no-members (#2095). The exhausted (non-contained) empty-authority case is not separately exercised."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -70536,6 +70536,124 @@
     }
    ],
    "notes": "#921: the ICA -02 Section 5.5.6 codes apply at this exchange in place of the issuance profile's invalid_grant, which core Issuance Gating permits for a Token Exchange profile that assigns its own code."
+  },
+  {
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "transport-ica",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "level": "endpoint",
+   "id": "continuation.ica-transport.terminated-mission-error",
+   "text": "A refusal for a terminated Mission carries `mission_error` with its termination reason.",
+   "observation": {
+    "normative": "at the ICA continuation exchange a refusal for a terminated Mission carries mission_error naming its recorded termination reason, and no mission_refusal",
+    "local": "witnessed at the Mission gate (revoked, expired); the terminal-handle path (g), which ordinary revocation reaches once the store's fan-out has ended the hop, answers invalid_continuation without mission_error"
+   },
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > the refusals carry the base's members (@spec continuation#transport-ica, mission-base#gating, #2095): mission_refusal and no mission_error for a suspended Mission or an exhausted derivation limit, mission_error and no mission_refusal for a terminated one, neither for an audience with no remaining authority",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b1) a Mission past its expiry at the gate -> invalid_continuation with mission_error (ICA -02 5.5.6)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b4) a revoked Mission whose hop the store has not yet ended -> invalid_continuation at the gate, not unauthorized_client",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (K-2). Proven by disabling the code it covers: dropping the members on an invalid_continuation refusal fails the terminated witness at mission_error. Uncovered: the terminal-handle path (g) omits mission_error because the continuation store's terminal lookup does not name the Mission; a store change is needed, so the row stays partial."
+  },
+  {
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "transport-ica",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "level": "endpoint",
+   "id": "continuation.ica-transport.continuation-refusal-members",
+   "text": "One for a suspended Mission or ancestor, or for an exhausted derivation limit, carries `mission_refusal` and no `mission_error`.",
+   "observation": {
+    "normative": "at the ICA continuation exchange a refusal for a suspended Mission or one under a suspended ancestor carries mission_refusal naming that state (suspended or ancestor_suspended), and one for an exhausted derivation limit carries mission_refusal derivations_exhausted; none carries mission_error"
+   },
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > the refusals carry the base's members (@spec continuation#transport-ica, mission-base#gating, #2095): mission_refusal and no mission_error for a suspended Mission or an exhausted derivation limit, mission_error and no mission_refusal for a terminated one, neither for an audience with no remaining authority",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b0) consumption is atomic with issuance (#617 review 1): a redemption refused at the Mission gate leaves the ICA UNCONSUMED; the SAME assertion redeems once the gate reopens",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (b3) an exhausted derivation cap -> invalid_grant with mission_error (a limit, ICA -02 5.5.6)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (K-2). Proven by disabling the code it covers: sending mission_error in place of the continuing members fails the suspended witness, and doing so for the limit alone fails the limit witness. Uncovered: a suspended ancestor (ancestor_suspended) is not exercised at this exchange."
+  },
+  {
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "transport-ica",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "level": "endpoint",
+   "id": "continuation.ica-transport.request-refusal-no-members",
+   "text": "One for the hop-count limit, or for no remaining authority for the audience, carries neither.",
+   "observation": {
+    "normative": "at the ICA continuation exchange a refusal at the chain's hop-count limit, or for no remaining authority for the audience, carries neither mission_error nor mission_refusal"
+   },
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > the refusals carry the base's members (@spec continuation#transport-ica, mission-base#gating, #2095): mission_refusal and no mission_error for a suspended Mission or an exhausted derivation limit, mission_error and no mission_refusal for a terminated one, neither for an audience with no remaining authority",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "continuation hop-count limit (@spec id-continuation-assertion) > a refusal at the hop-count limit carries neither mission_error nor mission_refusal (@spec continuation#transport-ica, mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (K-2). No remaining authority is produced by containing the whole audience entry. Proven by disabling the code it covers: adding a Mission member to the hop-count refusal fails its witness, and mapping contained authority to a continuing member fails the audience witness."
   },
   {
    "id": "continuation.ica-transport.depth-count",
@@ -70965,7 +71083,7 @@
    "notes": "#1589 (the #1617 owner review). Witnessed: the reference Resource AS's local token keeps `expires_at`. Not witnessed: further issuance from it, which the reference Resource AS does not perform."
   },
   {
-   "id": "continuation.ica-transport.refresh-family-lifetime",
+   "id": "continuation.ica-transport.local-issuance-rechecks-mission",
    "spec": "draft-mcguinness-oauth-mission-continuation.md",
    "anchor": "transport-ica",
    "text": "Each local issuance rechecks the active Mission with the origin and expires no later than the grant.",
@@ -70979,12 +71097,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Each local issuance rechecks the active Mission with the origin and expires no later than the grant."
+    "normative": "a Resource Authorization Server issues a local token on a continuation ID-JAG only after the origin confirms the Mission active at that issuance, and the local token's exp is no later than the ID-JAG's"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "D1376, #2095. Minted for the replacement clause; it replaces the retired continuation.ica-transport.refresh-family-lifetime, whose clause (a Resource AS refresh family's lifetime) is gone. No witness yet."
   },
   {
    "id": "continuation.ica-transport.hop-record-not-lineage",
@@ -71031,7 +71149,7 @@
    "notes": "#1589 (D726, Q6). No witness yet: the reference Resource AS establishes no redeemable lineage."
   },
   {
-   "id": "continuation.ica-transport.ras-refresh-family-binding",
+   "id": "continuation.ica-transport.receiving-issuer-no-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-continuation.md",
    "anchor": "transport-ica",
    "text": "For this transport the receiving issuer issues no refresh token.",
@@ -71045,12 +71163,34 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "For this transport the receiving issuer issues no refresh token."
+    "normative": "a Resource Authorization Server's response to the redemption of a continuation ID-JAG carries no refresh_token"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1376, #2095. This ID tracks the replacement clause. The old family, subject mode or disclosure no longer establishes conformance."
+   "notes": "D1376, #2095. Minted for the replacement clause; it replaces the retired continuation.ica-transport.ras-refresh-family-binding, whose clause (a Resource AS refresh family as a destination-side grant binding) is gone. No witness yet."
+  },
+  {
+   "id": "continuation.ica-transport.renewal-needs-fresh-grant",
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "transport-ica",
+   "text": "A renewed continuation needs a fresh grant and proof.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "once a continuation's local token expires, the receiving issuer issues another only on a fresh continuation ID-JAG presented with a fresh proof of the holder's key"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095. A stated obligation of the D1376 replacement paragraph that had no row. No witness yet."
   },
   {
    "id": "continuation.ica-transport.root-exchange-coincides",

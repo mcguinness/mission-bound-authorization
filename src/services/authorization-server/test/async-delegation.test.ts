@@ -2696,7 +2696,7 @@ describe("the delegation-handle request (@spec continuation#transport-async, mis
     expect(noneBody.error_description).toContain("no longer within the Mission's effective authority");
   });
 
-  it("a lifecycle refusal at the handle's counted derivation is invalid_request with mission_error; a derivation-cap refusal stays invalid_grant (D369)", async () => {
+  it("a lifecycle refusal at the handle's counted derivation is invalid_request with mission_error; a derivation-cap refusal is invalid_request too (D369, #2095)", async () => {
     const { missionId, baseAccessToken } = await issueBaseMission();
     const spy = vi.spyOn(as.kernel, "gateDerivation");
     try {

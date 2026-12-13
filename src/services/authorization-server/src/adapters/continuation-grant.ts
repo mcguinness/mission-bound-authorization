@@ -230,13 +230,16 @@ class ContinuationRefusal extends Error {
  * `invalid_continuation`. A suspended one, or one under a non-active ancestor,
  * may still continue later: `unauthorized_client`, never `invalid_continuation`.
  * Contained or exhausted authority leaves the audience unpermitted:
- * `invalid_target`. The derivation cap is a limit: `invalid_grant`. Every other
- * exchange keeps core's `invalid_grant` (mission#issuance-gating). `observed`
- * is the Mission's own OBSERVED record, read after a gate throw (its expiry
- * and any ancestor's termination apply whether or not persisted);
- * `mission_error` rides as the diagnostic where one is defined, naming the
- * Mission's recorded termination reason. The release fence (#250) refuses a
- * continuation ID-JAG through this mapping too.
+ * `invalid_target`. The derivation cap is a limit: `invalid_grant`.
+ * @spec continuation#transport-ica, mission-base#gating (#2095): the code
+ * replaces only the error code; the members are the base's. `observed` is the
+ * Mission's own OBSERVED record, read after a gate throw (its expiry and any
+ * ancestor's termination apply whether or not persisted): a terminated
+ * Mission gets `mission_error` naming its recorded termination reason; a
+ * suspended Mission or ancestor, or the exhausted derivation cap, gets
+ * `mission_refusal` and no `mission_error`; contained or exhausted authority
+ * gets neither. The release fence (#250) refuses a continuation ID-JAG
+ * through this mapping too.
  */
 export function refuseContinuationGate(
   ctx: KoaContextWithOIDC,
@@ -270,8 +273,9 @@ export function refuseContinuationGate(
 
 /**
  * @spec mission#issuance-gating (#1154, #1179): refuse a Token Exchange whose
- * Mission is not active with `invalid_request`, and `mission_error` for that
- * Mission where a value applies: `suspended`, or its termination reason.
+ * Mission is not active with `invalid_request`, and the base's member for that
+ * Mission where a value applies: `mission_refusal` `suspended`, or
+ * `mission_error` with its termination reason.
  * `observed` is the whole observed record, not only its `state`, so the
  * termination reason survives. Callers reach this only after client
  * authentication and possession, for a Mission the caller may learn about.
@@ -1494,11 +1498,13 @@ export async function handleAsyncDelegationExchange(
     if (e instanceof GateError) {
       familyStore.invalidate(grantId);
       await (grant as unknown as { destroy: () => Promise<void> }).destroy();
-      // @spec mission#issuance-gating (#1154): a lifecycle refusal on this
-      // exchange is invalid_request; the derivation cap stays invalid_grant.
+      // @spec mission#issuance-gating (#1154), mission-base#gating (#2095): a
+      // lifecycle refusal on this exchange is invalid_request, and so is the
+      // derivation cap: refusalMembers sets the Token Exchange code with
+      // mission_refusal derivations_exhausted.
       const lifecycle = e.reason === "mission_not_active" || e.reason === "mission_expired";
-      // @spec mission#issuance-gating (#1179): mission_error rides the stored
-      // failure as well, so a replay to the same client and key repeats it.
+      // @spec mission#issuance-gating (#1179): the Mission member rides the
+      // stored failure as well, so a replay to the same client and key repeats it.
       const missionError = gateErrorToMissionError(e.reason, kernel.observedRecord(record.id));
       const body = {
         error: lifecycle ? "invalid_request" : "invalid_grant",
