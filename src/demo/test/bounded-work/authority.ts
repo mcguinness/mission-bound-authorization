@@ -2,7 +2,7 @@
 // credentials. Test-only clock and credentials never enter the shipped AS.
 import { createHash, randomBytes } from 'node:crypto';
 import { type Context, Hono } from 'hono';
-import { generateKeyPair, SignJWT } from 'jose';
+import { generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import { listen } from './transport.js';
 
 const random = () => randomBytes(20).toString('base64url');
@@ -100,6 +100,24 @@ async function parameters(c: Context) {
 }
 const auth = (c: Context, name: string) =>
   c.req.header('authorization') === `Basic ${Buffer.from(`${name}:test`).toString('base64')}`;
+// Registered confidential clients. Each authenticates with the test secret.
+const clients = new Set(['agent', 'rs', 'auditor', 'operator', 'record-reader', 'outsider']);
+const secret = (id: string | null | undefined, password: string | null | undefined) =>
+  id && clients.has(id) && password === 'test' ? id : null;
+// The authenticated client, null when authentication fails, undefined when absent.
+function basicClient(header: string | undefined) {
+  if (!header?.startsWith('Basic ')) return undefined;
+  const [id, password] = Buffer.from(header.slice(6), 'base64').toString().split(':');
+  return secret(id, password);
+}
+// Scope values each client may obtain for the Mission Record endpoint.
+const endpointScopes: Record<string, string[]> = {
+  'record-reader': ['mission:read'],
+  operator: ['mission:end'],
+  outsider: ['mission:read', 'mission:end'],
+  agent: ['mission:read'],
+};
+type Caller = { token: true; who: string; scope: string[] } | { token: false; who: string };
 export async function authority(clock: () => number, schema: boolean, profile = false) {
   const app = new Hono();
   const { privateKey, publicKey } = await generateKeyPair('EdDSA');
@@ -107,9 +125,68 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     pending = new Map<string, Proposal>(),
     tokens = new Map<string, Credential>();
   const audit = new Map<string, string>();
-  const control = { resource: '', mint: true, online: true, opaque: false };
+  const control = {
+    resource: '',
+    mint: true,
+    online: true,
+    opaque: false,
+    // Per-Mission policy for the Mission Record endpoint: the subjects or
+    // operator clients that may read or end each Mission ('*' for all).
+    policy: {
+      'record-reader': { read: '*' },
+      operator: { end: '*' },
+    } as Record<string, { read?: '*' | string[]; end?: '*' | string[] }>,
+  };
   const endpoint = await listen(app);
   const iss = endpoint.url;
+  const records = `${iss}/missions`;
+  const allowed = (who: string, op: 'read' | 'end', id: string) => {
+    const grant = control.policy[who]?.[op];
+    return grant === '*' || (grant?.includes(id) ?? false);
+  };
+  // One credential per request: an endpoint access token, or for DELETE
+  // client authentication in the Authorization header or the form body.
+  async function caller(c: Context, method: 'GET' | 'DELETE'): Promise<Caller | Response> {
+    const header = c.req.header('authorization');
+    const form = new URLSearchParams(method === 'DELETE' ? await c.req.text() : '');
+    const bearer = /^Bearer (\S+)$/.exec(header ?? '')?.[1];
+    const basic = header?.startsWith('Basic ') ?? false;
+    const posted = form.has('client_secret');
+    if ([bearer !== undefined, basic, posted].filter(Boolean).length > 1)
+      return c.json({ error: 'invalid_request' }, 400);
+    if (bearer !== undefined) {
+      try {
+        const { payload } = await jwtVerify(bearer, publicKey, {
+          algorithms: ['EdDSA'],
+          typ: 'at+jwt',
+          issuer: iss,
+          audience: records,
+          requiredClaims: ['exp', 'sub'],
+          currentDate: new Date(clock() * 1000),
+        });
+        const scope = typeof payload.scope === 'string' ? payload.scope.split(' ') : [];
+        return { token: true, who: String(payload.sub), scope };
+      } catch {
+        c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
+        return c.json({ error: 'invalid_token' }, 401);
+      }
+    }
+    if (method === 'DELETE' && (basic || posted)) {
+      const who = basic
+        ? basicClient(header)
+        : secret(form.get('client_id'), form.get('client_secret'));
+      if (who) return { token: false, who };
+      // RFC 6749 Section 5.2: 401 with a challenge for the header method.
+      if (basic) c.header('WWW-Authenticate', 'Basic realm="missions"');
+      return c.json({ error: 'invalid_client' }, basic ? 401 : 400);
+    }
+    c.header('WWW-Authenticate', method === 'GET' ? 'Bearer' : 'Bearer, Basic realm="missions"');
+    return c.body(null, 401);
+  }
+  const scopeDenied = (c: Context, scope: string) => {
+    c.header('WWW-Authenticate', `Bearer error="insufficient_scope", scope="${scope}"`);
+    return c.json({ error: 'insufficient_scope' }, 403);
+  };
   const anchor = (typ: string, value: unknown) =>
     `sha-256:${digest(canonical({ typ, iss, value }))}`;
   function end(m: Mission, cause: string, reporter: string) {
@@ -282,10 +359,30 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     decisions.set(uri, { id, code });
     return c.json({ id, code });
   });
+  // A token for the Mission Record endpoint is not a Mission request.
+  async function endpointToken(c: Context, who: string, p: Record<string, string>) {
+    if (p.resource !== records) return c.json({ error: 'invalid_target' }, 400);
+    const scope = (p.scope ?? '').split(' ').filter(Boolean);
+    if (!scope.length || scope.some((v) => !endpointScopes[who]?.includes(v)))
+      return c.json({ error: 'invalid_scope' }, 400);
+    const access_token = await new SignJWT({ client_id: who, scope: scope.join(' ') })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
+      .setIssuer(iss)
+      .setSubject(who)
+      .setAudience(records)
+      .setIssuedAt(clock())
+      .setJti(random())
+      .setExpirationTime(clock() + 600)
+      .sign(privateKey);
+    return c.json({ access_token, token_type: 'Bearer', expires_in: 600, scope: scope.join(' ') });
+  }
   app.post('/token', async (c) => {
-    if (!auth(c, 'agent')) return c.json({ error: 'invalid_client' }, 401);
+    const who = basicClient(c.req.header('authorization'));
+    if (!who) return c.json({ error: 'invalid_client' }, 401);
     const p = await parameters(c);
     if (!p) return c.json({ error: 'invalid_request' }, 400);
+    if (p.grant_type === 'client_credentials') return endpointToken(c, who, p);
+    if (who !== 'agent') return c.json({ error: 'unauthorized_client' }, 400);
     const exchange = p.grant_type === 'urn:ietf:params:oauth:grant-type:token-exchange';
     const first = p.grant_type === 'authorization_code';
     const access = 'urn:ietf:params:oauth:token-type:access_token';
@@ -403,7 +500,10 @@ export async function authority(clock: () => number, schema: boolean, profile = 
   app.get('/missions/:id', async (c) => {
     c.header('Cache-Control', 'no-store');
     c.header('Vary', 'Accept');
-    if (c.req.header('authorization') !== 'Bearer record-reader') return c.body(null, 401);
+    const reader = await caller(c, 'GET');
+    if (reader instanceof Response) return reader;
+    if (!reader.token || !reader.scope.includes('mission:read'))
+      return scopeDenied(c, 'mission:read');
     const signed = c.req.header('accept') === 'application/mission-status-response+jwt';
     if (signed && !profile) return c.json({ error: 'not_acceptable' }, 406);
     const nonce = c.req.header('mission-nonce');
@@ -417,7 +517,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       return c.json({ error: 'invalid_request' }, 400);
     if (signed && audience && audience !== control.resource) return c.body(null, 404);
     const m = missions.get(c.req.param('id'));
-    if (!m) return c.body(null, 404);
+    // An unknown Mission and one this caller may not read look alike.
+    if (!m || !allowed(reader.who, 'read', m.record.id)) return c.body(null, 404);
     if (signed) {
       const observed = state(m);
       const version = m.end ? 2 : 1;
@@ -446,8 +547,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       })
         .setProtectedHeader({ alg: 'EdDSA', typ: 'mission-status-response+jwt', kid: 'fixture' })
         .setIssuer(iss)
-        .setSubject('record-reader')
-        .setAudience(audience ?? 'record-reader')
+        .setSubject(reader.who)
+        .setAudience(audience ?? reader.who)
         .setIssuedAt(clock())
         .setExpirationTime(clock() + 30)
         .sign(privateKey);
@@ -456,14 +557,14 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     }
     return c.json({ ...m.record, state: state(m), termination: m.end, decision: m.decision });
   });
-  app.delete('/missions/:id', (c) => {
+  app.delete('/missions/:id', async (c) => {
     c.header('Cache-Control', 'no-store');
-    if (c.req.header('authorization') === 'Bearer record-reader')
-      return c.json({ error: 'insufficient_scope' }, 403);
-    if (!auth(c, 'operator')) return c.body(null, 401);
+    const ender = await caller(c, 'DELETE');
+    if (ender instanceof Response) return ender;
+    if (ender.token && !ender.scope.includes('mission:end')) return scopeDenied(c, 'mission:end');
     const m = missions.get(c.req.param('id'));
-    if (!m) return c.body(null, 404);
-    end(m, 'terminated', 'operator');
+    if (!m || !allowed(ender.who, 'end', m.record.id)) return c.body(null, 404);
+    end(m, 'terminated', ender.who);
     return c.body(null, 204);
   });
   app.post('/missions/:id/report', async (c) => {
