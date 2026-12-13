@@ -251,13 +251,16 @@ Table of Contents
       [I-D.draft-mcguinness-oauth-mission-anchors] define commitments to
       the approval and authority.
 
-   An implementation of this document MUST apply that profile.  It also
+   An implementation of this document MUST apply the Binding Profile
+   [I-D.draft-mcguinness-oauth-mission-binding-profile].  It also
    applies [I-D.draft-mcguinness-oauth-mission-derivation] for proposal
    recording and, when supported, configured derivation.  The rules
-   below specialize those documents for this binding.  A client or
-   issuer implementing the base alone incurs none of these additional
-   requirements.  A resource server can enforce a supported type without
-   processing the request that led to approval.
+   below specialize those documents for this binding.  Where a rule in
+   this document restates a rule of a document named above, that
+   document governs.  A client or issuer implementing the base alone
+   incurs none of these additional requirements.  A resource server can
+   enforce a supported type without processing the request that led to
+   approval.
 
    This binding uses a *Mission*: a durable authorization object that
    binds a disclosed task to an explicitly approved Authority Set and
@@ -989,9 +992,11 @@ Table of Contents
    schema, and the AS MUST refuse a request carrying an entry that fails
    it with the invalid_authorization_details error code.
 
-   Each proposed entry that carries a resource member MUST have it among
-   the Intent's target_resources, compared as Section 5 states; the AS
-   refuses a request violating this with the invalid_request error code.
+   Each proposed entry is bounded by the Intent ceiling, which states
+   the resources an entry can name and refuses an entry outside it with
+   the invalid_request error code
+   ([I-D.draft-mcguinness-oauth-mission-intent], Section "The Intent
+   Ceiling").
 
 4.3.2.  Deriving From a Proposal
 
@@ -1176,9 +1181,8 @@ Table of Contents
    3.  Validate any authority proposal: refuse an entry of a type the AS
        does not support, or one that fails its type's definition or a
        schema advertised for it or established out of band, with
-       invalid_authorization_details, and a proposed entry that carries
-       a resource member whose value is not among the Intent's
-       target_resources, with invalid_request (Section 4.3.1).
+       invalid_authorization_details, and a proposed entry outside the
+       Intent ceiling, with invalid_request (Section 4.3.1).
 
    4.  Compute the provisional intent_hash over the intent object
        (Section 6.3.1).
@@ -1195,10 +1199,10 @@ Table of Contents
        verify it under that type's rules (Section 4.4).
 
    7.  Apply admission policy and derive the Authority Set independently
-       (Section 5), including the target_resources membership of each
-       entry that carries a resource member (Section 5.1) and, where a
-       proposal was submitted, that each derived entry is a same-type
-       subset of a proposed entry (Section 4.3.2).
+       (Section 5), including the Intent ceiling on each entry
+       (Section 5.1) and, where a proposal was submitted, that each
+       derived entry is a same-type subset of a proposed entry
+       (Section 4.3.2).
 
    8.  Render the Intent, the Authority Set, and the material verified
        provenance for approval; a change to any of them before the
@@ -1296,17 +1300,18 @@ Table of Contents
    approval decision (Section 6.1.1), under the derivation policy in
    force at the approval event.
 
-   In both modes the AS bounds every Authority Set entry by the Mission
-   Intent: each entry that carries a resource member MUST have it among
-   the Intent's target_resources values, by exact string equality.  This
-   membership check applies to the Authority Set, and to a proposal at
-   submission (Section 4.3.1).
+   In both modes the AS bounds every Authority Set entry, and a proposal
+   at submission (Section 4.3.1), by the Intent ceiling
+   ([I-D.draft-mcguinness-oauth-mission-intent], Section "The Intent
+   Ceiling").
 
    A later token issuance is bounded by the subset rule against the
-   Authority Set (Section 5.4), not by the target list again.  A type
-   whose subset relation admits a narrower resource can yield a token
-   entry that target_resources does not name, and a candidate outside
-   every Authority Set entry fails that rule.
+   Authority Set (Section 5.4), not by the Intent's resource bound
+   again; the Intent's audience bound still applies
+   ([I-D.draft-mcguinness-oauth-mission-intent], Section "The Intent
+   Ceiling").  A type whose subset relation admits a narrower resource
+   can yield a token entry that target_resources does not name, and a
+   candidate outside every Authority Set entry fails that rule.
 
    Where recorded, the Mission's policy_version names the policy version
    in force (Section 6.2).
@@ -2688,6 +2693,11 @@ Table of Contents
    *  The revocation refusal applies at the AS's final decision to
       release the result (check 10).
 
+   *  At refresh and Token Exchange, the base's order applies: an ended
+      Mission takes precedence over the presented token's own expiry or
+      revocation ([I-D.draft-mcguinness-oauth-mission-base],
+      Section "Issuance Gating").
+
    *  A companion profile that sequences a check within a path keeps
       that sequence.
 
@@ -3825,10 +3835,13 @@ Table of Contents
 
    5.  MUST, when configured to require the mission claim for a Mission-
        governed resource, challenge with the invalid_token error code a
-       request whose token lacks it.  The issuance-side duty that pairs
-       with this challenge is stated in Section 4.3.3, the downgrade it
-       prevents in Section 17.1.2, and the metadata that advertises the
-       requirement in Section 13.
+       request whose token lacks it, with the resource_metadata
+       parameter and the mission_denial value mission_required as the
+       base requires ([I-D.draft-mcguinness-oauth-mission-base],
+       Section "Resource Server Enforcement").  The issuance-side duty
+       that pairs with this challenge is stated in Section 4.3.3, the
+       downgrade it prevents in Section 17.1.2, and the metadata that
+       advertises the requirement in Section 13.
 
    6.  MUST accept a mission claim only from an issuer it explicitly
        trusts to issue Mission-bound authorization for the resource;
@@ -3977,11 +3990,12 @@ Table of Contents
       approval: none of those makes a resource server enforce a
       constraint it does not implement.
 
-   A value the client does not recognize is treated as
-   insufficient_authority.  A resource server SHOULD include the
-   attribute only in a response to a validly signed, audience-correct
-   token whose holder its deployment permits to learn the distinction
-   (Section 17.3.2).
+   A client treats a value it does not recognize as the base requires,
+   as giving no remedy beyond the error code's
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Challenge
+   Attributes").  A resource server SHOULD include the attribute only in
+   a response to a validly signed, audience-correct token whose holder
+   its deployment permits to learn the distinction (Section 17.3.2).
 
 9.1.5.  Remediation Grains
 
@@ -4483,10 +4497,15 @@ Table of Contents
    request error at PAR, and returning it there does not change which
    row applies.
 
-   Where a token request fails more than one check, this document
+   Where a token request fails more than one check, the base's order
+   applies: it names the checks that precede its issuance gate, and at
+   refresh and Token Exchange an ended Mission takes precedence over the
+   presented token's own expiry or revocation
+   ([I-D.draft-mcguinness-oauth-mission-base], Sections "Issuance
+   Gating" and "Token Exchange").  Beyond that order this document
    defines no general precedence among the resulting errors; as under
    [RFC6749], which defines none, the AS returns any applicable one.
-   The orders this document does state still apply: a submission's
+   The orders this document does state also apply: a submission's
    processing order (Section 4.5), and the Mission-governed refusal,
    which applies only to an otherwise processable request
    (Section 4.3.3).  The choice relaxes neither client authentication
@@ -4613,16 +4632,16 @@ Table of Contents
    | (Section 4.3.1)                 |                                |
    +---------------------------------+--------------------------------+
    | PAR: a proposed entry, valid    | invalid_request (Section 5.2   |
-   | for its type, whose resource is | of [RFC6749]).  Detail: safe   |
-   | not among the Intent's          | error_description              |
-   | target_resources                |                                |
-   | (Section 4.3.1)                 |                                |
+   | for its type, outside the       | of [RFC6749]).  Detail: safe   |
+   | Intent ceiling (Section 4.3.1)  | error_description              |
    +---------------------------------+--------------------------------+
    | PAR or authorization request    | invalid_request                |
    | from a client registered as     | (Section 4.1.2.1 of [RFC6749], |
    | Mission-governed:               | Section 5.2 of [RFC6749]).     |
    | authorization_details without   | Detail: safe error_description |
-   | mission_intent (Section 4.3.3)  |                                |
+   | mission_intent or without       |                                |
+   | mission_expires_in              |                                |
+   | (Section 4.3.3)                 |                                |
    +---------------------------------+--------------------------------+
    | Token request, any grant type:  | invalid_target (Section 2 of   |
    | an audience the token would     | [RFC8707]).  Detail: safe      |
@@ -4734,55 +4753,81 @@ Table of Contents
 
                       Table 5: Token Exchange failures
 
-     +============================+==================================+
-     | Surface / failing input    | Base OAuth error and optional    |
-     |                            | detail                           |
-     +============================+==================================+
-     | Protected resource: a      | invalid_token (Section 3.1 of    |
-     | token lacking the mission  | [RFC6750]).  Detail: none        |
-     | claim, where the resource  |                                  |
-     | requires it (Section 9.1)  |                                  |
-     +----------------------------+----------------------------------+
-     | Protected resource: weak   | insufficient_user_authentication |
-     | or stale authentication of | (Section 3 of [RFC9470]).        |
-     | the token's Subject, where | Detail: acr_values or max_age    |
-     | the deployment conveys it  |                                  |
-     | (Section 9.1)              |                                  |
-     +----------------------------+----------------------------------+
-     | Protected resource: DPoP   | DPoP invalid_token challenge     |
-     | proof missing, invalid, or | (Section 7.1 of [RFC9449]).      |
-     | mismatched (Section 9.1)   | Detail: none                     |
-     +----------------------------+----------------------------------+
-     | Protected resource: DPoP   | DPoP use_dpop_nonce challenge    |
-     | nonce required, missing,   | (Section 9 of [RFC9449]).        |
-     | or stale (Section 9.1.4)   | Detail: fresh nonce              |
-     +----------------------------+----------------------------------+
-     | Protected resource:        | Bearer invalid_token challenge   |
-     | certificate-bound token's  | (Section 3.1 of [RFC6750], per   |
-     | presented certificate      | Section 3 of [RFC8705]).         |
-     | mismatch (Section 9.1)     | Detail: none                     |
-     +----------------------------+----------------------------------+
-     | Protected resource: an     | invalid_token (Section 3.1 of    |
-     | opaque Mission-bound token | [RFC6750]), in the DPoP scheme   |
-     | that its introspection     | for a DPoP-bound token           |
-     | response or issuer-local   | (Section 7.1 of [RFC9449]).      |
-     | resolution reports         | Detail: none                     |
-     | inactive (Section 9.2.4)   |                                  |
-     +----------------------------+----------------------------------+
-     | Protected resource:        | No error code reporting the      |
-     | introspection or issuer-   | token invalid: HTTP 503          |
-     | local resolution of an     | (Section 15.6.4 of [RFC9110]),   |
-     | opaque Mission-bound token | with Retry-After where a retry   |
-     | cannot be completed        | time is meaningful.  Detail:     |
-     | (Section 9.2.4)            | none                             |
-     +----------------------------+----------------------------------+
-     | Protected resource:        | insufficient_scope (Section 3.1  |
-     | insufficient carried       | of [RFC6750]) or the RAR-        |
-     | authority, or an           | remediation challenge            |
-     | unenforceable constraint   | (Section 9.1.5).  Detail:        |
-     | (Section 9.1.4)            | mission_denial (Section 9.1),    |
-     |                            | minimized                        |
-     +----------------------------+----------------------------------+
+   +=====================+=============================================+
+   | Surface / failing   | Base OAuth error and optional detail        |
+   | input               |                                             |
+   +=====================+=============================================+
+   | Protected           | invalid_token (Section 3.1 of [RFC6750])    |
+   | resource: a token   | with resource_metadata (Section 5.1 of      |
+   | lacking the         | [RFC9728]).  Detail: mission_denial with    |
+   | mission claim,      | the value mission_required once the token   |
+   | where the           | is otherwise valid, addressed to the        |
+   | resource requires   | resource server and presented by its holder |
+   | it (Section 9.1)    | ([I-D.draft-mcguinness-oauth-mission-base], |
+   |                     | Section "Resource Server Enforcement")      |
+   +---------------------+---------------------------------------------+
+   | Protected           | insufficient_user_authentication (Section 3 |
+   | resource: weak or   | of [RFC9470]).  Detail: acr_values or       |
+   | stale               | max_age                                     |
+   | authentication of   |                                             |
+   | the token's         |                                             |
+   | Subject, where      |                                             |
+   | the deployment      |                                             |
+   | conveys it          |                                             |
+   | (Section 9.1)       |                                             |
+   +---------------------+---------------------------------------------+
+   | Protected           | DPoP invalid_token challenge (Section 7.1   |
+   | resource: DPoP      | of [RFC9449]).  Detail: none                |
+   | proof missing,      |                                             |
+   | invalid, or         |                                             |
+   | mismatched          |                                             |
+   | (Section 9.1)       |                                             |
+   +---------------------+---------------------------------------------+
+   | Protected           | DPoP use_dpop_nonce challenge (Section 9 of |
+   | resource: DPoP      | [RFC9449]).  Detail: fresh nonce            |
+   | nonce required,     |                                             |
+   | missing, or stale   |                                             |
+   | (Section 9.1.4)     |                                             |
+   +---------------------+---------------------------------------------+
+   | Protected           | Bearer invalid_token challenge (Section 3.1 |
+   | resource:           | of [RFC6750], per Section 3 of [RFC8705]).  |
+   | certificate-bound   | Detail: none                                |
+   | token's presented   |                                             |
+   | certificate         |                                             |
+   | mismatch            |                                             |
+   | (Section 9.1)       |                                             |
+   +---------------------+---------------------------------------------+
+   | Protected           | invalid_token (Section 3.1 of [RFC6750]),   |
+   | resource: an        | in the DPoP scheme for a DPoP-bound token   |
+   | opaque Mission-     | (Section 7.1 of [RFC9449]).  Detail: none   |
+   | bound token that    |                                             |
+   | its introspection   |                                             |
+   | response or         |                                             |
+   | issuer-local        |                                             |
+   | resolution          |                                             |
+   | reports inactive    |                                             |
+   | (Section 9.2.4)     |                                             |
+   +---------------------+---------------------------------------------+
+   | Protected           | No error code reporting the token invalid:  |
+   | resource:           | HTTP 503 (Section 15.6.4 of [RFC9110]),     |
+   | introspection or    | with Retry-After where a retry time is      |
+   | issuer-local        | meaningful.  Detail: none                   |
+   | resolution of an    |                                             |
+   | opaque Mission-     |                                             |
+   | bound token         |                                             |
+   | cannot be           |                                             |
+   | completed           |                                             |
+   | (Section 9.2.4)     |                                             |
+   +---------------------+---------------------------------------------+
+   | Protected           | insufficient_scope (Section 3.1 of          |
+   | resource:           | [RFC6750]) or the RAR-remediation challenge |
+   | insufficient        | (Section 9.1.5).  Detail: mission_denial    |
+   | carried             | (Section 9.1), minimized                    |
+   | authority, or an    |                                             |
+   | unenforceable       |                                             |
+   | constraint          |                                             |
+   | (Section 9.1.4)     |                                             |
+   +---------------------+---------------------------------------------+
 
                    Table 6: Protected resource challenges
 
@@ -5942,24 +5987,10 @@ Table of Contents
 
 20.2.  OAuth Extensions Error Registration
 
-   This document requests registration of the following in the "OAuth
-   Extensions Error" registry [RFC6749]:
-
-   *  Error name: invalid_mission_intent_evidence
-
-   *  Error usage location: authorization code grant error response,
-      token error response
-
-   *  Related protocol extension: Intent Submission Evidence
-      (Section 4.4)
-
-   *  Change controller: IETF
-
-   *  Specification document(s): this document, Section 4.4
-
-   A code distinct from invalid_request lets a client tell a malformed
-   submission from missing or untrusted evidence, and remedy each
-   differently.
+   Intent registers invalid_mission_intent_evidence in the "OAuth
+   Extensions Error" registry
+   ([I-D.draft-mcguinness-oauth-mission-intent]).  This document uses
+   that registration and requests none.
 
 20.3.  JSON Web Token Claims Registration
 
@@ -7144,16 +7175,36 @@ Appendix E.  Document History
 
    [[ To be removed from the final specification ]]
 
-   *  Changes requirements (#2094).  Exclude purpose from mapping keys.
-      Show the requested lifetime and both first-response confirmations.
-
-   *  Changes requirements (#2094).  Adopt the Binding Profile, base
-      lifecycle, discovery and first-response confirmations.
-
    -03
 
    *Behavior changes*
 
+   *  Composition: the binding applies OAuth 2.0 Mission and the Binding
+      Profile's layers, and a rule it restates yields to its source.
+      The base holds the lifecycle, termination reasons, mission claim
+      and shared parameters. mission_bound_authorization_supported and
+      mission_bound_authorization_required become
+      mission_binding_profile_supported and mission_required.  The
+      binding's registrations of these, and of
+      invalid_mission_intent_evidence, move to the base, Intent and the
+      Binding Profile (#2094).
+   *  Refusals: mission_error is required for a terminated Mission (was
+      SHOULD) and, even with an unknown value, means stop.  A refusal
+      that leaves the Mission running carries mission_refusal, with
+      mission_refused at refresh and invalid_request at Token Exchange.
+      Errors follow the base's precedence first (#2094).
+   *  Ending: a Mission-gate refusal of a validated authorization code
+      consumes the code and terminates the Mission; revoking the refresh
+      lineage ends the Mission (#2094).
+   *  Submission: purpose is no mapping key; a governed client's
+      authorization_details without mission_expires_in is refused;
+      Intent's ceiling bounds proposed and derived entries; the first
+      delivery returns mission_intent_hash and mission_subject (#2094).
+   *  Projection and resources: Cross-Domain projection omits
+      authority_hash.  A token without mission at a governed operation
+      gets resource_metadata and mission_denial="mission_required", and
+      an unknown mission_denial value gives no remedy beyond the error
+      code (#2094).
    *  Approval: an implied-authority statement the AS holds for an entry
       is rendered with that entry as a disclosure of risk, apart from
       the derived Authority Set (#2046).

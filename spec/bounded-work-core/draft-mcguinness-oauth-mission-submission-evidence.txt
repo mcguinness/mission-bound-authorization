@@ -119,9 +119,10 @@ Table of Contents
       rules ([I-D.draft-mcguinness-oauth-mission], Section "Intent
       Submission Evidence");
 
-   *  the invalid_mission_intent_evidence error code, which the OAuth
-      binding registers ([I-D.draft-mcguinness-oauth-mission],
-      Section "OAuth Extensions Error Registration"); and
+   *  the invalid_mission_intent_evidence error code, which OAuth 2.0
+      Mission Intent registers
+      ([I-D.draft-mcguinness-oauth-mission-intent], Section "IANA
+      Considerations"); and
 
    *  the Mission Record's submission_evidence member, which records the
       verified facts ([I-D.draft-mcguinness-oauth-mission],
@@ -382,6 +383,11 @@ Table of Contents
               McGuinness, K., "Mission Expansion for OAuth 2.0", 2026,
               <https://mcguinness.github.io/mission-bound-authorization/
               draft-mcguinness-oauth-mission-expansion.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-intent]
+              McGuinness, K., "OAuth 2.0 Mission Intent", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-intent.html>.
 
    [RFC7800]  Jones, M., Bradley, J., and H. Tschofenig, "Proof-of-
               Possession Key Semantics for JSON Web Tokens (JWTs)",

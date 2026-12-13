@@ -1332,10 +1332,12 @@ delegated-authority layer
 <p id="section-1-4">Both capabilities share one endpoint, one request shape, one
 authentication and authorization model, one signing discipline, and
 one audit rule; a request's <code>operation</code> member selects between them.
-Bulk operations apply the status profile's per-Mission lifecycle
-semantics unchanged, so this document adds no state, no transition,
-and no event type to the lifecycle state space. It is optional and
-does not restate the issuance profile
+A bulk <code>revoke</code> applies the revocation of OAuth 2.0 Mission
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, and the other bulk
+operations apply the status profile's per-Mission lifecycle
+semantics, each unchanged, so this document adds no state, no
+transition, and no event type to the lifecycle state space. It is
+optional and does not restate the issuance profile
 <span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> or the status profile; a
 deployment that does not adopt it is unaffected.<a href="#section-1-4" class="pilcrow">¶</a></p>
 </section>
@@ -1393,9 +1395,12 @@ request carries:<a href="#section-3-2" class="pilcrow">¶</a></p>
         <dt id="section-3-3.1">
 <code>operation</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-3-3.2">
-          <p id="section-3-3.2.1"><span class="bcp14">REQUIRED</span>. A string. <code>enumerate</code> (<a href="#enumeration" class="auto internal xref">Section 6</a>) or one of the
-status profile's lifecycle operations <code>revoke</code>, <code>suspend</code>,
-<code>resume</code>, <code>complete</code>, applied in bulk (<a href="#bulk-lifecycle" class="auto internal xref">Section 7</a>).<a href="#section-3-3.2.1" class="pilcrow">¶</a></p>
+          <p id="section-3-3.2.1"><span class="bcp14">REQUIRED</span>. A string. <code>enumerate</code> (<a href="#enumeration" class="auto internal xref">Section 6</a>), or an
+operation applied in bulk (<a href="#bulk-lifecycle" class="auto internal xref">Section 7</a>): <code>revoke</code>, the
+revocation a <code>DELETE</code> at the base's Mission Record endpoint
+performs (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), or one of
+the status profile's lifecycle operations <code>suspend</code>, <code>resume</code>,
+<code>complete</code>.<a href="#section-3-3.2.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-3-3.3">
@@ -1864,11 +1869,12 @@ caller, filter, purpose, and result count in its audit log.<a href="#section-6.2
       <h2 id="name-bulk-mission-lifecycle">
 <a href="#section-7" class="section-number selfRef">7. </a><a href="#name-bulk-mission-lifecycle" class="section-name selfRef">Bulk Mission Lifecycle</a>
       </h2>
-<p id="section-7-1">A bulk request applies one lifecycle operation of the status profile
-(<code>revoke</code>, <code>suspend</code>, <code>resume</code>, <code>complete</code>) to every Mission a filter
-matches, in two steps: a <span class="bcp14">REQUIRED</span> dry run returning the match count
-and a bulk token pinning the evaluated membership, then an execute
-presenting that token. In addition to the common members
+<p id="section-7-1">A bulk request applies one per-Mission operation, the base's
+revocation (<code>revoke</code>) or a lifecycle operation of the status profile
+(<code>suspend</code>, <code>resume</code>, <code>complete</code>), to every Mission a filter matches,
+in two steps: a <span class="bcp14">REQUIRED</span> dry run returning the match count and a bulk
+token pinning the evaluated membership, then an execute presenting
+that token. In addition to the common members
 (<a href="#management-endpoint" class="auto internal xref">Section 3</a>), the request carries:<a href="#section-7-1" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlParallel" id="section-7-2">
         <dt id="section-7-2.1">
@@ -1888,10 +1894,10 @@ be sent otherwise.<a href="#section-7-2.4.1" class="pilcrow">¶</a></p>
 <code>reason</code>:</dt>
         <dd style="margin-left: 1.5em" id="section-7-2.6">
           <p id="section-7-2.6.1"><span class="bcp14">REQUIRED</span>. A string, maximum 1024 characters. Recorded in audit
-(<a href="#filter-scope" class="auto internal xref">Section 3.3</a>) and applied as each per-Mission transition's
-<code>reason</code> under the status profile, so it surfaces in per-Mission
-audit and, where signals run, in each emitted event
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-signals" class="cite xref">I-D.draft-mcguinness-oauth-mission-signals</a>]</span>).<a href="#section-7-2.6.1" class="pilcrow">¶</a></p>
+(<a href="#filter-scope" class="auto internal xref">Section 3.3</a>) and with each per-Mission transition (for a
+status profile operation, as that transition's <code>reason</code>), so it
+surfaces in per-Mission audit and, where signals run, in each
+emitted event (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-signals" class="cite xref">I-D.draft-mcguinness-oauth-mission-signals</a>]</span>).<a href="#section-7-2.6.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-7-2.7">
@@ -2011,14 +2017,22 @@ substitutes for this check. Each check completes before any
 transition commits. The token is then consumed: it is single-use
 whatever the outcome.<a href="#section-7.2-3" class="pilcrow">¶</a></p>
 <p id="section-7.2-4">The AS applies the operation to each member of the bound membership
-individually, under the status profile's lifecycle semantics
-unchanged: legality per its Legal Transitions, idempotency,
-per-transition evidence and audit, and, where signals run, one
-<code>mission.lifecycle-change</code> SET per committed transition
+individually, as an operation on that Mission with its own outcome
+(<a href="#manifest" class="auto internal xref">Section 7.3</a>). A <code>revoke</code> is the base's <code>DELETE</code> on each member
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Mission Record
+Endpoint"): a member that has not ended becomes <code>terminated</code> with
+reason <code>revoked</code>, and a member that has ended is unchanged. The
+caller's authorization for a bulk <code>revoke</code> over its filter scope
+(<a href="#filter-scope" class="auto internal xref">Section 3.3</a>) is its authorization to end each member that scope
+covers. The other operations follow the status profile's lifecycle
+semantics unchanged: legality per its Legal Transitions and
+idempotency. Every committed transition has its per-transition
+evidence and audit, and, where signals run, one
+<code>mission.lifecycle-change</code> SET
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-signals" class="cite xref">I-D.draft-mcguinness-oauth-mission-signals</a>]</span>). There is no bulk
 event type and no transactionality: transitions commit independently,
 and a failure on one member <span class="bcp14">MUST NOT</span> roll back another.<a href="#section-7.2-4" class="pilcrow">¶</a></p>
-<p id="section-7.2-5">For a <code>suspend</code>, those semantics include the status profile's schedule
+<p id="section-7.2-5">For a <code>suspend</code>, the status profile's semantics include its schedule
 rules (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-status" class="cite xref">I-D.draft-mcguinness-oauth-mission-status</a>]</span>): on a member
 already <code>suspended</code>, a request that omits
 <code>suspend_until</code> and <code>on_expiry</code> leaves the member's recorded schedule
@@ -2080,7 +2094,7 @@ only, an <span class="bcp14">OPTIONAL</span> <code>detail</code> string.<a href=
               <td class="text-left" rowspan="1" colspan="1">
                 <code>already_terminal</code>
 </td>
-              <td class="text-left" rowspan="1" colspan="1">The Mission was already <code>terminated</code>, whatever its termination reason, and is unchanged; when that reason is the operation's own (<code>revoked</code> for <code>revoke</code>, <code>completed</code> for <code>complete</code>), this is the status profile's idempotent case, reported distinctly for operator clarity, and otherwise it is the status profile's conflict, reported here because the bulk objective is met.</td>
+              <td class="text-left" rowspan="1" colspan="1">The Mission was already <code>terminated</code>, whatever its termination reason, and is unchanged. For <code>revoke</code> this is the base's <code>DELETE</code> of a Mission that has already ended, which changes nothing; for <code>complete</code> on a Mission terminated with reason <code>completed</code> it is the status profile's idempotent case; each is reported distinctly for operator clarity. Otherwise it is the status profile's conflict, reported here because the bulk objective is met.</td>
             </tr>
             <tr>
               <td class="text-left" rowspan="1" colspan="1">
@@ -2160,8 +2174,8 @@ Mission for the compromised Subject in any state, so the filter omits
 </div>
 <p id="section-7.4-5">The count is 3, more than the enumeration above: without <code>state</code> the
 filter also matches a suspended Mission and one terminated with
-reason <code>completed</code> (<code>revoke</code> is legal from <code>suspended</code>, so suspended
-Missions belong in the sweep).
+reason <code>completed</code> (revocation ends a Mission in any state other
+than <code>terminated</code>, so suspended Missions belong in the sweep).
 The responder executes,
 re-sending the same <code>operation</code> and <code>filter</code> with <code>mode</code> of <code>execute</code>,
 the <code>bulk_token</code>, the same <code>reason</code>, and a fresh <code>nonce</code>
@@ -2387,9 +2401,9 @@ operations (<a href="#bulk-lifecycle" class="auto internal xref">Section 7</a>) 
 bulk token bindings of <a href="#dry-run" class="auto internal xref">Section 7.1</a>;<a href="#section-12-3.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-12-3.3">
-          <p id="section-12-3.3.1">applies bulk transitions per Mission under the status profile's
-lifecycle semantics, emitting per-Mission evidence and signals
-(<a href="#execution" class="auto internal xref">Section 7.2</a>);<a href="#section-12-3.3.1" class="pilcrow">¶</a></p>
+          <p id="section-12-3.3.1">applies bulk transitions per Mission under the base's revocation
+and the status profile's lifecycle semantics, emitting per-Mission
+evidence and signals (<a href="#execution" class="auto internal xref">Section 7.2</a>);<a href="#section-12-3.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-12-3.4">
           <p id="section-12-3.4.1">audit-logs every management request per <a href="#filter-scope" class="auto internal xref">Section 3.3</a>; and<a href="#section-12-3.4.1" class="pilcrow">¶</a></p>
@@ -2700,6 +2714,10 @@ this surface.<a href="#section-16-1" class="pilcrow">¶</a></p>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-child-delegation">[I-D.draft-mcguinness-oauth-mission-child-delegation]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Child Delegation for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-child-delegation.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-child-delegation.html</a>&gt;</span>. </dd>
@@ -2794,39 +2812,44 @@ this surface.<a href="#section-16-1" class="pilcrow">¶</a></p>
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">Mission summaries carry <code>termination</code> beside <code>state</code>, and a
+          <p id="appendix-A-2.1.1">A bulk <code>revoke</code> is the base's <code>DELETE</code> on each member, with its own
+outcome, under the caller's bulk <code>revoke</code> authorization; a member
+that has already ended is unchanged.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.2">
+          <p id="appendix-A-2.2.1">Mission summaries carry <code>termination</code> beside <code>state</code>, and a
 superseded Mission's <code>successor</code> inside it; for a transition period
 a terminal state value in <code>filter.state</code> matches a Mission
 terminated with that reason. <code>already_terminal</code> covers every
 terminated Mission and never reports a revocation or changes the
 recorded termination. The administrative <code>owner</code> is distinct from
-<code>approval_basis.consent_principal</code> (#705).<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+<code>approval_basis.consent_principal</code> (#705).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>resume</code> needs the distinct or
+        <li class="normal" id="appendix-A-2.3">
+          <p id="appendix-A-2.3.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>resume</code> needs the distinct or
 elevated <code>resume</code> grant, checked at dry run and again at execute
 before any member changes. The caller is each committed schedule's
 committing party, an omitted schedule is preserved, and an execute
 must match the dry run's <code>suspend_until</code> as well as its <code>on_expiry</code>
-(#1002).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>revoke</code> needs the caller's
-bulk <code>revoke</code> authorization as well, checked at dry run and again
-at execute (#1535).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
+(#1002).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">The bulk token pins each member's state version. An execute skips a
+          <p id="appendix-A-2.4.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>revoke</code> needs the caller's
+bulk <code>revoke</code> authorization as well, checked at dry run and again
+at execute (#1535).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.5">
+          <p id="appendix-A-2.5.1">The bulk token pins each member's state version. An execute skips a
 member whose version moved and reports it <code>stale_version</code>, and a
 terminated member still reports <code>already_terminal</code>. The pinned
 versions are the bulk-path form of the status profile's
-<code>expected_version</code> guard (#997, D995).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+<code>expected_version</code> guard (#997, D995).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">A <code>filter.state</code> value of <code>revoked</code>, <code>expired</code>, <code>completed</code>,
+        <li class="normal" id="appendix-A-2.6">
+          <p id="appendix-A-2.6.1">A <code>filter.state</code> value of <code>revoked</code>, <code>expired</code>, <code>completed</code>,
 <code>superseded</code>, or <code>cascaded</code> matches no Mission, like any other state
 value the AS does not produce: the issuance profile no longer reads
-those values as a state (#1504, D1006).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+those values as a state (#1504, D1006).<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

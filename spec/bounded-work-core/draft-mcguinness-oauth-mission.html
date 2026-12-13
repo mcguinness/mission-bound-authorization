@@ -1750,13 +1750,15 @@ the trusted decision and account confirmation.<a href="#section-1-2.2.1" class="
 to the approval and authority.<a href="#section-1-2.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="section-1-3">An implementation of this document <span class="bcp14">MUST</span> apply that profile. It
-also applies <span>[<a href="#I-D.draft-mcguinness-oauth-mission-derivation" class="cite xref">I-D.draft-mcguinness-oauth-mission-derivation</a>]</span> for
-proposal recording and, when supported, configured derivation. The
-rules below specialize those documents for this binding. A client
-or issuer implementing the base alone incurs none of these additional
-requirements. A resource server can enforce a supported type without
-processing the request that led to approval.<a href="#section-1-3" class="pilcrow">¶</a></p>
+<p id="section-1-3">An implementation of this document <span class="bcp14">MUST</span> apply the Binding Profile
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-binding-profile" class="cite xref">I-D.draft-mcguinness-oauth-mission-binding-profile</a>]</span>. It also
+applies <span>[<a href="#I-D.draft-mcguinness-oauth-mission-derivation" class="cite xref">I-D.draft-mcguinness-oauth-mission-derivation</a>]</span> for proposal
+recording and, when supported, configured derivation. The rules below
+specialize those documents for this binding. Where a rule in this
+document restates a rule of a document named above, that document
+governs. A client or issuer implementing the base alone incurs none of
+these additional requirements. A resource server can enforce a
+supported type without processing the request that led to approval.<a href="#section-1-3" class="pilcrow">¶</a></p>
 <p id="section-1-4">This binding uses a <strong>Mission</strong>: a durable authorization object
 that binds a disclosed task to an explicitly approved Authority Set
 and governs the lifecycle of the authority derived from that
@@ -2736,10 +2738,11 @@ machine-readable JSON Schema for the type is advertised
 validate against that schema, and the AS <span class="bcp14">MUST</span> refuse a request
 carrying an entry that fails it with the
 <code>invalid_authorization_details</code> error code.<a href="#section-4.3.1-1" class="pilcrow">¶</a></p>
-<p id="section-4.3.1-2">Each proposed entry that carries a <code>resource</code> member <span class="bcp14">MUST</span> have it
-among the Intent's <code>target_resources</code>, compared as
-<a href="#authorization-derivation" class="auto internal xref">Section 5</a> states; the AS refuses a request
-violating this with the <code>invalid_request</code> error code.<a href="#section-4.3.1-2" class="pilcrow">¶</a></p>
+<p id="section-4.3.1-2">Each proposed entry is bounded by the Intent ceiling, which states
+the resources an entry can name and refuses an entry outside it with
+the <code>invalid_request</code> error code
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>, Section "The Intent
+Ceiling").<a href="#section-4.3.1-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="proposal-derivation">
@@ -2960,9 +2963,8 @@ definitions (<a href="#mission-intent" class="auto internal xref">Section 4</a>)
             <p id="section-4.5-2.3.1">Validate any authority proposal: refuse an entry of a type the AS
 does not support, or one that fails its type's definition or a
 schema advertised for it or established out of band, with
-<code>invalid_authorization_details</code>, and a proposed entry that carries a
-<code>resource</code> member whose value is not among the Intent's
-<code>target_resources</code>, with <code>invalid_request</code> (<a href="#proposal-validation" class="auto internal xref">Section 4.3.1</a>).<a href="#section-4.5-2.3.1" class="pilcrow">¶</a></p>
+<code>invalid_authorization_details</code>, and a proposed entry outside the
+Intent ceiling, with <code>invalid_request</code> (<a href="#proposal-validation" class="auto internal xref">Section 4.3.1</a>).<a href="#section-4.5-2.3.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-4.5-2.4">
             <p id="section-4.5-2.4.1">Compute the provisional <code>intent_hash</code> over the <code>intent</code> object
@@ -2983,11 +2985,10 @@ verify it under that type's rules (<a href="#intent-submission-evidence" class="
 </li>
           <li id="section-4.5-2.7">
             <p id="section-4.5-2.7.1">Apply admission policy and derive the Authority Set independently
-(<a href="#authorization-derivation" class="auto internal xref">Section 5</a>), including the <code>target_resources</code>
-membership of each entry that carries a <code>resource</code> member
-(<a href="#derivation-modes" class="auto internal xref">Section 5.1</a>) and, where a proposal was submitted, that
-each derived entry is a same-type subset of a proposed entry
-(<a href="#proposal-derivation" class="auto internal xref">Section 4.3.2</a>).<a href="#section-4.5-2.7.1" class="pilcrow">¶</a></p>
+(<a href="#authorization-derivation" class="auto internal xref">Section 5</a>), including the Intent ceiling on
+each entry (<a href="#derivation-modes" class="auto internal xref">Section 5.1</a>) and, where a proposal was
+submitted, that each derived entry is a same-type subset of a
+proposed entry (<a href="#proposal-derivation" class="auto internal xref">Section 4.3.2</a>).<a href="#section-4.5-2.7.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-4.5-2.8">
             <p id="section-4.5-2.8.1">Render the Intent, the Authority Set, and the material verified
@@ -3104,13 +3105,15 @@ changed context. The approved Authority Set is fixed when the Mission
 Record is created, atomically with the approval decision
 (<a href="#direct-approval-steps" class="auto internal xref">Section 6.1.1</a>), under the derivation policy in force at
 the approval event.<a href="#section-5.1-5" class="pilcrow">¶</a></p>
-<p id="section-5.1-6">In both modes the AS bounds every Authority Set entry by the Mission
-Intent: each entry that carries a <code>resource</code> member <span class="bcp14">MUST</span> have it among
-the Intent's <code>target_resources</code> values, by exact string equality. This
-membership check applies to the Authority Set, and to a proposal at
-submission (<a href="#proposal-validation" class="auto internal xref">Section 4.3.1</a>).<a href="#section-5.1-6" class="pilcrow">¶</a></p>
+<p id="section-5.1-6">In both modes the AS bounds every Authority Set entry, and a proposal
+at submission (<a href="#proposal-validation" class="auto internal xref">Section 4.3.1</a>), by the Intent ceiling
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>, Section "The Intent
+Ceiling").<a href="#section-5.1-6" class="pilcrow">¶</a></p>
 <p id="section-5.1-7">A later token issuance is bounded by the subset rule against the
-Authority Set (<a href="#subset" class="auto internal xref">Section 5.4</a>), not by the target list again. A type whose
+Authority Set (<a href="#subset" class="auto internal xref">Section 5.4</a>), not by the Intent's resource bound again;
+the Intent's audience bound still applies
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>, Section "The Intent
+Ceiling"). A type whose
 subset relation admits a narrower <code>resource</code> can yield a token entry
 that <code>target_resources</code> does not name, and a candidate outside every
 Authority Set entry fails that rule.<a href="#section-5.1-7" class="pilcrow">¶</a></p>
@@ -4869,8 +4872,14 @@ is consumed or rotated, or within the same atomic issuance
 the result (check 10).<a href="#section-7.1-7.4.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-7.1-7.5">
-            <p id="section-7.1-7.5.1">A companion profile that sequences a check within a path keeps that
-sequence.<a href="#section-7.1-7.5.1" class="pilcrow">¶</a></p>
+            <p id="section-7.1-7.5.1">At refresh and Token Exchange, the base's order applies: an ended
+Mission takes precedence over the presented token's own expiry or
+revocation (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
+"Issuance Gating").<a href="#section-7.1-7.5.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-7.6">
+            <p id="section-7.1-7.6.1">A companion profile that sequences a check within a path keeps that
+sequence.<a href="#section-7.1-7.6.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 <p id="section-7.1-8">The checks are:<a href="#section-7.1-8" class="pilcrow">¶</a></p>
@@ -6217,7 +6226,10 @@ the Mission Record (<a href="#mission-record" class="auto internal xref">Section
             <li id="section-9.1.1-2.5">
               <p id="section-9.1.1-2.5.1"><span class="bcp14">MUST</span>, when configured to require the <code>mission</code> claim for a
 Mission-governed resource, challenge with the <code>invalid_token</code> error
-code a request whose token lacks it. The issuance-side duty that
+code a request whose token lacks it, with the <code>resource_metadata</code>
+parameter and the <code>mission_denial</code> value <code>mission_required</code> as the
+base requires (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
+"Resource Server Enforcement"). The issuance-side duty that
 pairs with this challenge is stated in <a href="#mission-governed" class="auto internal xref">Section 4.3.3</a>, the
 downgrade it prevents in <a href="#downgrade-by-omission" class="auto internal xref">Section 17.1.2</a>, and the
 metadata that advertises the requirement in
@@ -6408,8 +6420,10 @@ constraint it does not implement.<a href="#section-9.1.4-4.4.1" class="pilcrow">
 </dd>
           <dd class="break"></dd>
 </dl>
-<p id="section-9.1.4-5">A value the client does not recognize is treated as
-<code>insufficient_authority</code>. A resource server <span class="bcp14">SHOULD</span> include the
+<p id="section-9.1.4-5">A client treats a value it does not recognize as the base requires,
+as giving no remedy beyond the error code's
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Challenge
+Attributes"). A resource server <span class="bcp14">SHOULD</span> include the
 attribute only in a response to a validly signed, audience-correct
 token whose holder its deployment permits to learn the distinction
 (<a href="#denial-disclosure" class="auto internal xref">Section 17.3.2</a>).<a href="#section-9.1.4-5" class="pilcrow">¶</a></p>
@@ -7030,10 +7044,15 @@ the same error class the check would yield at the authorization or
 token endpoint. <span><a href="https://rfc-editor.org/rfc/rfc9126#section-2.3" class="relref">Section 2.3</a> of [<a href="#RFC9126" class="cite xref">RFC9126</a>]</span> permits an
 authorization-request error at PAR, and returning it there does not
 change which row applies.<a href="#section-11-2" class="pilcrow">¶</a></p>
-<p id="section-11-3">Where a token request fails more than one check, this document
+<p id="section-11-3">Where a token request fails more than one check, the base's order
+applies: it names the checks that precede its issuance gate, and at
+refresh and Token Exchange an ended Mission takes precedence over the
+presented token's own expiry or revocation
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Sections "Issuance
+Gating" and "Token Exchange"). Beyond that order this document
 defines no general precedence among the resulting errors; as under
 <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>, which defines none, the AS returns any applicable one.
-The orders this document does state still apply: a submission's
+The orders this document does state also apply: a submission's
 processing order (<a href="#submission-processing" class="auto internal xref">Section 4.5</a>), and the Mission-governed
 refusal, which applies only to an otherwise processable request
 (<a href="#mission-governed" class="auto internal xref">Section 4.3.3</a>). The choice relaxes neither client
@@ -7142,13 +7161,13 @@ exchange rows of the third table.<a href="#section-11-4" class="pilcrow">¶</a><
               <code>invalid_authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-5" class="relref">Section 5</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>). Detail: RAR-defined detail</td>
           </tr>
           <tr>
-            <td class="text-left" rowspan="1" colspan="1">PAR: a proposed entry, valid for its type, whose <code>resource</code> is not among the Intent's <code>target_resources</code> (<a href="#proposal-validation" class="auto internal xref">Section 4.3.1</a>)</td>
+            <td class="text-left" rowspan="1" colspan="1">PAR: a proposed entry, valid for its type, outside the Intent ceiling (<a href="#proposal-validation" class="auto internal xref">Section 4.3.1</a>)</td>
             <td class="text-left" rowspan="1" colspan="1">
               <code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>). Detail: safe <code>error_description</code>
 </td>
           </tr>
           <tr>
-            <td class="text-left" rowspan="1" colspan="1">PAR or authorization request from a client registered as Mission-governed: <code>authorization_details</code> without <code>mission_intent</code> (<a href="#mission-governed" class="auto internal xref">Section 4.3.3</a>)</td>
+            <td class="text-left" rowspan="1" colspan="1">PAR or authorization request from a client registered as Mission-governed: <code>authorization_details</code> without <code>mission_intent</code> or without <code>mission_expires_in</code> (<a href="#mission-governed" class="auto internal xref">Section 4.3.3</a>)</td>
             <td class="text-left" rowspan="1" colspan="1">
               <code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.1.2.1" class="relref">Section 4.1.2.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>, <span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>). Detail: safe <code>error_description</code>
 </td>
@@ -7271,7 +7290,7 @@ exchange rows of the third table.<a href="#section-11-4" class="pilcrow">¶</a><
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Protected resource: a token lacking the <code>mission</code> claim, where the resource requires it (<a href="#rs-enforcement" class="auto internal xref">Section 9.1</a>)</td>
             <td class="text-left" rowspan="1" colspan="1">
-              <code>invalid_token</code> (<span><a href="https://rfc-editor.org/rfc/rfc6750#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>). Detail: none</td>
+              <code>invalid_token</code> (<span><a href="https://rfc-editor.org/rfc/rfc6750#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>) with <code>resource_metadata</code> (<span><a href="https://rfc-editor.org/rfc/rfc9728#section-5.1" class="relref">Section 5.1</a> of [<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>). Detail: <code>mission_denial</code> with the value <code>mission_required</code> once the token is otherwise valid, addressed to the resource server and presented by its holder (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Resource Server Enforcement")</td>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Protected resource: weak or stale authentication of the token's Subject, where the deployment conveys it (<a href="#rs-enforcement" class="auto internal xref">Section 9.1</a>)</td>
@@ -8731,31 +8750,10 @@ which no IANA registry exists; no action is required for it.<a href="#section-20
         <h3 id="name-oauth-extensions-error-regi">
 <a href="#section-20.2" class="section-number selfRef">20.2. </a><a href="#name-oauth-extensions-error-regi" class="section-name selfRef">OAuth Extensions Error Registration</a>
         </h3>
-<p id="section-20.2-1">This document requests registration of the following in the "OAuth
-Extensions Error" registry <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>:<a href="#section-20.2-1" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="section-20.2-2.1">
-            <p id="section-20.2-2.1.1">Error name: <code>invalid_mission_intent_evidence</code><a href="#section-20.2-2.1.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-20.2-2.2">
-            <p id="section-20.2-2.2.1">Error usage location: authorization code grant error response,
-token error response<a href="#section-20.2-2.2.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-20.2-2.3">
-            <p id="section-20.2-2.3.1">Related protocol extension: Intent Submission Evidence
-(<a href="#intent-submission-evidence" class="auto internal xref">Section 4.4</a>)<a href="#section-20.2-2.3.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-20.2-2.4">
-            <p id="section-20.2-2.4.1">Change controller: IETF<a href="#section-20.2-2.4.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-20.2-2.5">
-            <p id="section-20.2-2.5.1">Specification document(s): this document,
-<a href="#intent-submission-evidence" class="auto internal xref">Section 4.4</a><a href="#section-20.2-2.5.1" class="pilcrow">¶</a></p>
-</li>
-        </ul>
-<p id="section-20.2-3">A code distinct from <code>invalid_request</code> lets a client tell a malformed
-submission from missing or untrusted evidence, and remedy each
-differently.<a href="#section-20.2-3" class="pilcrow">¶</a></p>
+<p id="section-20.2-1">Intent registers <code>invalid_mission_intent_evidence</code> in the "OAuth
+Extensions Error" registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>). This document uses
+that registration and requests none.<a href="#section-20.2-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="json-web-token-claims-registration">
@@ -10029,128 +10027,154 @@ resolve before interoperating.<a href="#appendix-D-36" class="pilcrow">¶</a></p
 <a href="#appendix-E" class="section-number selfRef">Appendix E. </a><a href="#name-document-history" class="section-name selfRef">Document History</a>
       </h2>
 <p id="appendix-E-1">[[ To be removed from the final specification ]]<a href="#appendix-E-1" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="appendix-E-2.1">
-          <p id="appendix-E-2.1.1">Changes requirements (#2094). Exclude purpose from mapping keys.
-Show the requested lifetime and both first-response confirmations.<a href="#appendix-E-2.1.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-E-2.2">
-          <p id="appendix-E-2.2.1">Changes requirements (#2094). Adopt the Binding Profile, base lifecycle,
-discovery and first-response confirmations.<a href="#appendix-E-2.2.1" class="pilcrow">¶</a></p>
-</li>
-      </ul>
-<p id="appendix-E-3">-03<a href="#appendix-E-3" class="pilcrow">¶</a></p>
-<p id="appendix-E-4"><strong>Behavior changes</strong><a href="#appendix-E-4" class="pilcrow">¶</a></p>
+<p id="appendix-E-2">-03<a href="#appendix-E-2" class="pilcrow">¶</a></p>
+<p id="appendix-E-3"><strong>Behavior changes</strong><a href="#appendix-E-3" class="pilcrow">¶</a></p>
 <ul class="compact">
-<li class="compact" id="appendix-E-5.1">
-          <p id="appendix-E-5.1.1">Approval: an implied-authority statement the AS holds for an entry
-is rendered with that entry as a disclosure of risk, apart from the
-derived Authority Set (#2046).<a href="#appendix-E-5.1.1" class="pilcrow">¶</a></p>
+<li class="compact" id="appendix-E-4.1">
+          <p id="appendix-E-4.1.1">Composition: the binding applies OAuth 2.0 Mission and the Binding
+Profile's layers, and a rule it restates yields to its source. The
+base holds the lifecycle, termination reasons, <code>mission</code> claim and
+shared parameters. <code>mission_bound_authorization_supported</code> and
+<code>mission_bound_authorization_required</code> become
+<code>mission_binding_profile_supported</code> and <code>mission_required</code>. The
+binding's registrations of these, and of
+<code>invalid_mission_intent_evidence</code>, move to the base, Intent and the
+Binding Profile (#2094).<a href="#appendix-E-4.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-5.2">
-          <p id="appendix-E-5.2.1">Introspection: an AS that is not the Mission <code>issuer</code> reports only
+        <li class="compact" id="appendix-E-4.2">
+          <p id="appendix-E-4.2.1">Refusals: <code>mission_error</code> is required for a terminated Mission (was
+<span class="bcp14">SHOULD</span>) and, even with an unknown value, means stop. A refusal that
+leaves the Mission running carries <code>mission_refusal</code>, with
+<code>mission_refused</code> at refresh and <code>invalid_request</code> at Token Exchange.
+Errors follow the base's precedence first (#2094).<a href="#appendix-E-4.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.3">
+          <p id="appendix-E-4.3.1">Ending: a Mission-gate refusal of a validated authorization code
+consumes the code and terminates the Mission; revoking the refresh
+lineage ends the Mission (#2094).<a href="#appendix-E-4.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.4">
+          <p id="appendix-E-4.4.1">Submission: <code>purpose</code> is no mapping key; a governed client's
+<code>authorization_details</code> without <code>mission_expires_in</code> is refused;
+Intent's ceiling bounds proposed and derived entries; the first
+delivery returns <code>mission_intent_hash</code> and <code>mission_subject</code> (#2094).<a href="#appendix-E-4.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.5">
+          <p id="appendix-E-4.5.1">Projection and resources: Cross-Domain projection omits
+<code>authority_hash</code>. A token without <code>mission</code> at a governed operation
+gets <code>resource_metadata</code> and <code>mission_denial="mission_required"</code>, and
+an unknown <code>mission_denial</code> value gives no remedy beyond the error
+code (#2094).<a href="#appendix-E-4.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.6">
+          <p id="appendix-E-4.6.1">Approval: an implied-authority statement the AS holds for an entry
+is rendered with that entry as a disclosure of risk, apart from the
+derived Authority Set (#2046).<a href="#appendix-E-4.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.7">
+          <p id="appendix-E-4.7.1">Introspection: an AS that is not the Mission <code>issuer</code> reports only
 members the token's <code>mission</code> claim carries, and <code>authority_hash</code>
 only as carried; <code>state</code>, <code>termination</code>, and the Mission Record
-members stay with the issuer (#2016).<a href="#appendix-E-5.2.1" class="pilcrow">¶</a></p>
+members stay with the issuer (#2016).<a href="#appendix-E-4.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-5.3">
-          <p id="appendix-E-5.3.1">Scope projection: one audience can consume <code>authorization_details</code>
+        <li class="compact" id="appendix-E-4.8">
+          <p id="appendix-E-4.8.1">Scope projection: one audience can consume <code>authorization_details</code>
 for some entries and receive a projected <code>scope</code> for others, each
 projected value meeting the subset condition on its own; a requested
 <code>scope</code> value is refused only when it cannot be safely projected
-(#2072).<a href="#appendix-E-5.3.1" class="pilcrow">¶</a></p>
+(#2072).<a href="#appendix-E-4.8.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-5.4">
-          <p id="appendix-E-5.4.1">The normative-definition rule of Authorization Server Metadata
+        <li class="compact" id="appendix-E-4.9">
+          <p id="appendix-E-4.9.1">The normative-definition rule of Authorization Server Metadata
 covers every advertised type that has a defining specification, not
-only <code>mission_resource_access</code> (#2009).<a href="#appendix-E-5.4.1" class="pilcrow">¶</a></p>
+only <code>mission_resource_access</code> (#2009).<a href="#appendix-E-4.9.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-5.5">
-          <p id="appendix-E-5.5.1">Approval authentication: the published floor covers high-risk
+        <li class="compact" id="appendix-E-4.10">
+          <p id="appendix-E-4.10.1">Approval authentication: the published floor covers high-risk
 authority the Mission Intent carries, a cumulative consumption bound,
-as well as the derived Authority Set (#2032).<a href="#appendix-E-5.5.1" class="pilcrow">¶</a></p>
+as well as the derived Authority Set (#2032).<a href="#appendix-E-4.10.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-E-6"><strong>Examples</strong><a href="#appendix-E-6" class="pilcrow">¶</a></p>
+<p id="appendix-E-5"><strong>Examples</strong><a href="#appendix-E-5" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-E-7.1">
-          <p id="appendix-E-7.1.1">The examples follow one illustrative Mission whose only authority is
+<li class="normal" id="appendix-E-6.1">
+          <p id="appendix-E-6.1.1">The examples follow one illustrative Mission whose only authority is
 the <code>payment_initiation</code> example of RFC 9396, retained unchanged
 (#2009). The delegation examples keep a Resource Access entry, since
 delegation needs a type-defined delegation policy. Truncated tokens
-and proofs are marked as not verifying.<a href="#appendix-E-7.1.1" class="pilcrow">¶</a></p>
+and proofs are marked as not verifying.<a href="#appendix-E-6.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-E-8"><strong>Clarifications (no requirement change)</strong><a href="#appendix-E-8" class="pilcrow">¶</a></p>
+<p id="appendix-E-7"><strong>Clarifications (no requirement change)</strong><a href="#appendix-E-7" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-E-9.1">
-          <p id="appendix-E-9.1.1">Integrity Anchors: the envelope template's <code>typ</code> is the value its
+<li class="normal" id="appendix-E-8.1">
+          <p id="appendix-E-8.1.1">Integrity Anchors: the envelope template's <code>typ</code> is the value its
 anchor defines, no longer a list of this section's three; the
 Authority Set entry commitment and companion-defined envelope anchors
 use the same envelope. No <code>typ</code>, domain separation or construction
-changed (#2031).<a href="#appendix-E-9.1.1" class="pilcrow">¶</a></p>
+changed (#2031).<a href="#appendix-E-8.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-E-9.2">
-          <p id="appendix-E-9.2.1">Integrity Anchor Test Vectors: the member-order explanation includes
+        <li class="normal" id="appendix-E-8.2">
+          <p id="appendix-E-8.2.1">Integrity Anchor Test Vectors: the member-order explanation includes
 <code>delegation</code>, which two vectors carry. Every vector's input, canonical
-bytes and digest is unchanged (#2030).<a href="#appendix-E-9.2.1" class="pilcrow">¶</a></p>
+bytes and digest is unchanged (#2030).<a href="#appendix-E-8.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-E-10">-02<a href="#appendix-E-10" class="pilcrow">¶</a></p>
-<p id="appendix-E-11"><strong>Behavior changes</strong><a href="#appendix-E-11" class="pilcrow">¶</a></p>
+<p id="appendix-E-9">-02<a href="#appendix-E-9" class="pilcrow">¶</a></p>
+<p id="appendix-E-10"><strong>Behavior changes</strong><a href="#appendix-E-10" class="pilcrow">¶</a></p>
 <ul class="compact">
-<li class="compact" id="appendix-E-12.1">
-          <p id="appendix-E-12.1.1">The legacy Mission-state reading is removed: <code>revoked</code>, <code>expired</code>,
+<li class="compact" id="appendix-E-11.1">
+          <p id="appendix-E-11.1.1">The legacy Mission-state reading is removed: <code>revoked</code>, <code>expired</code>,
 <code>completed</code>, <code>superseded</code>, and <code>cascaded</code> are no longer read as a
-<code>state</code> (#1504).<a href="#appendix-E-12.1.1" class="pilcrow">¶</a></p>
+<code>state</code> (#1504).<a href="#appendix-E-11.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-12.2">
-          <p id="appendix-E-12.2.1">An intentional normative relaxation: the -01 standing-consent
+        <li class="compact" id="appendix-E-11.2">
+          <p id="appendix-E-11.2.1">An intentional normative relaxation: the -01 standing-consent
 requirements (<code>approved_at</code>, <code>policy</code> adjudication, Activation Policy
 Commitment, Standing-Consent Recency) move to Approval Governance,
 which the profiles defining standing-consent bases adopt;
 Mission-Creating Paths keeps the basis type, activation semantics
-and recorded activation members (#1915, #1967).<a href="#appendix-E-12.2.1" class="pilcrow">¶</a></p>
+and recorded activation members (#1915, #1967).<a href="#appendix-E-11.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-12.3">
-          <p id="appendix-E-12.3.1">Mission Record: its required members are named, <code>policy_version</code>
+        <li class="compact" id="appendix-E-11.3">
+          <p id="appendix-E-11.3.1">Mission Record: its required members are named, <code>policy_version</code>
 and the <code>direct</code> activation members become optional, and an omitted
-integrity anchor is implied from the retained record (#1912, #1917).<a href="#appendix-E-12.3.1" class="pilcrow">¶</a></p>
+integrity anchor is implied from the retained record (#1912, #1917).<a href="#appendix-E-11.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-12.4">
-          <p id="appendix-E-12.4.1">Approval: the AS allocates <code>approval_event_id</code> (#1915); a commit past
+        <li class="compact" id="appendix-E-11.4">
+          <p id="appendix-E-11.4.1">Approval: the AS allocates <code>approval_event_id</code> (#1915); a commit past
 the effective expiry is refused with <code>access_denied</code> (#1721); the
-rendering attributes client text to the client (#1532).<a href="#appendix-E-12.4.1" class="pilcrow">¶</a></p>
+rendering attributes client text to the client (#1532).<a href="#appendix-E-11.4.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-12.5">
-          <p id="appendix-E-12.5.1">Issuance: no token outside a Mission for a Mission-governed resource,
+        <li class="compact" id="appendix-E-11.5">
+          <p id="appendix-E-11.5.1">Issuance: no token outside a Mission for a Mission-governed resource,
 and only entries whose approved audience includes the token's, each
 refused with <code>invalid_target</code> (#1503); transformation-capability
 precedence and validation (#1377, #1720); <code>mission_id</code> and
 <code>mission_expires_at</code> on a new Mission's first response and on a
-delegated exchange response (#1719).<a href="#appendix-E-12.5.1" class="pilcrow">¶</a></p>
+delegated exchange response (#1719).<a href="#appendix-E-11.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-12.6">
-          <p id="appendix-E-12.6.1">Delegation: client authentication by a method the AS relies on,
+        <li class="compact" id="appendix-E-11.6">
+          <p id="appendix-E-11.6.1">Delegation: client authentication by a method the AS relies on,
 refusing others with <code>invalid_client</code> and an <code>actor_token</code> from an
 authenticated client with <code>invalid_request</code> (#1718); delegated tokens
 only to resource servers that process <code>act</code> (#1503); unsupported
-self-exchange refused (#1892).<a href="#appendix-E-12.6.1" class="pilcrow">¶</a></p>
+self-exchange refused (#1892).<a href="#appendix-E-11.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-12.7">
-          <p id="appendix-E-12.7.1">Token consumption: the <code>mission</code> claim is reserved to Mission-binding
+        <li class="compact" id="appendix-E-11.7">
+          <p id="appendix-E-11.7.1">Token consumption: the <code>mission</code> claim is reserved to Mission-binding
 profiles; a JWT access token follows RFC 9068 unless a profile
 defines its format (#1760); an unenforceable entry is refused only
-with <code>insufficient_scope</code> or the RAR remediation challenge (#1721).<a href="#appendix-E-12.7.1" class="pilcrow">¶</a></p>
+with <code>insufficient_scope</code> or the RAR remediation challenge (#1721).<a href="#appendix-E-11.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-12.8">
-          <p id="appendix-E-12.8.1">Revocation: by <code>mission_id</code>, from a party the deployment's policy
+        <li class="compact" id="appendix-E-11.8">
+          <p id="appendix-E-11.8.1">Revocation: by <code>mission_id</code>, from a party the deployment's policy
 authorizes, independent of possession of any token; a Mission whose
 recorded Subject is deprovisioned should be terminated (#830, #1892,
-#1895).<a href="#appendix-E-12.8.1" class="pilcrow">¶</a></p>
+#1895).<a href="#appendix-E-11.8.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-E-13"><strong>Structure.</strong> Sections follow processing order, with Mission
+<p id="appendix-E-12"><strong>Structure.</strong> Sections follow processing order, with Mission
 Creation, Mission-Bound Token Issuance, Delegation Within a Mission,
 Token Consumption, and Mission Lifecycle as chapters (#1723, #1793).
 Applicability states the baseline. Restated rules become pointers, and
@@ -10158,36 +10182,36 @@ existing obligations carry BCP 14 keywords, with no new requirement
 (#1892). Family material moves to the Architecture, the security
 analysis to the Mission Security Model, and companion mechanics to
 their profiles; companion pointers remain only at the hooks they
-explain (#1794, #2009).<a href="#appendix-E-13" class="pilcrow">¶</a></p>
-<p id="appendix-E-14"><strong>References.</strong> RFC 9110 is added as normative and the AAuth protocol
+explain (#1794, #2009).<a href="#appendix-E-12" class="pilcrow">¶</a></p>
+<p id="appendix-E-13"><strong>References.</strong> RFC 9110 is added as normative and the AAuth protocol
 as informative. No longer cited: FAPI Grant Management, the Cedar RAR
 draft, SPIFFE client authentication, Transaction Tokens, GNAP, the
 Attenuating Agent Tokens draft, RFC 8628, RFC 8935, and the Audit,
 Capability Binding, Child Delegation, Consent Evidence, Containment,
 Continuation, Cross-Organizational Delegation, Derivation Limits,
 Device Authorization, Expansion, Management, Mission Authority Server,
-Progressive, Signals, Template, and Work Products companions.<a href="#appendix-E-14" class="pilcrow">¶</a></p>
-<p id="appendix-E-15">-01<a href="#appendix-E-15" class="pilcrow">¶</a></p>
-<p id="appendix-E-16"><strong>Breaking wire changes</strong><a href="#appendix-E-16" class="pilcrow">¶</a></p>
+Progressive, Signals, Template, and Work Products companions.<a href="#appendix-E-13" class="pilcrow">¶</a></p>
+<p id="appendix-E-14">-01<a href="#appendix-E-14" class="pilcrow">¶</a></p>
+<p id="appendix-E-15"><strong>Breaking wire changes</strong><a href="#appendix-E-15" class="pilcrow">¶</a></p>
 <ul class="compact">
-<li class="compact" id="appendix-E-17.1">
-          <p id="appendix-E-17.1.1"><code>mission_intent</code> carries the Mission Intent Submission envelope,
+<li class="compact" id="appendix-E-16.1">
+          <p id="appendix-E-16.1.1"><code>mission_intent</code> carries the Mission Intent Submission envelope,
 <code>intent</code> plus an optional typed <code>evidence</code> array; a bare Intent is
 refused, and unsupported, invalid, or missing required evidence is
 refused with the new <code>invalid_mission_intent_evidence</code> error code.
 PAR carries it on the authorization-code path; other grants need a
 companion (#1202). The authority proposal moves from the removed
 Intent member <code>proposed_authority</code> to the <code>authorization_details</code>
-parameter, committed by the new <code>proposal_hash</code>.<a href="#appendix-E-17.1.1" class="pilcrow">¶</a></p>
+parameter, committed by the new <code>proposal_hash</code>.<a href="#appendix-E-16.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.2">
-          <p id="appendix-E-17.2.1">Inside a signed Request Object pushed through PAR, the
+        <li class="compact" id="appendix-E-16.2">
+          <p id="appendix-E-16.2.1">Inside a signed Request Object pushed through PAR, the
 <code>mission_intent</code> claim is the Submission envelope as a JSON object,
 not its serialization; any other value is refused with
-<code>invalid_request</code> (#1503).<a href="#appendix-E-17.2.1" class="pilcrow">¶</a></p>
+<code>invalid_request</code> (#1503).<a href="#appendix-E-16.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.3">
-          <p id="appendix-E-17.3.1">Intent members, with no aliases (#636, #706, #117): <code>resources</code> is
+        <li class="compact" id="appendix-E-16.3">
+          <p id="appendix-E-16.3.1">Intent members, with no aliases (#636, #706, #117): <code>resources</code> is
 renamed <code>target_resources</code> and <code>constraints</code> <code>task_bounds</code>;
 <code>controls</code> is removed, its <code>acr</code> replaced by the <code>acr_values</code> and
 <code>max_age</code> parameters and its <code>max_derivations</code> by Derivation Limits'
@@ -10195,34 +10219,34 @@ renamed <code>target_resources</code> and <code>constraints</code> <code>task_bo
 earlier Missions keep their recorded Intent. <code>goal_lang</code> is new
 (#534). The top level admits only defined members, a Mission Intent
 Members registry assigns short names, and test vectors are
-regenerated.<a href="#appendix-E-17.3.1" class="pilcrow">¶</a></p>
+regenerated.<a href="#appendix-E-16.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.4">
-          <p id="appendix-E-17.4.1">The baseline <code>mission</code> claim carries <code>id</code>, <code>issuer</code>, and an optional
+        <li class="compact" id="appendix-E-16.4">
+          <p id="appendix-E-16.4.1">The baseline <code>mission</code> claim carries <code>id</code>, <code>issuer</code>, and an optional
 <code>expires_at</code>; <code>authority_hash</code> leaves the claim, and introspection
 can disclose it (#702). The Mission Record replaces <code>approver</code> with
 <code>approval_basis.consent_principal</code> (#705) and adds <code>approval_basis</code>,
 <code>authority_source</code> (#316), <code>termination</code>, <code>proposed_authority</code>,
-<code>proposal_hash</code>, and <code>submission_evidence</code>.<a href="#appendix-E-17.4.1" class="pilcrow">¶</a></p>
+<code>proposal_hash</code>, and <code>submission_evidence</code>.<a href="#appendix-E-16.4.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.5">
-          <p id="appendix-E-17.5.1">The lifecycle states are <code>active</code> and <code>terminated</code>; the -00 states
+        <li class="compact" id="appendix-E-16.5">
+          <p id="appendix-E-16.5.1">The lifecycle states are <code>active</code> and <code>terminated</code>; the -00 states
 <code>revoked</code> and <code>expired</code> become termination reasons, and a consumer
 can read a legacy state that way during a transition (#705). New
 registries hold lifecycle states, any further one non-terminal
-(#170), and termination reasons.<a href="#appendix-E-17.5.1" class="pilcrow">¶</a></p>
+(#170), and termination reasons.<a href="#appendix-E-16.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.6">
-          <p id="appendix-E-17.6.1">The token endpoint adds <code>mission_expires_at</code>, the effective expiry,
+        <li class="compact" id="appendix-E-16.6">
+          <p id="appendix-E-16.6.1">The token endpoint adds <code>mission_expires_at</code>, the effective expiry,
 which can precede the requested <code>intent.expires_at</code>, and the
 <code>mission_error</code> diagnostic; <code>mission_id</code> is recommended.
 Authorization details type metadata can declare
 <code>mission_transformation_capabilities</code>, and entry commitments use
 <code>mission-authority-entry</code>. Resource server challenges add
-<code>mission_denial</code> and use RFC 9470 <code>insufficient_user_authentication</code>.<a href="#appendix-E-17.6.1" class="pilcrow">¶</a></p>
+<code>mission_denial</code> and use RFC 9470 <code>insufficient_user_authentication</code>.<a href="#appendix-E-16.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.7">
-          <p id="appendix-E-17.7.1">A Token Exchange refuses an inactive Mission (#1154) and an invalid,
+        <li class="compact" id="appendix-E-16.7">
+          <p id="appendix-E-16.7.1">A Token Exchange refuses an inactive Mission (#1154) and an invalid,
 unproven, or unacceptable subject or actor token (#1178) with
 <code>invalid_request</code>, unless its profile assigns a code; other grants
 keep <code>invalid_grant</code>, and DPoP proof failures use
@@ -10230,24 +10254,24 @@ keep <code>invalid_grant</code>, and DPoP proof failures use
 <code>invalid_authorization_details</code> where no <code>authorization_details</code> was
 submitted; <code>invalid_target</code> covers scope-projection and routing
 failures; and <code>invalid_scope</code> covers an ungrantable <code>scope</code> and an
-<code>openid</code> request whose Approver is not the Subject (#826).<a href="#appendix-E-17.7.1" class="pilcrow">¶</a></p>
+<code>openid</code> request whose Approver is not the Subject (#826).<a href="#appendix-E-16.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.8">
-          <p id="appendix-E-17.8.1">Delegation by designation (#1268): the delegate's <code>subject_token</code> is
+        <li class="compact" id="appendix-E-16.8">
+          <p id="appendix-E-16.8.1">Delegation by designation (#1268): the delegate's <code>subject_token</code> is
 a designation, which only the holder of a sender-constrained token
-obtains, by Token Exchange naming the delegate as <code>audience</code>.<a href="#appendix-E-17.8.1" class="pilcrow">¶</a></p>
+obtains, by Token Exchange naming the delegate as <code>audience</code>.<a href="#appendix-E-16.8.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="compact" id="appendix-E-17.9">
-          <p id="appendix-E-17.9.1">Instance context no longer identifies the instance through <code>act.sub</code>
+        <li class="compact" id="appendix-E-16.9">
+          <p id="appendix-E-16.9.1">Instance context no longer identifies the instance through <code>act.sub</code>
 or <code>act.cnf</code>: the delegate's actor identity is established
 separately, the top-level <code>cnf</code> binds the presenting key, and a
 deployment can convey optional <code>client_instance</code> context under
 <span>[<a href="#I-D.draft-mcguinness-oauth-client-instance-id" class="cite xref">I-D.draft-mcguinness-oauth-client-instance-id</a>]</span>. The
 instance-delegate matcher example uses the <code>ai_agent</code> actor type
-instead of the retired <code>client_instance</code> actor type.<a href="#appendix-E-17.9.1" class="pilcrow">¶</a></p>
+instead of the retired <code>client_instance</code> actor type.<a href="#appendix-E-16.9.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-E-18"><strong>Model changes.</strong> Approval separates <code>consent_principal</code>,
+<p id="appendix-E-17"><strong>Model changes.</strong> Approval separates <code>consent_principal</code>,
 <code>activation_actor</code>, and optional <code>adjudication</code> (#701): <code>direct</code>
 approval is human (#1185), approval activates only authority its
 source holds (#316), and standing-consent bases activate instances at
@@ -10266,14 +10290,14 @@ cross-domain projection where that profile's provenance rule keeps it
 provenance and does not deactivate the Mission, though no Mission is
 approved from a source the AS does not recognize, and an
 <code>authority_source.policy</code> digest follows the construction and issuer
-its policy format defines (#1503).<a href="#appendix-E-18" class="pilcrow">¶</a></p>
-<p id="appendix-E-19"><strong>Moved to companions.</strong> Resource Access (the <code>mission_resource_access</code>
+its policy format defines (#1503).<a href="#appendix-E-17" class="pilcrow">¶</a></p>
+<p id="appendix-E-18"><strong>Moved to companions.</strong> Resource Access (the <code>mission_resource_access</code>
 type, Common Constraints, tool modeling, and
 <code>mission_constraints_supported</code>; #637, #645, #698); Intent Submission
 Evidence (the verification framework; <code>evidence</code> stays); Approved-Set
 Verification; Derivation Limits (with <code>derivations_remaining</code>);
-Metering's Intent members; and Approval Governance's assertion rules.<a href="#appendix-E-19" class="pilcrow">¶</a></p>
-<p id="appendix-E-20"><strong>Security and privacy.</strong> Delegation hardening and no authority from
+Metering's Intent members; and Approval Governance's assertion rules.<a href="#appendix-E-18" class="pilcrow">¶</a></p>
+<p id="appendix-E-19"><strong>Security and privacy.</strong> Delegation hardening and no authority from
 an entry a resource server cannot fully enforce (#1258); Approver
 authentication kept off derived tokens and out of OpenID Connect
 results for another Subject (#826); task credentials that are
@@ -10287,8 +10311,8 @@ adopted cross-domain profile; the approval rendering identifies the
 receiving client from information the AS trusts; a refresh request
 beyond its grant is refused, never trimmed (#1503); and the approval
 basis named as outside the integrity anchors, with the profiles that
-commit it (#1518).<a href="#appendix-E-20" class="pilcrow">¶</a></p>
-<p id="appendix-E-21"><strong>Editorial and structure.</strong> The reading path (#910, #1379);
+commit it (#1518).<a href="#appendix-E-19" class="pilcrow">¶</a></p>
+<p id="appendix-E-20"><strong>Editorial and structure.</strong> The reading path (#910, #1379);
 readability, placement and consolidation passes (#876, #1409, #1447,
 #1472, #1479, #1483, #1490, #1501, #1526), with the issuance rules
 gathered under Mission-Bound Access Tokens, "Mission Lifecycle and
@@ -10298,19 +10322,19 @@ section; the error-table detail for a configured-mapping refusal
 aligned with Derivation Modes (#1495); subsections, tables and IANA
 templates fitted to the text rendering (#1380, #1382, #1401, #1404,
 #1410, #1418); canonical-Mission examples (#1176); and the Mapping
-Assessment, moved from the substrate (#708).<a href="#appendix-E-21" class="pilcrow">¶</a></p>
-<p id="appendix-E-22"><strong>References.</strong> The WIMSE AIMS draft, the RAR metadata remediation
+Assessment, moved from the substrate (#708).<a href="#appendix-E-20" class="pilcrow">¶</a></p>
+<p id="appendix-E-21"><strong>References.</strong> The WIMSE AIMS draft, the RAR metadata remediation
 draft, and Client Instance ID with Client Attesters replace
 draft-klrc-aiagent-auth, draft-zehavi-oauth-rar-metadata, and
 draft-mcguinness-oauth-client-instance-assertion; MCP, ISO 4217, RFC
 3986, and draft-mcguinness-oauth-ai-agent-instance are removed; RFC
 6750, RFC 9700, Client Instance ID, OpenID Connect Core, the RAR
 metadata remediation draft and, for Delegation, the OAuth Actor
-Profile are normative.<a href="#appendix-E-22" class="pilcrow">¶</a></p>
-<p id="appendix-E-23">-00<a href="#appendix-E-23" class="pilcrow">¶</a></p>
+Profile are normative.<a href="#appendix-E-21" class="pilcrow">¶</a></p>
+<p id="appendix-E-22">-00<a href="#appendix-E-22" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-E-24.1">
-          <p id="appendix-E-24.1.1">Initial individual draft.<a href="#appendix-E-24.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="appendix-E-23.1">
+          <p id="appendix-E-23.1.1">Initial individual draft.<a href="#appendix-E-23.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

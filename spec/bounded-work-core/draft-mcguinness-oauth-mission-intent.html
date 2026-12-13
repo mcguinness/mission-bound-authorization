@@ -1284,13 +1284,14 @@ resource server enforcement are the base's.
 What this document records reaches a resource server only through
 introspection, to a caller the authorization server authorizes
 (<a href="#disclosure" class="auto internal xref">Section 6</a>).<a href="#section-1-4" class="pilcrow">¶</a></p>
-<p id="section-1-5">This document defines the Mission Intent and the Submission envelope
-with the members and meaning they have in Mission-Bound Authorization
-for OAuth 2.0 <span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, and computes
-<code>intent_hash</code> with the construction of OAuth 2.0 Mission Anchors
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission-anchors" class="cite xref">I-D.draft-mcguinness-oauth-mission-anchors</a>]</span> (<a href="#intent-hash" class="auto internal xref">Section 4.1</a>). A Mission created under this
-document has its base's record, lifecycle, and tokens, and the names
-it shares with that document have the same meaning.<a href="#section-1-5" class="pilcrow">¶</a></p>
+<p id="section-1-5">This document defines the Mission Intent and the Submission envelope,
+and computes <code>intent_hash</code> with the construction of OAuth 2.0 Mission
+Anchors <span>[<a href="#I-D.draft-mcguinness-oauth-mission-anchors" class="cite xref">I-D.draft-mcguinness-oauth-mission-anchors</a>]</span>
+(<a href="#intent-hash" class="auto internal xref">Section 4.1</a>). Their members and names are intended to match those
+of Mission-Bound Authorization for OAuth 2.0
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>; this document's definitions
+govern. A Mission created under this document has its base's record,
+lifecycle, and tokens.<a href="#section-1-5" class="pilcrow">¶</a></p>
 <div id="terminology">
 <section id="section-1.1">
         <h3 id="name-conventions-and-terminology">
@@ -1371,11 +1372,10 @@ authorization server <span class="bcp14">MUST</span> refuse a <code>mission_inte
 <code>mission_intent</code> on a front-channel authorization request that does not
 use a pushed <code>request_uri</code>, and ignores one on the request that redeems
 a <code>request_uri</code>. It <span class="bcp14">MUST</span> refuse, with <code>invalid_request</code>, a request that
-carries <code>mission_intent</code> but is not a Mission request of its base, or
-that carries no <code>authorization_details</code> where the authorization server
-implements no derivation specification (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
-"Derived Authority"); a derivation specification states the refusal
-when its mapping yields no candidates.<a href="#section-2-3" class="pilcrow">¶</a></p>
+carries <code>mission_intent</code> but is not a Mission request of its base. Its
+base governs a Mission request without <code>authorization_details</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Requesting a
+Mission").<a href="#section-2-3" class="pilcrow">¶</a></p>
 <div id="other-paths">
 <section id="section-2.1">
         <h3 id="name-other-creation-paths">
@@ -1415,8 +1415,7 @@ whose <code>type</code> member names its evidence type.<a href="#section-2.2-2.4
 </dd>
         <dd class="break"></dd>
 </dl>
-<p id="section-2.2-3">The Mission Intent has these members, with the meaning
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> gives them:<a href="#section-2.2-3" class="pilcrow">¶</a></p>
+<p id="section-2.2-3">The Mission Intent has these members:<a href="#section-2.2-3" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlParallel" id="section-2.2-4">
           <dt id="section-2.2-4.1">
 <code>goal</code>:</dt>
@@ -1529,7 +1528,7 @@ as naming a resource. The authorization server refuses a request
 with a requested entry that names any other resource, or that names
 no resource and so cannot be bounded, with <code>invalid_request</code>. It
 omits a candidate entry that fails this way, and treats a request
-whose candidates all fail as one whose mapping yields none.<a href="#section-2.4-2.1.1" class="pilcrow">¶</a></p>
+whose candidates all fail as one whose mapping yields no candidates.<a href="#section-2.4-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-2.4-2.2">
             <p id="section-2.4-2.2.1"><strong>Lifetime.</strong> The Mission's expiry <span class="bcp14">MUST NOT</span> be later than the
@@ -1540,22 +1539,45 @@ authorization server refuses it with <code>access_denied</code>
 </li>
           <li class="normal" id="section-2.4-2.3">
             <p id="section-2.4-2.3.1"><strong>Audiences.</strong> The authorization server <span class="bcp14">MUST NOT</span> issue a resource
-token for an Intent-bound Mission unless its audience is among the
-recorded <code>target_resources</code> or is the bound recipient below, at code redemption, refresh, or Token
-Exchange, wherever its base issues a resource token, and refuses such
-a request with <code>invalid_target</code> (<span><a href="https://rfc-editor.org/rfc/rfc8707#section-2" class="relref">Section 2</a> of [<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>,
-<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>), before the base's subset rule, so a
-request that fails both is refused with <code>invalid_target</code>. A type can explicitly bind a distinct service recipient to an
-approved target. Only that recipient can represent that exact
-target, and only when the relationship is disclosed, recorded in
-the approved entry, committed wherever that entry is committed,
-and enforced at issuance and use. A service root grants no access
-to sibling targets. An issuer handoff is not a resource audience.<a href="#section-2.4-2.3.1" class="pilcrow">¶</a></p>
+token for an Intent-bound Mission, at code redemption, refresh, or
+Token Exchange, wherever its base issues a resource token, unless
+each of its audiences is among the recorded <code>target_resources</code> or
+is a recipient that an entry of the Approved Authority names. An
+entry names a recipient only through a member its type defines as
+naming the service that receives tokens for the entry's resources,
+and a recipient so named is an audience only for the entries that
+name it. That member is part of the entry, so the resource owner is
+shown it with the authority and it is committed wherever the entry is
+committed. A service root grants no access to sibling targets, and
+an issuer handoff is not a resource audience. The authorization
+server refuses a request that fails this bound with <code>invalid_target</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc8707#section-2" class="relref">Section 2</a> of [<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>, <span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>).<a href="#section-2.4-2.3.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 <p id="section-2.4-3">The resource and lifetime bounds apply at approval. The audience bound
 applies at every issuance, alongside the base's subset rule against the
-Approved Authority.<a href="#section-2.4-3" class="pilcrow">¶</a></p>
+Approved Authority, and the authorization server checks it at this
+point on each path:<a href="#section-2.4-3" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-2.4-4.1">
+            <p id="section-2.4-4.1.1">at code redemption, with the audience checks its base makes before
+issuance gating, so a refusal leaves the code usable and the Mission
+unchanged;<a href="#section-2.4-4.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-2.4-4.2">
+            <p id="section-2.4-4.2.1">at refresh, after issuance gating, with its base's subset rule, so a
+refresh under an ended Mission is refused by issuance gating first
+and a refusal leaves the Mission unchanged; and<a href="#section-2.4-4.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-2.4-4.3">
+            <p id="section-2.4-4.3.1">at Token Exchange, in its base's subset step, the last of the
+ordered exchange checks, before the subset rule's own conditions,
+so an exchange under an ended Mission is refused by issuance gating
+first.<a href="#section-2.4-4.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-2.4-5">A request that fails both the audience bound and the subset rule is
+refused with <code>invalid_target</code>.<a href="#section-2.4-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -1632,6 +1654,16 @@ defines.<a href="#section-4-2.6.1" class="pilcrow">¶</a></p>
 <p id="section-4-3">These facts are members of the Mission Record (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>). OAuth 2.0 Mission
 Commitments <span>[<a href="#I-D.draft-mcguinness-oauth-mission-commitments" class="cite xref">I-D.draft-mcguinness-oauth-mission-commitments</a>]</span> can commit the authority
 separately from the task.<a href="#section-4-3" class="pilcrow">¶</a></p>
+<p id="section-4-4">The recorded <code>intent</code> is the description of the work disclosed at
+approval, which the base requires the authorization server to preserve
+with the decision (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Section "What the Decision Fixes"). The authorization server keeps it
+unchanged for as long as it keeps the Mission Record: at least until the
+Mission ends, and then for a period after the ending that the deployment
+documents. A caller it authorizes to read <code>intent</code> (<a href="#disclosure" class="auto internal xref">Section 6</a>)
+verifies the decision by recomputing <code>intent_hash</code> over it and comparing
+the result with an <code>intent_hash</code> it obtained from the authorization
+server, such as the client's <code>mission_intent_hash</code> (<a href="#confirming" class="auto internal xref">Section 5</a>).<a href="#section-4-4" class="pilcrow">¶</a></p>
 <div id="intent-hash">
 <section id="section-4.1">
         <h3 id="name-the-intent-anchor">
@@ -1763,10 +1795,7 @@ discloses each anchor only to a caller authorized for it
 <ul class="normal">
 <li class="normal" id="section-10-2.1">
           <p id="section-10-2.1.1"><code>mission_intent</code> in the "OAuth Parameters" registry, usage location
-authorization request, Reference <a href="#request" class="auto internal xref">Section 2</a>.
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> requests the same
-registration with the same meaning, and the documents are expected
-to converge on one registration;<a href="#section-10-2.1.1" class="pilcrow">¶</a></p>
+authorization request, Reference <a href="#request" class="auto internal xref">Section 2</a>;<a href="#section-10-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-10-2.2">
           <p id="section-10-2.2.1"><code>mission_intent_hash</code> in the "OAuth Parameters" registry, usage
@@ -1779,16 +1808,16 @@ Metadata" registry, Reference <a href="#metadata" class="auto internal xref">Sec
       </ul>
 <p id="section-10-3">This document also requests registration of
 <code>invalid_mission_intent_evidence</code> in the "OAuth Extensions Error"
-registry <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>, with usage locations authorization code grant
-error response and token error response, and Reference <a href="#envelope" class="auto internal xref">Section 2.2</a>.
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> requests the same registration
-with the same meaning, and the documents are expected to converge on
-one registration.<a href="#section-10-3" class="pilcrow">¶</a></p>
+registry (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-11.4" class="relref">Section 11.4</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), with usage locations
+authorization code grant error response and token error response,
+related protocol extension OAuth 2.0 Mission Intent, change controller
+IETF, and Reference <a href="#envelope" class="auto internal xref">Section 2.2</a>.<a href="#section-10-3" class="pilcrow">¶</a></p>
 <p id="section-10-4">This document requests registration of <code>intent</code>, <code>intent_hash</code>, and
 <code>submission_evidence</code> in the "OAuth Mission Members" registry
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), as Mission Record members, <code>intent_hash</code> also in
-the introspection <code>mission</code> member and the endpoint's response,
-Reference <a href="#record" class="auto internal xref">Section 4</a>.<a href="#section-10-4" class="pilcrow">¶</a></p>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), as Mission Record
+members, <code>intent_hash</code> also in the introspection <code>mission</code> member, and
+<code>intent</code> and <code>intent_hash</code> also in the Mission Record endpoint's
+response, Reference <a href="#record" class="auto internal xref">Section 4</a>.<a href="#section-10-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-combined-references">
@@ -1969,7 +1998,7 @@ for the payment service, a refresh token, and the confirmation:<a href="#appendi
 {
   "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
   "token_type": "DPoP",
-  "expires_in": 300,
+  "expires_in": 240,
   "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
   "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lY",
   "mission_expires_at": "2026-12-01T00:00:00Z",
@@ -2016,9 +2045,14 @@ the access token and receives, among other members:<a href="#appendix-B-9" class
 <ul class="normal">
 <li class="normal" id="appendix-C-3.1">
           <p id="appendix-C-3.1.1">Initial version: a Mission Intent layered on a Mission base,
-narrowing only, with the Intent restated with the meaning
-Mission-Bound Authorization for OAuth 2.0 gives it, and an intent
-anchor computed with OAuth 2.0 Mission Anchors.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
+narrowing only, with the Intent defined here to match
+Mission-Bound Authorization for OAuth 2.0, and an intent anchor
+computed with OAuth 2.0 Mission Anchors.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-C-3.2">
+          <p id="appendix-C-3.2.1">The audience bound has a fixed position on each issuance path, and
+a distinct recipient only through an approved entry; Intent is the
+one registration of its parameters and error code.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

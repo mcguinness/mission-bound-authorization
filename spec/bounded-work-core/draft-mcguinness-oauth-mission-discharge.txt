@@ -13,20 +13,21 @@ Expires: 16 June 2027
 
 Abstract
 
-   The Mission Status and Lifecycle profile for OAuth 2.0 defines a
-   Mission Lifecycle endpoint with Mission-level revoke, suspend,
-   resume, and complete operations, but has no notion of a single
-   approved Authority Set entry being done independently of the Mission
-   as a whole.  This document defines that entry grain: terminal_when,
-   an OPTIONAL Common Constraint on a mission_resource_access entry
-   naming one or more completion conditions, and the authenticated
-   discharge operation, registered as an extension on the Mission
-   Lifecycle endpoint, that commits a condition's firing.  Discharge is
-   monotonic, entry-scoped, and safe against a compromised or prompt-
-   injected agent: it can only retire authority sooner, never widen it.
-   It is optional and builds on Mission-Bound Authorization for OAuth
-   2.0, its Mission Resource Access Profile, and the Mission Status and
-   Lifecycle profile; a deployment that does not adopt it is unaffected.
+   OAuth 2.0 Mission revokes a Mission at its Mission Record endpoint,
+   and the Mission Status and Lifecycle profile for OAuth 2.0 defines a
+   Mission Lifecycle endpoint with Mission-level suspend, resume, and
+   complete operations, but neither has a notion of a single approved
+   Authority Set entry being done independently of the Mission as a
+   whole.  This document defines that entry grain: terminal_when, an
+   OPTIONAL Common Constraint on a mission_resource_access entry naming
+   one or more completion conditions, and the authenticated discharge
+   operation, registered as an extension on the Mission Lifecycle
+   endpoint, that commits a condition's firing.  Discharge is monotonic,
+   entry-scoped, and safe against a compromised or prompt-injected
+   agent: it can only retire authority sooner, never widen it.  It is
+   optional and builds on Mission-Bound Authorization for OAuth 2.0, its
+   Mission Resource Access Profile, and the Mission Status and Lifecycle
+   profile; a deployment that does not adopt it is unaffected.
 
 About This Document
 
@@ -125,7 +126,9 @@ Table of Contents
    issuance on Mission state but has no notion of an approved entry
    being *done*, and the Status profile's Mission Lifecycle endpoint
    operations ([I-D.draft-mcguinness-oauth-mission-status]) act on the
-   whole Mission, not one Authority Set entry.
+   whole Mission, not one Authority Set entry.  Revocation is the
+   Mission Record endpoint's DELETE of OAuth 2.0 Mission
+   [I-D.draft-mcguinness-oauth-mission-base].
 
    This document supplies that enforceable counterpart.  It registers
    terminal_when, an OPTIONAL Common Constraint
@@ -1453,6 +1456,11 @@ Informative References
               McGuinness, K., "Mission-Bound Runtime Enforcement", 2026,
               <https://mcguinness.github.io/mission-bound-authorization/
               draft-mcguinness-mission-runtime.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
 
    [I-D.draft-mcguinness-oauth-mission-child-delegation]
               McGuinness, K., "Mission Child Delegation for OAuth 2.0",

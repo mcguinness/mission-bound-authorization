@@ -135,13 +135,14 @@ Table of Contents
 
    This document grants no authority, and adds requirements to its base
    without relaxing any.  Its terms Approver, Subject, and authority
-   source, and the record members subject and authority_source, have the
-   meaning they have in Mission-Bound Authorization for OAuth 2.0
-   [I-D.draft-mcguinness-oauth-mission].  A Mission created under this
-   document is not a Mission of that document.  Facts another layer adds
-   to the approval, such as the description of the work that OAuth 2.0
-   Mission Intent [I-D.draft-mcguinness-oauth-mission-intent] adds, fall
-   under the same presentation and change rules (Section 5, Section 6).
+   source, and the record members subject and authority_source, are
+   intended to match those of Mission-Bound Authorization for OAuth 2.0
+   [I-D.draft-mcguinness-oauth-mission]; this document's definitions
+   govern.  A Mission created under this document is not a Mission of
+   that document.  Facts another layer adds to the approval, such as the
+   description of the work that OAuth 2.0 Mission Intent
+   [I-D.draft-mcguinness-oauth-mission-intent] adds, fall under the same
+   presentation and change rules (Section 5, Section 6).
 
 1.1.  Conventions and Terminology
 
@@ -204,18 +205,27 @@ Table of Contents
    Subject, the selected entries and end conditions fit the disclosed
    class, and current policy permits the instance.  It binds the
    instance to the actual prior decision, activation actor, time, policy
-   version, selected authority and exact work approved.  The activation
-   specification defines how an authorized verifier obtains those
-   immutable facts and distinguishes them from a direct approval.
+   version, selected authority and exact work approved.  The
+   specification that defines the standing approval and its activation
+   path defines the record members that hold those facts, how an
+   authorized verifier obtains them, and how it distinguishes an
+   activated instance from a direct approval; this document defines none
+   of them.
 
-   The original authentication time and strength remain those of the
-   Approver.  Activation MUST NOT advance that time.  Evaluate requested
-   strength, maximum age, account selection and the high-risk floor for
-   this instance.  Where any cannot be established, obtain a fresh
-   ceremony or refuse before creating a Mission.  A policy alone cannot
-   supply missing evidence of a ceremony under this specification.  The
-   rules below apply to the underlying ceremony and to any fresh
-   approval.  Ending one instance leaves the standing basis unchanged.
+   For an activated instance, approver and approver_authentication
+   (Section 8) record the Approver of the ceremony the instance relies
+   on, the original ceremony or a fresh one, and that ceremony's
+   achieved authentication.  The activation actor is a separate fact,
+   never recorded in approver.  Activation MUST NOT advance the recorded
+   auth_time.  The authorization server MUST evaluate the requested
+   strength, maximum age, account selection, and the high-risk floor
+   (Section 3) for this instance against that authentication.  Where any
+   of them cannot be established, it MUST obtain a fresh ceremony or
+   refuse the activation with access_denied (Section 11) before creating
+   a Mission.  A policy alone cannot supply missing evidence of a
+   ceremony under this specification.  The rules below apply to the
+   underlying ceremony and to any fresh approval.  Ending one instance
+   leaves the standing basis unchanged.
 
 2.  Principals
 
@@ -465,30 +475,35 @@ Table of Contents
    An approval this document refuses is reported as an authorization
    error response (Section 4.1.2.1 of [RFC6749]):
 
-            +================================+===============+
-            | Condition                      | Error code    |
-            +================================+===============+
-            | openid requested and the       | invalid_scope |
-            | Approver is not the Subject    |               |
-            +--------------------------------+---------------+
-            | The Approver declines          | access_denied |
-            +--------------------------------+---------------+
-            | Authentication misses the      | access_denied |
-            | floor or a requested strength  |               |
-            +--------------------------------+---------------+
-            | The Approver is not authorized | access_denied |
-            | for the Subject or the source  |               |
-            +--------------------------------+---------------+
-            | The source is unrecognized, or | access_denied |
-            | the authority exceeds it       |               |
-            +--------------------------------+---------------+
+       +==========================================+===============+
+       | Condition                                | Error code    |
+       +==========================================+===============+
+       | openid requested and the Approver is not | invalid_scope |
+       | the Subject                              |               |
+       +------------------------------------------+---------------+
+       | The Approver declines                    | access_denied |
+       +------------------------------------------+---------------+
+       | Authentication misses the floor or a     | access_denied |
+       | requested strength                       |               |
+       +------------------------------------------+---------------+
+       | The Approver is not authorized for the   | access_denied |
+       | Subject or the source                    |               |
+       +------------------------------------------+---------------+
+       | The source is unrecognized, or the       | access_denied |
+       | authority exceeds it                     |               |
+       +------------------------------------------+---------------+
+       | An activation's authentication or        | access_denied |
+       | account selection cannot be established, |               |
+       | and no fresh ceremony is obtained        |               |
+       +------------------------------------------+---------------+
 
                         Table 1: Approval refusals
 
-   A creation path that delivers the approval outcome by polling reports
-   these refusals through the polling response, using the path's mapping
-   where its protocol requires a particular error.  No refused approval
-   creates a Mission or a grant that starts its lineage.
+   A creation path that delivers the approval outcome by polling, or
+   that activates a standing approval, reports these refusals through
+   its own response, using the path's mapping where its protocol
+   requires a particular error.  No refused approval creates a Mission
+   or a grant that starts its lineage.
 
 12.  Authorization Server Metadata
 
@@ -734,6 +749,10 @@ Document History
       with the Approver and Subject distinct, the authentication floor
       and requested strength, authority sources, presentation, and the
       recorded approval.
+
+   *  Activation under a standing approval: the checks, what approver
+      records for an instance, and an access_denied refusal before any
+      Mission exists.
 
 Author's Address
 

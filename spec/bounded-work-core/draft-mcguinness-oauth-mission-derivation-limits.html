@@ -1284,8 +1284,8 @@ Server's grant endpoint under the Mission Issuance Grant profile
 (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>), not the authority any derived token
 carries or how often a token already issued is used. The refreshes of
 an async delegation family are not counted (<a href="#refresh-and-exchange" class="auto internal xref">Section 4.3</a>),
-nor are redemption and refresh at a consuming Authorization Server
-under the Mission Issuance Grant profile (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>).<a href="#section-1-1" class="pilcrow">¶</a></p>
+nor is redemption at a consuming Authorization Server under the
+Mission Issuance Grant profile (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>).<a href="#section-1-1" class="pilcrow">¶</a></p>
 <p id="section-1-2">The limit uses these extension seams of the OAuth binding and changes
 none of its rules:<a href="#section-1-2" class="pilcrow">¶</a></p>
 <ul class="normal">
@@ -1299,9 +1299,11 @@ Mission Intent members extension point and its registry
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Mission Record");<a href="#section-1-3.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.3">
-          <p id="section-1-3.3.1">an issuance gate at the token endpoint with the OAuth binding's
-<code>mission_refusal</code> signal
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Issuance Gating");<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
+          <p id="section-1-3.3.1">an issuance gate at the token endpoint
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Issuance Gating"),
+with the <code>mission_refusal</code> signal of OAuth 2.0 Mission
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Issuance
+Gating");<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.4">
           <p id="section-1-3.4.1">a companion-defined member of the introspection <code>mission</code> member,
@@ -1608,9 +1610,11 @@ Authority Server is the Mission Issuer, and minting a grant is the
 derivation it performs: each committed minting counts once, and the
 MAS refuses minting past the limit with <code>derivations_exhausted</code>
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>, Section
-"Grant Errors"). Neither redeeming the grant at a consuming
-Authorization Server nor any refresh there is a derivation the issuer
-performs, and neither increments the count. As
+"Grant Errors"). Redeeming the grant at a consuming Authorization
+Server is not a derivation the issuer performs and does not increment
+the count; that server issues no refresh token
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>, Section
+"Renewal"). As
 at the cross-domain boundary (<a href="#cross-domain-counting" class="auto internal xref">Section 4.4</a>), the limit
 therefore bounds the grants the issuer mints, not the number of tokens
 consuming Authorization Servers issue from them.<a href="#section-4.5-1" class="pilcrow">¶</a></p>
@@ -1640,11 +1644,20 @@ party enforces, so rendering it meets the OAuth binding's rule
 against presenting a rendered bound as enforced when no party
 enforces it (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section
 "Mission Approval").<a href="#section-5-2" class="pilcrow">¶</a></p>
-<p id="section-5-3">For a continuing Mission the AS returns <code>mission_refusal</code> with
-value <code>derivations_exhausted</code>. The error is <code>mission_refused</code> at
-refresh and <code>invalid_request</code> at Token Exchange. Preserve a usable
-grant and never charge the refusal. A refused initial authorization
-code follows the OAuth binding's terminal first-code rule.<a href="#section-5-3" class="pilcrow">¶</a></p>
+<p id="section-5-3">On every derivation path other than a Mission Authority Server's
+minting, an exhausted limit is a refusal because of the Mission that
+leaves the Mission running (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Section "Issuance Gating"). The AS adds <code>mission_refusal</code> with the value
+<code>derivations_exhausted</code> to the token error response
+(<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>) with the error code of the path:
+<code>mission_refused</code> at refresh and <code>invalid_request</code> at Token Exchange,
+unless the specification that defines the path or its issuer
+relationship names another code, such as
+<code>mission_refused</code> at a Template handoff redemption
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-template" class="cite xref">I-D.draft-mcguinness-oauth-mission-template</a>]</span>, Section
+"Redemption"). The refusal preserves a usable grant and is not
+counted (<a href="#counted-operations" class="auto internal xref">Section 4.1</a>). A refused first issuance through an
+authorization code follows the base's rule for that code instead.<a href="#section-5-3" class="pilcrow">¶</a></p>
 <p id="section-5-4">The following is an example of a token error response refusing a
 derivation under an exhausted limit:<a href="#section-5-4" class="pilcrow">¶</a></p>
 <div class="lang-http-message sourcecode" id="section-5-5">
@@ -1803,8 +1816,8 @@ apply. This section covers what the derivation limit adds.<a href="#section-9-1"
         </h3>
 <p id="section-9.1-1">The derivation limit bounds how many counted issuance operations the
 issuer performs; the refreshes of an async delegation family, and
-redemption and refresh at a Mission Issuance Grant consuming
-Authorization Server, are not counted (<a href="#sec-async-family" class="auto internal xref">Section 9.2</a>,
+redemption at a Mission Issuance Grant consuming Authorization
+Server, are not counted (<a href="#sec-async-family" class="auto internal xref">Section 9.2</a>,
 <a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>). It does not narrow the Authority Set,
 shorten a token's lifetime, or bound the requests a resource server
 honors under a token already issued: a derived token remains usable
@@ -1952,11 +1965,14 @@ and <a href="#enforcement" class="auto internal xref">Section 5</a> meet it, whi
 the <code>stable</code> registration (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
 Section "Mission Intent Members Registry").<a href="#section-11-3" class="pilcrow">¶</a></p>
 <p id="section-11-4">This document requests registration of <code>derivations_exhausted</code>
-in the OAuth Mission Refusal Reasons registry for a continuing
+in the "OAuth Mission Refusal Reasons" registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>) for a continuing
 Mission whose issuance limit has been reached (<a href="#enforcement" class="auto internal xref">Section 5</a>).
-Register <code>derivation_limit</code> for the Mission Record and
-<code>derivations_remaining</code> for introspection in the OAuth Mission
-Members registry.<a href="#section-11-4" class="pilcrow">¶</a></p>
+The limit is fixed at approval (<a href="#record-member" class="auto internal xref">Section 3.3</a>), so nothing lifts
+the condition under that Mission.
+It requests registration of <code>derivation_limit</code> for the Mission
+Record and <code>derivations_remaining</code> for introspection in the "OAuth
+Mission Members" registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>).<a href="#section-11-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-combined-references">
@@ -1977,6 +1993,10 @@ Members registry.<a href="#section-11-4" class="pilcrow">¶</a></p>
 <dt id="I-D.draft-mcguinness-oauth-mission">[I-D.draft-mcguinness-oauth-mission]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-consent-evidence">[I-D.draft-mcguinness-oauth-mission-consent-evidence]</dt>
         <dd>
@@ -2108,7 +2128,17 @@ intent_hash = sha-256:r--mF07yZfWRGV6N28A2u_8rUzIG-bNhpvFSS5FhoBk
 <p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-B-2.1">
-          <p id="appendix-B-2.1.1">Changes requirements (#2094). Use the continuing refusal for exhausted limits.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.1.1">An exhausted limit is a refusal that leaves the Mission running, on
+every derivation path except a Mission Authority Server's minting:
+<code>mission_refusal</code> <code>derivations_exhausted</code>
+with the path's code (<code>mission_refused</code> at refresh, <code>invalid_request</code>
+at Token Exchange), replacing <code>invalid_grant</code> with an optional
+<code>mission_error</code>. Registrations are requested for
+<code>derivations_exhausted</code> in the OAuth Mission Refusal Reasons
+registry and for <code>derivation_limit</code> and <code>derivations_remaining</code> in
+the OAuth Mission Members registry. Redemption at an Issuance Grant
+consuming Authorization Server is uncounted, and it issues no
+refresh token. OAuth 2.0 Mission becomes a normative reference.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-B-2.2">
           <p id="appendix-B-2.2.1">Standing-consent bases are cited from Approval Governance's Approval

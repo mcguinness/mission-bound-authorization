@@ -1702,7 +1702,7 @@ Table of Contents
    cascade transition commits.  When the refused Child Mission is
    terminated with reason parent_terminated, or reported so ahead of its
    own transition (below), the refusal's mission_error value is
-   parent_terminated ([I-D.draft-mcguinness-oauth-mission],
+   parent_terminated ([I-D.draft-mcguinness-oauth-mission-base],
    Section "Issuance Gating").
 
    For an otherwise active child gated by a suspended ancestor, use
@@ -2312,7 +2312,8 @@ Table of Contents
 19.  IANA Considerations
 
    This document requests registration of ancestor_suspended in the
-   OAuth Mission Refusal Reasons registry.  It means a suspended
+   OAuth Mission Refusal Reasons registry
+   ([I-D.draft-mcguinness-oauth-mission-base]).  It means a suspended
    ancestor prevents issuance under an otherwise active child.
 
    This document registers two parameters in the "OAuth Parameters"
@@ -2365,9 +2366,8 @@ Table of Contents
    reason of Section 5.11, each with its semantics as defined there,
    Change Controller IETF, and Reference this document, Section 5.11.
 
-   It requests registration of one reason in the issuance profile's
-   Mission Termination Reasons registry
-   ([I-D.draft-mcguinness-oauth-mission]):
+   It requests registration of one reason in the Mission Termination
+   Reasons registry ([I-D.draft-mcguinness-oauth-mission-base]):
 
     +===================+==========+=============+==========+=========+
     | Value             |Semantics |Members      |Change    |Reference|
@@ -2456,6 +2456,11 @@ Table of Contents
               McGuinness, K., "Mission-Bound Authorization for OAuth
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
 
    [I-D.draft-mcguinness-oauth-mission-derivation-limits]
               McGuinness, K., "Mission Derivation Limits for OAuth 2.0",
@@ -2717,6 +2722,10 @@ Appendix B.  Document History
 
    *  Changes requirements (#2094).  Distinguish a suspended ancestor
       from termination.
+
+   *  parent_terminated is registered in the Mission Termination Reasons
+      registry of OAuth 2.0 Mission, and its mission_error follows that
+      document's Issuance Gating.
 
    *  Interactive Completion: interactive child creation uses Mission
       Expansion's interactive handoff by reference, with

@@ -129,9 +129,9 @@ Table of Contents
    value, which MUST be a collision-resistant name, for example a short
    name prefixed within a namespace the defining specification controls,
    following the Collision-Resistant Name guidance of Section 2 of
-   [RFC7519].  Values with the mission- prefix form a namespace that
-   this document lists (Section 2.3); there is no IANA registry of typ
-   values.
+   [RFC7519].  Anchor typ values with the mission- prefix form a
+   namespace that this document lists (Section 2.3); there is no IANA
+   registry of typ values.
 
 2.1.  Canonicalization
 
@@ -176,99 +176,111 @@ Table of Contents
 
 2.3.  The mission- Namespace
 
-   This document lists every value with the mission- prefix.  Each entry
-   gives the exact value, the specification that defines it, and the
-   object it commits.  A listed value never changes and is never reused
-   for another object, so anchors and test vectors computed under it
-   stay valid.  OAuth 2.0 Mission Intent and OAuth 2.0 Mission
-   Commitments use mission-intent, mission-authority-set, and mission-
-   authority-entry for the same objects as the specification that
-   defines them.
+   This document lists every anchor typ value with the mission- prefix.
+   Other identifiers that share the prefix, such as JOSE typ header
+   values and media types, are not anchor typ values and are not listed.
+   Each entry gives the exact value, the specification that defines it,
+   and the object it commits.  A listed value never changes and is never
+   reused for another object, so anchors and test vectors computed under
+   it stay valid.  The values mission-intent, mission-authority-set,
+   mission-authority-entry, and mission-proposed-authority, which OAuth
+   2.0 Mission Intent, Commitments, and Derivation define, commit the
+   same objects as the same values of Mission-Bound Authorization for
+   OAuth 2.0 [I-D.draft-mcguinness-oauth-mission], so an anchor computed
+   under either document verifies under the other.
 
-   +===============+======================+============================+
-   | Value         | Defined by           | Committed object           |
-   +===============+======================+============================+
-   | mission-      | draft-mcguinness-    | an activation policy       |
-   | activation-   | mission-approval-    | snapshot: its media type   |
-   | policy        | governance           | and exact bytes            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the approval context       |
-   | approval-     | mission-approval-    | manifest                   |
-   | context-v1    | governance           |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | an approval policy         |
-   | approval-     | mission-approval-    | snapshot: its media type   |
-   | policy        | governance           | and exact bytes            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | an authority ceiling and   |
-   | authority-    | oauth-mission-       | its drawdown policy        |
-   | ceiling       | progressive          |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | one entry of the approved  |
-   | authority-    | oauth-mission-       | authority, as recorded     |
-   | entry         | commitments          |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the approved authority, as |
-   | authority-    | oauth-mission-       | recorded                   |
-   | set           | commitments          |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the consent disclosure     |
-   | consent-      | oauth-mission-       | object                     |
-   | disclosure    | consent-evidence     |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | a creation operation       |
-   | creation-     | oauth-mission-       | fingerprint                |
-   | fingerprint   | expansion            |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | an ordered chain of        |
-   | delegation-   | oauth-mission-cross- | compact JWS delegation     |
-   | chain         | org-delegation       | tokens                     |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the authorization_details  |
-   | derivation-   | mission-audit        | of an issued token         |
-   | entries       |                      |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the approved Mission       |
-   | intent        | oauth-mission-intent | Intent                     |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | one submission evidence    |
-   | intent-       | oauth-mission        | entry, as presented        |
-   | evidence      |                      |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | a materialized policy view |
-   | policy-view   | mission-runtime      | manifest                   |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the submitted              |
-   | proposed-     | oauth-mission-       | authorization_details, as  |
-   | authority     | derivation           | recorded                   |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | a shaping evidence object  |
-   | shaping-      | mission-shaping      |                            |
-   | evidence      |                      |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the context object of that |
-   | substrate-    | mission-substrate    | document's illustrative    |
-   | context       |                      | worked example             |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | the recorded               |
-   | submission-   | mission-approval-    | submission_evidence array  |
-   | evidence-v1   | governance           |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | a Mission Template         |
-   | template      | oauth-mission-       |                            |
-   |               | template             |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | a step's unwind plan       |
-   | unwind-plan   | mission-             |                            |
-   |               | orchestration        |                            |
-   +---------------+----------------------+----------------------------+
-   | mission-      | draft-mcguinness-    | a work product's           |
-   | work-         | oauth-mission-work-  | provenance object          |
-   | product-      | products             |                            |
-   | provenance    |                      |                            |
-   +---------------+----------------------+----------------------------+
+   +=============+======================+=============================+
+   | Value       | Defined by           | Committed object            |
+   +=============+======================+=============================+
+   | mission-    | draft-mcguinness-    | an activation policy        |
+   | activation- | mission-approval-    | snapshot: its media type    |
+   | policy      | governance           | and exact bytes             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the approval context        |
+   | approval-   | mission-approval-    | manifest                    |
+   | context-v1  | governance           |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | none: reserved as the wrong |
+   | approval-   | mission-approval-    | value of that document's    |
+   | context-v2  | governance           | wrong-typ test vector       |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | an approval policy          |
+   | approval-   | mission-approval-    | snapshot: its media type    |
+   | policy      | governance           | and exact bytes             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | an authority ceiling and    |
+   | authority-  | oauth-mission-       | its drawdown policy         |
+   | ceiling     | progressive          |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | one entry of the approved   |
+   | authority-  | oauth-mission-       | authority, as recorded      |
+   | entry       | commitments          |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the approved authority, as  |
+   | authority-  | oauth-mission-       | recorded                    |
+   | set         | commitments          |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the consent disclosure      |
+   | consent-    | oauth-mission-       | object                      |
+   | disclosure  | consent-evidence     |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | a creation operation        |
+   | creation-   | oauth-mission-       | fingerprint                 |
+   | fingerprint | expansion            |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | an ordered chain of compact |
+   | delegation- | oauth-mission-cross- | JWS delegation tokens       |
+   | chain       | org-delegation       |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the authorization_details   |
+   | derivation- | mission-audit        | of an issued token          |
+   | entries     |                      |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the approved Mission Intent |
+   | intent      | oauth-mission-intent |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | one submission evidence     |
+   | intent-     | oauth-mission        | entry, as presented         |
+   | evidence    |                      |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | an origin principal: the    |
+   | origin-     | mission-runtime-     | closed {iss, sub} object    |
+   | subject     | evidence             |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | a materialized policy view  |
+   | policy-view | mission-runtime      | manifest                    |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the submitted               |
+   | proposed-   | oauth-mission-       | authorization_details, as   |
+   | authority   | derivation           | recorded                    |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | a shaping evidence object   |
+   | shaping-    | mission-shaping      |                             |
+   | evidence    |                      |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the context object of that  |
+   | substrate-  | mission-substrate    | document's illustrative     |
+   | context     |                      | worked example              |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | the recorded                |
+   | submission- | mission-approval-    | submission_evidence array   |
+   | evidence-v1 | governance           |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | a Mission Template          |
+   | template    | oauth-mission-       |                             |
+   |             | template             |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | a step's unwind plan        |
+   | unwind-plan | mission-             |                             |
+   |             | orchestration        |                             |
+   +-------------+----------------------+-----------------------------+
+   | mission-    | draft-mcguinness-    | a work product's provenance |
+   | work-       | oauth-mission-work-  | object                      |
+   | product-    | products             |                             |
+   | provenance  |                      |                             |
+   +-------------+----------------------+-----------------------------+
 
-                  Table 1: Values with the mission- prefix
+           Table 1: Anchor typ values with the mission- prefix
 
    The change controller of this document, its author until a working
    group adopts it, maintains this list.  A specification adds a value
@@ -359,7 +371,7 @@ Document History
 
    *  Initial version: the anchor construction, separated from OAuth 2.0
       Mission so that the base defines no construction it does not use,
-      and the list of values with the mission- prefix.
+      and the list of anchor typ values with the mission- prefix.
 
 Author's Address
 

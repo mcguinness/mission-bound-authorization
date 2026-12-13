@@ -1289,14 +1289,14 @@ token response names the Subject (<a href="#confirming" class="auto internal xre
 </li>
       </ul>
 <p id="section-1-4">This document grants no authority, and adds requirements to its base
-without relaxing any. Its terms
-Approver, Subject, and authority source, and the record members
-<code>subject</code> and <code>authority_source</code>, have the meaning they have in
-Mission-Bound Authorization for OAuth 2.0
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>. A Mission created under this
-document is not a Mission of that document. Facts another layer adds
-to the approval, such as the description of the work that OAuth 2.0
-Mission Intent <span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span> adds, fall under the same
+without relaxing any. Its terms Approver, Subject, and authority source,
+and the record members <code>subject</code> and <code>authority_source</code>, are intended to
+match those of Mission-Bound Authorization for OAuth 2.0
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>; this document's definitions
+govern. A Mission created under this document is not a Mission of that
+document. Facts another layer adds to the approval, such as the
+description of the work that OAuth 2.0 Mission Intent
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span> adds, fall under the same
 presentation and change rules (<a href="#presentation" class="auto internal xref">Section 5</a>, <a href="#changes" class="auto internal xref">Section 6</a>).<a href="#section-1-4" class="pilcrow">¶</a></p>
 <div id="terminology">
 <section id="section-1.1">
@@ -1385,16 +1385,25 @@ and Subject, the selected entries and end conditions fit the
 disclosed class, and current policy permits the instance. It binds
 the instance to the actual prior decision, activation actor, time,
 policy version, selected authority and exact work approved. The
-activation specification defines how an authorized verifier obtains
-those immutable facts and distinguishes them from a direct approval.<a href="#section-1.3-2" class="pilcrow">¶</a></p>
-<p id="section-1.3-3">The original authentication time and strength remain those of the
-Approver. Activation <span class="bcp14">MUST NOT</span> advance that time. Evaluate requested
-strength, maximum age, account selection and the high-risk floor for
-this instance. Where any cannot be established, obtain a fresh
-ceremony or refuse before creating a Mission. A policy alone cannot
-supply missing evidence of a ceremony under this specification.
-The rules below apply to the underlying ceremony and to any fresh
-approval. Ending one instance leaves the standing basis unchanged.<a href="#section-1.3-3" class="pilcrow">¶</a></p>
+specification that defines the standing approval and its activation
+path defines the record members that hold those facts, how an
+authorized verifier obtains them, and how it distinguishes an
+activated instance from a direct approval; this document defines none
+of them.<a href="#section-1.3-2" class="pilcrow">¶</a></p>
+<p id="section-1.3-3">For an activated instance, <code>approver</code> and <code>approver_authentication</code>
+(<a href="#record" class="auto internal xref">Section 8</a>) record the Approver of the ceremony the instance relies
+on, the original ceremony or a fresh one, and that ceremony's achieved
+authentication. The activation actor is a separate fact, never
+recorded in <code>approver</code>. Activation <span class="bcp14">MUST NOT</span> advance the recorded
+<code>auth_time</code>. The authorization server <span class="bcp14">MUST</span> evaluate the requested
+strength, maximum age, account selection, and the high-risk floor
+(<a href="#authentication" class="auto internal xref">Section 3</a>) for this instance against that authentication.
+Where any of them cannot be established, it <span class="bcp14">MUST</span> obtain a fresh
+ceremony or refuse the activation with <code>access_denied</code> (<a href="#errors" class="auto internal xref">Section 11</a>)
+before creating a Mission. A policy alone cannot supply missing
+evidence of a ceremony under this specification. The rules below
+apply to the underlying ceremony and to any fresh approval. Ending one
+instance leaves the standing basis unchanged.<a href="#section-1.3-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -1781,11 +1790,18 @@ response (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.1.2.1" cla
               <code>access_denied</code>
 </td>
           </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">An activation's authentication or account selection cannot be established, and no fresh ceremony is obtained</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <code>access_denied</code>
+</td>
+          </tr>
         </tbody>
       </table>
-<p id="section-11-3">A creation path that delivers the approval outcome by polling
-reports these refusals through the polling response, using the
-path's mapping where its protocol requires a particular error.
+<p id="section-11-3">A creation path that delivers the approval outcome by polling, or that
+activates a standing approval, reports these refusals through its own
+response, using the path's mapping where its protocol requires a
+particular error.
 No refused approval creates a Mission or a grant that starts its
 lineage.<a href="#section-11-3" class="pilcrow">¶</a></p>
 </section>
@@ -2079,6 +2095,11 @@ carries the local pair the client knows the account by:<a href="#appendix-B-5" c
 with the Approver and Subject distinct, the authentication floor and
 requested strength, authority sources, presentation, and the recorded
 approval.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-C-3.2">
+          <p id="appendix-C-3.2.1">Activation under a standing approval: the checks, what <code>approver</code>
+records for an instance, and an <code>access_denied</code> refusal before any
+Mission exists.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

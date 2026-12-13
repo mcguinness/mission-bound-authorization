@@ -77,14 +77,15 @@ Table of Contents
    5.  The Approval Event
    6.  Other Commitments
    7.  Disclosure
-   8.  Use by Other Layers
-   9.  Authorization Server Metadata
-   10. Security Considerations
-   11. Privacy Considerations
-   12. IANA Considerations
-   13. References
-     13.1.  Normative References
-     13.2.  Informative References
+   8.  Confirming the Commitments
+   9.  Use by Other Layers
+   10. Authorization Server Metadata
+   11. Security Considerations
+   12. Privacy Considerations
+   13. IANA Considerations
+   14. References
+     14.1.  Normative References
+     14.2.  Informative References
    The Bounded Work Framework's Requirements
    Test Vectors
    Document History
@@ -111,18 +112,22 @@ Table of Contents
    *  the entry commitment, which cites one approved entry (Section 4);
 
    *  approval_event_id, which identifies the approval event and keeps a
-      retried approval from creating a second Mission (Section 5); and
+      retried approval from creating a second Mission (Section 5);
 
    *  the rules other specifications follow to define further
-      commitments (Section 6).
+      commitments (Section 6); and
+
+   *  how a client confirms that a Mission carries these facts
+      (Section 8).
 
    The commitments are provenance and grant no authority.  This document
    adds requirements to its base and relaxes none.  The construction,
    its typ values, and the members authority_hash and approval_event_id
-   have the meaning they have in Mission-Bound Authorization for OAuth
-   2.0 [I-D.draft-mcguinness-oauth-mission], and produce the same bytes
-   for the same inputs.  A Mission created under this document is not a
-   Mission of that document.
+   are intended to match those of Mission-Bound Authorization for OAuth
+   2.0 [I-D.draft-mcguinness-oauth-mission] and to produce the same
+   bytes for the same inputs; this document's definitions govern.  A
+   Mission created under this document is not a Mission of that
+   document.
 
 1.1.  Conventions and Terminology
 
@@ -234,8 +239,8 @@ Table of Contents
 
    A specification can commit other objects with the construction of
    Section 2.  It defines a new typ value under the naming rule of
-   [I-D.draft-mcguinness-oauth-mission-anchors], which lists every value
-   with the mission- prefix.
+   [I-D.draft-mcguinness-oauth-mission-anchors], which lists every
+   anchor typ value with the mission- prefix.
 
    A commitment can take one of three forms, and a specification that
    defines one states which:
@@ -274,7 +279,21 @@ Table of Contents
    Mission's recorded Approved Authority verifies authority_hash by
    recomputing it.
 
-8.  Use by Other Layers
+8.  Confirming the Commitments
+
+   A client that relies on this document's facts for a Mission confirms
+   them for that Mission.  It reads the Mission's approval_event_id,
+   where the authorization server authorizes it to, from the Mission
+   Record endpoint's GET response or from an introspection response for
+   a token issued under the Mission (Section 7).  Every Mission an
+   implementing authorization server creates records approval_event_id
+   (Section 5), so its presence confirms that the Mission was created
+   under this document.  A client that cannot read it does not rely on
+   this document's facts for that Mission
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Extension
+   Points").
+
+9.  Use by Other Layers
 
    Another layer commits the objects it records with the construction of
    Section 2, under its own typ (Section 6).  A layer that roots a
@@ -282,18 +301,18 @@ Table of Contents
    that approval through approval_event_id and to its consented
    authority through authority_hash.
 
-9.  Authorization Server Metadata
+10.  Authorization Server Metadata
 
    This document defines one authorization server metadata parameter
    [RFC8414]:
 
    mission_commitments_supported:  A boolean. true declares that the
       authorization server implements this document.  Absent means
-      false.  Because this document applies to every Mission an
-      implementing authorization server creates, this member is a
-      client's confirmation that a Mission carries its facts.
+      false.  It shows only that this document is implemented, not that
+      a particular Mission carries its facts, which a client confirms
+      for each Mission (Section 8).
 
-10.  Security Considerations
+11.  Security Considerations
 
    *What a commitment proves.* An anchor proves that a recorded object
    is the one committed.  It does not prove that the authority serves
@@ -317,7 +336,7 @@ Table of Contents
    approval_event_id is the identifier that keeps a replayed approval
    from creating a second Mission (Section 5).
 
-11.  Privacy Considerations
+12.  Privacy Considerations
 
    The anchors are unsalted: a party that holds or guesses a candidate
    object can confirm it against the commitment, so over low-entropy
@@ -326,11 +345,11 @@ Table of Contents
    approval_event_id and authority_hash let a party that sees several of
    them correlate Missions; the same disclosure rule bounds that.
 
-12.  IANA Considerations
+13.  IANA Considerations
 
    This document requests registration of mission_commitments_supported
    in the "OAuth Authorization Server Metadata" registry, Reference
-   Section 9.
+   Section 10.
 
    This document requests registration of authority_hash and
    approval_event_id in the "OAuth Mission Members" registry
@@ -339,9 +358,9 @@ Table of Contents
    endpoint's response, Reference Section 3.  It defines no registry of
    typ values.
 
-13.  References
+14.  References
 
-13.1.  Normative References
+14.1.  Normative References
 
    [I-D.draft-mcguinness-oauth-mission-anchors]
               McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
@@ -380,7 +399,7 @@ Table of Contents
               DOI 10.17487/RFC9396, May 2023,
               <https://www.rfc-editor.org/rfc/rfc9396>.
 
-13.2.  Informative References
+14.2.  Informative References
 
    [I-D.draft-liu-mcguinness-oauth-bounded-work]
               Liu, D. and K. McGuinness, "OAuth 2.0 Bounded Work
@@ -462,6 +481,9 @@ Document History
    *  Initial version: the authority and entry commitments, computed
       with OAuth 2.0 Mission Anchors, and the approval event identifier,
       layered on a Mission base.
+
+   *  A client confirms the commitments for each Mission through
+      approval_event_id; the metadata member shows implementation only.
 
 Author's Address
 

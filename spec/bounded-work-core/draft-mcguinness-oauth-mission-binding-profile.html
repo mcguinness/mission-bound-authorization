@@ -1260,9 +1260,9 @@ layer defines yet are listed in <a href="#not-composed" class="auto internal xre
 "<span class="bcp14">MAY</span>", and "<span class="bcp14">OPTIONAL</span>" in this document are to be interpreted as
 described in BCP 14 <span>[<a href="#RFC2119" class="cite xref">RFC2119</a>]</span> <span>[<a href="#RFC8174" class="cite xref">RFC8174</a>]</span> when, and only when, they
 appear in all capitals, as shown here.<a href="#section-1.1-1" class="pilcrow">¶</a></p>
-<p id="section-1.1-2">This document uses the terms Mission, Mission Record, Approved
-Authority, and Mission-bound token from <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, and Mission
-request from <span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>.<a href="#section-1.1-2" class="pilcrow">¶</a></p>
+<p id="section-1.1-2">This document uses the terms Mission, Mission request, Mission Record,
+Approved Authority, and Mission-bound token from
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>.<a href="#section-1.1-2" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlParallel" id="section-1.1-3">
           <dt id="section-1.1-3.1">Composed document:</dt>
           <dd style="margin-left: 1.5em" id="section-1.1-3.2">
@@ -1321,9 +1321,10 @@ document the table marks optional:<a href="#section-2-1" class="pilcrow">¶</a><
           </tr>
         </tbody>
       </table>
-<p id="section-2-3">Intent and Commitments compute their anchors with OAuth 2.0 Mission
-Anchors <span>[<a href="#I-D.draft-mcguinness-oauth-mission-anchors" class="cite xref">I-D.draft-mcguinness-oauth-mission-anchors</a>]</span>, which a conforming authorization server
-therefore also implements.<a href="#section-2-3" class="pilcrow">¶</a></p>
+<p id="section-2-3">Intent, Commitments, and, where it is implemented, Derivation compute
+their anchors with OAuth 2.0 Mission Anchors
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-anchors" class="cite xref">I-D.draft-mcguinness-oauth-mission-anchors</a>]</span>, which a conforming
+authorization server therefore also implements.<a href="#section-2-3" class="pilcrow">¶</a></p>
 <p id="section-2-4">A conforming client and a conforming resource server implement the
 roles each required document gives them. The roles of an optional
 document apply when they use that layer.<a href="#section-2-4" class="pilcrow">¶</a></p>
@@ -1350,15 +1351,13 @@ response confirmations.<a href="#section-3-2.1.1" class="pilcrow">¶</a></p>
           <p id="section-3-2.2.1"><strong>Configured mapping under the Intent.</strong> Where the authorization
 server implements OAuth 2.0 Mission Derivation and advertises
 <code>mission_derivation_supported</code>, an Intent-bound Mission request can
-omit <code>authorization_details</code>. The trusted mapping is keyed only on
-structured inputs, such as the Intent's <code>target_resources</code>, never on
-its <code>goal</code>, <code>task_bounds</code>, or <code>purpose</code>; the Intent's resource
-ceiling bounds the candidates, an entry outside it is omitted, its
-lifetime ceiling bounds the Mission's expiry, and the authorization
-server presents the remaining entries for approval. If none
-remain, it refuses with <code>access_denied</code>. An explicit proposal
-remains the ceiling. An entry in it outside the Intent's
-resource ceiling causes <code>invalid_request</code>.<a href="#section-3-2.2.1" class="pilcrow">¶</a></p>
+omit <code>authorization_details</code>. Derivation governs the mapping's
+inputs, presentation, and refusals
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-derivation" class="cite xref">I-D.draft-mcguinness-oauth-mission-derivation</a>]</span>, Section
+"Derivation Without a Proposal"), and the Intent's ceiling bounds
+both the derived candidates and an explicit proposal
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>, Section "The Intent
+Ceiling").<a href="#section-3-2.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-3-2.3">
           <p id="section-3-2.3.1"><strong>A Mission-governed client cannot drop the Mission.</strong> An
@@ -1402,18 +1401,31 @@ states.<a href="#section-3-2.7.1" class="pilcrow">¶</a></p>
       </ul>
 <p id="section-3-3">The client that receives the first token response verifies both
 confirmations, including when a different party submitted the request.
-Such a creation path binds the request to the receiving client and
-defines how that client obtains the expected Intent and account
-through an authenticated channel. A client that cannot establish
-the required values <span class="bcp14">MUST NOT</span> attach or use the result.<a href="#section-3-3" class="pilcrow">¶</a></p>
+It compares <code>mission_intent_hash</code> with the Intent it expects. For the
+account, it either compares <code>mission_subject</code> with the account it
+expects, or, where its flow lets the Approver choose the Subject during
+approval, attaches the Mission to the returned pair
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-approval-ceremony" class="cite xref">I-D.draft-mcguinness-oauth-mission-approval-ceremony</a>]</span>, Section
+"Confirming the Subject"). A creation path on which a different party
+submits the request binds the request to the receiving client and
+defines how that client obtains, through an authenticated channel, the
+Intent it expects and any account it expects. A client <span class="bcp14">MUST NOT</span> attach
+the Mission to an account or use its tokens for the work when either
+confirmation is absent, when it cannot obtain the Intent it expects, or
+when a returned value differs from the value it expects.<a href="#section-3-3" class="pilcrow">¶</a></p>
 <p id="section-3-4">A direct approval uses the ceremony for that instance. A standing
 activation applies the activation requirements of
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission-approval-ceremony" class="cite xref">I-D.draft-mcguinness-oauth-mission-approval-ceremony</a>]</span>. The exact Intent must fit the disclosed
-class. The instance carries its own approval event and commitments.
-An uncovered template, device or deferred path precludes the profile
-declaration even when the authorization-code path conforms. Each composed document's
-error responses, security considerations, and privacy considerations
-apply unchanged.<a href="#section-3-4" class="pilcrow">¶</a></p>
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-approval-ceremony" class="cite xref">I-D.draft-mcguinness-oauth-mission-approval-ceremony</a>]</span>. Under this
+profile the disclosed class also bounds each instance's Intent, so the
+activation check that the instance fits the class covers its exact
+Intent. The instance carries its own approval event and commitments.<a href="#section-3-4" class="pilcrow">¶</a></p>
+<p id="section-3-5">An authorization server that offers a creation path that does not
+apply this profile's choices, such as a template, device, or deferred
+path that carries no Intent, does not apply this profile to every
+Mission, so it does not advertise <code>mission_binding_profile_supported</code>
+(<a href="#conformance" class="auto internal xref">Section 4</a>), even when its authorization-code path conforms.
+Each composed document's error responses, security considerations, and
+privacy considerations apply unchanged.<a href="#section-3-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="conformance">
@@ -1443,7 +1455,9 @@ Mission: a server can implement all four and still issue Missions
 without an Intent. A client relies on this profile's promises only at
 an authorization server that advertises
 <code>mission_binding_profile_supported</code>, and still confirms each Mission
-through <code>mission_intent_hash</code> and <code>mission_subject</code> (<a href="#choices" class="auto internal xref">Section 3</a>).
+through <code>mission_intent_hash</code> and <code>mission_subject</code> (<a href="#choices" class="auto internal xref">Section 3</a>), and
+its commitments, where it relies on them, as OAuth 2.0 Mission
+Commitments defines.
 Those confirmations establish the client's own task and Subject, not
 the authorization server's policy for other Missions, which the
 metadata member declares.<a href="#section-4-3" class="pilcrow">¶</a></p>
@@ -1485,15 +1499,15 @@ citations each received.<a href="#section-5-1" class="pilcrow">¶</a></p>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Integrity Anchors (15)</td>
-            <td class="text-left" rowspan="1" colspan="1">Anchors, "Anchors"; Commitments, "The Authority Commitment"; Intent, "The Intent Anchor"</td>
+            <td class="text-left" rowspan="1" colspan="1">Anchors, "Anchors"; Commitments, "The Authority Commitment"; Intent, "The Intent Anchor"; optional Derivation, "Proposals" (<code>proposal_hash</code>)</td>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Mission Approval (13)</td>
-            <td class="text-left" rowspan="1" colspan="1">Base, "Approval and Creation"; Approval Ceremony. Activation requires a verified earlier ceremony</td>
+            <td class="text-left" rowspan="1" colspan="1">Base, "Approval and Creation"; Approval Ceremony, in part: the Ceremony states the checks an activation under a standing approval makes, and standing consent management, including the record members that hold an activation's actor, time, policy version and prior decision, is not composed</td>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Mission Authority (13)</td>
-            <td class="text-left" rowspan="1" colspan="1">Base, "Approval and Creation"; Intent, "The Intent Ceiling"</td>
+            <td class="text-left" rowspan="1" colspan="1">Base, "Approval and Creation"; Intent, "The Intent Ceiling"; optional Derivation, "Proposals" and "Derivation Without a Proposal", in part: declared transformation capabilities are not composed</td>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Mission Termination (13)</td>
@@ -1513,8 +1527,7 @@ citations each received.<a href="#section-5-1" class="pilcrow">¶</a></p>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Mission Record (10)</td>
-            <td class="text-left" rowspan="1" colspan="1">Base, "The Mission Record", with the facts each layer records; member names match Mission-Bound Authorization for OAuth 2.0 (<code>authority_set</code>, <code>created_at</code>), and optional Derivation defines <code>policy_version</code>
-</td>
+            <td class="text-left" rowspan="1" colspan="1">Base, "The Mission Record", with the facts each layer records, in part: shared member names match Mission-Bound Authorization for OAuth 2.0 (<code>authority_set</code>, <code>created_at</code>), and optional Derivation defines <code>policy_version</code>; the base's <code>sub</code> has no counterpart in that document's record, and <code>approval_basis</code> is not composed</td>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Submitting a Mission Intent (9)</td>
@@ -1542,7 +1555,7 @@ citations each received.<a href="#section-5-1" class="pilcrow">¶</a></p>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Mission-Bound Token Issuance (6)</td>
-            <td class="text-left" rowspan="1" colspan="1">Base, "Mission-Bound Tokens"</td>
+            <td class="text-left" rowspan="1" colspan="1">Base, "Mission-Bound Tokens", in part: scope projection, claim reservation, and the exact echo of the granted <code>authorization_details</code> are not composed</td>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">Mission Lifecycle (6)</td>
@@ -1639,14 +1652,22 @@ registers in the base's termination reasons registry.<a href="#section-6-2.6.1" 
           <p id="section-6-2.7.1"><strong>Error and challenge mapping</strong> as one table, and conformance roles.<a href="#section-6-2.7.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-6-2.8">
-          <p id="section-6-2.8.1"><strong>Guarantees no composed document carries</strong>: termination
+          <p id="section-6-2.8.1"><strong>Rules keyed to this profile's metadata member</strong>: a client that
+requires this profile never falling back to a bare OAuth request; an
+authorization server that advertises the member publishing
+<code>pushed_authorization_request_endpoint</code> and advertising
+<code>authorization_details_types_metadata_endpoint</code>; and the exact echo
+of the granted <code>authorization_details</code> in every token response.<a href="#section-6-2.8.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-6-2.9">
+          <p id="section-6-2.9.1"><strong>Guarantees no composed document carries</strong>: termination
 when the Subject is deprovisioned; the consent-reuse rule; the
 <code>mission_denial</code> values <code>insufficient_authority</code> and
 <code>constraint_unrecognized</code>, and <code>insufficient_user_authentication</code>; the claim's <code>expires_at</code>;
 <code>mission.state</code> in an inactive introspection response; the Mission
 Intent Members registry; the evidence element shape and the
 required-evidence hook. Specific back-channel transports are
-defined by their creation paths.<a href="#section-6-2.8.1" class="pilcrow">¶</a></p>
+defined by their creation paths.<a href="#section-6-2.9.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-6-3">When a layer for one of these exists, a revision of this profile can
@@ -1772,6 +1793,11 @@ Metadata" registry, Reference <a href="#conformance" class="auto internal xref">
           <p id="appendix-A-3.1.1">Initial version: Mission-Bound Authorization composed from OAuth 2.0
 Mission and the Intent, Approval Ceremony, and Commitments
 layers, with profile choices and a citation map.<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-3.2">
+          <p id="appendix-A-3.2.1">The client verifies an expected account or attaches the one chosen
+in the ceremony; the not-composed list names the binding rules keyed
+to the profile's metadata member.<a href="#appendix-A-3.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

@@ -1356,9 +1356,10 @@ the authorization decision.<a href="#section-3-3" class="pilcrow">¶</a></p>
 itself, and a key yields only the entries the mapping lists for it.
 The authorization server narrows the candidates under its policy. It
 refuses, with <code>access_denied</code> (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.1.2.1" class="relref">Section 4.1.2.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), a
-request whose inputs match no mapping, or whose candidates policy
-narrows to nothing. Each Mission derived this way takes its own
-approval.<a href="#section-3-4" class="pilcrow">¶</a></p>
+request whose mapping yields no candidates: one whose inputs match no
+mapping, or whose candidates its policy, or a bound another
+specification sets, removes entirely. Each Mission derived this way
+takes its own approval.<a href="#section-3-4" class="pilcrow">¶</a></p>
 <p id="section-3-5">A Mission derived from a mapping records which mapping applied:<a href="#section-3-5" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlParallel" id="section-3-6">
         <dt id="section-3-6.1">
@@ -1460,9 +1461,10 @@ predictable proposal can be reversed by guessing it.<a href="#section-8-1" class
 in the "OAuth Authorization Server Metadata" registry, Reference
 <a href="#metadata" class="auto internal xref">Section 6</a>, and of <code>proposed_authority</code>, <code>proposal_hash</code>, and
 <code>policy_version</code> in the "OAuth Mission Members" registry
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), as Mission Record members, <code>proposal_hash</code> also in
-the introspection <code>mission</code> member, Reference <a href="#proposal" class="auto internal xref">Section 2</a> and
-<a href="#mapping" class="auto internal xref">Section 3</a>.<a href="#section-9-1" class="pilcrow">¶</a></p>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), as Mission Record
+members that also appear in the Mission Record endpoint's response,
+<code>proposal_hash</code> also in the introspection <code>mission</code> member, Reference
+<a href="#proposal" class="auto internal xref">Section 2</a> and <a href="#mapping" class="auto internal xref">Section 3</a>.<a href="#section-9-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-combined-references">

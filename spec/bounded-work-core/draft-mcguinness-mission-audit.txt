@@ -663,9 +663,9 @@ Table of Contents
 
    *  prior_state (string, optional): the state immediately before the
       transition, never terminated (for example active, or the status
-      profile's suspended, [I-D.draft-mcguinness-oauth-mission],
-      Section "Mission Lifecycle States Registry"): a terminated Mission
-      makes no further transition.
+      profile's suspended, [I-D.draft-mcguinness-oauth-mission-base],
+      Section "Mission Lifecycle States"): a terminated Mission makes no
+      further transition.
 
    *  transitioned_at (string, required): an RFC 3339 [RFC3339] date-
       time at which the transition was committed.
@@ -1716,6 +1716,11 @@ Table of Contents
               McGuinness, K., "Mission-Bound Authorization for OAuth
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
 
    [I-D.draft-mcguinness-oauth-mission-child-delegation]
               McGuinness, K., "Mission Child Delegation for OAuth 2.0",

@@ -2735,8 +2735,9 @@ the Mission Status Response <span class="bcp14">MAY</span> carry it as well. For
 access token, the represented party is part of the delegation context
 the AS evaluates, which a policy authorizing the Mission's Subject or
 Approver matches.<a href="#section-5.4-6" class="pilcrow">¶</a></p>
-<p id="section-5.4-7">Typical deployments authorize <code>revoke</code> to the Mission's Subject or
-Approver and to administrators; <code>suspend</code> and <code>resume</code> to
+<p id="section-5.4-7">Typical deployments authorize revocation, the record <code>DELETE</code> of
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, to the Mission's Subject
+or Approver and to administrators; <code>suspend</code> and <code>resume</code> to
 administrators; and <code>complete</code> to the Mission's client or an
 administrator.<a href="#section-5.4-7" class="pilcrow">¶</a></p>
 <p id="section-5.4-8">Because <code>resume</code> returns a suspended Mission to <code>active</code> and so undoes
@@ -3185,10 +3186,9 @@ reconciliation.<a href="#section-7-4" class="pilcrow">¶</a></p>
 <p id="section-8-1">This section is <span class="bcp14">OPTIONAL</span> and applies only to a deployment that adopts
 one or more of the extensions above. An AS advertises the surfaces it
 supports through the following authorization server metadata members
-<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>, in addition to the issuance profile's
-<code>mission_binding_profile_supported</code>
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Authorization Server
-Metadata").<a href="#section-8-1" class="pilcrow">¶</a></p>
+<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>, in addition to the base's <code>mission_supported</code> and
+<code>mission_record_endpoint</code> (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Section "Authorization Server Metadata").<a href="#section-8-1" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlNewline" id="section-8-2">
         <dt id="section-8-2.1">
 <code>mission_status_supported</code>:</dt>
@@ -3229,7 +3229,8 @@ when the AS supports it.<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
 methods the Mission Lifecycle endpoint (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>)
 accepts. Use only OAuth Token Endpoint Authentication Methods
 <span>[<a href="#RFC7591" class="cite xref">RFC7591</a>]</span> that meet this endpoint's authentication rules.
-Do not list shared-secret methods or <code>none</code>.
+The AS <span class="bcp14">MUST NOT</span> list a method that authenticates with a shared
+client secret, or <code>none</code>.
 <span class="bcp14">REQUIRED</span> when the Lifecycle endpoint accepts client authentication.<a href="#section-8-2.8.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
@@ -3271,7 +3272,7 @@ standard <code>dpop_signing_alg_values_supported</code> <span>[<a href="#RFC9449
 this document defines no sender-constraint member.<a href="#section-8-4" class="pilcrow">¶</a></p>
 <p id="section-8-5">A discovery response from
 <code>https://as.example.com/.well-known/oauth-authorization-server</code>,
-showing the issuance profile and extension members:<a href="#section-8-5" class="pilcrow">¶</a></p>
+showing the base and extension members:<a href="#section-8-5" class="pilcrow">¶</a></p>
 <div class="lang-http-message sourcecode" id="section-8-6">
 <pre>
 HTTP/1.1 200 OK
@@ -3286,9 +3287,9 @@ Cache-Control: max-age=3600
   "jwks_uri":
     "https://as.example.com/.well-known/jwks.json",
   "introspection_signing_alg_values_supported": ["ES256"],
-  "mission_binding_profile_supported": true,
-
+  "mission_supported": true,
   "mission_record_endpoint": "https://as.example.com/missions",
+
   "mission_status_supported": true,
   "mission_status_signing_alg_values_supported": ["ES256"],
   "mission_lifecycle_endpoint":
@@ -3590,17 +3591,18 @@ for <code>Mission-Nonce</code> and <code>Mission-Audience</code>. Both fields ar
 in <a href="#mission-status-request" class="auto internal xref">Section 3.1</a>. The change controller is the IETF.<a href="#section-12-1" class="pilcrow">¶</a></p>
 <p id="section-12-2">This document requests IANA actions for OAuth AS metadata members,
 OAuth extensions error codes, a media type, and one entry in each of
-two issuance-profile registries. It defines no registry of its own:
+two registries of <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>. It
+defines no registry of its own:
 endpoint authentication methods are values of the existing OAuth Token
 Endpoint Authentication Methods registry <span>[<a href="#RFC7591" class="cite xref">RFC7591</a>]</span>
 (<a href="#as-metadata" class="auto internal xref">Section 8</a>), and Mission Lifecycle <code>operation</code> values have no
 IANA registry: a companion profile registers an extension operation
 by defining it in its own specification (<a href="#lifecycle-operations" class="auto internal xref">Section 5.1</a>).
-The lifecycle values
-<code>suspended</code> and <code>completed</code> (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>) need no
-registration, because the issuance profile's <code>mission_error</code> member
-has no registry of values; <a href="#iana-lifecycle-registrations" class="auto internal xref">Section 12.4</a> requests
-their registration as a lifecycle state and a termination reason.<a href="#section-12-2" class="pilcrow">¶</a></p>
+Of the lifecycle values (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>), <code>suspended</code>
+is a state, which a refusal names in <code>mission_refusal</code>, and
+<code>completed</code> is a termination reason, which <code>mission_error</code> carries;
+<a href="#iana-lifecycle-registrations" class="auto internal xref">Section 12.4</a> registers them in the base's Mission
+Lifecycle States and Mission Termination Reasons registries.<a href="#section-12-2" class="pilcrow">¶</a></p>
 <p id="section-12-3">This document registers no Well-Known URI: its metadata members
 (<a href="#as-metadata" class="auto internal xref">Section 8</a>) are published at
 <code>/.well-known/oauth-authorization-server</code> <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>.<a href="#section-12-3" class="pilcrow">¶</a></p>
@@ -3930,9 +3932,9 @@ Mission Lifecycle endpoint error response<a href="#section-12.2-2.37.1" class="p
         <h3 id="name-mission-lifecycle-registrat">
 <a href="#section-12.4" class="section-number selfRef">12.4. </a><a href="#name-mission-lifecycle-registrat" class="section-name selfRef">Mission Lifecycle Registrations</a>
         </h3>
-<p id="section-12.4-1">This document requests registration of one state in the issuance
-profile's Mission Lifecycle States registry
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>), under that registry's
+<p id="section-12.4-1">This document requests registration of one state in the Mission
+Lifecycle States registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), under that registry's
 Specification Required policy:<a href="#section-12.4-1" class="pilcrow">¶</a></p>
 <span id="name-mission-lifecycle-states-re"></span><table class="center" id="table-4">
           <caption>
@@ -3961,9 +3963,9 @@ Specification Required policy:<a href="#section-12.4-1" class="pilcrow">¶</a></
             </tr>
           </tbody>
         </table>
-<p id="section-12.4-3">It also requests registration of one reason in the issuance profile's
-Mission Termination Reasons registry
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>), under the same policy:<a href="#section-12.4-3" class="pilcrow">¶</a></p>
+<p id="section-12.4-3">It also requests registration of one reason in the Mission
+Termination Reasons registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), under the same policy:<a href="#section-12.4-3" class="pilcrow">¶</a></p>
 <span id="name-mission-termination-reasons"></span><table class="center" id="table-5">
           <caption>
 <a href="#table-5" class="selfRef">Table 5</a>:
@@ -4161,81 +4163,75 @@ Mission Termination Reasons registry
       <h2 id="name-document-history">
 <a href="#appendix-A" class="section-number selfRef">Appendix A. </a><a href="#name-document-history" class="section-name selfRef">Document History</a>
       </h2>
-<ul class="normal">
-<li class="normal" id="appendix-A-1.1">
-          <p id="appendix-A-1.1.1">Move signed reporting to authenticated GET on the Mission Record.
-Use DELETE for revocation, preserve scheduled transitions, and
-serialize suspension with refresh rotation.<a href="#appendix-A-1.1.1" class="pilcrow">¶</a></p>
-</li>
-      </ul>
-<p id="appendix-A-2">[[ To be removed from the final specification ]]<a href="#appendix-A-2" class="pilcrow">¶</a></p>
+<p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
+<p id="appendix-A-2">-01<a href="#appendix-A-2" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-3.1">
-          <p id="appendix-A-3.1.1">Changes requirements (#2094). Serialize suspension with refresh and distinguish
-continuing refusals from terminal reasons.<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-3.1.1">Signed reporting is an authenticated <code>GET</code> on the base's Mission
+Record endpoint, advertised by <code>mission_status_supported</code>, with the
+nonce and audience in the <code>Mission-Nonce</code> and <code>Mission-Audience</code>
+header fields: <code>mission_status_endpoint</code>, its authentication
+metadata members and
+the client-authenticated read are removed, and the <code>mission_status</code>
+scope is <code>mission:read</code>. Revocation is the base's record <code>DELETE</code>;
+the Lifecycle endpoint refuses <code>revoke</code> and keeps scheduled
+transitions. Suspension is serialized with refresh rotation, a
+continuing refusal is distinct from a termination reason, and
+<code>suspended</code> and <code>completed</code> are registered in the base's registries.<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
 </li>
-      </ul>
-<p id="appendix-A-4">-01<a href="#appendix-A-4" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="appendix-A-5.1">
-          <p id="appendix-A-5.1.1">Mission Status Operation and Revocation Propagation cite the OAuth
+        <li class="normal" id="appendix-A-3.2">
+          <p id="appendix-A-3.2.1">Mission Status Operation and Revocation Propagation cite the OAuth
 binding's Resource Server Enforcement, Issuance Gating, and Mission
 State via Token Introspection sections, where the stateless baseline
 and the token-lifetime bound are stated, together with or instead of
-its Revocation section. No requirement changed (#1892).<a href="#appendix-A-5.1.1" class="pilcrow">¶</a></p>
+its Revocation section. No requirement changed (#1892).<a href="#appendix-A-3.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-5.2">
-          <p id="appendix-A-5.2.1">The Mission Status Request gives the client authentication
+        <li class="normal" id="appendix-A-3.3">
+          <p id="appendix-A-3.3.1">The Mission Status Request gives the client authentication
 parameters of mTLS and private-key JWT as examples; a method that
-carries its credentials in HTTP header fields keeps them there.<a href="#appendix-A-5.2.1" class="pilcrow">¶</a></p>
+carries its credentials in HTTP header fields keeps them there.<a href="#appendix-A-3.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-5.3">
-          <p id="appendix-A-5.3.1">IANA Considerations adds the Mission Status and Mission Lifecycle
+        <li class="normal" id="appendix-A-3.4">
+          <p id="appendix-A-3.4.1">IANA Considerations adds the Mission Status and Mission Lifecycle
 endpoints as usage locations for <code>invalid_request</code> and
-<code>invalid_client</code>.<a href="#appendix-A-5.3.1" class="pilcrow">¶</a></p>
+<code>invalid_client</code>.<a href="#appendix-A-3.4.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-5.4">
-          <p id="appendix-A-5.4.1">A metadata-only change and a schedule are issuer-held state
+        <li class="normal" id="appendix-A-3.5">
+          <p id="appendix-A-3.5.1">A metadata-only change and a schedule are issuer-held state
 associated with the Mission, outside its Mission Record; an AS may
 store them with the record, and a signed or exchanged Mission
 Record does not carry them. Authorization, atomicity, versioning
-and scheduling rules are unchanged (#1879).<a href="#appendix-A-5.4.1" class="pilcrow">¶</a></p>
+and scheduling rules are unchanged (#1879).<a href="#appendix-A-3.5.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-5.5">
-          <p id="appendix-A-5.5.1">Each rule that was stated twice has one normative home, and the
+        <li class="normal" id="appendix-A-3.6">
+          <p id="appendix-A-3.6.1">Each rule that was stated twice has one normative home, and the
 other statement points to it: the freshness cap and reliance bound
 (Caching), the response checks, the <code>nonce</code> check and the RFC 9701
 and unsigned-response prohibitions (Response), and the TLS rule
 (Mission Status Operation). The Anti-Oracle timing rule is one
-sentence. No requirement changed.<a href="#appendix-A-5.5.1" class="pilcrow">¶</a></p>
+sentence. No requirement changed.<a href="#appendix-A-3.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-5.6">
-          <p id="appendix-A-5.6.1">The conformance classes name the Protected Resource Metadata of the
+        <li class="normal" id="appendix-A-3.7">
+          <p id="appendix-A-3.7.1">The conformance classes name the Protected Resource Metadata of the
 access-token path, and the Introspection projection class follows
-that section on <code>fresh_until</code> and RFC 9701 signing.<a href="#appendix-A-5.6.1" class="pilcrow">¶</a></p>
+that section on <code>fresh_until</code> and RFC 9701 signing.<a href="#appendix-A-3.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-5.7">
-          <p id="appendix-A-5.7.1">Terminology: "transition event" and "error code" throughout, "the
+        <li class="normal" id="appendix-A-3.8">
+          <p id="appendix-A-3.8.1">Terminology: "transition event" and "error code" throughout, "the
 AS" for the body uses of "Mission Issuer", a <code>jwks_uri</code> response in
 Signing-Key Retention, and endpoint-neutral error-table
 descriptions. The Privacy Considerations disclosure heading names
-the Mission Status operation and introspection.<a href="#appendix-A-5.7.1" class="pilcrow">¶</a></p>
+the Mission Status operation and introspection.<a href="#appendix-A-3.8.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-5.8">
-          <p id="appendix-A-5.8.1">The Lifecycle <code>mission_id</code> member and base-operations list point to
-the Mission Status request and the Legal Transitions table.<a href="#appendix-A-5.8.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-5.9">
-          <p id="appendix-A-5.9.1">Where the Lifecycle endpoint is the issuance profile's
-token-independent revocation means, the AS accepts <code>revoke</code> through
-client authentication without requiring any token, and still
-authorizes the caller (#1895, D1114).<a href="#appendix-A-5.9.1" class="pilcrow">¶</a></p>
+        <li class="normal" id="appendix-A-3.9">
+          <p id="appendix-A-3.9.1">The Lifecycle <code>mission_id</code> member and base-operations list point to
+the Mission Status request and the Legal Transitions table.<a href="#appendix-A-3.9.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="appendix-A-6">-00<a href="#appendix-A-6" class="pilcrow">¶</a></p>
+<p id="appendix-A-4">-00<a href="#appendix-A-4" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="appendix-A-7.1">
-          <p id="appendix-A-7.1.1">Initial individual draft.<a href="#appendix-A-7.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="appendix-A-5.1">
+          <p id="appendix-A-5.1.1">Initial individual draft.<a href="#appendix-A-5.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

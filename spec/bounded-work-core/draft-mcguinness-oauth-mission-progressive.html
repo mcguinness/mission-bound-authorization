@@ -2253,9 +2253,10 @@ that derivation would exceed the successor's <code>derivation_limit</code>, the
 Mission Issuer <span class="bcp14">MUST</span> refuse the drawdown request as Mission Derivation
 Limits refuses a derivation
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-derivation-limits" class="cite xref">I-D.draft-mcguinness-oauth-mission-derivation-limits</a>]</span>, Section
-"Enforcement at Issuance"), with <code>invalid_grant</code> and its
-<code>mission_error</code> diagnostic, creating no successor, superseding no
-predecessor, and counting nothing.<a href="#section-3.1.8-2.3.1" class="pilcrow">¶</a></p>
+"Enforcement at Issuance"), with <code>invalid_request</code> and
+<code>mission_refusal</code> <code>derivations_exhausted</code>, as at any Token Exchange,
+creating no successor, superseding no predecessor, and counting
+nothing.<a href="#section-3.1.8-2.3.1" class="pilcrow">¶</a></p>
 </li>
             <li class="normal" id="section-3.1.8-2.4">
               <p id="section-3.1.8-2.4.1">An exact creation retry <span class="bcp14">MUST</span> return the recorded result without
@@ -2901,11 +2902,17 @@ expansion.<a href="#section-9.1-2.2.1" class="pilcrow">¶</a></p>
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">The <code>ceiling_drawdown</code> basis meets Approval Governance's Approval
+          <p id="appendix-A-2.1.1">A drawdown past the successor's <code>derivation_limit</code> is refused with
+<code>invalid_request</code> and <code>mission_refusal</code> <code>derivations_exhausted</code>, the
+Token Exchange signal for a refusal that leaves the Mission running,
+not <code>invalid_grant</code> with <code>mission_error</code>.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.2">
+          <p id="appendix-A-2.2.1">The <code>ceiling_drawdown</code> basis meets Approval Governance's Approval
 Basis Contract, and the drawdown policy reference, its verification
 and the ceiling review cadence cite that contract, which states the
 same requirements the OAuth binding does. Approval Governance becomes
-a normative reference. No requirement changed (#1915).<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+a normative reference. No requirement changed (#1915).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-A-3">-01<a href="#appendix-A-3" class="pilcrow">¶</a></p>

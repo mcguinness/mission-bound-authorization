@@ -2309,12 +2309,13 @@ precedes scope projection above: an AS that models authority as
 <code>scope</code> maps the narrowed remainder, never the grant's original set.<a href="#section-6.3.2-3" class="pilcrow">¶</a></p>
 <p id="section-6.3.2-4">When a request specifies entries, refuse any that exceed the surviving
 authority with <code>invalid_authorization_details</code> <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>, including
-a mixed request for permitted and removed entries. Never truncate
-the request. An excessive <code>scope</code> yields <code>invalid_scope</code>. Without
-specified entries, return <code>invalid_target</code> if none survive for the
-resource. None of these responses carries a Mission diagnostic.
-Containment <span>[<a href="#I-D.draft-mcguinness-oauth-mission-containment" class="cite xref">I-D.draft-mcguinness-oauth-mission-containment</a>]</span> can
-remove an entry without terminating the Mission.<a href="#section-6.3.2-4" class="pilcrow">¶</a></p>
+a mixed request for permitted and removed entries. The AS <span class="bcp14">MUST NOT</span>
+truncate the request to the surviving authority. An excessive <code>scope</code>
+yields <code>invalid_scope</code>. Without specified entries, return
+<code>invalid_target</code> if none survive for the resource. None of these
+responses carries a Mission diagnostic. Containment
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-containment" class="cite xref">I-D.draft-mcguinness-oauth-mission-containment</a>]</span> can remove an entry
+without terminating the Mission.<a href="#section-6.3.2-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="transient-failure">
@@ -2714,16 +2715,12 @@ statement declares:<a href="#section-11-3" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-11-4.2">
           <p id="section-11-4.2.1">the staleness bound of each one's state gating, and the bound on
-its Mission Status re-queries (<a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a>);<a href="#section-11-4.2.1" class="pilcrow">¶</a></p>
+its Mission Status re-queries (<a href="#mission-state-source" class="auto internal xref">Section 6.3.1</a>); and<a href="#section-11-4.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-11-4.3">
-          <p id="section-11-4.3.1">whether each claims containment- or discharge-aware issuance
-(<a href="#no-state-integration" class="auto internal xref">Section 6.4</a>); and<a href="#section-11-4.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-11-4.4">
-          <p id="section-11-4.4.1">its reconciliation posture (<a href="#records" class="auto internal xref">Section 8</a>): the window within which
+          <p id="section-11-4.3.1">its reconciliation posture (<a href="#records" class="auto internal xref">Section 8</a>): the window within which
 minting and redemption records are reconciled, or that they are
-not.<a href="#section-11-4.4.1" class="pilcrow">¶</a></p>
+not.<a href="#section-11-4.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-11-5">A consuming AS that supports this profile publishes
@@ -3177,7 +3174,9 @@ Mission Issuance Grant parameter in Pushed Authorization Requests<a href="#secti
 <li class="normal" id="appendix-A-2.1">
           <p id="appendix-A-2.1.1">Require holder proof and coordinated single use. Replace local
 refresh families with fresh MAS grants and reserve PAR deliveries.
-Separate terminal signals from temporary refusals.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+Separate terminal signals from temporary refusals. Issuance requires
+current Mission state, so the deployment statement no longer
+declares containment- or discharge-aware issuance.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.2">
           <p id="appendix-A-2.2.1">Mission-Binding Profile states the grant, authority bound, state

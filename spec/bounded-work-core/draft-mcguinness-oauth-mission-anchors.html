@@ -1265,9 +1265,9 @@ another. A specification that commits an object defines its <code>typ</code>
 value, which <span class="bcp14">MUST</span> be a collision-resistant name, for example a short
 name prefixed within a namespace the defining specification controls,
 following the Collision-Resistant Name guidance of
-<span><a href="https://rfc-editor.org/rfc/rfc7519#section-2" class="relref">Section 2</a> of [<a href="#RFC7519" class="cite xref">RFC7519</a>]</span>. Values with the <code>mission-</code> prefix form a
-namespace that this document lists (<a href="#namespace" class="auto internal xref">Section 2.3</a>); there is no IANA
-registry of <code>typ</code> values.<a href="#section-2-4" class="pilcrow">¶</a></p>
+<span><a href="https://rfc-editor.org/rfc/rfc7519#section-2" class="relref">Section 2</a> of [<a href="#RFC7519" class="cite xref">RFC7519</a>]</span>. Anchor <code>typ</code> values with the <code>mission-</code>
+prefix form a namespace that this document lists (<a href="#namespace" class="auto internal xref">Section 2.3</a>);
+there is no IANA registry of <code>typ</code> values.<a href="#section-2-4" class="pilcrow">¶</a></p>
 <div id="canonicalization">
 <section id="section-2.1">
         <h3 id="name-canonicalization">
@@ -1325,18 +1325,23 @@ an implied value.<a href="#section-2.2-2" class="pilcrow">¶</a></p>
         <h3 id="name-the-mission-namespace">
 <a href="#section-2.3" class="section-number selfRef">2.3. </a><a href="#name-the-mission-namespace" class="section-name selfRef">The mission- Namespace</a>
         </h3>
-<p id="section-2.3-1">This document lists every value with the <code>mission-</code> prefix. Each entry
-gives the exact value, the specification that defines it, and the
-object it commits. A listed value never changes and is never reused
-for another object, so anchors and test vectors computed under it
-stay valid. OAuth 2.0 Mission Intent and OAuth 2.0 Mission Commitments
-use <code>mission-intent</code>, <code>mission-authority-set</code>, and
-<code>mission-authority-entry</code> for the same objects as the specification
-that defines them.<a href="#section-2.3-1" class="pilcrow">¶</a></p>
-<span id="name-values-with-the-mission-pre"></span><table class="center" id="table-1">
+<p id="section-2.3-1">This document lists every anchor <code>typ</code> value with the <code>mission-</code>
+prefix. Other identifiers that share the prefix, such as JOSE <code>typ</code>
+header values and media types, are not anchor <code>typ</code> values and are not
+listed. Each entry gives the exact value, the specification that
+defines it, and the object it commits. A listed value never changes
+and is never reused for another object, so anchors and test vectors
+computed under it stay valid. The values <code>mission-intent</code>,
+<code>mission-authority-set</code>, <code>mission-authority-entry</code>, and
+<code>mission-proposed-authority</code>, which OAuth 2.0 Mission Intent,
+Commitments, and Derivation define, commit the same objects as the
+same values of Mission-Bound Authorization for OAuth 2.0
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, so an anchor computed under
+either document verifies under the other.<a href="#section-2.3-1" class="pilcrow">¶</a></p>
+<span id="name-anchor-typ-values-with-the-"></span><table class="center" id="table-1">
           <caption>
 <a href="#table-1" class="selfRef">Table 1</a>:
-<a href="#name-values-with-the-mission-pre" class="selfRef">Values with the mission- prefix</a>
+<a href="#name-anchor-typ-values-with-the-" class="selfRef">Anchor typ values with the mission- prefix</a>
           </caption>
 <thead>
             <tr>
@@ -1359,6 +1364,13 @@ that defines them.<a href="#section-2.3-1" class="pilcrow">¶</a></p>
 </td>
               <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-approval-governance</td>
               <td class="text-left" rowspan="1" colspan="1">the approval context manifest</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-approval-context-v2</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-approval-governance</td>
+              <td class="text-left" rowspan="1" colspan="1">none: reserved as the wrong value of that document's wrong-<code>typ</code> test vector</td>
             </tr>
             <tr>
               <td class="text-left" rowspan="1" colspan="1">
@@ -1429,6 +1441,13 @@ that defines them.<a href="#section-2.3-1" class="pilcrow">¶</a></p>
 </td>
               <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission</td>
               <td class="text-left" rowspan="1" colspan="1">one submission evidence entry, as presented</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-origin-subject</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-runtime-evidence</td>
+              <td class="text-left" rowspan="1" colspan="1">an origin principal: the closed <code>{iss, sub}</code> object</td>
             </tr>
             <tr>
               <td class="text-left" rowspan="1" colspan="1">
@@ -1608,7 +1627,7 @@ states who may see the anchor.<a href="#section-4-1" class="pilcrow">¶</a></p>
 <li class="normal" id="appendix-A-3.1">
           <p id="appendix-A-3.1.1">Initial version: the anchor construction, separated from OAuth 2.0
 Mission so that the base defines no construction it does not use,
-and the list of values with the <code>mission-</code> prefix.<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
+and the list of anchor <code>typ</code> values with the <code>mission-</code> prefix.<a href="#appendix-A-3.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

@@ -1753,11 +1753,12 @@ with <code>subject_token_type</code> <code>urn:ietf:params:oauth:token-type:acce
 and exactly one <code>audience</code> naming the Resource AS. The origin
 applies the base exchange checks in order, including client and key
 proof. It rejects a refresh token, a delegated source, a bare
-assertion, conflicting selectors or a supplied Mission identifier
-with <code>invalid_request</code>. It <span class="bcp14">MUST NOT</span> reconstruct permissions from the
-Mission when the source omits them. Apply the entry type's narrowing
-rule to the immediate source, requested resources and current
-authority together. Unmapped or ambiguous targets fail closed.<a href="#section-8-5" class="pilcrow">¶</a></p>
+assertion or conflicting selectors with <code>invalid_request</code>. It <span class="bcp14">MUST NOT</span> resolve the Mission from a client-supplied Mission identifier,
+and rejects a request that supplies one with <code>invalid_request</code>. It
+<span class="bcp14">MUST NOT</span> reconstruct permissions from the Mission when the source
+omits them. Apply the entry type's narrowing rule to the immediate
+source, requested resources and current authority together. Unmapped
+or ambiguous targets fail closed.<a href="#section-8-5" class="pilcrow">¶</a></p>
 <p id="section-8-6">Before issuing, the AS <span class="bcp14">MUST</span> verify:<a href="#section-8-6" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-8-7.1">
@@ -2169,14 +2170,14 @@ requires at approval (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class
 the deployment's privacy policy. The Subject cannot be replaced by
 the current agent, approver, Mission owner, tenant, or a local
 account selected by the client.<a href="#section-10.2-1" class="pilcrow">¶</a></p>
-<p id="section-10.2-2">The profile composes with the identity grant; it does not replace
-it. On a cross-domain grant carried as a carrying token
-(<a href="#cross-domain-grant" class="auto internal xref">Section 8</a>), the grant's issuer-qualified <code>sub</code> remains
-the identity grant's subject, and <code>mission.subject</code> remains the
-immutable Mission-record origin principal. At issuance the Mission
-Issuer <span class="bcp14">MUST</span> establish that both identify the same principal under
-its recorded injective mapping; its signature over the grant attests
-that association. Neither value independently selects an account.<a href="#section-10.2-2" class="pilcrow">¶</a></p>
+<p id="section-10.2-2">On a cross-domain grant carried as a carrying token
+(<a href="#cross-domain-grant" class="auto internal xref">Section 8</a>), the grant's <code>sub</code>, qualified by its <code>iss</code>,
+is the Mission Issuer's local identifier for the Mission Subject, and
+<code>mission.subject</code> remains the immutable Mission-record origin
+principal. At issuance the Mission Issuer <span class="bcp14">MUST</span> establish that both
+identify the same principal under its recorded injective mapping; its
+signature over the grant attests that association. Neither value
+independently selects an account.<a href="#section-10.2-2" class="pilcrow">¶</a></p>
 <p id="section-10.2-3">The identifier's linkability is fixed at Mission creation, because
 the invariant forbids per-destination substitution afterward.<a href="#section-10.2-3" class="pilcrow">¶</a></p>
 <p id="section-10.2-4">Two
@@ -2218,10 +2219,10 @@ governed many-to-one service account and treats the loss of
 individual attribution as a lower assurance class. This
 destination-side rule is distinct from the issuance profile's
 issuer-side injective mapping at approval, which is unchanged.<a href="#section-10.3-1" class="pilcrow">¶</a></p>
-<p id="section-10.3-2">On redemption of a carrying token, the Resource AS <span class="bcp14">MUST</span>
-establish that the identity grant's subject and <code>mission.subject</code>
-resolve to the same destination-local principal, and <span class="bcp14">MUST</span> refuse
-with <code>invalid_grant</code> when they do not; neither value may select a
+<p id="section-10.3-2">On redemption of a carrying token, the Resource AS <span class="bcp14">MUST</span> establish
+that the grant's <code>sub</code>, qualified by its <code>iss</code>, and <code>mission.subject</code>
+resolve to the same destination-local principal, and <span class="bcp14">MUST</span> refuse with
+<code>invalid_grant</code> when they do not; neither value may select a
 different account than the other.<a href="#section-10.3-2" class="pilcrow">¶</a></p>
 <p id="section-10.3-3">The local access token keeps ordinary OAuth semantics: <code>iss</code> is the
 Resource AS, <code>sub</code> is the destination-local subject, <code>client_id</code> is

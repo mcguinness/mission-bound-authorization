@@ -624,6 +624,11 @@ Table of Contents
       [I-D.draft-mcguinness-oauth-mission-status] is deployed, the
       status is predecessor_not_active.
 
+   The refusal also carries mission_error when the predecessor has ended
+   and mission_refusal when it has not, as for a suspended predecessor
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Issuance
+   Gating").
+
    This rule extends the issuance profile's issuance gating, which
    refuses to derive from a non-active Mission, to adjudicating an
    expansion of one.
@@ -1212,10 +1217,10 @@ Table of Contents
 
 7.  The Superseded Termination Reason
 
-   This document adds one termination reason to the issuance profile's
-   Mission Termination Reasons registry
-   ([I-D.draft-mcguinness-oauth-mission], Section "Mission Termination
-   Reasons Registry"), used only by expansion:
+   This document adds one termination reason to the Mission Termination
+   Reasons registry of OAuth 2.0 Mission
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Mission
+   Termination Reasons"), used only by expansion:
 
    superseded:  The reason a predecessor Mission is terminated when a
       successor replaces it through a replacement expansion.  The
@@ -1255,8 +1260,8 @@ Table of Contents
       derivation proceeds only from an active Mission
       ([I-D.draft-mcguinness-oauth-mission]).  The refusal's
       mission_error value is superseded
-      ([I-D.draft-mcguinness-oauth-mission], Section "Issuance Gating").
-      New authority for the task flows through the successor.
+      ([I-D.draft-mcguinness-oauth-mission-base], Section "Issuance
+      Gating").  New authority for the task flows through the successor.
 
    *  *Already-issued predecessor tokens.* Tokens already derived under
       the predecessor before it was superseded remain valid until their
@@ -2323,9 +2328,9 @@ Table of Contents
 
 16.1.  Mission Termination Reasons Registration
 
-   This document requests registration of one reason in the issuance
-   profile's Mission Termination Reasons registry
-   ([I-D.draft-mcguinness-oauth-mission]), under that registry's
+   This document requests registration of one reason in the Mission
+   Termination Reasons registry of OAuth 2.0 Mission
+   ([I-D.draft-mcguinness-oauth-mission-base]), under that registry's
    Specification Required policy:
 
     +============+==============+============+============+===========+
@@ -2533,6 +2538,11 @@ Table of Contents
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission.html>.
 
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
+
    [I-D.draft-mcguinness-oauth-mission-submission-evidence]
               McGuinness, K., "Mission Intent Submission Evidence for
               OAuth 2.0", 2026, <https://mcguinness.github.io/mission-
@@ -2725,6 +2735,11 @@ Appendix A.  End-to-End Example
 Appendix B.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  superseded is registered in the Mission Termination Reasons
+      registry of OAuth 2.0 Mission, and its mission_error follows that
+      document's Issuance Gating.  A refusal for a predecessor that is
+      not active carries that document's Mission member.
 
    *  The mission_continuation and mission_interaction_required
       registrations note that the child delegation profile also uses
