@@ -15,8 +15,8 @@
     "content_sha256": "010e3043c5b409300c68213e0982318eae5a29ce32b9a911b85be270719b323e"
    },
    "draft-mcguinness-mission-metering.md": {
-    "revision": "d1c578b3df144dcbced24b66ed8f8c82e28c92ef",
-    "content_sha256": "6cfc344cb0e4ce656ccd21f996ad9d5aefb40bf762e01afd42c01992891a1d06"
+    "revision": "0edb7cd2d05085d69405ea227b58850359c443ad",
+    "content_sha256": "87d8821fc93dd0988c5ca8143236d834effe2b951bb56f14973c4bda33d3bc17"
    },
    "draft-mcguinness-mission-runtime-evidence.md": {
     "revision": "9a9089c6bcdfda365c0f5114d60df0df27a0b7a9",
@@ -11180,8 +11180,15 @@
      "name": "principal-specific source resolution (@spec mission#authority-sources, mission#approval-event, #827) > recovers the parent's committed root for a child, never the first root of that provenance, with the root's own context",
      "level": "unit",
      "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/derive-deployment-types.test.ts",
+     "name": "the source-ceiling gate compares each entry under its own type (#2019 review; @spec mission#authority-sources, mission#subset) > a deployment-defined entry lies within the source ceiling only by equality, while a mission_resource_access entry beside it is compared under the built-in relation",
+     "level": "unit",
+     "surface": "derivation"
     }
-   ]
+   ],
+   "notes": "undefined #2019 review: the gate compares each entry under its own type. An entry of a deployment-defined type, whose relation this server does not know, lies within the source's authority only by equality to a source-ceiling entry (the one case the subset rule decides without the type's relation), so one narrower under the built-in relation is refused access_denied; a mission_resource_access entry beside it is still compared under the built-in relation. Proved by mutation: comparing the deployment-defined entry under the built-in relation admits the narrower one and fails it."
   },
   {
    "id": "core.approval-event.authority-source-organizational-policy",
@@ -18869,9 +18876,15 @@
      "name": "the SaaS resource gives each entry member its resource-server role (@spec resource-access#rs-enforcement, #1362) > refuses an entry whose actions carry a non-string or empty element beside the requested action, with no effect",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > the SaaS resource, which implements mission_resource_access alone, gives the entry no authority though its resource and action cover the request (@spec mission#rs-enforcement)",
+     "level": "cross-component",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "#1258 item 2. #1362: witnessed at the SaaS resource for each case the rule names: an entry of a type SaaS does not implement (another type, or none), an unrecognized member, `locations`, an extension member SaaS does not implement (`capability_sources`), a `constraints` key it does not enforce (#1298), an unrecognized `resource_match` (#1276) and `actions` carrying an element that is not a non-empty string each provide no authority. Proved by mutation: dropping the type check, accepting a missing type, dropping the member-role check, ignoring `constraints`, ignoring `resource_match`, and dropping the `actions` element check (or only its non-empty test) each fail the matching test. The reference credential bound refuses the whole token for an unknown member or constraint, which is stricter than this per-entry rule."
+   "notes": "#1258 item 2. #1362: witnessed at the SaaS resource for each case the rule names: an entry of a type SaaS does not implement (another type, or none), an unrecognized member, `locations`, an extension member SaaS does not implement (`capability_sources`), a `constraints` key it does not enforce (#1298), an unrecognized `resource_match` (#1276) and `actions` carrying an element that is not a non-empty string each provide no authority. Proved by mutation: dropping the type check, accepting a missing type, dropping the member-role check, ignoring `constraints`, ignoring `resource_match`, and dropping the `actions` element check (or only its non-empty test) each fail the matching test. The reference credential bound refuses the whole token for an unknown member or constraint, which is stricter than this per-entry rule. #2019 (G5): a token the minimal configuration issued, whose only entry is of a deployment-defined type naming the SaaS resource and the read's action, gives no authority there. Proved by mutation: dropping the SaaS type check fails it."
   },
   {
    "id": "core.rs-enforcement.whole-request-single-entry",
@@ -19166,9 +19179,15 @@
      "name": "the SaaS resource matches the token's entries against the operation target (@spec resource-access#resource-matching, #1276) > under its service-level contract, only an exact entry spelled as the target authorizes; another spelling, a prefix entry or an unrecognized resource_match does not",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "a resource server enforcing authorization_details from the checked token, on the minimal configuration (#2019 G6; @spec mission#rs-enforcement) > the SaaS resource allows the operation the approved entry covers and refuses an action and a vendor outside it, with no effect (@spec mission#rs-enforcement)",
+     "level": "cross-component",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "#2033 (D1266). Proven by disabling the code it covers, one behavior at a time, each making a request the entry's type does not admit succeed: the vendors gate made always true fails the vendors test; dropping the actions check fails the out-of-scope-tool test; dropping the resource match fails the operation-target test. Item 3 (scope never broader than the entry) is a separate rule with no row; no test here presents a competing `scope`."
+   "notes": "#2033 (D1266). Proven by disabling the code it covers, one behavior at a time, each making a request the entry's type does not admit succeed: the vendors gate made always true fails the vendors test; dropping the actions check fails the out-of-scope-tool test; dropping the resource match fails the operation-target test. Item 3 (scope never broader than the entry) is a separate rule with no row; no test here presents a competing `scope`. #2019 (G6): on the minimal configuration, the SaaS resource enforces the entry of a token that AS issued, trusting it as issuer and Mission Issuer: the covered read is allowed, and a write and another vendor are refused with no effect. Proved by mutation: dropping the actions check, and the vendors gate made always true, each fail it."
   },
   {
    "id": "core.rs-enforcement.entries-alternative-grants",
@@ -19787,9 +19806,21 @@
      "name": "the types metadata entry carries the declared transformation capabilities (@spec mission#transformation-capabilities, resource-access#qualified-narrowing) > the shipped server declares narrowing for mission_resource_access as its qualified value, delegation and projection as true, and nothing it does not declare",
      "level": "endpoint",
      "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > a refresh requesting the entry narrowed is refused invalid_authorization_details before consumption, issuing nothing, and the same refresh token then refreshes the entry unchanged (@spec mission#refresh-tokens, mission#subset, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > derivation does not narrow a proposal of the type: one narrower than the entry the policy admits is refused invalid_authorization_details, rendering and creating no Mission (@spec mission#proposal-derivation, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "derivation"
     }
    ],
-   "notes": "D1025 declared narrowing and applied it at every narrowing site; this row stayed todo while delegation and projection were applied with no declaration. #1377 (D1037). Both declared and gated per entry type. Proved by mutation: removing the delegation gate from delegableEntries fails the three delegation witnesses, and so does resolving an omitted delegation as declared; removing the projection gate from projectScope fails the five projection witnesses and the per-type unit witness, and resolving an omitted projection as declared fails the endpoint ones; bypassing the declaration at one projectScope call site alone (the token endpoint's scope decision, the authorization decision, the async-delegation exchange, the cross-org chain exchange) fails that site's witness. The narrowing witnesses carry their D1025 proofs (row core.other-types.no-narrowing-original-audience). One configuration feeds both carriers, so the carrier-order rows stay todo (D845)."
+   "notes": "D1025 declared narrowing and applied it at every narrowing site; this row stayed todo while delegation and projection were applied with no declaration. #1377 (D1037). Both declared and gated per entry type. Proved by mutation: removing the delegation gate from delegableEntries fails the three delegation witnesses, and so does resolving an omitted delegation as declared; removing the projection gate from projectScope fails the five projection witnesses and the per-type unit witness, and resolving an omitted projection as declared fails the endpoint ones; bypassing the declaration at one projectScope call site alone (the token endpoint's scope decision, the authorization decision, the async-delegation exchange, the cross-org chain exchange) fails that site's witness. The narrowing witnesses carry their D1025 proofs (row core.other-types.no-narrowing-original-audience). One configuration feeds both carriers, so the carrier-order rows stay todo (D845). #2019 (G5): a second type, deployment-defined and declaring no capability in any carrier, on the minimal configuration with that type added: a refresh requesting its entry narrowed is refused invalid_authorization_details before consumption, and a proposal narrower than the entry policy admits derives nothing. narrowingPermits (mission-core) permits no pair of a type other than mission_resource_access. Proved by mutation: the derivation site ignoring that type gate fails the derivation witness (the entry is rebuilt as mission_resource_access, which the approval floor's classification then refuses), and the token endpoint's subset check ignoring the declaration fails the refresh witness (the narrowed entry is issued). Delegation and projection are not exercised for the type there: Token Exchange is off, and its audience is authorization_details mode."
   },
   {
    "id": "core.other-types.narrowing-governs-derivation",
@@ -19842,9 +19873,27 @@
      "name": "governed policy activation (@spec approval-governance#governed-policy-activation) > refuses a model output that removes an action where the narrowing declaration does not permit narrowing the entry, committing nothing, while an unchanged output activates (@spec resource-access#qualified-narrowing, #1377, D1025)",
      "level": "unit",
      "surface": "derivation"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > PAR accepts a proposal of the type, and an authenticated Approver approves it as rendered: the record commits the entry exactly as proposed (@spec mission#proposal-derivation, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > derivation does not narrow a proposal of the type: one narrower than the entry the policy admits is refused invalid_authorization_details, rendering and creating no Mission (@spec mission#proposal-derivation, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/derive-deployment-types.test.ts",
+     "name": "an approval adds no built-in member to a deployment-defined entry (#2019 review; @spec mission#transformation-capabilities, resource-access#resource-contract) > where configuration requires a resource_contract for the built-in type's entry at a resource, the deployment-defined entry there is derived without one, as approved",
+     "level": "unit",
+     "surface": "derivation"
     }
    ],
-   "notes": "#1720 item 7 (D845, D859), #1377 (D1025). The reference declares narrowing for mission_resource_access as a qualified domain covering every entry it admits, so in its shipped configuration derivation narrows within the domain. deriveAuthoritySetWithProvenance (kernel/derive.ts) applies narrowingPermits to each proposal and ceiling pair and otherwise retains the candidate only when it is equal. Witnessed with narrowing undeclared (a test configuration): a proposal equal to a ceiling entry is retained unchanged, one the shipped declaration narrows is refused with no Mission, and configured-mapping derivation yields each mapped entry unchanged; and with an exact-only domain, a prefix proposal outside it is carried only when equal. Proved by mutation: a derivation that narrows whatever is declared fails the refusal witnesses. The configured-mapping witness holds by construction (the mapping intersects each candidate with itself), so no mutation of the gate fails it. #1377 review of #1891, second round: governed-policy activation applies the declaration to the model-evaluated set before commit; with narrowing undeclared and identical policy, source and root ceilings, a model output removing an action is refused (narrowing_not_permitted, a local refusal) with no Mission, and a no-objection output activates the entry unchanged. Proved by mutation (2026-10-29): skipping the check activates the narrowed set."
+   "notes": "#1720 item 7 (D845, D859), #1377 (D1025). The reference declares narrowing for mission_resource_access as a qualified domain covering every entry it admits, so in its shipped configuration derivation narrows within the domain. deriveAuthoritySetWithProvenance (kernel/derive.ts) applies narrowingPermits to each proposal and ceiling pair and otherwise retains the candidate only when it is equal. Witnessed with narrowing undeclared (a test configuration): a proposal equal to a ceiling entry is retained unchanged, one the shipped declaration narrows is refused with no Mission, and configured-mapping derivation yields each mapped entry unchanged; and with an exact-only domain, a prefix proposal outside it is carried only when equal. Proved by mutation: a derivation that narrows whatever is declared fails the refusal witnesses. The configured-mapping witness holds by construction (the mapping intersects each candidate with itself), so no mutation of the gate fails it. #1377 review of #1891, second round: governed-policy activation applies the declaration to the model-evaluated set before commit; with narrowing undeclared and identical policy, source and root ceilings, a model output removing an action is refused (narrowing_not_permitted, a local refusal) with no Mission, and a no-objection output activates the entry unchanged. Proved by mutation (2026-10-29): skipping the check activates the narrowed set. #2019 (G5): for a deployment-defined type that declares no capability, an equal proposal is retained unchanged (its resource_match: exact kept) and rendered so, and a narrower one is refused with no Mission, beside a mission_resource_access ceiling entry for the same resource, which governs only entries of its own type. Proved by mutation: the derivation site ignoring narrowingPermits' type gate fails both, the entry rebuilt as mission_resource_access. #2019 review: the approval-time members the built-in type assembles from configuration are added to its entries alone, so where configuration requires a resource_contract at a resource, a deployment-defined entry there is derived equal to the proposed one. Proved by mutation: applying those transforms to every entry adds the reference and fails it."
   },
   {
    "id": "core.authority-proposal.same-type-subset-under-narrowing",
@@ -19891,9 +19940,21 @@
      "name": "a narrowing domain is read: an entry outside it is carried only as approved (@spec resource-access#qualified-narrowing) > an exact proposal narrower than an exact ceiling entry derives narrowed: the domain covers exact",
      "level": "endpoint",
      "surface": "derivation"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > PAR accepts a proposal of the type, and an authenticated Approver approves it as rendered: the record commits the entry exactly as proposed (@spec mission#proposal-derivation, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > derivation does not narrow a proposal of the type: one narrower than the entry the policy admits is refused invalid_authorization_details, rendering and creating no Mission (@spec mission#proposal-derivation, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "derivation"
     }
    ],
-   "notes": "#1720 item 7 (D845, D859), #1377 (D1025): the proposal-mode statement of row core.other-types.narrowing-governs-derivation. Narrowed under the subset rule where narrowing is declared for the pair (the shipped declaration, and an exact pair under an exact-only domain), and equal to a proposed entry otherwise (narrowing undeclared, and a prefix pair under the exact-only domain)."
+   "notes": "#1720 item 7 (D845, D859), #1377 (D1025): the proposal-mode statement of row core.other-types.narrowing-governs-derivation. Narrowed under the subset rule where narrowing is declared for the pair (the shipped declaration, and an exact pair under an exact-only domain), and equal to a proposed entry otherwise (narrowing undeclared, and a prefix pair under the exact-only domain). #2019 (G5): a deployment-defined type with no declared narrowing derives its entry equal to the proposed one, never rebuilt as another type, and a narrower proposal derives nothing. Proved by mutation: the derivation site ignoring narrowingPermits' type gate fails both, the entry rebuilt as mission_resource_access."
   },
   {
    "id": "core.other-types.delegation-only-unchanged",
@@ -20143,9 +20204,21 @@
      "name": "without narrowing, scope is the one transformed form, and only under a declared projection (@spec mission#transformation-capabilities, #1377, D1037) > with narrowing undeclared, a scope-only target is issued the projected scope while projection is declared, and refused invalid_target while it is omitted or false",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > the code exchange issues the entry exactly as approved in the response and the token, with no scope projected from it (@spec mission#token-response, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > a refresh requesting the entry narrowed is refused invalid_authorization_details before consumption, issuing nothing, and the same refresh token then refreshes the entry unchanged (@spec mission#refresh-tokens, mission#subset, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 7 (D620). The reference declares narrowing for mission_resource_access only as a qualified domain (#1377, D1025), so the rule applies to every entry outside it. Proved by skipping the issuance check and by deciding from the mapping current at issuance instead of the retained association: both witnesses failed each time. On owner review of #1604 at 509a92ea (P2): the refusal on a refresh was decided at the access token's save, after oidc-provider had rotated a rotating refresh token, so a refused refresh spent it and a retry for the original approved audience got invalid_grant. The refusal now runs in rotateRefreshToken before consumption; the rotating-lineage witness fails on 509a92ea. D733: the gap where an entry approved for another audience rode in a token closed; every Mission-bound token now carries only the entries approved for its audience. Proved by carrying every computed entry instead of the audience's (the save-time check then refused the two-audience witnesses), and by bypassing the code and refresh hook's filter. #1377 review of #1891 (D1025), second round: the effective set is reported accurately and issuance gates what it carries. Proved by mutation (2026-10-29): an ungated projection of the credential's rar fails the remote-source witness (200 with the modified entry) and the explicit-exact witness (the member dropped); not carrying an unchanged entry as it stands fails the explicit-exact witness; a refresh pre-check that swallows the projection's refusal fails the rotating remote-source witness (one refresh token saved); counting every effective entry as issuable fails the kernel issuable witnesses; a derivation gate that reads the reported set fails the authority_contained witness; and conveying an entry without narrowing permitted fails the cross-domain witnesses. #1377 (D1037): the gap that kept this row partial, delegation and projection applied with no declaration, closed when both were declared and gated; the witness with narrowing undeclared issues a scope-only target its projected scope only while projection is declared, and fails when the projection gate is removed."
+   "notes": "#1503 finding 7 (D620). The reference declares narrowing for mission_resource_access only as a qualified domain (#1377, D1025), so the rule applies to every entry outside it. Proved by skipping the issuance check and by deciding from the mapping current at issuance instead of the retained association: both witnesses failed each time. On owner review of #1604 at 509a92ea (P2): the refusal on a refresh was decided at the access token's save, after oidc-provider had rotated a rotating refresh token, so a refused refresh spent it and a retry for the original approved audience got invalid_grant. The refusal now runs in rotateRefreshToken before consumption; the rotating-lineage witness fails on 509a92ea. D733: the gap where an entry approved for another audience rode in a token closed; every Mission-bound token now carries only the entries approved for its audience. Proved by carrying every computed entry instead of the audience's (the save-time check then refused the two-audience witnesses), and by bypassing the code and refresh hook's filter. #1377 review of #1891 (D1025), second round: the effective set is reported accurately and issuance gates what it carries. Proved by mutation (2026-10-29): an ungated projection of the credential's rar fails the remote-source witness (200 with the modified entry) and the explicit-exact witness (the member dropped); not carrying an unchanged entry as it stands fails the explicit-exact witness; a refresh pre-check that swallows the projection's refusal fails the rotating remote-source witness (one refresh token saved); counting every effective entry as issuable fails the kernel issuable witnesses; a derivation gate that reads the reported set fails the authority_contained witness; and conveying an entry without narrowing permitted fails the cross-domain witnesses. #1377 (D1037): the gap that kept this row partial, delegation and projection applied with no declaration, closed when both were declared and gated; the witness with narrowing undeclared issues a scope-only target its projected scope only while projection is declared, and fails when the projection gate is removed. #2019 (G5): a deployment-defined type's entry, with narrowing undeclared for the type, is issued at the code exchange and on a refresh naming no authorization_details to its original approved audience exactly as approved, resource_match: exact kept. Proved by mutation: the issuance projection (projectThroughEffectiveUnder) ignoring the type gate issues it rebuilt without resource_match, failing both. A refresh naming the entry unchanged in authorization_details is still issued it rebuilt, resource_match dropped (narrowToRequestedRar's final projection is not gated by the declaration; the same path serves mission_resource_access with narrowing undeclared): a gap reported to the owner, not witnessed here."
   },
   {
    "id": "core.other-types.projection-only-transformed-form",
@@ -20346,9 +20419,28 @@
     "normative": "with the type's metadata entry carrying mission_transformation_capabilities without a narrowing member and deployment documentation declaring narrowing, the documentation governs; with narrowing absent from every carrier, it is undeclared and the AS issues the type's entries only as approved"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1720 item 2 (D845), absent-member fall-through (#645, D138). Since #1377 (D1025) the reference's metadata entry (/authorization-details-types) carries mission_transformation_capabilities with a qualified narrowing, and its deployment documentation (src/docs/resource-access-transformation-capabilities.md section 1) states the same value; delegation and projection are declared true in both (D1037). Both carriers come from one configuration, so they never disagree and no member absent from the first is declared by the second: the conflict and fall-through directions have nothing to exercise. Per D845 the reference builds no carrier or endpoint to make this testable."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > the AS supports the type beside mission_resource_access, and its metadata entry declares no transformation capability (@spec mission#other-types, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > the code exchange issues the entry exactly as approved in the response and the token, with no scope projected from it (@spec mission#token-response, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-config-deployment-type.test.ts",
+     "name": "a deployment-defined authorization_details type that declares no transformation, on the minimal configuration (#2019 G5; @spec mission#other-types, mission#transformation-capabilities) > a refresh requesting the entry narrowed is refused invalid_authorization_details before consumption, issuing nothing, and the same refresh token then refreshes the entry unchanged (@spec mission#refresh-tokens, mission#subset, mission#transformation-capabilities)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#1720 item 2 (D845), absent-member fall-through (#645, D138). Since #1377 (D1025) the reference's metadata entry (/authorization-details-types) carries mission_transformation_capabilities with a qualified narrowing, and its deployment documentation (src/docs/resource-access-transformation-capabilities.md section 1) states the same value; delegation and projection are declared true in both (D1037). Both carriers come from one configuration, so they never disagree and no member absent from the first is declared by the second: the conflict and fall-through directions have nothing to exercise. Per D845 the reference builds no carrier or endpoint to make this testable. #2019 (G5): the second clause is witnessed for a deployment-defined type whose metadata entry carries no mission_transformation_capabilities and which no deployment documentation names, so narrowing is absent from every carrier: its entry is issued only as approved at the code exchange and on a refresh naming no authorization_details, and a narrowed refresh is refused. Proved by mutation: the type's metadata entry carrying the mission_resource_access declaration fails the carrier witness; the issuance projection ignoring the type gate, and the token endpoint's subset check ignoring the declaration, fail the issuance witnesses. The row stays partial: the first clause (a metadata entry without the member, documentation declaring it) is unexercised. A refresh naming the entry unchanged in authorization_details is still issued it rebuilt, resource_match dropped (narrowToRequestedRar's final projection is not gated by the declaration; the same path serves mission_resource_access with narrowing undeclared): a gap reported to the owner, not witnessed here."
   },
   {
    "id": "core.other-types.capability-declaration-waives-no-check",
@@ -47142,9 +47234,46 @@
     "normative": "action_class_completed is satisfied only when at least one permit Decision Evidence record the named class applied to exists and every such permit has a linked completed Execution Evidence record in which each authorized digest present has an equal effective counterpart; otherwise it is not_satisfied, or unavailable where some permit's completion is undetermined and no permit is plainly unwitnessed"
    },
    "level": "unit",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2029 (D1251). todo: PR #2017 (#2015) builds the History Context reader; its fixes for the owner's review findings F1 and F2 (D1246) are the intended witnesses."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > permits when a verified consequential_write permit has a linked completed execution, reads only the established Mission's history, and records the outcome",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > counts a completed execution whose effective digests equal its authorized digests in both families",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > denies history_not_satisfied, recording not_satisfied, when no permit of the class is retained",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > denies history_not_satisfied when a permit of the class has no completed execution: one failed, one with none",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > counts no completed execution whose effective digest differs from its authorized one, in either family: it is flagged as an unauthorized execution and the permit stays not_satisfied",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > leaves completion unestablishable when a completed execution lacks the effective digest its authorized digest requires, in either family",
+     "level": "unit",
+     "surface": "decision-request"
+    }
+   ],
+   "notes": "#2029 audit (D1285), witnessed by #2017's merged History tests. Satisfied with a witness, with and without digests (both families equal); not_satisfied with no permit, with a failed-only permit, with one permit witnessed beside another with no execution, and with a deviating completion; unavailable for a permit whose only completion lacks an effective digest, no permit being plainly unwitnessed. Mutation-proved, each alone: a failed record counted as a completion (M1) and one witnessed permit sufficing (M2) fail the unwitnessed test; no permit satisfying (M3) fails the no-permit test; a digest-bearing record never counting (M4) fails the digests-equal test. Partial: where one permit is plainly unwitnessed and another's completion is undetermined, the text records not_satisfied and the reader records unavailable (a missing effective digest leaves the whole history unestablished), so that outcome has no witness; a stricter denial witnesses no required not_satisfied. The single-use cases belong to authzen.context-history.single-use-witness."
   },
   {
    "id": "authzen.context-history.action-class-completed-per-permit",
@@ -47166,9 +47295,22 @@
     "normative": "a permit with a completion witness stays witnessed when another of its executions is also retained (a failed use of a multi-use permit, or a replay suppressed as permit_consumed, under a distinct execution_id): that permit counts as completed"
    },
    "level": "unit",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2029 (D1251). todo: PR #2017 (#2015) builds the History Context reader; its fixes for the owner's review findings F1 and F2 (D1246) are the intended witnesses."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > counts a single-use permit's completed use although a later replay was suppressed permit_consumed, in either record order",
+     "level": "unit",
+     "surface": "decision-request"
+    },
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > counts a multi-use permit's completed use beside a failed one, in either record order",
+     "level": "unit",
+     "surface": "decision-request"
+    }
+   ],
+   "notes": "#2029 audit (D1285), witnessed by #2017's merged History tests: a single-use permit's witness stands beside a replay suppressed as permit_consumed, and a multi-use permit's beside a failed use, each under a distinct execution_id and in either record order, the predicate satisfied. Mutation-proved: requiring every use of a permit to complete (M5) fails both."
   },
   {
    "id": "authzen.context-history.single-use-witness",
@@ -47190,9 +47332,16 @@
     "normative": "for a use_limit 1 permit with two completed records and no trusted source naming the one that took the use, one deviating and one matching in either arrival order, the permit's completion is undetermined (the predicate unavailable, denied history_not_satisfied), so the matching completion creates no witness; two matching completions leave the permit witnessed"
    },
    "level": "unit",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2029 (D1257 P1). todo: PR #2017 (#2015) can witness only the branch without a trusted source, since the PEP's record of which execution took the single use (mcp-payments recordRedeemingAttempt) never reaches the PDP's evidence; the witness should present the deviating-then-matching counterexample in both arrival orders."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > takes no witness from a single-use permit's matching completion beside a deviating one, in either record order: the history is unestablished and the deviation is flagged",
+     "level": "unit",
+     "surface": "decision-request"
+    }
+   ],
+   "notes": "#2029 audit (D1285). Witnessed: the owner's counterexample (D1257 P1), a use_limit 1 permit with one deviating and one matching completion, records unavailable and denies history_not_satisfied in either arrival order, the deviation flagged. Mutation-proved: not enforcing use_limit (M8) lets the matching completion witness the permit, failing the deviating-first order, and the matching-first order when the loop is reversed. The reader reaches unavailable through its count of attempted uses (completed and failed) against use_limit, not through the text's each-alone fallback. Partial: the text keeps a single-use permit with two matching completions witnessed, and the reader records unavailable (more attempted uses than use_limit), a stricter denial that witnesses no required satisfied; and the trusted-source branch stays uncovered while the PDP cannot establish which execution consumed the permit (the PEP's recordRedeemingAttempt never reaches it)."
   },
   {
    "id": "authzen.context-history.unauthorized-execution-not-a-witness",
@@ -47214,9 +47363,16 @@
     "normative": "a completed execution whose effective parameter or evaluation-context digest differs from its authorized digest does not satisfy action_class_completed for its permit"
    },
    "level": "unit",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2029 (D1251). todo: PR #2017 (#2015) builds the History Context reader; its fixes for the owner's review findings F1 and F2 (D1246) are the intended witnesses."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > counts no completed execution whose effective digest differs from its authorized one, in either family: it is flagged as an unauthorized execution and the permit stays not_satisfied",
+     "level": "unit",
+     "surface": "decision-request"
+    }
+   ],
+   "notes": "#2029 audit (D1285), witnessed by #2017's merged History test: a completed execution whose effective parameter digest, and one whose effective evaluation-context digest, differs from its authorized digest leaves its permit not_satisfied (and is flagged). Mutation-proved per family: ignoring a parameter deviation (M6a) fails the parameter case, and ignoring an evaluation-context deviation (M6b) the evaluation_context case after the parameter case passes."
   },
   {
    "id": "authzen.context-history.missing-effective-digest-not-establishable",
@@ -47238,9 +47394,16 @@
     "normative": "a permit whose only completed records carry an authorized digest without its effective counterpart makes the predicate unavailable (denied history_not_satisfied), unless another permit has neither a witness nor such a record, which makes it not_satisfied"
    },
    "level": "unit",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2029 (D1251). todo: PR #2017 (#2015) builds the History Context reader; its fixes for the owner's review findings F1 and F2 (D1246) are the intended witnesses."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/evaluate-history.test.ts",
+     "name": "the History Context evaluates policy-selected predicates against verified, linked retained evidence (@spec authzen#context-history, #2015) > leaves completion unestablishable when a completed execution lacks the effective digest its authorized digest requires, in either family",
+     "level": "unit",
+     "surface": "decision-request"
+    }
+   ],
+   "notes": "#2029 audit (D1285), witnessed by #2017's merged History test: a permit whose only completed record lacks the effective parameter digest, or the effective evaluation-context digest, its authorized digest requires makes the predicate unavailable, denied history_not_satisfied. Mutation-proved per family: accepting a missing parameter digest (M7a) fails the parameter case, and a missing evaluation-context digest (M7b) the evaluation_context case. Partial: where another permit has neither a witness nor such a record, the text records not_satisfied and the reader records unavailable (a missing effective digest leaves the whole history unestablished), so the 'unless' clause has no witness at its required outcome."
   },
   {
    "id": "authzen.extension-naming.collision-resistant-or-coordinated",
@@ -52214,7 +52377,7 @@
    "surface": "evidence-emission",
    "assertion": "replay",
    "observation": {
-    "normative": "a settlement for an already settled evaluation_id with a different outcome, measured_duration or metering entry, or under a second execution_id, leaves the applied settlement unchanged, is retained as evidence, and raises an audit alarm",
+    "normative": "a settlement for an already settled evaluation_id with a different outcome, measured_duration or metering entry, or under a second execution_id, leaves the applied settlement unchanged, is retained as evidence, and raises an audit alarm; a permit_consumed replay record is not such a record (metering.settlement-contract.replay-record-not-conflict)",
     "local": "In the reference a verified conflicting completed record from the permit's own PEP and redemption-store epoch commits a released or held reservation under Metering's Exact qualification, raising the overspend alert where the commit passes a counter's limit, and any other conflicting record moves no counter. The refusal stays already_settled. The alarm is raised after the retaining transaction commits, so a crash between them loses the alarm while the retained record survives. The reference also counts the record's error as settlement-relevant (D907), and a claim settled before the measures column matches no redelivery (D1143)."
    },
    "level": "endpoint",
@@ -52320,6 +52483,83 @@
    "notes": "#816, D830. The capability is enabled only in the shared demo composition with the AS (D1122, D1143); the issuance-only deployment, the as-native target, the MAS pilot and the standalone AS do not claim it. Also homes the settlement-states 'Conflicting settlement' item. Slice 4 (#816, D877; impl/816-pdp-slice4 at 793d2e85, mutation on impl/816-pdp-track at eeb034e5, the same commits): a record conflicting with the applied settlement (a second execution_id, or the applied attempt with another outcome) is refused already_settled, never acknowledged as the duplicate, leaves the applied claim settlement unchanged (read from the claim file), is retained once per distinct record, and raises one settlement_conflict alarm, also on the composed stack's alert path; a redelivered conflict retains and alarms nothing new. Once a settlement is applied, a non-completed record reaches the conflict check whatever the redemption owner answers and moves no counter; an applied failed record's later same-attempt suppressed record leaves the reservation held; a conflicting completed record commits a held or released reservation only from the permit's own PEP and epoch, and never one released because no permit left the PDP. Not retaining (X2), not alarming (X3), not committing a conflicting completed (X4), overwriting the applied settlement (X5; MD on the stack), re-alarming a redelivery (X6), moving counters for a non-completed conflict (X7, alone), acknowledging the same attempt's other outcome as a duplicate (X1), keeping the redeemer gate on a settled claim (RF1), committing only released reservations (MC), applying a non-completed conflict's own effect (ME), dropping the epoch or no-permit guard (RF5a, RF5b, RF5c), keying retention without the error (RF7) and leaving the stack's alarm unwired (X8) each fail their witness. #1771 review (D907; impl/816-pdp-slice4 at 7bb6835e, with the failed record's replaced-error case at 4c237470 and the null-error normalization at c136037a; mutation rerun at c136037a): the claim keeps the applied record's error, so the applied attempt with the same outcome and another error is a conflict too. An applied suppressed record's changed error, and an applied failed record's error added where it carried none or replaced by another, are each refused already_settled, never acknowledged as the duplicate, retained and alarmed once, with the applied settlement, its stored error and the counters unchanged; an identical redelivery carrying an error is acknowledged as the duplicate and retains and alarms nothing. Dropping the error from the duplicate check (M1) fails the first two, and at 4c237470, with that case run first, fails the replaced-error case on its own; storing NULL instead of the applied error (M2), or leaving the error out of the settling UPDATE (M3, the same stored state), fails all three; storing an empty string for an absent error (M4) fails the second; treating a stored NULL as matching any error (M5) fails the second alone. D1143 (owner review of #1972; fix/816-settlement-metering-conflict at 29e73504, mutation at the same commit): the claim keeps the applied record's measures, its metering entries and measured_duration as JCS canonical JSON ({} for none; an absent or null member counts as none), and each retained conflict is keyed by its own measures too (claim schema v7, which rebuilds the conflict table), so the same attempt, outcome and error with another metering entry or duration is a conflict. The owner's probe (the applied suppressed record re-signed with a metering entry added) is refused already_settled, never acknowledged as the duplicate, retained and alarmed once, with the applied settlement, its measures and both counters unchanged. Records of the applied completed attempt that differ only in their metering entries (another consumed amount, or none), and records of the applied failed attempt that differ only in measured_duration (another, or none), are each retained and alarmed once, and a redelivery of any retains nothing new. On a claim file from before the column, a settled claim keeps NULL measures and acknowledges no redelivery as its duplicate (fail closed: refused already_settled, retained and alarmed once per distinct record, no counter moved), and a conflict retained there takes its record's measures at the next open, so its redelivery retains nothing new. Dropping the measures comparison (M1) fails the probe, metering-only, duration-only and legacy witnesses; comparing metering presence only (M2) fails the metering-only and duration-only ones; leaving the measures out of the retention key, in the UNIQUE constraint (M3) or the INSERT (M11), fails the metering-only and duration-only ones; dropping metering (M10) from the measures fails the probe and the metering-only witness, and dropping measured_duration (M9) the duration-only one; reading a legacy NULL as none (M6) or skipping the legacy backfill (M7) fails the legacy witness. Metering entries compare in order, as array order is significant under the family's canonicalization; member order within an entry does not."
   },
   {
+   "id": "metering.settlement-contract.replay-record-not-settlement",
+   "spec": "draft-mcguinness-mission-metering.md",
+   "anchor": "settlement-contract",
+   "text": "in either delivery order, the intake MUST neither commit nor release a reservation on it",
+   "role": "PDP",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "metering.exact-budget"
+   },
+   "profiles": [],
+   "surface": "evidence-emission",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a suppressed Execution Evidence record whose error is permit_consumed neither commits nor releases a reservation, whether it arrives before or after the completion of the execution that took the permit's use: delivered first, the reservation stays charged and the later completion commits; delivered after the completion, the committed settlement is unchanged",
+    "local": "In the reference the intake refuses such a record as not_a_settling_outcome before the audience check, even when the redemption owner names the replay's own execution, so the intake moves no counter and retains nothing for it."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/budget-reservations.test.ts",
+     "name": "PDP exact budget reservations, slice 4 (@spec metering#settlement-contract, metering#retry, metering#aggregate-bounds, metering#metering-evidence, metering#settlement-states, #816, D877) > the PDP witness batch (@spec metering#metering, metering#aggregate-bounds, metering#settlement-contract, metering#settlement-states) > a suppressed record from a replay refused permit_consumed settles nothing: the reservation stays charged and is held once the lease elapses (@spec metering#settlement-states, #816)",
+     "level": "endpoint",
+     "surface": "evidence-emission"
+    },
+    {
+     "file": "src/services/pdp/test/budget-reservations.test.ts",
+     "name": "PDP exact budget reservations, slice 4 (@spec metering#settlement-contract, metering#retry, metering#aggregate-bounds, metering#metering-evidence, metering#settlement-states, #816, D877) > the PDP witness batch (@spec metering#metering, metering#aggregate-bounds, metering#settlement-contract, metering#settlement-states) > a permit_consumed replay delivered before the completion settles nothing, and the completion then commits with no conflict retained or alarmed (@spec metering#settlement-contract, metering#settlement-states, #2039)",
+     "level": "endpoint",
+     "surface": "evidence-emission"
+    },
+    {
+     "file": "src/services/pdp/test/budget-reservations.test.ts",
+     "name": "PDP exact budget reservations, slice 4 (@spec metering#settlement-contract, metering#retry, metering#aggregate-bounds, metering#metering-evidence, metering#settlement-states, #816, D877) > the PDP witness batch (@spec metering#metering, metering#aggregate-bounds, metering#settlement-contract, metering#settlement-states) > a permit_consumed replay delivered after the completion leaves the committed settlement unchanged and is no conflict: nothing is retained or alarmed (@spec metering#settlement-contract, metering#settlement-states, #2039)",
+     "level": "endpoint",
+     "surface": "evidence-emission"
+    }
+   ],
+   "notes": "#2039 (D1257 ruling 1). Mutation-proved: removing permit_consumed from NON_REDEEMING_ERRORS (src/services/pdp/src/idempotency-claims.ts) fails all three witnesses: delivered alone or before the completion, the replay is accepted as a settlement; delivered after it, the replay goes to the conflict check (already_settled) instead of being refused not_a_settling_outcome."
+  },
+  {
+   "id": "metering.settlement-contract.replay-record-not-conflict",
+   "spec": "draft-mcguinness-mission-metering.md",
+   "anchor": "settlement-contract",
+   "text": "it is not a conflicting record for its `evaluation_id`",
+   "role": "PDP",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "metering.exact-budget"
+   },
+   "profiles": [],
+   "surface": "evidence-emission",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a permit_consumed replay record is never retained as a settlement conflict and raises no conflict alarm, in either delivery order, and the completion of the execution that took the use settles without a conflict"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/budget-reservations.test.ts",
+     "name": "PDP exact budget reservations, slice 4 (@spec metering#settlement-contract, metering#retry, metering#aggregate-bounds, metering#metering-evidence, metering#settlement-states, #816, D877) > the PDP witness batch (@spec metering#metering, metering#aggregate-bounds, metering#settlement-contract, metering#settlement-states) > a permit_consumed replay delivered before the completion settles nothing, and the completion then commits with no conflict retained or alarmed (@spec metering#settlement-contract, metering#settlement-states, #2039)",
+     "level": "endpoint",
+     "surface": "evidence-emission"
+    },
+    {
+     "file": "src/services/pdp/test/budget-reservations.test.ts",
+     "name": "PDP exact budget reservations, slice 4 (@spec metering#settlement-contract, metering#retry, metering#aggregate-bounds, metering#metering-evidence, metering#settlement-states, #816, D877) > the PDP witness batch (@spec metering#metering, metering#aggregate-bounds, metering#settlement-contract, metering#settlement-states) > a permit_consumed replay delivered after the completion leaves the committed settlement unchanged and is no conflict: nothing is retained or alarmed (@spec metering#settlement-contract, metering#settlement-states, #2039)",
+     "level": "endpoint",
+     "surface": "evidence-emission"
+    }
+   ],
+   "notes": "#2039 (D1257 ruling 1). Both witnesses assert settlementConflicts empty and no alarm. Mutation-proved: removing permit_consumed from NON_REDEEMING_ERRORS (src/services/pdp/src/idempotency-claims.ts) fails all three witnesses: delivered alone or before the completion, the replay is accepted as a settlement; delivered after it, the replay goes to the conflict check (already_settled) instead of being refused not_a_settling_outcome."
+  },
+  {
    "id": "metering.settlement-contract.reserved-commits-stated",
    "spec": "draft-mcguinness-mission-metering.md",
    "anchor": "settlement-contract",
@@ -52364,7 +52604,7 @@
    "surface": "evidence-emission",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a suppressed outcome for a permitted payment releases its reservation on every counter it reserved, restoring the remaining",
+    "normative": "a suppressed outcome for a permitted payment releases its reservation on every counter it reserved, restoring the remaining; the suppressed record is that of a presentation that held a use of the permit, and a permit_consumed replay record releases nothing (metering.settlement-contract.replay-record-not-settlement)",
     "local": "In the reference a suppressed outcome settles only when the attempt that redeemed the permit reports it, for its own evaluation. The wire PEP sends nothing for a permit it refuses before redemption, because its redemption store cannot durably cancel the permit, so that reservation stays charged until the permit and its lease elapse and is then held with the alert, until an operator's reconciliation or a later redeeming attempt's own settlement (owner ruling; witnessed on metering.settlement-states.release-only-on-non-execution)."
    },
    "level": "endpoint",
@@ -52650,7 +52890,7 @@
    "surface": "decision-request",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "a held reservation is released only by a suppressed outcome or by a reconciliation establishing that the permit was never redeemed; any other input leaves it charged",
+    "normative": "a held reservation is released only by a suppressed outcome or by a reconciliation establishing that the permit was never redeemed; any other input leaves it charged; a permit_consumed replay record is not such a suppressed outcome",
     "local": "In the reference non-execution is established by the operator's reconciliation recording not_executed, accepted only after the permit and its lease can no longer be used, which is the durable proof, or by a suppressed settlement from the attempt that redeemed the permit, for its own evaluation. A PEP's suppression of a permit no attempt redeemed releases nothing: the wire's redemption store cannot durably cancel a permit, so that reservation stays charged until the permit and its lease elapse and is then held. The PEP's unredeemed report leaves a held reservation held."
    },
    "level": "endpoint",
@@ -94946,9 +95186,15 @@
      "name": "RAS local ceiling (@spec cross-domain#validation-at-resource-as, #762) > a signed grant whose entry carries an unsupported member is refused, minting no local token",
      "level": "unit",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/derive-deployment-types.test.ts",
+     "name": "derivation holds each ceiling and proposal entry to its own type's rules (#2019 review; @spec mission#other-types, mission#proposal-derivation) > a ceiling entry failing its own type's rules refuses the derivation invalid_authorization_details: a mission_resource_access entry carrying tenant_id under the built-in rules, and a deployment-defined entry under its own definition",
+     "level": "unit",
+     "surface": "derivation"
     }
    ],
-   "notes": "#1399 (D538). One shared set (SUPPORTED_ENTRY_MEMBERS and unsupportedEntryMember in @mission/core, beside REFUSED_ENTRY_MEMBERS) backs every boundary that admits or rebuilds a mission_resource_access entry: the published schema (top level closed), the proposal validator and the requested-authority intakes (refusedMemberViolation), direct derivation, template consent, the config loaders, isAuthorityEntry (foreign grants), projection and isSubsetEntry. The ceiling side of an exchange that issues requested entries unprojected (the ICA continuation, the deferral initiation) rests on isSubsetEntry: a comparison involving an unsupported member is refused unless the two entries are byte-identical under the canonical form, which keeps the Subset Rule's equal-entry clause, since an identical candidate carries the member unchanged. The approved set is rebuilt member by member, so no intake produces that state; the ceiling witnesses write it into the stored record. The ICA witnesses and the stored-record helper are ported from a parallel build of #1399 (68d7d7b7). Proved by disabling each guard alone, each caught only by its own witnesses: the request-side validator branch (the PAR, device, refresh, deferral, handoff, async and ICA candidate tests fail; with it disabled the handoff and async exchanges are still refused by projection's drop, on the subset message, so those two catch it by the message), derivation's check (the three derivation tests), each projection guard (one test each), isAuthorityEntry (the RAS test and the mission-core helper tests), template consent, the config loader check, the closed schema, the capability_sources type check, and the isSubsetEntry guard (the ICA ceiling witness, the deferral initiation's ceiling witness and the helper test). The deferral initiation answers that ceiling case invalid_authorization_details (#1720 item 3, D859), so its witness is cited; re-proved after the remap: ignoring the reference side's unsupported member in isSubsetEntry fails it alone in dtr-endpoint.test.ts. Not cited, since their error or level differs from this row: the config loaders (a native configuration error naming the entry and the member) and the template admin plane (invalid_request), witnessed in unknown-entry-member.test.ts and template-dispatch-endpoint.test.ts. Positive controls: resource_match exact and capability_sources are still admitted and derived, and the same requests without the member are issued. Resource Access's entry-validation list names no top-level-member rule, so the row quotes the OAuth binding's Subset Rule posture. No vector case."
+   "notes": "#1399 (D538). One shared set (SUPPORTED_ENTRY_MEMBERS and unsupportedEntryMember in @mission/core, beside REFUSED_ENTRY_MEMBERS) backs every boundary that admits or rebuilds a mission_resource_access entry: the published schema (top level closed), the proposal validator and the requested-authority intakes (refusedMemberViolation), direct derivation, template consent, the config loaders, isAuthorityEntry (foreign grants), projection and isSubsetEntry. The ceiling side of an exchange that issues requested entries unprojected (the ICA continuation, the deferral initiation) rests on isSubsetEntry: a comparison involving an unsupported member is refused unless the two entries are byte-identical under the canonical form, which keeps the Subset Rule's equal-entry clause, since an identical candidate carries the member unchanged. The approved set is rebuilt member by member, so no intake produces that state; the ceiling witnesses write it into the stored record. The ICA witnesses and the stored-record helper are ported from a parallel build of #1399 (68d7d7b7). Proved by disabling each guard alone, each caught only by its own witnesses: the request-side validator branch (the PAR, device, refresh, deferral, handoff, async and ICA candidate tests fail; with it disabled the handoff and async exchanges are still refused by projection's drop, on the subset message, so those two catch it by the message), derivation's check (the three derivation tests), each projection guard (one test each), isAuthorityEntry (the RAS test and the mission-core helper tests), template consent, the config loader check, the closed schema, the capability_sources type check, and the isSubsetEntry guard (the ICA ceiling witness, the deferral initiation's ceiling witness and the helper test). The deferral initiation answers that ceiling case invalid_authorization_details (#1720 item 3, D859), so its witness is cited; re-proved after the remap: ignoring the reference side's unsupported member in isSubsetEntry fails it alone in dtr-endpoint.test.ts. Not cited, since their error or level differs from this row: the config loaders (a native configuration error naming the entry and the member) and the template admin plane (invalid_request), witnessed in unknown-entry-member.test.ts and template-dispatch-endpoint.test.ts. Positive controls: resource_match exact and capability_sources are still admitted and derived, and the same requests without the member are issued. Resource Access's entry-validation list names no top-level-member rule, so the row quotes the OAuth binding's Subset Rule posture. No vector case. #2019 review: with a deployment-defined type configured, derivation holds each ceiling and proposal entry to its own type's rules, so a mission_resource_access entry carrying tenant_id, in the ceiling or proposed, is still refused invalid_authorization_details beside a valid deployment-defined entry carrying that member. Proved by mutation: skipping the built-in member check for the ceiling's mission_resource_access entries fails it."
   },
   {
    "id": "core.subset.action-family-refused",
@@ -98491,9 +98737,21 @@
      "name": "the Intent and the presenter at PAR (@spec request-provenance#verification, submission-evidence#presenter-binding, #939 slice 2a-2) > refuses invalid_mission_intent_evidence a presenter carrying cnf, since a push establishes no confirmation key (D1119 Q3)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "child creation accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > refuses invalid_mission_intent_evidence an assertion naming another key, and one with no cnf, and creates nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "expansion accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > refuses invalid_mission_intent_evidence an assertion naming another key, and one with no cnf, and opens no deferral",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#939 slice 2a-1. intent_hash must equal the provisional intent_hash of the submitted Intent and presenter.client_id the client the exchange established. D1119 (Q3): a presenter carrying cnf where the exchange established no confirmation key does not agree, and no key is inferred; where it established one, the assertion's cnf is required and compared exactly, own members only, a __proto__ member among them, walked with an explicit stack so a cnf nested 4000 deep compares without exhausting the call stack (tested in the same block and not cited; restoring the recursive comparison throws). Assertions minted live by @mission/request-provenance, with and without cnf, are accepted where they match (controls in the same block). Mutations: removing each comparison accepts its cases; comparing jkt alone accepts the extra-member case; restoring parseStrictJson's member assignment, which let a __proto__ member set the cnf object's prototype instead of being an own member, accepts or misplaces every __proto__ case; dropping the required-cnf check makes verification throw instead of resolving to a step 9 refusal. Each case runs under the vector's verifier context after its merge patch, with the trust configuration loaded through @mission/demo-data's loader. #939 slice 2a-2 adds the endpoint witness: the type registered on the AS through the requestProvenance build option, assertions minted live by @mission/request-provenance on a controlled clock (altered and re-signed under the same configured key where a conforming intake cannot produce the case), each refused at the PAR endpoint with invalid_mission_intent_evidence. An assertion minted for another Intent, one naming another client, and one carrying cnf (a push establishes no confirmation key, D1119 Q3) are each refused. The presenter at PAR is the authenticated client alone, never a request parameter; no carrier that establishes a confirmation key accepts the type yet. Mutations: removing the intent_hash, client or unestablished-cnf comparison fails its endpoint test. tested at the row's surface and role."
+   "notes": "#939 slice 2a-1. intent_hash must equal the provisional intent_hash of the submitted Intent and presenter.client_id the client the exchange established. D1119 (Q3): a presenter carrying cnf where the exchange established no confirmation key does not agree, and no key is inferred; where it established one, the assertion's cnf is required and compared exactly, own members only, a __proto__ member among them, walked with an explicit stack so a cnf nested 4000 deep compares without exhausting the call stack (tested in the same block and not cited; restoring the recursive comparison throws). Assertions minted live by @mission/request-provenance, with and without cnf, are accepted where they match (controls in the same block). Mutations: removing each comparison accepts its cases; comparing jkt alone accepts the extra-member case; restoring parseStrictJson's member assignment, which let a __proto__ member set the cnf object's prototype instead of being an own member, accepts or misplaces every __proto__ case; dropping the required-cnf check makes verification throw instead of resolving to a step 9 refusal. Each case runs under the vector's verifier context after its merge patch, with the trust configuration loaded through @mission/demo-data's loader. #939 slice 2a-2 adds the endpoint witness: the type registered on the AS through the requestProvenance build option, assertions minted live by @mission/request-provenance on a controlled clock (altered and re-signed under the same configured key where a conforming intake cannot produce the case), each refused at the PAR endpoint with invalid_mission_intent_evidence. An assertion minted for another Intent, one naming another client, and one carrying cnf (a push establishes no confirmation key, D1119 Q3) are each refused. The presenter at PAR is the authenticated client alone, never a request parameter. #939 slice 3a: the child-creation and expansion exchanges establish the client and the thumbprint of the exchange's DPoP key; an assertion naming another key, and one with no cnf, are refused at either, and one naming the established key is accepted (controls in the same blocks). Mutation: an exchange that establishes the client alone refuses the established key's assertion and accepts the one with no cnf, failing both tests. Mutations: removing the intent_hash, client or unestablished-cnf comparison fails its endpoint test. tested at the row's surface and role."
   },
   {
    "id": "request-provenance.verification.declared-bounds",
@@ -98591,9 +98849,21 @@
      "name": "concurrency on the durable store (@spec request-provenance#replay, #1963) > of two concurrent pushes presenting one assertion on a file-backed kernel, exactly one is accepted and the other is refused as replay, and the kernel's file holds one committed pair",
      "level": "concurrency",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "concurrent exchanges (@spec request-provenance#replay, #939 slice 3a) > of two concurrent child creations presenting one assertion, exactly one is accepted and the other is refused as replay",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "concurrent exchanges (@spec request-provenance#replay, #939 slice 3a) > of two concurrent expansions presenting one assertion, exactly one returns the pending continuation and the other is refused as replay",
+     "level": "concurrency",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#939 slice 2a-2. Step 10 reserves (iss, jti) with its acceptance record in one synchronous INSERT. Two pushes of one assertion, held by the test's store until both reach step 10 and then released in one turn, yield exactly one 201; the other is refused invalid_mission_intent_evidence as replay. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. The cited wiring test runs the store class over a database of its own (the test's observed store wraps one), and the restart suite's runs the AS's default store on a witnessed kernel file; each yields exactly one 201 and one replay refusal, and the file holds one committed pair. The UNIQUE (iss, jti) constraint is what makes the one INSERT atomic: a mutant that checks, awaits, then inserts with the constraint dropped accepts both pushes in both tests."
+   "notes": "#939 slice 2a-2. Step 10 reserves (iss, jti) with its acceptance record in one synchronous INSERT. Two pushes of one assertion, held by the test's store until both reach step 10 and then released in one turn, yield exactly one 201; the other is refused invalid_mission_intent_evidence as replay. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. The cited wiring test runs the store class over a database of its own (the test's observed store wraps one), and the restart suite's runs the AS's default store on a witnessed kernel file; each yields exactly one 201 and one replay refusal, and the file holds one committed pair. The UNIQUE (iss, jti) constraint is what makes the one INSERT atomic: a mutant that checks, awaits, then inserts with the constraint dropped accepts both pushes in both tests. #939 slice 3a: the same holds at the child-creation and expansion exchanges, the two exchanges held by the test's store until both reach step 10: exactly one is accepted (the child created, or the pending continuation) and the other is refused as replay. Mutation: the check-await-insert reservation fails both."
   },
   {
    "id": "request-provenance.replay.release-on-refusal",
@@ -98698,9 +98968,57 @@
      "name": "the admission scope at the dispatch (@spec request-provenance#replay, submission-evidence#verification-bounds, #939 slice 2a-2) > releases every hold when a commit step throws, even where the holds share no transaction: the scope is never committed by a failed settlement",
      "level": "unit",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "release before acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > child creation: another evidence entry failing releases the reservation, so the same assertion is accepted next",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "release before acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > child creation: a creation the exchange refuses after verification releases the reservation, so the same assertion is accepted next",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "release before acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > child creation: a failed creation write releases the reservation, so the same assertion is accepted on the retry",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "release before acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > child creation: a failed acceptance commit rolls the child's creation back with it, so no child exists and the retry creates one",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "release before acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > expansion: another evidence entry failing releases the reservation, so the same assertion is accepted next",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "release before acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > expansion: a refusal after verification (nothing to expand) releases the reservation, so the same assertion is accepted next",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "release before acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > expansion: a failed write opening the deferral releases the reservation, so the same assertion is accepted on the retry",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "a ceiling drawdown accepts the type (@spec request-provenance#replay, progressive#in-ceiling-expansion, #939 slice 3a) > a failed write creating the drawdown's successor releases the reservation, so the retry completes with the same assertion",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#939 slice 2a-2. A push refused before acceptance for another entry failing, for a later entry passing the verification-work bound, for a failed save of the pushed request, or for an exception after the provider set its 201, releases its reservation, and the same assertion is accepted next. The dispatch releases the scope on any refusal inside the evidence loop (unit tests), and the PAR wrapper releases on every outcome but acceptance, in a finally. Mutations: dropping the dispatch's release fails the unit tests (the endpoint tests still pass, since the wrapper releases too); releasing only on a normal return fails the exception test; committing when verification passes fails the save test. Settlement is all or nothing (#2003 and #2060 reviews): the scope prepares every hold, each checking with one reading of the clock that its reservation can still commit, before any commits, and when one has lapsed it releases them all and commits none. The commits then run in one transaction of the replay store, and the scope is committed only once they all return: a write that fails rolls every commit back, and the scope releases every reservation. So a push refused at acceptance (its 500, the saved request_uri unusable since no record exists) leaves every still-valid assertion retryable, in either entry order, whether a reservation lapsed or a commit's write failed. On a file-backed kernel a commit failure injected in the database on either entry's pair answers 500, leaves neither pair committed or reserved, and after the fault is removed and the AS restarted each assertion is accepted. The commit boundary: a commit whose outcome a crash or a lost response leaves unknown is no refusal the AS returns; it stays committed and refuses its assertion as replay, and the client recovers with a fresh assertion (owner ruling on #2060's question 1). Mutations: committing the scope before its steps run fails the endpoint and unit tests; running the steps outside the shared transaction fails the second-entry case and the transaction unit test; dropping the release on a failed settlement fails the unit tests (the PAR wrapper's release still frees the endpoint case). Mutations: committing hold by hold, committing each right after its own check, and a check that ignores the lapse each fail a cited test. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. The endpoint tests run the store class (the main assembly's observed store) and the AS's default store on the kernel's database (the strict assembly). A release deletes the reservation's row, so the freed pair stays free across a reopen (the SQLite replay store > keeps its pairs across a reopen of its database file). A reservation whose process ends before it commits or releases, which is no refusal the AS returns, holds its pair until exp plus the allowance and then lapses (D1119 Q1)."
+   "notes": "#939 slice 2a-2. A push refused before acceptance for another entry failing, for a later entry passing the verification-work bound, for a failed save of the pushed request, or for an exception after the provider set its 201, releases its reservation, and the same assertion is accepted next. The dispatch releases the scope on any refusal inside the evidence loop (unit tests), and the PAR wrapper releases on every outcome but acceptance, in a finally. Mutations: dropping the dispatch's release fails the unit tests (the endpoint tests still pass, since the wrapper releases too); releasing only on a normal return fails the exception test; committing when verification passes fails the save test. Settlement is all or nothing (#2003 and #2060 reviews): the scope prepares every hold, each checking with one reading of the clock that its reservation can still commit, before any commits, and when one has lapsed it releases them all and commits none. The commits then run in one transaction of the replay store, and the scope is committed only once they all return: a write that fails rolls every commit back, and the scope releases every reservation. So a push refused at acceptance (its 500, the saved request_uri unusable since no record exists) leaves every still-valid assertion retryable, in either entry order, whether a reservation lapsed or a commit's write failed. On a file-backed kernel a commit failure injected in the database on either entry's pair answers 500, leaves neither pair committed or reserved, and after the fault is removed and the AS restarted each assertion is accepted. The commit boundary: a commit whose outcome a crash or a lost response leaves unknown is no refusal the AS returns; it stays committed and refuses its assertion as replay, and the client recovers with a fresh assertion (owner ruling on #2060's question 1). Mutations: committing the scope before its steps run fails the endpoint and unit tests; running the steps outside the shared transaction fails the second-entry case and the transaction unit test; dropping the release on a failed settlement fails the unit tests (the PAR wrapper's release still frees the endpoint case). Mutations: committing hold by hold, committing each right after its own check, and a check that ignores the lapse each fail a cited test. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. The endpoint tests run the store class (the main assembly's observed store) and the AS's default store on the kernel's database (the strict assembly). A release deletes the reservation's row, so the freed pair stays free across a reopen (the SQLite replay store > keeps its pairs across a reopen of its database file). A reservation whose process ends before it commits or releases, which is no refusal the AS returns, holds its pair until exp plus the allowance and then lapses (D1119 Q1). #939 slice 3a: the child-creation and expansion exchanges own an admission scope, released in a finally on every outcome but acceptance (D1315 ruling 4: the exchange succeeds or returns a pending continuation). Another entry failing, a creation refused after verification (recorded as the operation's failure), nothing to expand, and a failed write creating the child, opening the deferral or creating a drawdown's successor each leave the assertion accepted next. The commit runs inside the creation's transaction, so a failed commit rolls the child back with it. Mutations: dropping either exchange's finally release, committing before the creation, the deferral or the drawdown, and committing after the creation's transaction instead of inside it (a child left behind the 500) each fail a cited test."
   },
   {
    "id": "request-provenance.replay.accepted-no-reverification",
@@ -98757,9 +99075,15 @@
      "name": "the acceptance record across a restart (@spec request-provenance#replay, deferred-approval#deferred-sequencing, D1119 Q1, Q2 and Q5, #1963) > activates after the restart and past the assertion's exp a deferred approval staged before it, relying on the push's acceptance record from the kernel's file: the push's verification time and facts, and no verification again",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > activates after exp and the capture age pass, relying on the acceptance record: verifies nothing again and records the exchange's verification time and facts",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#939 slice 2a-2. The authorization endpoint, the rendering and the decision of an accepted push, and a deferred activation, verify no signature: the counted verifier runs once, at the push. The committed jti does not refuse them, and the Mission records the push's verified_at, artifact_hash and facts from the acceptance record. A resume is charged no verification work. The required-evidence check still applies at a later step (a submission that no longer presents the required type is refused); the approval checks still apply (an Approver who is not authenticated is refused at the rendering, uncited: no defect in this slice reaches that gate). Mutations: re-verifying instead of resuming, or skipping the required-evidence check on a resume, fails these tests. One accepted push opening two interactions (oidc-provider consumes it only at respond) has each rely on the one record with no further verification, while a new push of the assertion is still replay; each interaction keeps its own authorization, required-evidence, approval, expiry and idempotency checks (owner ruling on #2003's question 1). #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart, a deferred activation staged before it activates past the assertion's exp and the capture's maximum age, with no verification (the counted verifier is not called), and the Mission records the push's verified_at, artifact_hash and facts from the record read back from the kernel's file. Mutations: the default store held in memory, a commit held in memory only, a reopen that creates a fresh table, a sweep that deletes committed rows at exp plus the allowance, and an acceptance lookup that ignores the retention each refuse that activation. The authorization endpoint, rendering and decision of a push accepted before a restart cannot run after it, since the pushed request, its interaction and the Approver's session are the provider's, in its memory (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > does not keep the pushed request across a restart: it is the provider's, in its memory, so the authorization endpoint refuses its request_uri invalid_request_uri, while the committed pair still refuses the assertion as replay); the deferred activation is the later step that survives a restart."
+   "notes": "#939 slice 2a-2. The authorization endpoint, the rendering and the decision of an accepted push, and a deferred activation, verify no signature: the counted verifier runs once, at the push. The committed jti does not refuse them, and the Mission records the push's verified_at, artifact_hash and facts from the acceptance record. A resume is charged no verification work. The required-evidence check still applies at a later step (a submission that no longer presents the required type is refused); the approval checks still apply (an Approver who is not authenticated is refused at the rendering, uncited: no defect in this slice reaches that gate). Mutations: re-verifying instead of resuming, or skipping the required-evidence check on a resume, fails these tests. One accepted push opening two interactions (oidc-provider consumes it only at respond) has each rely on the one record with no further verification, while a new push of the assertion is still replay; each interaction keeps its own authorization, required-evidence, approval, expiry and idempotency checks (owner ruling on #2003's question 1). #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart, a deferred activation staged before it activates past the assertion's exp and the capture's maximum age, with no verification (the counted verifier is not called), and the Mission records the push's verified_at, artifact_hash and facts from the record read back from the kernel's file. Mutations: the default store held in memory, a commit held in memory only, a reopen that creates a fresh table, a sweep that deletes committed rows at exp plus the allowance, and an acceptance lookup that ignores the retention each refuse that activation. The authorization endpoint, rendering and decision of a push accepted before a restart cannot run after it, since the pushed request, its interaction and the Approver's session are the provider's, in its memory (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > does not keep the pushed request across a restart: it is the provider's, in its memory, so the authorization endpoint refuses its request_uri invalid_request_uri, while the committed pair still refuses the assertion as replay); the deferred activation is the later step that survives a restart. #939 slice 3a: a deferred expansion's activation is such a later step. The deferral keeps the entries as presented and the reference the exchange accepted them under, and its activation, past exp and the capture age, resumes from the record under the poll's presenter (the recorded client and DPoP key): the counted verifier is not called, and the successor records the exchange's verified_at, artifact_hash and facts. An entry of another type keeps the fact verified at initiation, as before. Mutation: verifying again at the activation refuses it at step 7."
   },
   {
    "id": "request-provenance.replay.acceptance-record-required",
@@ -98852,9 +99176,51 @@
      "name": "the acceptance record across a restart (@spec request-provenance#replay, deferred-approval#deferred-sequencing, D1119 Q1, Q2 and Q5, #1963) > refuses after the restart a staged activation whose stored acceptance record does not match its submission: access_denied, with no Mission",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > refuses the activation when the acceptance record is missing: access_denied, with no successor, and every later poll repeats it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > refuses the activation when the deferral names another submission than the one accepted: access_denied, with no successor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > refuses the activation when the deferral names no accepted submission: access_denied, with no successor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > refuses the activation when the accepted type has been withdrawn and its acceptance record is missing: access_denied, with no successor, and every later poll repeats it after the type and the record return (#2070 review)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > refuses the activation of a deferral that kept the facts alone when their type has been withdrawn: access_denied, with no successor (#2070 review)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > refuses the activation of a deferral that kept the facts alone of a type relying on its acceptance record: access_denied, with no successor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation across a restart that withdraws the type (@spec request-provenance#replay, #939 slice 3a, #2070 review) > refuses an approved deferral staged before a restart whose configuration no longer accepts the type: access_denied, with no successor, and every later poll repeats it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#939 slice 2a-2. Each later step (the authorization endpoint's re-validation of the stored pushed request, the rendering, the decision, a deferred activation) finds the committed record by the assertion's (iss, jti) and refuses invalid_mission_intent_evidence when it is missing (as in an in-memory store after a restart), belongs to another submission than the step's par:<jti>, or binds another Intent, presenter or assertion bytes; a deferred activation whose pending approval names no accepted submission, or another, is refused. The intended AS cannot differ alone at an endpoint, since the provisional intent_hash commits the issuer; a unit test of the dispatch proves that comparison alone, and a step presenting a confirmation key the push did not establish. Mutations: removing each comparison, or treating a missing record as accepted, fails its test. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart, a deferred activation staged before it whose stored record is missing, or whose stored record binds another Intent, is refused access_denied, recording invalid_mission_intent_evidence, with no Mission. Mutations: a later step that does not compare the record's Intent, and one that proceeds without a record, each fail a restart test. The authorization endpoint, rendering and decision of a push accepted before a restart cannot run after it, since the pushed request, its interaction and the Approver's session are the provider's, in its memory (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > does not keep the pushed request across a restart: it is the provider's, in its memory, so the authorization endpoint refuses its request_uri invalid_request_uri, while the committed pair still refuses the assertion as replay); the deferred activation, on the kernel's database, is the later step that survives a restart, and those three are witnessed within one process."
+   "notes": "#939 slice 2a-2. Each later step (the authorization endpoint's re-validation of the stored pushed request, the rendering, the decision, a deferred activation) finds the committed record by the assertion's (iss, jti) and refuses invalid_mission_intent_evidence when it is missing (as in an in-memory store after a restart), belongs to another submission than the step's par:<jti>, or binds another Intent, presenter or assertion bytes; a deferred activation whose pending approval names no accepted submission, or another, is refused. The intended AS cannot differ alone at an endpoint, since the provisional intent_hash commits the issuer; a unit test of the dispatch proves that comparison alone, and a step presenting a confirmation key the push did not establish. Mutations: removing each comparison, or treating a missing record as accepted, fails its test. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart, a deferred activation staged before it whose stored record is missing, or whose stored record binds another Intent, is refused access_denied, recording invalid_mission_intent_evidence, with no Mission. Mutations: a later step that does not compare the record's Intent, and one that proceeds without a record, each fail a restart test. The authorization endpoint, rendering and decision of a push accepted before a restart cannot run after it, since the pushed request, its interaction and the Approver's session are the provider's, in its memory (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > does not keep the pushed request across a restart: it is the provider's, in its memory, so the authorization endpoint refuses its request_uri invalid_request_uri, while the committed pair still refuses the assertion as replay); the deferred activation, on the kernel's database, is the later step that survives a restart, and those three are witnessed within one process. #939 slice 3a: a deferred expansion's activation is refused access_denied, with no successor and every later poll repeating it, when the record is missing, belongs to another submission than the deferral's creation reference, or the deferral names no accepted submission. Mutation: an activation that lands the facts kept at initiation without the record fails all three. #2070 review finding 1: a record the type requires is not waived because the type is withdrawn. The activation refuses an entry, or a fact kept alone, of a type this server no longer accepts, access_denied with no successor, and every later poll repeats it after the type and the record return; a fact kept alone of a type relying on its record is refused too. A restart onto the kernel file with the type no longer configured refuses an approved deferral staged before it the same way. Mutations, each delivering a successor (200): removing the entries branch's refusal of a type the server does not accept fails the withdrawn-type and restart witnesses; removing the facts-only branch's refusal of such a type fails the facts-alone withdrawn witness; removing its refusal of a type relying on a record fails the facts-alone witness of that type."
   },
   {
    "id": "request-provenance.replay.expiry-after-acceptance",
@@ -98899,9 +99265,15 @@
      "name": "the replay store's guards, on SQLite (@spec request-provenance#replay, #1963) > keeps a committed pair until the later of exp plus skew and its retention: found past exp within its retention, kept by the sweep there, and gone at its end",
      "level": "unit",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "the deferred expansion's activation (@spec request-provenance#replay, request-provenance#recorded-facts, #939 slice 3a, D1119 Q1 and Q2) > activates after exp and the capture age pass, relying on the acceptance record: verifies nothing again and records the exchange's verification time and facts",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#939 slice 2a-2. On a controlled clock the authorization endpoint, the rendering and the decision run 40 s after the push, past exp plus the 5 s allowance and past the capture's 30 s maximum age, and a deferred activation two minutes after; none is refused for it. The pending operations' own lifetimes still apply: past the pushed request's 60 s the authorization endpoint refuses the request_uri though the acceptance record remains (uncited: oidc-provider's lifetime, which no defect in this slice reaches). A committed record is kept until the later of exp plus the allowance and, from acceptance, the longest chain of pending operations an accepted push can begin (requestProvenanceAcceptanceRetention: the pushed request, the interaction with the provider's clock tolerance, a deferred code and its pending approval, and the allowance). Mutation: re-verifying instead of resuming refuses at step 7. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart, a deferred activation staged before it activates 130 s after the push, past exp plus the allowance and the capture's maximum age, from the record kept on the kernel's file, which the store keeps until the later of exp plus the allowance and its retention (the replay store's guards > keeps a committed pair until the later of exp plus skew and its retention). Mutations: an acceptance lookup that ignores the retention, and a sweep that deletes committed rows at exp plus the allowance, each refuse that activation and fail the store's retention test."
+   "notes": "#939 slice 2a-2. On a controlled clock the authorization endpoint, the rendering and the decision run 40 s after the push, past exp plus the 5 s allowance and past the capture's 30 s maximum age, and a deferred activation two minutes after; none is refused for it. The pending operations' own lifetimes still apply: past the pushed request's 60 s the authorization endpoint refuses the request_uri though the acceptance record remains (uncited: oidc-provider's lifetime, which no defect in this slice reaches). A committed record is kept until the later of exp plus the allowance and, from acceptance, the longest chain of pending operations an accepted push can begin (requestProvenanceAcceptanceRetention: the pushed request, the interaction with the provider's clock tolerance, a deferred code and its pending approval, and the allowance). Mutation: re-verifying instead of resuming refuses at step 7. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart, a deferred activation staged before it activates 130 s after the push, past exp plus the allowance and the capture's maximum age, from the record kept on the kernel's file, which the store keeps until the later of exp plus the allowance and its retention (the replay store's guards > keeps a committed pair until the later of exp plus skew and its retention). Mutations: an acceptance lookup that ignores the retention, and a sweep that deletes committed rows at exp plus the allowance, each refuse that activation and fail the store's retention test. #939 slice 3a: a deferred expansion activates 60 s after the exchange, past exp plus the allowance and the capture's maximum age; the deferral's own 600 s lifetime still applies and lies inside the record's retention. Mutation: verifying again at the activation refuses it at step 7."
   },
   {
    "id": "request-provenance.replay.no-release-after-acceptance",
@@ -98940,9 +99312,15 @@
      "name": "the replay store's guards, on SQLite (@spec request-provenance#replay, #1963) > releases only a reservation: a committed pair's release keeps its acceptance record and its pair, and a reservation's frees the pair",
      "level": "unit",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "no release after acceptance at the token exchanges (@spec request-provenance#replay, #939 slice 3a) > a deferred expansion the Approver denies releases nothing: a new exchange presenting the assertion is refused as replay",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#939 slice 2a-2. After a push is accepted and the Approver denies it at the decision, a new push of the same assertion is refused invalid_mission_intent_evidence as replay: nothing releases a committed admission scope (SubmissionAdmission), and no later step holds one. Mutation: a committed scope that still releases accepts the new push. The store itself releases only a reservation, so a release that reaches a committed pair's token keeps its acceptance record and its pair; deleting by token whatever the state fails that unit test. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. The store's own guard holds for both stores (the replay store's guards, in memory and on SQLite > releases only a reservation): a release that reaches a committed pair's token keeps its record and its pair. Mutation: a SQLite release that deletes by token whatever the state fails the SQLite case. A committed pair still refuses its assertion after a restart (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > refuses as replay after a restart an assertion whose push committed before it, keeps the committed pair past exp plus the clock-skew allowance within its retention, and sweeps it once the retention ends)."
+   "notes": "#939 slice 2a-2. After a push is accepted and the Approver denies it at the decision, a new push of the same assertion is refused invalid_mission_intent_evidence as replay: nothing releases a committed admission scope (SubmissionAdmission), and no later step holds one. Mutation: a committed scope that still releases accepts the new push. The store itself releases only a reservation, so a release that reaches a committed pair's token keeps its acceptance record and its pair; deleting by token whatever the state fails that unit test. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. The store's own guard holds for both stores (the replay store's guards, in memory and on SQLite > releases only a reservation): a release that reaches a committed pair's token keeps its record and its pair. Mutation: a SQLite release that deletes by token whatever the state fails the SQLite case. A committed pair still refuses its assertion after a restart (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > refuses as replay after a restart an assertion whose push committed before it, keeps the committed pair past exp plus the clock-skew allowance within its retention, and sweeps it once the retention ends). #939 slice 3a: a deferred expansion the Approver denies releases nothing: a new expansion or child creation presenting the assertion is refused as replay. Mutation: a committed scope that still releases, over a store release that ignores the state, fails it."
   },
   {
    "id": "request-provenance.replay.committed-refused",
@@ -98987,9 +99365,15 @@
      "name": "the SQLite replay store (@spec request-provenance#replay, D1119 Q5, #1963) > keeps its pairs across a reopen of its database file: a committed pair is still refused and its record found, a reservation still holds its pair until exp plus skew, and a released pair is free",
      "level": "unit",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "one replay store across carriers (@spec request-provenance#replay, #939 slice 3a) > a pair committed at a token exchange is refused as replay at PAR, and one committed at PAR as replay at child creation (the same pair re-signed for each presenter)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "#939 slice 2a-2. The PAR wrapper commits the push's admission scope when the provider answers 201 with the request_uri of the pushed request it saved, under par:<jti>. A second push of the accepted assertion is refused invalid_mission_intent_evidence as replay, and again one second before exp plus the allowance, where step 7 still passes. Mutation: a committed scope that still releases accepts the second push. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart of the AS on the same kernel file, with the provider's memory replaced as a new process's is, the committed assertion is refused as replay at step 10, before its exp; the committed pair is kept past exp plus the allowance within its retention, and the next reservation after the retention ends sweeps it. The pushed request itself is the provider's and does not survive the restart (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > does not keep the pushed request across a restart: it is the provider's, in its memory, so the authorization endpoint refuses its request_uri invalid_request_uri, while the committed pair still refuses the assertion as replay). Mutations: the default store held in memory, and a reopen that creates a fresh table, each accept the assertion after the restart; a sweep that deletes committed rows at exp plus the allowance, and a commit held in memory only, each fail the retention assertions; an acceptance lookup that ignores the end of the retention fails the sweep assertion."
+   "notes": "#939 slice 2a-2. The PAR wrapper commits the push's admission scope when the provider answers 201 with the request_uri of the pushed request it saved, under par:<jti>. A second push of the accepted assertion is refused invalid_mission_intent_evidence as replay, and again one second before exp plus the allowance, where step 7 still passes. Mutation: a committed scope that still releases accepts the second push. #1963: the AS keeps the pairs and their acceptance records in SqliteRequestProvenanceStore on the kernel's database, one table unique on (iss, jti), so they are exactly as durable as the kernel: in memory without a kernel file, and in the kernel's file (WAL, synchronous=FULL, under its recovery witness) with one. Beside a file-backed kernel store a supplied replay store refuses construction before the file is opened (enabling the type (@spec request-provenance#replay, D1119 Q5, D1151, #1963) > refuses construction with a file-backed kernel store and a supplied, non-durable replay store, whose restart would forget the replay history and acceptance records, before the kernel file is opened); the default store starts there. After a restart of the AS on the same kernel file, with the provider's memory replaced as a new process's is, the committed assertion is refused as replay at step 10, before its exp; the committed pair is kept past exp plus the allowance within its retention, and the next reservation after the retention ends sweeps it. The pushed request itself is the provider's and does not survive the restart (replay across a restart (@spec request-provenance#replay, D1119 Q5, #1963) > does not keep the pushed request across a restart: it is the provider's, in its memory, so the authorization endpoint refuses its request_uri invalid_request_uri, while the committed pair still refuses the assertion as replay). Mutations: the default store held in memory, and a reopen that creates a fresh table, each accept the assertion after the restart; a sweep that deletes committed rows at exp plus the allowance, and a commit held in memory only, each fail the retention assertions; an acceptance lookup that ignores the end of the retention fails the sweep assertion. #939 slice 3a: one store holds the pairs every carrier commits. A pair a child creation committed, re-signed for the push's presenter, is refused as replay at PAR, and a pair PAR committed, re-signed for the exchange's presenter, at child creation and expansion; without the re-signing step 9 refuses first, since a push establishes no key. Mutation: a committed scope that still releases, over a store release that ignores the state, fails it."
   },
   {
    "id": "request-provenance.replay.creation-recovery-original-evidence",
@@ -99011,7 +99395,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#939 sketch: no reference implementation yet. The request-digest construction has published test vectors; every other row needs a conforming intake or AS before it can be tested."
+   "notes": "#939 slice 3a: still todo. No reference client presents mission-request-provenance on a child-creation or expansion exchange, or retries one after a lost response: no package or service outside the AS sends creation_request_id. The AS's retry witnesses (request-provenance.replay.creation-recovery-exact-retry) send the same body twice from the test, which witnesses the AS, not a client. It is tested when a reference client carries the type on a creation exchange and retries with its original evidence array."
   },
   {
    "id": "request-provenance.replay.creation-recovery-exact-retry",
@@ -99031,9 +99415,105 @@
     "normative": "On an expansion or child-creation exchange, a retry with the same creation_request_id that re-presents the original assertion recovers the recorded outcome or continuation, only where the surface's other recovery conditions hold, and is not refused as replay, even after the assertion's exp; a retry presenting a fresh assertion is refused with invalid_request on the fingerprint mismatch and creates nothing."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#939 sketch: no reference implementation yet. The request-digest construction has published test vectors; every other row needs a conforming intake or AS before it can be tested."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "exact retry after a lost response (@spec request-provenance#replay, child-delegation#creation-request-id, expansion#creation-idempotency, #939 slice 3a, D1119 Q4) > child creation: a retry with the same creation_request_id and the original assertion recovers the recorded child after exp passes, verifying nothing again",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "exact retry after a lost response (@spec request-provenance#replay, child-delegation#creation-request-id, expansion#creation-idempotency, #939 slice 3a, D1119 Q4) > child creation: a retry presenting a fresh assertion is refused invalid_request as a different operation, verifies nothing, and creates nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "exact retry after a lost response (@spec request-provenance#replay, child-delegation#creation-request-id, expansion#creation-idempotency, #939 slice 3a, D1119 Q4) > child creation: the other recovery conditions still apply: an exact retry after the recorded child was revoked is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "exact retry after a lost response (@spec request-provenance#replay, child-delegation#creation-request-id, expansion#creation-idempotency, #939 slice 3a, D1119 Q4) > expansion: a retry with the same creation_request_id and the original assertion recovers the same pending continuation after exp passes, verifying nothing again",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "exact retry after a lost response (@spec request-provenance#replay, child-delegation#creation-request-id, expansion#creation-idempotency, #939 slice 3a, D1119 Q4) > expansion: a retry presenting a fresh assertion is refused invalid_request as a different operation, verifies nothing, and opens nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "exact retry after a lost response (@spec request-provenance#replay, child-delegation#creation-request-id, expansion#creation-idempotency, #939 slice 3a, D1119 Q4) > expansion: the other recovery conditions still apply: an exact retry that does not opt into the deferred mode again is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "a ceiling drawdown accepts the type (@spec request-provenance#replay, progressive#in-ceiling-expansion, #939 slice 3a) > commits the pair inside the successor's creation under the operation's reference, on the default store, and records the facts on the successor; an exact retry after exp recovers that successor without verifying again",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#939 slice 3a (D1119 Q4, D1315). The child-creation and expansion exchanges fingerprint the evidence entries exactly as presented, the assertion string included, and look the (client, creation_request_id) operation up before verifying any evidence. A retry with the original assertion after a lost response, past the assertion's exp plus the allowance, recovers the recorded child, the same pending deferral, or a ceiling drawdown's successor, with the counted verifier not called and nothing created again. A retry under the same creation_request_id with a fresh assertion is refused invalid_request as a different operation, verifies nothing, and creates no Mission or deferral. The other recovery conditions still apply: a revoked recorded child, and a deferred expansion retried without completion_mode deferred, are refused though the fingerprint matches. Mutations: skipping either exchange's fingerprint comparison recovers the fresh-assertion retry (the recorded child, or the recorded continuation) and fails its test; verifying the evidence before the recovery lookup refuses the after-exp retries and fails them; dropping the recorded child's state check, or the deferred mode's opt-in check, recovers its retry and fails its test."
+  },
+  {
+   "id": "request-provenance.replay.non-retry-full-verification",
+   "spec": "draft-mcguinness-oauth-mission-request-provenance.md",
+   "anchor": "replay",
+   "text": "Any submission other than an exact retry follows {{verification}} in full, including the replay check.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "request-provenance.verification"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "On a child-creation or expansion exchange, a submission that is not an exact retry of a recorded operation is verified in full, including the replay check: the accepted assertion presented under a new creation_request_id is refused with invalid_mission_intent_evidence at the time window once its exp has passed, while the exact retry still recovers, and at the replay check before then, wherever its pair was committed; an assertion naming another presenter is refused at the presenter step."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "exact retry after a lost response (@spec request-provenance#replay, child-delegation#creation-request-id, expansion#creation-idempotency, #939 slice 3a, D1119 Q4) > a submission other than an exact retry is verified in full: after exp, the accepted assertion under a new creation_request_id is refused at the time window at child creation and at expansion, while the exact retry still recovers",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "one replay store across carriers (@spec request-provenance#replay, #939 slice 3a) > an assertion committed at child creation is refused as replay at expansion, and one committed at expansion is refused as replay at child creation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "one replay store across carriers (@spec request-provenance#replay, #939 slice 3a) > a pair committed at a token exchange is refused as replay at PAR, and one committed at PAR as replay at child creation (the same pair re-signed for each presenter)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "child creation accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > refuses invalid_mission_intent_evidence an assertion naming another key, and one with no cnf, and creates nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "expansion accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > refuses invalid_mission_intent_evidence an assertion naming another key, and one with no cnf, and opens no deferral",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#939 slice 3a, #2070 review ruling 3. The exact-retry path is the creation fingerprint (request-provenance.replay.creation-recovery-exact-retry); every other submission reaches the type's verification, steps 1 to 10. Witnesses at the exchanges: after exp, the accepted assertion under a new creation_request_id is refused at step 7 at child creation and at expansion, verifying again, while the exact retry recovers without verifying; before exp, a pair committed at one exchange or at PAR is refused as replay at the others; at both exchanges an assertion naming another key, or no cnf, is refused at step 9. Each verification step is witnessed through the verifier on the request-provenance.verification rows, and the exchanges call that verifier, as the verification counts show. A reuse of a creation_request_id with other evidence is refused invalid_request on the fingerprint before verification and accepts nothing: the surface's other recovery conditions. Mutation: a type that resumes any assertion it already accepted, instead of verifying it in full, creates a child at the time-window witness (200) and fails the child-creation and expansion replay witness. The PAR-leg replay witness survives that mutant, since it re-signs the pair for each presenter and so presents other bytes; it witnesses the replay check on the pair, not resumption."
   },
   {
    "id": "request-provenance.recorded-facts.exact",
@@ -116243,7 +116723,7 @@
     "normative": "An evidence entry naming a client_id or a cnf key binding other than the presenter the containing exchange established (its authenticated client and, where the exchange uses proof of possession, that key) fails verification, refused with invalid_mission_intent_evidence; an entry naming the established presenter verifies."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
@@ -116262,9 +116742,33 @@
      "name": "the Intent and the presenter at PAR (@spec request-provenance#verification, submission-evidence#presenter-binding, #939 slice 2a-2) > refuses invalid_mission_intent_evidence a presenter carrying cnf, since a push establishes no confirmation key (D1119 Q3)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "child creation accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > accepts an assertion naming the exchange's DPoP key, commits its (iss, jti) under the operation's reference, and records its facts on the child",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "child creation accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > refuses invalid_mission_intent_evidence an assertion naming another key, and one with no cnf, and creates nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "expansion accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > accepts an assertion naming the exchange's DPoP key, commits its (iss, jti) under the operation's reference when it returns the pending continuation, and the deferral keeps that reference and the entry",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-creation.test.ts",
+     "name": "expansion accepts mission-request-provenance (@spec request-provenance#verification, request-provenance#replay, submission-evidence#presenter-binding, #939 slice 3a) > refuses invalid_mission_intent_evidence an assertion naming another key, and one with no cnf, and opens no deferral",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1988. The AS establishes the presenter through the containing exchange and hands it to the evidence type. At Template Dispatch the presenter carries the DPoP key the dispatch exchange's proof established (cnf.jkt), so an entry naming that key verifies and one naming another key is refused invalid_mission_intent_evidence, with no Mission. Mutation: handing the type only the client, as before #1988, refuses the entry naming the established key. At PAR, which establishes the client and no confirmation key, mission-request-provenance refuses a presenter naming another client and one carrying cnf (D1119 Q3). partial: child creation and expansion already pass {clientId, cnf: {jkt}} to verification, but no test there yet witnesses an entry naming the established key verifying and another refused; #939's slice 3 adds them."
+   "notes": "#1988. The AS establishes the presenter through the containing exchange and hands it to the evidence type. At Template Dispatch the presenter carries the DPoP key the dispatch exchange's proof established (cnf.jkt), so an entry naming that key verifies and one naming another key is refused invalid_mission_intent_evidence, with no Mission. Mutation: handing the type only the client, as before #1988, refuses the entry naming the established key. At PAR, which establishes the client and no confirmation key, mission-request-provenance refuses a presenter naming another client and one carrying cnf (D1119 Q3). #939 slice 3a (#2070 review ruling 7): at child creation and at expansion, which establish the client and the exchange's DPoP key, mission-request-provenance naming that key verifies and its facts are recorded, and one naming another key, or carrying no cnf, is refused invalid_mission_intent_evidence, creating nothing and opening no deferral. Mutation: an exchange presenter without cnf fails all four exchange witnesses: both acceptances are refused, and an assertion carrying no cnf is accepted. Scope: this row is the AS's presenter comparison at those carriers. It does not enable request-provenance at Template Dispatch, where the type is still refused (the dispatch witness uses a stub type); it does not settle device authorization's acceptance point (#1989); and it does not claim the client's request-provenance.replay.creation-recovery-original-evidence, which stays todo."
   }
  ]
 }
