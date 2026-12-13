@@ -100615,7 +100615,7 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a predecessor another expansion superseded refuses a further expansion of it with invalid_request and superseded_by_concurrent_expansion, creating no successor and counting no derivation",
+     "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a predecessor another expansion superseded refuses a further expansion of it with invalid_request, superseded_by_concurrent_expansion and mission_error superseded, creating no successor and counting no derivation",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -100637,11 +100637,17 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an expansion exchange refused because its predecessor is revoked carries `mission_error` `revoked` and no `mission_refusal`; one refused because its predecessor is suspended carries `mission_refusal` `suspended` and no `mission_error`"
+    "normative": "an expansion exchange refused because its predecessor was superseded carries `mission_error` `superseded`, and because it is revoked `mission_error` `revoked`, each with no `mission_refusal`; one refused because its predecessor is suspended carries `mission_refusal` `suspended` and no `mission_error`"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a predecessor another expansion superseded refuses a further expansion of it with invalid_request, superseded_by_concurrent_expansion and mission_error superseded, creating no successor and counting no derivation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
      "name": "expansion wire: a predecessor that is not active (@spec expansion#predecessor-active, mission#issuance-gating, #1154) > a revoked predecessor's refusal carries mission_error revoked; a proof under another key carries none (@spec mission#issuance-gating, #1179)",

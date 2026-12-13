@@ -417,7 +417,7 @@ describe("expansion wire: a predecessor that is not active (@spec expansion#pred
     });
   }
 
-  it("a predecessor another expansion superseded refuses a further expansion of it with invalid_request and superseded_by_concurrent_expansion, creating no successor and counting no derivation", async () => {
+  it("a predecessor another expansion superseded refuses a further expansion of it with invalid_request, superseded_by_concurrent_expansion and mission_error superseded, creating no successor and counting no derivation", async () => {
     const pred = await issuePredecessor(["payments:invoice.read"]);
     const wide = ["payments:invoice.read", "payments:remittance.send"];
     const opened = (await (await expandViaExchange(pred.accessToken, "Widen to add remittance", wide)).json()) as {
@@ -431,9 +431,18 @@ describe("expansion wire: a predecessor that is not active (@spec expansion#pred
     const derivationCountBefore = as.kernel.get(pred.missionId)?.derivation_count;
 
     const res = await expandViaExchange(pred.accessToken, "Widen again from the old predecessor", wide);
-    const body = (await res.json()) as { error?: string; mission_expansion_status?: string; deferral_code?: string };
+    const body = (await res.json()) as {
+      error?: string;
+      mission_expansion_status?: string;
+      deferral_code?: string;
+      mission_error?: string;
+      mission_refusal?: string;
+    };
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_request");
+    // An ended predecessor's refusal carries mission_error with its reason.
+    expect(body.mission_error).toBe("superseded");
+    expect(body.mission_refusal).toBeUndefined();
     // The attribution rule: the predecessor's termination names a concurrent
     // expansion's successor, so the specific code answers.
     expect(body.mission_expansion_status).toBe("superseded_by_concurrent_expansion");
