@@ -126,6 +126,21 @@ external-communication or cross-domain, and a unit check
 - **Updating.** Edit, review, and restart the AS. A change applies to the
   next approval decision; Missions already approved are unaffected.
 
+## `as-native-separated.json`
+
+The separated AS-native configuration (#1101, D1258): the AS-native payments
+target with its authorization server in its own process and the payments PEP
+and PDP reaching it over HTTP. `authorization_server` is where the AS listens
+(its URL is the Mission issuer); `pdp_client_id` is the PDP's client at the
+AS's Mission Status endpoint; `txn_challenge_metadata` is the listener where
+the resource publishes its txn-challenge keys for the AS's Transaction
+Authorization Server; `state_source` places the Mission Status read with the
+PDP (`placement` must be `pdp`) and bounds it (`timeout_ms`,
+`max_response_bytes`). Read by its own strict loader
+(`loadAsNativeSeparatedConfig` in `demo/src/as-native-separated/config.ts`),
+which refuses an unknown member, a missing one or any other placement with an
+`AsNativeSeparatedConfigError`. See `docs/initial-runtime-deployment.md` §4.
+
 ## `authority-dependencies.json`
 
 The deployment's declared authority dependencies (`@spec
@@ -401,10 +416,12 @@ intake's one signer, and the intake signs with an assertion lifetime of
 `max_assertion_lifetime_seconds` and a maximum capture age of
 `max_capture_age_seconds`, so the two halves share one bound. The file
 itself stays disabled. The type is accepted, not required of any client.
-Any other value of the variable refuses startup by name. With
-`MISSION_KERNEL_STORE` also set, the AS refuses to start, since the type's
-replay history and acceptance records are in memory only and would not
-survive a restart (D1119 Q5, #1963). `server.ts` never enables the type.
+Any other value of the variable refuses startup by name. The type's replay
+history and acceptance records are kept on the kernel's database (D1119 Q5,
+#1963): in memory without `MISSION_KERNEL_STORE`, and in the kernel's file,
+kept across restarts, with it. An AS built with a replay store of its own
+beside a kernel file refuses to start, since only the kernel's database
+survives a restart with the kernel. `server.ts` never enables the type.
 
 **Loopback cookies.** The launcher runs the intake and the reference IdP on
 `127.0.0.1`, each on a port of its own. Cookies are scoped by host, not by

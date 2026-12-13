@@ -471,6 +471,7 @@ import {
   deciding,
   type DeferralBudgetExposure,
   type DeferralContext,
+  deferralChildGrants,
   deferralContext,
   deferralNoticePage,
   deferralPagePath,
@@ -508,14 +509,15 @@ import {
 } from "../kernel/progressive.js";
 import { verifiedActivationPolicy } from "../kernel/activation-policy.js";
 import {
+  childGrantDisclosures,
   committedPerChildMaximum,
   establishedLimitLines,
+  figureMaximum,
   NO_FINITE_MAXIMUM,
   progressiveInheritanceLine,
-  STANDING_CONSENT_LIMIT_MEMBER,
+  renderedChildMaxima,
   standingConsentLines,
   standingConsentMaximumOf,
-  SUBTREE_AGGREGATE_STATEMENT,
 } from "../kernel/standing-consent-limit.js";
 import { ID_JAG_TOKEN_TYPE, IN_PROCESS_NON_ACCEPTANCE, type DestinationClientRegistration } from "../kernel/cross-domain.js";
 import {
@@ -657,6 +659,7 @@ import {
   type ProhibitedPredicateMapping,
   publishedProhibitedPredicateMapping,
   standingPaymentRootOf,
+  standingPaymentTermsOf,
   type TemplateConsentProvenance,
 } from "../kernel/standing-payment.js";
 import {
@@ -4407,6 +4410,18 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     return undefined;
   };
 
+  /**
+   * @spec derivation-limits#approval-rendering (#2040): what the deferral
+   * page's per-child disclosure reads beside the review: whether the
+   * deployment implements Derivation Limits, the activation policies it
+   * holds, and whether it supports the async delegation transport.
+   */
+  const deferralChildGrantInputs = () => ({
+    derivationLimits: enabled("derivation-limits"),
+    held: (ref: ActivationPolicyRef) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
+    asyncDelegation: opts.familyStore !== undefined,
+  });
+
   /** @spec mission-template#template-consent: template proposals and their decisions. */
   const templateProposals = new TemplateConsentProposals(() => kernel.nowDate().getTime());
   /**
@@ -4426,8 +4441,24 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       ...(opts.actionApprovalPolicy ? { actionApprovalPolicy: opts.actionApprovalPolicy } : {}),
       ...(authenticated ? { budgetExposure: { port: opts.budgetExposure, unit: exposureUnit } } : {}),
       resourceContracts: kernel.resourceContracts(),
+      // @spec derivation-limits#approval-rendering (#2040): the per-child
+      // figure now, against the one the proposal pinned.
+      perChild: {
+        figure: figureMaximum(kernel.resolveDerivationLimit(undefined)),
+        held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
+      },
     });
   };
+  /**
+   * @spec mission#approval-context-changes, mission-template#template-consent
+   * (#2057, D1293): a disclosure's committed rendering context, with the
+   * Dispatch Policies and activation policies this issuer holds now.
+   */
+  const templateRendering = (proposal: TemplateProposal, disclosed: ReturnType<typeof templateDisclosure>) =>
+    templateConsentRendering(proposal, disclosed, {
+      dispatchPolicies: opts.dispatchPolicies,
+      activationPolicies: kernel.activationPolicies(),
+    });
   /**
    * @spec mission-template#prohibited-classes, mission-template#template-consent
    * (#813): under the `standing-payment-dispatch` capability, what a template
@@ -4931,6 +4962,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // Mission (kernel.establishedChildMaxima, #2026); the decision is bound
       // to this rendering's derivation policy content (#1446), so the
       // retained figure is the one shown.
+      // @spec derivation-limits#approval-rendering, progressive#progressive-authorization
+      // (#2040): the same for each delegable entry of the offered ceiling,
+      // whose figure the ceiling consent retains with the ceiling; the
+      // decision consents exactly this offer (retainRenderedOffer) under the
+      // same derivation policy content.
       const derivation = approvalDerivationRendering({
         derivationLimits: enabled("derivation-limits"),
         limit: kernel.resolveDerivationLimit(intent.requested_derivation_limit),
@@ -4939,6 +4975,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
         asyncDelegation: opts.familyStore !== undefined,
         progressive: opts.progressive !== undefined,
+        ...(ceilingOffer ? { ceiling: ceilingOffer.authority_ceiling } : {}),
       });
       // The decision is bound to this rendering, never to an offer computed
       // afresh. A rendering that withheld the offer leaves the one an earlier
@@ -6395,6 +6432,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           ...(opts.dispatchPolicies ? { dispatchPolicies: opts.dispatchPolicies } : {}),
           // @spec mission#transformation-capabilities (D733): retained at consent.
           entryAudiences: (entries) => kernel.mappedEntryAudiences(entries),
+          // @spec derivation-limits#approval-rendering (#2040): the per-child
+          // figure the disclosure below returns, retained at this commit.
+          ceilingChildMaxima: (entries) => kernel.establishedChildMaxima(entries),
           // @spec mission-template#prohibited-classes (#813): this stand-in
           // asserts its approver and establishes no human consent at the
           // approval floor, so under the capability it creates no template
@@ -6424,6 +6464,17 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
                   }),
                 }
               : {}),
+            // @spec derivation-limits#approval-rendering (#2040): each delegable
+            // ceiling entry's per-child rule, at the figure the template retains.
+            ...(() => {
+              const grants = childGrantDisclosures(template.ceiling, {
+                ...(enabled("derivation-limits") ? {} : { derivationLimits: false }),
+                figures: template.ceiling_child_derivation_maxima ?? [],
+                held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
+                asyncDelegation: opts.familyStore !== undefined,
+              });
+              return grants.length ? { child_grants: grants.map(({ label, lines }) => ({ label, lines })) } : {};
+            })(),
           },
         };
       } catch (e) {
@@ -6471,9 +6522,29 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           templateCeiling(proposed.ceiling, kernel.authoritySourceOptions().capabilityResolver),
           kernel.resourceContracts(),
         );
+        // @spec derivation-limits#approval-rendering (#2040 review): a
+        // delegable ceiling entry whose committed child_creation_policy is not
+        // held at its digest, or states a malformed maximum, could never be
+        // shown, so the proposal is refused here: no later restoration of the
+        // policy makes approvable a consent no page could show when proposed.
+        if (enabled("derivation-limits")) {
+          const undisclosed = childGrantDisclosures(ceiling, {
+            figures: [],
+            held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
+            asyncDelegation: opts.familyStore !== undefined,
+          }).find((g) => g.undisclosed)?.undisclosed;
+          if (undisclosed) {
+            ctx.status = 400;
+            ctx.body = { error: "invalid_request", error_description: undisclosed };
+            return;
+          }
+        }
         const proposal = templateProposals.propose(
           { ...proposed, ceiling },
           pinDispatchPolicy(opts.issuer, opts.dispatchPolicies, proposed.dispatch_policy),
+          // @spec derivation-limits#approval-rendering (#2040): the per-child
+          // figure the consent renders and the template retains, pinned now.
+          figureMaximum(kernel.resolveDerivationLimit(undefined)),
         );
         ctx.status = 201;
         ctx.body = { proposal_id: proposal.id, consent_uri: `${opts.issuer}/templates/proposals/${proposal.id}` };
@@ -6498,15 +6569,17 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // that login's CSRF secret in the form; any other is offered the login.
       const csrf = opts.approvalSessions?.csrfFor(ctx.get("cookie"), proposal.id);
       // @spec mission#approval-context-changes, mission-template#template-consent
-      // (#1446, D718; #813): under the `standing-payment-dispatch`
-      // capability, a rendering to an authenticated principal retains its
-      // own render revision committing what the page showed; the decision
-      // names it and approves exactly that. Only that rendering reads and
+      // (#1446, D718; #813; #2057, D1293): a rendering to an authenticated
+      // principal retains its own render revision committing what the page
+      // showed, superseding that principal's earlier one; the decision names
+      // it and approves exactly that. A rendering that refuses the disclosure
+      // retains none, so it never approves. Under the
+      // `standing-payment-dispatch` capability, only that rendering reads and
       // shows the budget counters (D877).
       let revision: string | undefined;
-      const viewer = standingPaymentOn && proposal.state === "pending" ? renderPrincipal(ctx, proposal.id) : undefined;
+      const viewer = proposal.state === "pending" ? renderPrincipal(ctx, proposal.id) : undefined;
       const disclosed = templateDisclosure(proposal, viewer !== undefined);
-      const rendering = viewer ? templateConsentRendering(proposal, disclosed) : undefined;
+      const rendering = viewer ? templateRendering(proposal, disclosed) : undefined;
       if (viewer && rendering) {
         revision = retainRenderRevision<TemplateConsentContext>(
           provider,
@@ -6555,13 +6628,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // secret as a field; an approval service posts JSON with it in the
       // header. The form is answered with a redirect back to the page.
       const form = (ctx.get("content-type") ?? "").startsWith("application/x-www-form-urlencoded");
-      const refuse = (status: number, error: string, description?: string) => {
+      const refuse = (status: number, error: string, description?: string, extra: Record<string, unknown> = {}) => {
         ctx.status = status;
         if (form) {
           ctx.set("content-type", "text/html; charset=utf-8");
           ctx.body = `<!doctype html><title>Template consent</title>\n<p class="decision-refused">${escapeHtml(description ?? error)}</p>`;
         } else {
-          ctx.body = { error, ...(description ? { error_description: description } : {}) };
+          ctx.body = { error, ...(description ? { error_description: description } : {}), ...extra };
         }
       };
       const decided = (status: number, result: Record<string, unknown>) => {
@@ -6613,11 +6686,29 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // `consent_principal` and `approved_at`, with no Approver authenticating,
       // so the consent itself meets the approval-authentication floor for
       // everything the ceiling admits, as a Progressive ceiling consent does.
+      // @spec mission#approval-authentication (#2032): a template whose
+      // trusted Dispatch Policy designates the standing payment yields
+      // instances whose Intent carries max_budget, a consumption bound, so the
+      // consent also meets every floor that bound invokes; a designation that
+      // does not parse fails closed to requiring them.
+      let consumptionBound = false;
+      if (standingPaymentOn) {
+        const held = opts.dispatchPolicies?.[proposal.body.dispatch_policy.id];
+        try {
+          consumptionBound = held !== undefined && standingPaymentTermsOf(held) !== undefined;
+        } catch {
+          consumptionBound = true;
+        }
+      }
       const floor = evaluateApprovalFloor(
         opts.approvalFloor,
         proposal.body.ceiling,
         { acr: principal.acr, auth_time: principal.auth_time },
-        { interactive: resolved.interactive, nowSeconds: Math.floor(opts.kernel.nowDate().getTime() / 1000) },
+        {
+          interactive: resolved.interactive,
+          nowSeconds: Math.floor(opts.kernel.nowDate().getTime() / 1000),
+          consumptionBound,
+        },
       );
       if (floor.outcome === "refused") {
         refuse(403, "access_denied", floor.reason);
@@ -6636,44 +6727,45 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         else refuse(403, "access_denied", rendered.refusal);
         return;
       }
-      // @spec mission#approval-context-changes, mission-template#template-consent
-      // (#1446, D718; #813): under the `standing-payment-dispatch`
-      // capability, the decision approves only the latest rendering made to
-      // this principal, and only while the context it committed is unchanged.
+      // @spec mission#approval-context-changes, mission-template#template-consent,
+      // derivation-limits#approval-rendering (#1446, D718; #813; #2057,
+      // D1293): the decision approves only the latest rendering made to this
+      // principal, and only while the context it committed is unchanged. A
+      // revision rendered to another principal, superseded, or never made
+      // (a rendering that refused the disclosure retains none) approves
+      // nothing; a changed context retires the revision.
+      const renderKey = resolved.interactive
+        ? opts.approvalSessions?.sessionKey(ctx.get("cookie"), id)
+        : serviceRenderKey(ctx.get("x-service-token"), principal.sub, principal.subject ?? principal.sub);
+      const held = renderKey ? currentRenderRevision<TemplateConsentContext>(provider, id, renderKey) : undefined;
+      if (!held || body.render_revision !== held.revision || held.clientId !== TEMPLATE_CONSENT_RENDERING) {
+        refuse(409, "rendering_required", "approve the latest rendering of this template consent made to you; it was not rendered, or was rendered again");
+        return;
+      }
+      const current = templateRendering(proposal, rendered);
+      if (!current || current.commitment !== held.commitment) {
+        retireRenderRevision(provider, id, renderKey as string, held.revision);
+        refuse(409, "approval_context_changed", "the template consent changed since it was rendered; review it again", {
+          ...(current ? { changed: changedParts<TemplateConsentContext>(held.context, current.context) } : {}),
+        });
+        return;
+      }
+      // @spec mission#approval-authentication, mission-template#template-consent
+      // (#813): under the `standing-payment-dispatch` capability, the
+      // provenance of a human consent at the approval floor: only a browser
+      // login that satisfied an invoked floor establishes it.
       let consent: TemplateConsentProvenance | undefined;
-      let renderKey: string | undefined;
-      let renderedRevision: string | undefined;
-      if (standingPaymentOn) {
-        renderKey = resolved.interactive
-          ? opts.approvalSessions?.sessionKey(ctx.get("cookie"), id)
-          : serviceRenderKey(ctx.get("x-service-token"), principal.sub, principal.subject ?? principal.sub);
-        const held = renderKey ? currentRenderRevision<TemplateConsentContext>(provider, id, renderKey) : undefined;
-        if (!held || body.render_revision !== held.revision || held.clientId !== TEMPLATE_CONSENT_RENDERING) {
-          refuse(409, "rendering_required", "approve the latest rendering of this template consent made to you; it was not rendered, or was rendered again");
-          return;
-        }
-        const current = templateConsentRendering(proposal, rendered);
-        if (!current || current.commitment !== held.commitment) {
-          retireRenderRevision(provider, id, renderKey as string, held.revision);
-          refuse(409, "approval_context_changed", "the template consent changed since it was rendered; review it again");
-          return;
-        }
-        renderedRevision = held.revision;
-        // @spec mission#approval-authentication, mission-template#template-consent
-        // (#813): the provenance of a human consent at the approval floor:
-        // only a browser login that satisfied an invoked floor establishes it.
-        if (resolved.interactive && floor.outcome === "satisfied") {
-          consent = {
-            interactive: true,
-            principal: { iss: opts.issuer, sub: principal.sub },
-            acr: principal.acr,
-            auth_time: principal.auth_time,
-            floors: floor.floors,
-            render_revision: held.revision,
-            proposal_id: proposal.id,
-            decided_at: kernel.nowDate().toISOString(),
-          };
-        }
+      if (standingPaymentOn && resolved.interactive && floor.outcome === "satisfied") {
+        consent = {
+          interactive: true,
+          principal: { iss: opts.issuer, sub: principal.sub },
+          acr: principal.acr,
+          auth_time: principal.auth_time,
+          floors: floor.floors,
+          render_revision: held.revision,
+          proposal_id: proposal.id,
+          decided_at: kernel.nowDate().toISOString(),
+        };
       }
       try {
         // The template commits the policy snapshot and the ceiling just
@@ -6691,10 +6783,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             ...(opts.dispatchPolicies ? { dispatchPolicies: opts.dispatchPolicies } : {}),
             // @spec mission#transformation-capabilities (D733): retained at consent.
             entryAudiences: (entries) => kernel.mappedEntryAudiences(entries),
+            // @spec derivation-limits#approval-rendering, derivation-limits#effective-limit
+            // (#2040): the per-child figure the page rendered for each
+            // delegable ceiling entry, the one the proposal pinned and the
+            // disclosure just re-checked, retained with the template.
+            ceilingChildMaxima: (entries) => renderedChildMaxima(entries, proposal.child_derivation_figure.finite),
             ...standingPaymentConsent(consent),
           },
         );
-        if (renderKey && renderedRevision) retireRenderRevision(provider, id, renderKey, renderedRevision);
+        retireRenderRevision(provider, id, renderKey as string, held.revision);
         templateProposals.settle(id, { state: "approved", template_id: template.id });
         decided(201, {
           template_id: template.id,
@@ -6775,7 +6872,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         );
         return;
       }
-      const rendered = deferralContext(review, shownExpiry(kernel, review), exposure);
+      // @spec derivation-limits#approval-rendering (#2040 review P2): the
+      // per-child disclosure this page shows, committed with the rendering.
+      const childGrants = deferralChildGrants(review, deferralChildGrantInputs());
+      const rendered = deferralContext(review, shownExpiry(kernel, review), exposure, childGrants);
       const revision = retainRenderRevision<DeferralContext>(
         provider,
         code,
@@ -6790,6 +6890,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       ctx.body = renderDeferralPage(review, rendered.context, {
         revision,
         bindings,
+        // @spec derivation-limits#approval-rendering, child-delegation#subtree-rendering
+        // (#2040): each delegable entry's per-child rule, at the figure the
+        // rendering commits and the decision retains.
+        childGrants,
         ...(csrf ? { csrf } : {}),
         changed: ctx.query.changed === "1",
         ...(client?.clientName ? { clientName: String(client.clientName) } : {}),
@@ -6916,7 +7020,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         refuse(503, "temporarily_unavailable", `the standing-payment budget this successor continues cannot be read (${e.message}); nothing is approved`);
         return;
       }
-      const current = deferralContext(review, deciding(kernel, review, rendered.context.expires_at), decidingExposure);
+      // @spec derivation-limits#approval-rendering (#2040 review P2): the
+      // per-child disclosure read afresh, so a policy restored, withdrawn or
+      // edited since the rendering asks for a fresh one.
+      const decidingGrants = deferralChildGrants(review, deferralChildGrantInputs());
+      const current = deferralContext(
+        review,
+        deciding(kernel, review, rendered.context.expires_at),
+        decidingExposure,
+        decidingGrants,
+      );
       if (current.commitment !== rendered.commitment) {
         retireRenderRevision(provider, code, principalKey as string, rendered.revision);
         if (form) {
@@ -6940,6 +7053,21 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       if (reconsent && !rendered.context.reconsent_offer) {
         refuse(400, "invalid_request", "the rendering offered no ceiling to re-consent");
         return;
+      }
+      // @spec derivation-limits#approval-rendering, child-delegation#subtree-rendering
+      // (#1119, #2040): as at the Mission approval, an approval consents to a
+      // delegable entry's policy-created children only with its per-child
+      // rule disclosed, so one that cannot be (its committed policy is not
+      // held at its digest, or states a malformed maximum) refuses the
+      // decision, recording nothing. Only where the deployment implements
+      // Derivation Limits (#2018).
+      if (enabled("derivation-limits")) {
+        const undisclosed = [...decidingGrants.successor, ...(reconsent ? decidingGrants.reconsent : [])].find((g) => g.undisclosed)
+          ?.undisclosed;
+        if (undisclosed) {
+          refuse(403, "access_denied", undisclosed);
+          return;
+        }
       }
       const approvalEventId = `apev_${code}`;
       try {
@@ -7409,7 +7537,9 @@ async function handleMissionDispatchGrant(
     subject: { iss: template.issuer, sub: template.approver.sub },
     policyVersion: DERIVATION_POLICY.policy_version,
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
-    ...(standingPaymentOn ? { standingPayment: { mapping: prohibitedPredicateMappingOf(opts) } } : {}),
+    ...(standingPaymentOn
+      ? { standingPayment: { mapping: prohibitedPredicateMappingOf(opts), approvalFloor: opts.approvalFloor } }
+      : {}),
   };
   /** A refused Dispatch: the response, or false when `e` is not a Dispatch outcome. */
   const dispatchFailure = (e: unknown): boolean => {
@@ -7452,7 +7582,8 @@ async function handleMissionDispatchGrant(
   if (!record) {
     // @spec mission#intent-submission-evidence — STAGE-2 verification (required
     // types resolved BEFORE derivation; the presenter is the AUTHENTICATED
-    // dispatcher). It runs AFTER the completed-operation recovery lookup above:
+    // dispatcher, with the DPoP key this exchange established, #1988). It runs
+    // AFTER the completed-operation recovery lookup above:
     // an artifact that expired after the first Dispatch completed MUST NOT
     // break recovery; a new Dispatch still verifies.
     let submissionEvidence: Awaited<ReturnType<typeof kernel.verifySubmissionEvidence>>;
@@ -7460,7 +7591,7 @@ async function handleMissionDispatchGrant(
       submissionEvidence = await kernel.verifySubmissionEvidence({
         intent,
         ...(submission.evidence ? { evidence: submission.evidence } : {}),
-        presenter: { clientId: client.clientId },
+        presenter: { clientId: client.clientId, cnf: { jkt } },
         required: requiredEvidenceTypesFor(opts, client),
         requestContext: { carrier: "mission-dispatch" },
       });
@@ -8067,9 +8198,10 @@ async function decide(
   // never saw; a fresh approval discloses it. A retry of a committed decision
   // recovers it instead.
   // Only where the deployment implements Derivation Limits, which owns the
-  // per-child figure (#2018).
+  // per-child figure (#2018). @spec derivation-limits#approval-rendering
+  // (#2040): a consented ceiling's delegable entries the same way.
   if (capabilityEnabled(opts, "derivation-limits") && !opts.kernel.findByApprovalEvent(`apev_${details.uid}`)) {
-    const undisclosed = undisclosedChildGrant(authority, (ref) =>
+    const undisclosed = undisclosedChildGrant([...authority, ...ceilingEntries], (ref) =>
       verifiedActivationPolicy(opts.issuer, opts.kernel.activationPolicies(), ref),
     );
     if (undisclosed) {
@@ -8572,6 +8704,12 @@ interface ApprovalDerivationRendering {
   established: string[];
   /** One block per entry whose policy-created children this approval consents to. */
   children: Array<{ label: string; lines: string[] }>;
+  /**
+   * @spec derivation-limits#approval-rendering (#2040): one block per entry
+   * of the offered ceiling whose policy-created children a ceiling consent
+   * admits under the successors its drawdown policy creates.
+   */
+  ceilingChildren?: Array<{ label: string; lines: string[] }>;
   /** The inheritance a ceiling consent discloses, where the deployment offers one. */
   progressive?: string;
 }
@@ -8590,61 +8728,33 @@ export function approvalDerivationRendering(input: {
   held: Parameters<typeof committedPerChildMaximum>[1];
   asyncDelegation: boolean;
   progressive: boolean;
+  /**
+   * @spec derivation-limits#approval-rendering, progressive#progressive-authorization
+   * (#2040): the authority ceiling this rendering offers, whose delegable
+   * entries' per-child rule a ceiling consent retains (kernel.approve).
+   */
+  ceiling?: readonly AuthorityEntry[];
 }): ApprovalDerivationRendering {
-  const children: ApprovalDerivationRendering["children"] = [];
-  for (const entry of input.authority) {
-    const grant = entry.delegation?.children as
-      | { max_children?: number; max_child_depth?: number; child_creation_policy?: ActivationPolicyRef }
-      | undefined;
-    if (!grant) continue;
-    const committed = committedPerChildMaximum(grant, input.held);
-    const perChild =
-      input.derivationLimits === false
-        ? []
-        : committed.source === "policy"
-        ? standingConsentLines(committed.maximum, "child Mission", { asyncDelegation: input.asyncDelegation })
-        : committed.source === "deployment"
-          ? standingConsentLines(
-              input.deploymentCeiling === null ? NO_FINITE_MAXIMUM : { finite: input.deploymentCeiling },
-              "child Mission",
-              { asyncDelegation: input.asyncDelegation },
-            )
-          : [
-              undisclosableReason(committed),
-            ];
-    children.push({
-      label: `${entry.resource}: ${entry.actions.join(", ")}`,
-      lines: [
-        grant.max_children === undefined
-          ? "Concurrent children: no limit is set on concurrently non-terminal child Missions."
-          : `Concurrent children: at most ${grant.max_children} concurrently non-terminal child Missions (a limit on children at one time, not on children created over the Mission's lifetime).`,
-        `Child depth: at most ${grant.max_child_depth ?? 1}${grant.max_child_depth === undefined ? " (the default)" : ""}.`,
-        ...perChild,
-        SUBTREE_AGGREGATE_STATEMENT,
-      ],
-    });
-  }
-  if (input.derivationLimits === false) return { established: [], children };
+  // @spec derivation-limits#approval-rendering (#2026, #2040): the figure an
+  // entry with no child_creation_policy shows is the deployment's ceiling,
+  // the read the approval retains (kernel.establishedChildMaxima).
+  const shown = (entries: readonly AuthorityEntry[]) =>
+    childGrantDisclosures(entries, {
+      ...(input.derivationLimits === false ? { derivationLimits: false } : {}),
+      figures: renderedChildMaxima(entries, input.deploymentCeiling),
+      held: input.held,
+      asyncDelegation: input.asyncDelegation,
+    }).map(({ label, lines }) => ({ label, lines }));
+  const children = shown(input.authority);
+  const ceilingChildren = input.ceiling ? shown(input.ceiling) : [];
+  const ceiling = ceilingChildren.length ? { ceilingChildren } : {};
+  if (input.derivationLimits === false) return { established: [], children, ...ceiling };
   return {
     established: establishedLimitLines(input.limit, { asyncDelegation: input.asyncDelegation }),
     children,
+    ...ceiling,
     ...(input.progressive ? { progressive: progressiveInheritanceLine(input.limit) } : {}),
   };
-}
-
-/**
- * @spec derivation-limits#approval-rendering, child-delegation#subtree-rendering
- * (#1119): why a delegable entry's per-child figure cannot be disclosed, or
- * undefined when it can. An approval cannot consent to a child grant whose
- * rule and maximum it could not show, so the decision refuses while any is
- * undisclosable; once the policy is held again, a fresh approval discloses it.
- */
-function undisclosableReason(committed: ReturnType<typeof committedPerChildMaximum>): string {
-  return committed.source === "unheld"
-    ? `The per-child derivation limit cannot be shown: child creation policy ${committed.policy.id} version ${committed.policy.version} is not one this issuer holds at its committed digest. This approval is refused until it can be shown.`
-    : committed.source === "unusable"
-      ? `The per-child derivation limit cannot be shown: child creation policy ${committed.policy.id} states a malformed ${STANDING_CONSENT_LIMIT_MEMBER}. This approval is refused until it states a usable one.`
-      : "";
 }
 
 /** The first delegable entry whose per-child figure cannot be disclosed, with the reason, or undefined. */
@@ -8652,15 +8762,7 @@ function undisclosedChildGrant(
   authority: readonly AuthorityEntry[],
   held: Parameters<typeof committedPerChildMaximum>[1],
 ): string | undefined {
-  for (const entry of authority) {
-    const grant = entry.delegation?.children as { child_creation_policy?: ActivationPolicyRef } | undefined;
-    if (!grant) continue;
-    const committed = committedPerChildMaximum(grant, held);
-    if (committed.source === "unheld" || committed.source === "unusable") {
-      return `${entry.resource}: ${undisclosableReason(committed)}`;
-    }
-  }
-  return undefined;
+  return childGrantDisclosures(authority, { figures: [], held, asyncDelegation: false }).find((d) => d.undisclosed)?.undisclosed;
 }
 
 /**
@@ -8846,10 +8948,20 @@ ${derivation.children
   const inheritance = derivation?.progressive
     ? `<p class="progressive-inheritance">${escapeHtml(derivation.progressive)}</p>\n`
     : "";
+  // @spec derivation-limits#approval-rendering (#2040): the per-child rule a
+  // ceiling consent retains for each delegable ceiling entry, which the
+  // children of the successors its drawdown policy creates are bounded by.
+  const ceilingChildren = derivation?.ceilingChildren?.length
+    ? `<h3>Child Missions created by policy under the successors this ceiling admits (no approval of their own)</h3>
+${derivation.ceilingChildren
+  .map((c) => `<h4>${escapeHtml(c.label)}</h4>${renderLines(c.lines, "ceiling-child-subtree")}`)
+  .join("\n")}
+`
+    : "";
   const ceilingSection = ceiling
     ? `<h2>Authority ceiling</h2><pre class="authority-ceiling">${escapeHtml(JSON.stringify(ceiling.authority_ceiling, null, 2))}</pre>
 <p class="ceiling-adjudication">${escapeHtml(ceilingAdjudicationLine(ceiling))}</p>
-${inheritance}`
+${ceilingChildren}${inheritance}`
     : inheritance
       ? `<h2>Authority ceiling</h2>${inheritance}`
       : "";
