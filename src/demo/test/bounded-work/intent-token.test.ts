@@ -8,6 +8,9 @@ const iss = 'https://origin.example';
 const aud = 'https://as.example';
 const resource = 'https://pay.example';
 const hash = (v: string) => createHash('sha256').update(v).digest('base64url');
+// A fixed instant well before the run date. No verification reads the host clock.
+const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
+const currentDate = new Date(T0 * 1000);
 it('requires proof of the accepted PAR input and an accountable decision', async () => {
   const issuer = await generateKeyPair('ES256');
   const client = await generateKeyPair('ES256');
@@ -32,8 +35,8 @@ it('requires proof of the accepted PAR input and an accountable decision', async
       .setSubject('alice')
       .setAudience(aud)
       .setJti('instance')
-      .setIssuedAt()
-      .setExpirationTime('60s')
+      .setIssuedAt(T0)
+      .setExpirationTime(T0 + 60)
       .setProtectedHeader({ alg: 'ES256', typ: 'intent+jwt' })
       .sign(issuer.privateKey);
   const verify = async (jwt: string, max: number, localApproval: boolean, revoked: Set<string>) => {
@@ -43,6 +46,7 @@ it('requires proof of the accepted PAR input and an accountable decision', async
       typ: 'intent+jwt',
       algorithms: ['ES256'],
       requiredClaims: ['exp', 'jti', 'sub', 'iat'],
+      currentDate,
     });
     const intent = p.intent as { intent_id: string; approval_context: string };
     const entries = p.authorization_details as { max_minor: number }[];
@@ -59,12 +63,12 @@ it('requires proof of the accepted PAR input and an accountable decision', async
   const requested = 25000;
   const proof = await new SignJWT({ ath: hash(jwt), requested })
     .setAudience(aud)
-    .setExpirationTime('30s')
+    .setExpirationTime(T0 + 30)
     .setProtectedHeader({ alg: 'ES256' })
     .sign(client.privateKey);
-  const holder = await jwtVerify(proof, client.publicKey, { audience: aud });
+  const holder = await jwtVerify(proof, client.publicKey, { audience: aud, currentDate });
   expect(holder.payload).toMatchObject({ ath: hash(jwt), requested });
-  expect((await jwtVerify(jwt, issuer.publicKey)).payload.cnf).toEqual({ jkt });
+  expect((await jwtVerify(jwt, issuer.publicKey, { currentDate })).payload.cnf).toEqual({ jkt });
   await expect(verify(jwt, requested, false, new Set())).rejects.toThrow('approval required');
   await expect(
     verify(await input('device_attested_instruction'), requested, true, new Set()),

@@ -1068,12 +1068,26 @@ test("the minimum OAuth contract can be adopted independently", () => {
   }
 });
 
-test("the payment resource and approval authority share transport only", () => {
-  for (const file of ["resource.ts", "authority.ts", "transport.ts"]) {
-    const source = fs.readFileSync(path.join(REPO_ROOT, "src/demo/test/bounded-work", file), "utf8");
+const BOUNDED_WORK = path.join(REPO_ROOT, "src/demo/test/bounded-work");
+const BOUNDED_WORK_SHARED = ["jose", "hono", "@hono/node-server", "./transport.js"];
+function boundedWorkImports(files, allowed) {
+  for (const file of files) {
+    const source = fs.readFileSync(path.join(BOUNDED_WORK, file), "utf8");
     for (const [, specifier] of source.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']([^"']+)["']/g)) {
-      assert.ok(specifier.startsWith("node:") || ["jose", "hono", "@hono/node-server", "./transport.js"].includes(specifier),
-        file + " imports " + specifier);
+      assert.ok(specifier.startsWith("node:") || allowed.includes(specifier), file + " imports " + specifier);
     }
   }
+}
+const boundedWorkFiles = test => fs.readdirSync(BOUNDED_WORK).filter(f => f.endsWith(".ts") && f.endsWith(".test.ts") === test);
+
+test("the payment resource and approval authority share transport only", () => {
+  const servers = boundedWorkFiles(false);
+  for (const file of ["resource.ts", "authority.ts", "transport.ts"]) assert.ok(servers.includes(file), file);
+  boundedWorkImports(servers, BOUNDED_WORK_SHARED);
+});
+
+test("the independent bounded-work client imports only the servers it starts and the shared transport", () => {
+  const clients = boundedWorkFiles(true);
+  assert.ok(clients.includes("independent.test.ts"));
+  boundedWorkImports(clients, [...BOUNDED_WORK_SHARED, "vitest", "./authority.js", "./resource.js"]);
 });

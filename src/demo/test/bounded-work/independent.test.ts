@@ -8,7 +8,8 @@ const digest = (text: string) => createHash('sha256').update(text).digest('base6
 const basic = (who: string) => `Basic ${Buffer.from(`${who}:test`).toString('base64')}`;
 const access = 'urn:ietf:params:oauth:token-type:access_token';
 const exchange = 'urn:ietf:params:oauth:grant-type:token-exchange';
-const reader = 'Bearer record-reader';
+// A fixed instant well before the run date. Every party reads the test clock.
+const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
 async function wire(
   url: string,
   authorization: string,
@@ -24,7 +25,7 @@ async function wire(
   return { status: res.status, ...(text ? JSON.parse(text) : {}) };
 }
 async function setup(mode: 'local' | 'introspect', schema: boolean, profile = false) {
-  let now = Math.floor(Date.now() / 1000);
+  let now = T0;
   const as = await authority(() => now, schema, profile);
   const rs = await payments(as.url, as.publicKey, () => now, mode, schema);
   as.control.resource = rs.url;
@@ -60,8 +61,8 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     target_resources: [rs.url],
     task_bounds: ['One merchant'],
   };
-  const par = (extra = {}) =>
-    wire(meta.pushed_authorization_request_endpoint, basic('agent'), {
+  const par = (extra: Record<string, string> = {}, omit: string[] = []) => {
+    const fields: Record<string, string> = {
       response_type: 'code',
       client_id: 'agent',
       resource: rs.url,
@@ -76,7 +77,10 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
           }
         : {}),
       ...extra,
-    });
+    };
+    for (const name of omit) delete fields[name];
+    return wire(meta.pushed_authorization_request_endpoint, basic('agent'), fields);
+  };
   async function approve(lifetime = 600, limit = 50000) {
     const verifier = randomBytes(32).toString('base64url');
     const { request_uri } = await par({
@@ -100,6 +104,19 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
       send({ grant_type: 'authorization_code', code: approved.code, code_verifier });
     return { id: approved.id, redeem };
   }
+  const intentHash = `sha-256:${digest(JSON.stringify({ iss: as.url, typ: 'mission-intent', value: intent }))}`;
+  // The client's check before it uses a first token response for the work:
+  // the Mission it requested, and under the profile the Intent and Subject.
+  function accept(t: Record<string, unknown>) {
+    if (typeof t.mission_id !== 'string' || !t.mission_id) throw Error('no Mission');
+    const subject = t.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
+    if (
+      profile &&
+      (t.mission_intent_hash !== intentHash || subject?.iss !== as.url || subject?.sub !== 'alice')
+    )
+      throw Error('unconfirmed');
+    return t;
+  }
   async function start(lifetime = 600, limit = 50000) {
     const { id, redeem } = await approve(lifetime, limit);
     expect(await redeem('wrong')).toMatchObject({ error: 'invalid_grant' });
@@ -113,6 +130,7 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     } else expect(t.mission_intent_hash).toBeUndefined();
     expect(t.authority_hash).toBeUndefined();
     expect(await redeem()).toMatchObject({ error: 'invalid_grant' });
+    accept(t);
     return t;
   }
   const call = (token: string, amount: number, work_id?: string, extra = {}) =>
@@ -122,16 +140,31 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
       body: JSON.stringify({ amount, currency: 'USD', merchant: 'shop', work_id, ...extra }),
     });
   const path = (id: string) => `${meta.mission_record_endpoint}/${id}`;
+  // Endpoint access tokens: audience is the endpoint URL, scope names the operation.
+  const credential = async (who: string, scope: string) => {
+    const t = await wire(meta.token_endpoint, basic(who), {
+      grant_type: 'client_credentials',
+      resource: meta.mission_record_endpoint,
+      scope,
+    });
+    expect(t).toMatchObject({ status: 200, scope });
+    return `Bearer ${t.access_token}`;
+  };
+  const reader = await credential('record-reader', 'mission:read');
   return {
     as,
     rs,
+    meta,
     par,
+    accept,
     approve,
     start,
     send,
     detail,
     call,
     path,
+    reader,
+    credential,
     now: () => now,
     get: (id: string) => wire(path(id), reader),
     end: (id: string, cred = basic('operator')) => wire(path(id), cred, undefined, 'DELETE'),
@@ -199,7 +232,7 @@ async function isolation(mode: 'local' | 'introspect', schema: boolean, profile:
     expect(third.mission_id).not.toBe(two.mission_id);
     expect((await f.get(third.mission_id)).authority_set[0].max_minor).toBe(60000);
     expect(await f.get(two.mission_id)).toEqual(second);
-    expect(await f.end(id, reader)).toMatchObject({
+    expect(await f.end(id, f.reader)).toMatchObject({
       status: 403,
       error: 'insufficient_scope',
     });
@@ -270,11 +303,23 @@ it('stops immediately on knowledge, denies stale introspection and never extends
       if (mode === 'local') {
         await f.end(b.mission_id);
         f.rs.notify(f.as.url, b.mission_id);
-        const ordinary = await wire(`${f.as.url}/ordinary`, basic('agent'), {});
+        const ordinaryRequest = { grant_type: 'client_credentials' };
+        expect(await f.send(ordinaryRequest)).toMatchObject({
+          status: 400,
+          error: 'invalid_target',
+        });
+        // A credential issued before the deployment classified the resource.
+        f.as.control.governed = false;
+        const ordinary = await f.send(ordinaryRequest);
+        f.as.control.governed = true;
         const denied = await f.call(ordinary.access_token, 1);
         expect(denied.status).toBe(401);
         expect(denied.headers.get('WWW-Authenticate')).toContain(
           'mission_denial="mission_required"',
+        );
+        expect(denied.headers.get('WWW-Authenticate')).toContain('error="invalid_token"');
+        expect(denied.headers.get('WWW-Authenticate')).toContain(
+          `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`,
         );
       } else f.as.control.online = false;
       expect((await f.call(b.access_token, 1, b.work_id)).status).toBe(401);
@@ -324,7 +369,7 @@ it('reads signed state after DELETE with a separate credential and a fresh nonce
   const fresh = () => randomBytes(20).toString('base64url');
   try {
     const id = (await f.start()).mission_id;
-    const read = (nonce: string, audience?: string, authorization = reader, key = id) =>
+    const read = (nonce: string, audience?: string, authorization = f.reader, key = id) =>
       fetch(f.path(key), {
         headers: {
           authorization,
@@ -362,7 +407,7 @@ it('reads signed state after DELETE with a separate credential and a fresh nonce
     expect((await read('', f.rs.url)).status).toBe(400);
     expect((await read(fresh(), undefined, basic('operator'))).status).toBe(401);
     const unauthorized = await read(fresh(), 'https://other.example');
-    const unknown = await read(fresh(), undefined, reader, 'absent');
+    const unknown = await read(fresh(), undefined, f.reader, 'absent');
     expect([unauthorized.status, unknown.status]).toEqual([404, 404]);
     expect(await unauthorized.text()).toBe(await unknown.text());
     const n = fresh();
@@ -372,7 +417,7 @@ it('reads signed state after DELETE with a separate credential and a fresh nonce
     await expect(verify(active.clone(), n, 'wrong')).rejects.toThrow();
     await expect(verify(new Response('{}'), n)).rejects.toThrow('media');
     expect((await verify(active.clone(), n, f.rs.url)).authorization_details).toHaveLength(1);
-    expect((await f.end(id, reader)).status).toBe(403);
+    expect((await f.end(id, f.reader)).status).toBe(403);
     f.as.control.mint = false;
     expect((await f.end(id)).status).toBe(204);
     const first = fresh(),
@@ -397,13 +442,449 @@ it('refuses a signed read on a base-only server without falling back to JSON', a
     const id = (await f.start()).mission_id;
     const res = await fetch(f.path(id), {
       headers: {
-        authorization: reader,
+        authorization: f.reader,
         accept: 'application/mission-status-response+jwt',
         'Mission-Nonce': randomBytes(20).toString('base64url'),
       },
     });
     expect(res.status).toBe(406);
     expect((await f.get(id)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a Mission request without authorization_details with invalid_request', async () => {
+  const f = await setup('local', false);
+  try {
+    const challenge = { code_challenge: digest('verifier') };
+    expect(await f.par(challenge)).toMatchObject({ status: 201 });
+    expect(await f.par(challenge, ['authorization_details'])).toMatchObject({
+      status: 400,
+      error: 'invalid_request',
+    });
+    expect(await f.par({ ...challenge, authorization_details: '[]' })).toMatchObject({
+      status: 400,
+      error: 'invalid_authorization_details',
+    });
+    for (const mission_expires_in of ['0', '-60', '1.5', '60s'])
+      expect(await f.par({ ...challenge, mission_expires_in })).toMatchObject({
+        status: 400,
+        error: 'invalid_request',
+      });
+  } finally {
+    await f.close();
+  }
+});
+it('returns the first outcome to a retried approval decision after the request expires', async () => {
+  const f = await setup('local', false);
+  try {
+    const decide = (request_uri: string, decision: string) =>
+      wire(f.meta.authorization_endpoint, basic('alice'), { request_uri, decision });
+    const approved = (await f.par({ code_challenge: digest('one') })).request_uri;
+    const first = await decide(approved, 'approve');
+    expect(first).toMatchObject({ status: 200 });
+    expect(first.code).toBeTruthy();
+    f.advance(61);
+    expect(await decide(approved, 'approve')).toEqual(first);
+    expect((await f.get(first.id)).state).toBe('active');
+    const declined = (await f.par({ code_challenge: digest('two') })).request_uri;
+    const refusal = await decide(declined, 'deny');
+    expect(refusal).toEqual({ status: 403, error: 'access_denied' });
+    expect(await decide(declined, 'deny')).toEqual(refusal);
+    expect(await decide(declined, 'approve')).toEqual(refusal);
+  } finally {
+    await f.close();
+  }
+});
+it('authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials', async () => {
+  const f = await setup('local', false);
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    const [w1, w2] = [one.mission_id, two.mission_id];
+    const raw = (id: string, authorization?: string, method = 'GET') =>
+      fetch(f.path(id), { method, headers: authorization ? { authorization } : {} });
+    const anonymous = await raw(w1);
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get('www-authenticate')).toMatch(/^Bearer/);
+    expect(anonymous.headers.get('www-authenticate')).not.toContain('error=');
+    expect(anonymous.headers.get('cache-control')).toBe('no-store');
+    for (const token of [`Bearer ${one.access_token}`, 'Bearer not-a-token']) {
+      const refused = await raw(w1, token);
+      expect(refused.status).toBe(401);
+      expect(refused.headers.get('www-authenticate')).toContain('error="invalid_token"');
+    }
+    expect(
+      await wire(f.meta.token_endpoint, basic('record-reader'), {
+        grant_type: 'client_credentials',
+        resource: f.meta.mission_record_endpoint,
+        scope: 'mission:end',
+      }),
+    ).toMatchObject({ status: 400, error: 'invalid_scope' });
+    const ender = await f.credential('operator', 'mission:end');
+    for (const id of [w1, 'absent']) {
+      const scoped = await raw(id, ender);
+      expect(scoped.status).toBe(403);
+      expect(scoped.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+      expect(await f.end(id, f.reader)).toMatchObject({
+        status: 403,
+        error: 'insufficient_scope',
+      });
+    }
+    const unknown = await raw('absent', f.reader);
+    expect(unknown.status).toBe(404);
+    const notFound = await unknown.text();
+    const outsider = await f.credential('outsider', 'mission:read mission:end');
+    const own = await f.credential('agent', 'mission:read');
+    for (const token of [outsider, own]) {
+      const hidden = await raw(w1, token);
+      expect(hidden.status).toBe(404);
+      expect(await hidden.text()).toBe(notFound);
+    }
+    expect((await f.end(w1, outsider)).status).toBe(404);
+    f.as.control.policy.outsider = { read: [w2] };
+    expect((await raw(w2, outsider)).status).toBe(200);
+    expect((await raw(w1, outsider)).status).toBe(404);
+    expect(
+      await wire(f.path(w1), ender, { client_id: 'operator', client_secret: 'test' }, 'DELETE'),
+    ).toMatchObject({ status: 400, error: 'invalid_request' });
+    expect(
+      await wire(
+        f.path(w1),
+        basic('operator'),
+        { client_id: 'operator', client_secret: 'test' },
+        'DELETE',
+      ),
+    ).toMatchObject({ status: 400, error: 'invalid_request' });
+    const wrong = await fetch(f.path(w1), {
+      method: 'DELETE',
+      headers: { authorization: `Basic ${Buffer.from('operator:wrong').toString('base64')}` },
+    });
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toEqual({ error: 'invalid_client' });
+    expect(wrong.headers.get('www-authenticate')).toMatch(/^Basic/);
+    expect((await f.end(w1, basic('agent'))).status).toBe(404);
+    expect((await f.get(w1)).state).toBe('active');
+    expect((await f.end(w1, ender)).status).toBe(204);
+    expect((await f.get(w1)).termination).toMatchObject({ reason: 'revoked' });
+    expect((await f.get(w2)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('ends a Mission when its client revokes the refresh token and not when it revokes an access token', async () => {
+  const f = await setup('introspect', false);
+  try {
+    expect(f.meta.revocation_endpoint).toBe(`${f.as.url}/revoke`);
+    const revoke = (token: string, who = 'agent') =>
+      wire(f.meta.revocation_endpoint, basic(who), { token });
+    const one = await f.start(),
+      two = await f.start();
+    expect(await revoke(two.refresh_token, 'record-reader')).toMatchObject({
+      status: 400,
+      error: 'invalid_request',
+    });
+    expect(await revoke(two.access_token)).toEqual({ status: 200 });
+    expect((await f.call(two.access_token, 1)).status).toBe(401);
+    expect((await f.get(two.mission_id)).state).toBe('active');
+    const renewed = await f.refresh(two.refresh_token);
+    expect(renewed).toMatchObject({ status: 200, mission_id: two.mission_id });
+    expect(await revoke(one.refresh_token)).toEqual({ status: 200 });
+    expect(await f.get(one.mission_id)).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked' },
+    });
+    expect(await f.refresh(one.refresh_token)).toMatchObject({
+      status: 400,
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    expect(await revoke('unknown')).toEqual({ status: 200 });
+    expect((await f.get(two.mission_id)).state).toBe('active');
+    expect((await f.call(renewed.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('challenges each resource refusal with the error code the base assigns and the metadata location', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, false);
+    try {
+      const location = `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`;
+      const challenge = async (request: Promise<Response>) => {
+        const res = await request;
+        return [res.status, res.headers.get('www-authenticate')];
+      };
+      expect(await challenge(fetch(`${f.rs.url}/pay`, { method: 'POST' }))).toEqual([
+        401,
+        `Bearer ${location}`,
+      ]);
+      expect(await challenge(f.call('not-a-token', 1))).toEqual([
+        401,
+        `Bearer error="invalid_token", ${location}`,
+      ]);
+      const w = await f.start();
+      expect(await challenge(f.call(w.access_token, 50001))).toEqual([
+        403,
+        `Bearer error="insufficient_scope", ${location}`,
+      ]);
+      expect((await f.end(w.mission_id)).status).toBe(204);
+      if (mode === 'local') {
+        f.rs.notify(f.as.url, w.mission_id, 'revoked');
+        // An ended Mission takes precedence over the authority check.
+        for (const amount of [1, 50001])
+          expect(await challenge(f.call(w.access_token, amount))).toEqual([
+            401,
+            `Bearer error="invalid_token", mission_error="revoked", ${location}`,
+          ]);
+      } else {
+        // An inactive response cannot say whether the credential or the Mission ended.
+        expect(await challenge(f.call(w.access_token, 1))).toEqual([
+          401,
+          `Bearer error="invalid_token", ${location}`,
+        ]);
+      }
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('refuses only the Mission an ending notification names', async () => {
+  const f = await setup('local', false);
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    expect((await f.end(one.mission_id)).status).toBe(204);
+    f.rs.notify(f.as.url, one.mission_id, 'revoked');
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    expect((await f.call(two.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('introspects a token past its own exp as inactive while its Mission is active', async () => {
+  const f = await setup('introspect', false);
+  try {
+    const introspect = (token: string) =>
+      wire(f.meta.introspection_endpoint, basic('rs'), { token });
+    const w = await f.start();
+    expect(w.expires_in).toBe(60);
+    expect(await introspect(w.access_token)).toMatchObject({
+      status: 200,
+      active: true,
+      exp: f.now() + 60,
+      mission: { issuer: f.as.url, id: w.mission_id },
+      authorization_details: JSON.parse(f.detail(50000)),
+    });
+    f.advance(60);
+    expect(await introspect(w.access_token)).toEqual({ status: 200, active: false });
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    expect((await f.get(w.mission_id)).state).toBe('active');
+    const renewed = await f.refresh(w.refresh_token);
+    expect(await introspect(renewed.access_token)).toMatchObject({ active: true });
+    expect((await f.call(renewed.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('starts the Mission lifetime at approval rather than at the request or redemption', async () => {
+  const f = await setup('local', false);
+  try {
+    const iso = (n: number) => new Date(n * 1000).toISOString();
+    const verifier = randomBytes(32).toString('base64url');
+    const { request_uri } = await f.par({ code_challenge: digest(verifier) });
+    f.advance(7);
+    const approvedAt = f.now();
+    const approved = await wire(f.meta.authorization_endpoint, basic('alice'), {
+      request_uri,
+      decision: 'approve',
+    });
+    f.advance(11);
+    const t = await f.send({
+      grant_type: 'authorization_code',
+      code: approved.code,
+      code_verifier: verifier,
+    });
+    expect(t).toMatchObject({ status: 200, mission_expires_at: iso(approvedAt + 600) });
+    // The run uses the fixed instant, not the host clock.
+    expect(t.mission_expires_at).toBe('2026-01-15T09:10:07.000Z');
+    expect(await f.get(t.mission_id)).toMatchObject({
+      created_at: iso(approvedAt),
+      expires_at: iso(approvedAt + 600),
+    });
+  } finally {
+    await f.close();
+  }
+});
+it('carries the mission claim, the granted entries and an exp within the Mission in each JWT', async () => {
+  const f = await setup('local', false);
+  try {
+    const claims = async (token: string) =>
+      (
+        await jwtVerify(token, f.as.publicKey, {
+          algorithms: ['EdDSA'],
+          typ: 'at+jwt',
+          issuer: f.as.url,
+          audience: f.rs.url,
+          currentDate: new Date(f.now() * 1000),
+        })
+      ).payload;
+    const t = await f.start(30);
+    const deadline = Date.parse(t.mission_expires_at) / 1000;
+    expect(deadline).toBe(f.now() + 30);
+    const reference = { issuer: f.as.url, id: t.mission_id };
+    const first = await claims(t.access_token);
+    expect(first.mission).toEqual(reference);
+    expect(first.authorization_details).toEqual(JSON.parse(f.detail(50000)));
+    expect(first.authorization_details).toEqual(t.authorization_details);
+    expect(first.exp).toBeLessThanOrEqual(deadline);
+    const narrowed = await f.narrow(t.access_token, 25000);
+    const exchanged = await claims(narrowed.access_token);
+    expect(exchanged.mission).toEqual(reference);
+    expect(exchanged.authorization_details).toEqual(JSON.parse(f.detail(25000)));
+    expect(exchanged.exp).toBeLessThanOrEqual(deadline);
+    f.advance(20);
+    const refreshed = await claims((await f.refresh(t.refresh_token)).access_token);
+    expect(refreshed.mission).toEqual(reference);
+    expect(refreshed.exp).toBeLessThanOrEqual(deadline);
+  } finally {
+    await f.close();
+  }
+});
+it('answers a repeated DELETE with 204 and keeps the first termination', async () => {
+  const f = await setup('local', false);
+  try {
+    const w = await f.start(30);
+    expect((await f.get(w.mission_id)).state).toBe('active');
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    const ended = await f.get(w.mission_id);
+    expect(ended).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked', terminated_at: new Date(f.now() * 1000).toISOString() },
+    });
+    f.advance(31);
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    expect(await f.get(w.mission_id)).toEqual(ended);
+    const ender = await f.credential('operator', 'mission:end');
+    expect((await f.end(w.mission_id, ender)).status).toBe(204);
+    expect(await f.get(w.mission_id)).toEqual(ended);
+  } finally {
+    await f.close();
+  }
+});
+it('refuses to use a first token response without mission_id or without a consistent confirmation', async () => {
+  for (const profile of [false, true]) {
+    const f = await setup('local', false, profile);
+    try {
+      type Response = Record<string, unknown>;
+      const cases: [(r: Response) => Response, string][] = [
+        [(r) => ({ ...r, mission_id: undefined }), 'no Mission'],
+      ];
+      if (profile)
+        cases.push(
+          [(r) => ({ ...r, mission_intent_hash: undefined }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_intent_hash: `sha-256:${digest('other')}` }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_subject: undefined }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_subject: { iss: f.as.url, sub: 'mallory' } }), 'unconfirmed'],
+        );
+      for (const [tamper, refusal] of cases) {
+        f.as.control.tamper = tamper;
+        const t = await (await f.approve()).redeem();
+        expect(t).toMatchObject({ status: 200 });
+        expect(() => f.accept(t)).toThrow(refusal);
+        // The client does not use the tokens and revokes them.
+        for (const token of [t.access_token, t.refresh_token])
+          expect(await wire(f.meta.revocation_endpoint, basic('agent'), { token })).toEqual({
+            status: 200,
+          });
+      }
+      f.as.control.tamper = undefined;
+      expect(f.accept(await f.start()).mission_id).toBeTruthy();
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('applies the profile to every Mission by refusing a request without mission_intent', async () => {
+  for (const profile of [false, true]) {
+    const f = await setup('local', false, profile);
+    try {
+      expect(f.meta.mission_binding_profile_supported).toBe(profile || undefined);
+      const challenge = { code_challenge: digest('verifier') };
+      expect(await f.par(challenge)).toMatchObject({ status: 201 });
+      expect(await f.par(challenge, ['mission_intent'])).toMatchObject(
+        profile ? { status: 400, error: 'invalid_request' } : { status: 201 },
+      );
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('refuses a signed read whose nonce is not 16 to 128 ASCII letters, digits, hyphens or underscores', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  try {
+    const id = (await f.start()).mission_id;
+    const read = (nonce: string) =>
+      fetch(f.path(id), {
+        headers: { authorization: f.reader, accept: mime, 'Mission-Nonce': nonce },
+      });
+    for (const nonce of [
+      'a'.repeat(15),
+      'a'.repeat(129),
+      `${'a'.repeat(15)}é`,
+      `${'a'.repeat(15)}.`,
+    ]) {
+      const res = await read(nonce);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_request' });
+    }
+    for (const nonce of ['aZ09-_aZ09-_aZ09', 'x'.repeat(128)]) {
+      const res = await read(nonce);
+      expect(res.status).toBe(200);
+      const { payload } = await jwtVerify(await res.text(), f.as.publicKey, {
+        algorithms: ['EdDSA'],
+        typ: 'mission-status-response+jwt',
+        issuer: f.as.url,
+        currentDate: new Date(f.now() * 1000),
+      });
+      expect(payload.nonce).toBe(nonce);
+    }
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a signed read without an endpoint token carrying mission:read', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  try {
+    const w = await f.start();
+    const read = (authorization?: string, key = w.mission_id) =>
+      fetch(f.path(key), {
+        headers: {
+          ...(authorization ? { authorization } : {}),
+          accept: mime,
+          'Mission-Nonce': randomBytes(20).toString('base64url'),
+        },
+      });
+    const ender = await f.credential('operator', 'mission:end');
+    for (const key of [w.mission_id, 'absent']) {
+      const res = await read(ender, key);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'insufficient_scope' });
+      expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+    }
+    const anonymous = await read();
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get('www-authenticate')).not.toContain('error=');
+    const payment = await read(`Bearer ${w.access_token}`);
+    expect(payment.status).toBe(401);
+    expect(payment.headers.get('www-authenticate')).toContain('error="invalid_token"');
+    expect((await read(basic('record-reader'))).status).toBe(401);
+    const res = await read(f.reader);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe(mime);
   } finally {
     await f.close();
   }
