@@ -465,7 +465,8 @@ On every derivation path other than a Mission Authority Server's
 minting, an exhausted limit is a refusal because of the Mission that
 leaves the Mission running ({{I-D.draft-mcguinness-oauth-mission-base}},
 Section "Issuance Gating"). The AS adds `mission_refusal` with the value
-`derivations_exhausted` to the error code of the path:
+`derivations_exhausted` to the token error response
+({{Section 5.2 of RFC6749}}) with the error code of the path:
 `mission_refused` at refresh, `invalid_request` at Token Exchange, and
 elsewhere the code the path's specification names, such as
 `mission_refused` at a Template handoff redemption
