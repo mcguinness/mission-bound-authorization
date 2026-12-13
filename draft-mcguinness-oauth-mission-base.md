@@ -812,9 +812,14 @@ checks the audiences the request names ({{subset}}, {{governed}}). A
 authorization code available for retry with the supplied nonce. Any
 other refusal before the Mission issuance gate MUST preserve an
 otherwise usable Mission authorization code and MUST leave the Mission
-unchanged. At the first
-issuance on another creation path, it validates the grant as that path
-requires. At refresh, it authenticates the client, confirms that the
+unchanged. The exception is replay: where the authorization server
+revokes the lineage on detecting replay of an authorization code
+({{Section 4.1.2 of RFC6749}}) or presentation of a replaced refresh
+token, the Mission ends with reason `revoked` ({{lifecycle}}), and the
+replaying request is refused with `invalid_grant` and neither
+`mission_error` nor `mission_refusal`. At the first issuance on
+another creation path, it validates the grant as that path requires.
+At refresh, it authenticates the client, confirms that the
 refresh token belongs to a lineage issued to that client, including
 any sender constraint the token carries, and, for a rotated lineage,
 that the token is the lineage's current one, treating the presentation
@@ -879,7 +884,8 @@ Record endpoint ({{management}}), when issuance gating refuses its first
 issuance through a validated authorization code ({{gating}}), or when
 its grant lineage is revoked: the client revoking a refresh token of the
 lineage {{RFC7009}}, or the authorization server revoking the lineage,
-for example on detecting refresh token replay. So a client ends its own
+for example on detecting replay of an authorization code or of a
+replaced refresh token ({{gating}}). So a client ends its own
 Mission by revoking its refresh token, and the authorization server MUST
 accept a lineage's refresh token for revocation at a {{RFC7009}}
 endpoint it advertises as `revocation_endpoint` ({{RFC8414}}). The

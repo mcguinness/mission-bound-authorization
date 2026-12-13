@@ -14890,6 +14890,27 @@
    "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
+   "id": "base.gating.replay-revocation",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "where the authorization server revokes the lineage on detecting replay of an authorization code ({{Section 4.1.2 of RFC6749}}) or presentation of a replaced refresh token, the Mission ends with reason `revoked` ({{lifecycle}}), and the replaying request is refused with `invalid_grant` and neither `mission_error` nor `mission_refusal`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Where the authorization server revokes a lineage on a replayed authorization code or replaced refresh token, the Mission ends `revoked` and the replaying request receives `invalid_grant` without `mission_error` or `mission_refusal`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Applies where the authorization server revokes the lineage on replay; the independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
+  },
+  {
    "id": "core.issuance-gating.profile-code-override",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "issuance-gating",
