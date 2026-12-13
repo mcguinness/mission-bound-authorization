@@ -15069,9 +15069,27 @@
      "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a Mission terminated while its lineage stays in place keeps its recorded termination and version when the replay then revokes the lineage",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "revokes the lineage on a replayed authorization code and refuses it with neither Mission member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "revokes the lineage on a presented replaced refresh token and refuses it with neither Mission member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "keeps the recorded reason of an ended Mission when its code or replaced refresh token is replayed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated, whose recorded termination and version the replay leaves as they are. A delegation family's grant never ends the Mission. Proved by removing the termination, by answering the replay with the ended Mission's mission_error, and by overwriting a recorded termination. The independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
+   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated, whose recorded termination and version the replay leaves as they are. A delegation family's grant never ends the Mission. Proved by removing the termination, by answering the replay with the ended Mission's mission_error, and by overwriting a recorded termination. Independent fixture (#2095, owner ruling D1378): it revokes the lineage on a replayed code and on a presented replaced refresh token under rotation, ends the Mission revoked, keeps an earlier recorded reason (cause terminated, reason expired) and refuses with neither member. Proved by removing the revocation, by answering the replay with mission_error, and by overwriting the recorded reason."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
