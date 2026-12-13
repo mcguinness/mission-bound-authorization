@@ -334,3 +334,20 @@ describe("the first device delivery confirms the Intent and the Subject (@spec d
     expect(refreshed.body).not.toHaveProperty("mission_subject");
   });
 });
+
+describe("a device code presented again revokes the lineage, which ends the Mission (@spec device-authorization#issuance, mission-base#lifecycle, #2095)", () => {
+  it("a device code presented again after its success is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked", async () => {
+    const s = await approvedSession();
+    const first = await poll(s.deviceCode, await newKeys());
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const missionId = missionOf(s);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
+    const again = await poll(s.deviceCode, await newKeys());
+    expect(again.status).toBe(400);
+    expect(again.body.error).toBe("invalid_grant");
+    expect(again.body.mission_error).toBeUndefined();
+    expect(again.body.mission_refusal).toBeUndefined();
+    expect(again.body.access_token).toBeUndefined();
+    expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
+  });
+});

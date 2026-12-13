@@ -14928,9 +14928,28 @@
     "normative": "Where the authorization server revokes a lineage on a replayed authorization code or replaced refresh token, the Mission ends `revoked` and the replaying request receives `invalid_grant` without `mission_error` or `mission_refusal`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies where the authorization server revokes the lineage on replay; the independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a replayed authorization code is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a replaced refresh token presented again is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > a Mission another path already terminated keeps its own reason when its code is replayed or its replaced refresh token is presented again",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated. A delegation family's grant never ends the Mission. Proved by removing the termination and by answering the replay with the ended Mission's mission_error. The independent fixture refuses a replayed code without revoking the lineage, so it is no witness."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
@@ -107851,9 +107870,15 @@
      "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a suspension that lands after the save-time gate releases the token, and that response spends the code",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "a device code presented again revokes the lineage, which ends the Mission (@spec device-authorization#issuance, mission-base#lifecycle, #2095) > a device code presented again after its success is refused invalid_grant with neither mission_error nor mission_refusal, and the Mission ends revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. #2095: the response that releases the token spends the code, a suspension committed after the save-time gate included, so a later poll is refused invalid_grant. Proved by removing oidc-provider's device_code consumption check together with the device redemption hold's re-read of the stored code, and (the #2095 witness) by never consuming the held code."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. As for an authorization code, oidc-provider also revokes the grant's tokens on the refused replay. #2095: the response that releases the token spends the code, a suspension committed after the save-time gate included, so a later poll is refused invalid_grant. Proved by removing oidc-provider's device_code consumption check together with the device redemption hold's re-read of the stored code, and (the #2095 witness) by never consuming the held code. That revocation ends the Mission revoked (mission-base#lifecycle, #2095), proved by removing the termination on the revoked grant."
   },
   {
    "id": "device-authorization.issuance.at-most-one-success",
@@ -118400,9 +118425,16 @@
     "normative": "A Mission's refresh token is accepted for revocation at the advertised RFC 7009 endpoint, and revoking it ends the Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No witness: the fixture has no RFC 7009 endpoint (#2095 review)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The independent fixture has no RFC 7009 endpoint."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
