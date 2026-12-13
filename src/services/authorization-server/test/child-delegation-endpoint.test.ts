@@ -32,7 +32,7 @@ const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 import { type Server } from "node:http";
 import { formatWithOptions } from "node:util";
-import { CANONICAL_RESOURCE, contractsRequiring, currentContractRef, pinnedToCurrentContract, TOPOLOGY } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, contractsRequiring, currentContractRef, pinnedToCurrentContract } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
   createRemoteJWKSet,
@@ -807,7 +807,7 @@ describe("PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #
       intent: {
         goal: "Extract Acme invoices",
         target_resources: [RESOURCE],
-        expires_at: new Date(Date.now() + 60_000).toISOString(), // inside the grant and access token lifetimes
+        expires_at: new Date(Date.now() + 60_000).toISOString(), // inside the 300 s lifetimes
       },
     });
     const created = (await res.json()) as { mission_id?: string; access_token?: string };
@@ -822,7 +822,7 @@ describe("PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #
     expect(redeemed.status, JSON.stringify(body)).toBe(200);
     const at = decodeJwt(body.access_token as string) as { iat: number; exp: number };
     expect(at.exp).toBeLessThanOrEqual(childExp);
-    expect(at.exp - at.iat).toBeLessThan(TOPOLOGY.ttls.accessTokenSeconds);
+    expect(at.exp - at.iat).toBeLessThan(300);
   });
 
   it("happy path: child redeems its assertion -> 200 DPoP-bound child token carrying the child mission", async () => {

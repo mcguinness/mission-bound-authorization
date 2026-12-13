@@ -180,9 +180,8 @@ target that processes the `act` chain and the `mission` claim.
   endpoint, never given a token:
   `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > code exchange: the access token, refresh token and authorization code all expire no later than a Mission ending inside their lifetimes`,
   `> a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime`.
-- **Access tokens:** 240 seconds (`config/topology.json`
-  `ttls.accessTokenSeconds`), shorter than the base's 300-second acceptance
-  window, and clamped as above. A deferred token is also
+- **Access tokens:** 300 seconds (`config/topology.json`
+  `ttls.accessTokenSeconds`), clamped as above. A deferred token is also
   clamped to its approval expiry.
 - **Refresh tokens:** oidc-provider's 14-day default, clamped as above. A
   refresh presented after `expires_at` is refused because the refresh token
@@ -427,7 +426,7 @@ deployment's values: the reference AS and `plain-rs`.
   "issuance": {
     "binding": "oauth-core",
     "refresh_gated_on_active_state": true,
-    "max_access_token_lifetime_seconds": 240
+    "max_access_token_lifetime_seconds": 300
   },
   "resource_servers": {
     "authorization_details_enforcing": [],
@@ -524,7 +523,7 @@ with `pnpm install --frozen-lockfile`.
 
 It reads the shipped config:
 
-- `config/topology.json`: ports, resources, the 240 s access-token lifetime,
+- `config/topology.json`: ports, resources, the 300 s access-token lifetime,
   and the `as-token` key id.
 - `config/scope-projection.json`: the plain RS's `scope_only` entry.
 - `config/policy.json`: the plain RS ceiling entry.
@@ -590,7 +589,7 @@ targets the plain RS, the `authorization_details` proposal is
 ```
 1. PAR                     <- 201 {"request_uri":"urn:ietf:params:oauth:request_uri:..."}
 2. Approval                <- 200 {"code":"(redacted)"}             (as svc:approver-console)
-3. Code exchange           <- 200 {"token_type":"DPoP","scope":"reports.read","expires_in":240,
+3. Code exchange           <- 200 {"token_type":"DPoP","scope":"reports.read","expires_in":300,
                                    "access_token_claims":{"aud":"http://localhost:4410/api","scope":"reports.read",
                                    "mission":{"id":"msn_...","issuer":"http://localhost:4400"},"cnf":{"jkt":"..."}}}
 4. GET /api/reports        <- 200 {"reports":[]}
@@ -654,7 +653,7 @@ launcher refuses every excluded path (#873)` unless the row says otherwise.
 | PAR, authorization code with PKCE, DPoP-bound JWT access tokens | On | | `the issuance-only walkthrough (#873)`, both tests |
 | Refresh, scope projection | On | | the same |
 | Introspection (`introspection`: `/introspect` and its metadata) | On | plain-rs calls it only with `--introspection`. Off, the route is not served (404), neither member is advertised, and construction refuses a configured introspection principal | `the issuance-only walkthrough (#873) > JWT plus introspection: the same path, and after revocation the next call is refused invalid_token`; the switch itself, `services/authorization-server/test/introspection-capability.test.ts` |
-| Revocation propagation (`revocation-propagation`: `mission_max_stale_seconds`) | On | The bound the 240-second access-token lifetime stays under. Off, the member is not advertised | `the metadata advertises only the enabled surface`; the switch itself, `services/authorization-server/test/revocation-propagation-capability.test.ts` |
+| Revocation propagation (`revocation-propagation`: `mission_max_stale_seconds`) | On | The bound the 300-second access-token lifetime is sized to. Off, the member is not advertised | `the metadata advertises only the enabled surface`; the switch itself, `services/authorization-server/test/revocation-propagation-capability.test.ts` |
 | Derivation Limits (`derivation-limits`: `requested_derivation_limit` and `derivation_limit`) | On | Off, intake refuses `requested_derivation_limit` 400 `invalid_request` (Closed top levels), no Mission establishes a limit, and no approval page renders one. Turning it off removes no earlier commitment: a Mission keeps its own limit, still enforced, and a child or dispatched instance under a standing consent that committed a finite maximum is refused, since only a fresh human approval replaces that maximum | the switch itself, `services/authorization-server/test/derivation-limits-capability.test.ts`; the restart with it off, `services/authorization-server/test/child-delegation.test.ts` and `services/authorization-server/test/template.test.ts`, each under `with Derivation Limits turned off after ...` |
 | Lifecycle `revoke` | On | | the same two walkthrough tests, step 6 |
 | Lifecycle `suspend`, `resume`, `complete` | Off | 400 `invalid_request`; the Mission stays `active` | `the lifecycle suspend, resume and complete operations are refused invalid_request and the Mission stays active` |
@@ -764,11 +763,11 @@ companion at `5702bdd0`:
 - § Revocation Propagation (`{#revocation-enforcement-classes}`) and its
   Recommended Access-Token TTL subsection: the AS advertises
   `mission_max_stale_seconds` 300 (§ Authorization Server Metadata,
-  `{#as-metadata}`) and issues 240 s access tokens. The JWT-only
+  `{#as-metadata}`) and issues 300 s access tokens. The JWT-only
   configuration's revocation bound is that lifetime; introspection is the
   upgrade. The value 300 at the launcher:
   `the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface`;
-  the 240 s lifetime is walkthrough step 3.
+  the 300 s lifetime is walkthrough step 3.
 
 Of § Conformance's (`{#conformance}`) extensions, this deployment meets only
 Revocation propagation: the advertisement and the token sizing above. It

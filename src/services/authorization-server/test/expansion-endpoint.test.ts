@@ -33,7 +33,7 @@ const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 
 import { type Server } from "node:http";
-import { APPROVAL_FLOOR, CANONICAL_RESOURCE, contractsRequiring, currentContractRef, TOPOLOGY } from "@mission/demo-data";
+import { APPROVAL_FLOOR, CANONICAL_RESOURCE, contractsRequiring, currentContractRef } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
   compactVerify,
@@ -766,7 +766,7 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
       "Widen for one minute",
       ["payments:invoice.read", "payments:remittance.send"],
       undefined,
-      new Date(Date.now() + 60_000).toISOString(), // inside the access token lifetime
+      new Date(Date.now() + 60_000).toISOString(), // inside the 300 s lifetime
     );
     const ob = (await opened.json()) as { error?: string; deferral_code?: string };
     expect(opened.status, JSON.stringify(ob)).toBe(400);
@@ -777,7 +777,7 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     const successorExp = Math.floor(Date.parse(as.kernel.get(pb.mission_id as string)?.expires_at as string) / 1000);
     const at = decodeJwt(pb.access_token as string) as { iat: number; exp: number };
     expect(at.exp).toBeLessThanOrEqual(successorExp);
-    expect(at.exp - at.iat).toBeLessThan(TOPOLOGY.ttls.accessTokenSeconds);
+    expect(at.exp - at.iat).toBeLessThan(300);
   });
 
   it("@spec mission#approval-event: a ceiling that passes while the approval pends creates NO Mission (access_denied)", async () => {

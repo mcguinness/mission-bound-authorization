@@ -15,7 +15,7 @@ const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 
 import { type Server } from "node:http";
-import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
+import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
   createRemoteJWKSet,
@@ -371,9 +371,9 @@ describe("AS deferred grant on /token (AROP Deferred Token Response, DTR -00, D4
     expect(okBody.scope).toBeUndefined();
     expect(okBody.access_token).toBeTruthy();
     expect(okRes.headers.get("cache-control")).toContain("no-store");
-    // TTL clamped below the topology's access token lifetime by approved_until.
+    // TTL clamped below the default RS TTL (300) by approved_until.
     expect(okBody.expires_in as number).toBeGreaterThan(0);
-    expect(okBody.expires_in as number).toBeLessThan(TOPOLOGY.ttls.accessTokenSeconds);
+    expect(okBody.expires_in as number).toBeLessThan(300);
 
     // 5. Assert the token is REAL (JWT, resource-bound), not opaque.
     const jwt = okBody.access_token as string;
@@ -685,7 +685,7 @@ describe("the deferred grant and the Mission's expires_at (@spec mission#mission
     const missionExp = Math.floor(Date.parse(record.expires_at) / 1000);
     const at = decodeJwt(body.access_token as string) as { iat: number; exp: number };
     expect(at.exp).toBeLessThanOrEqual(missionExp);
-    expect(at.exp - at.iat).toBeLessThan(TOPOLOGY.ttls.accessTokenSeconds);
+    expect(at.exp - at.iat).toBeLessThan(300);
   });
 });
 

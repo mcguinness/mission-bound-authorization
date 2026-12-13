@@ -28,7 +28,7 @@
     }
   },
   "ttls": {
-    "accessTokenSeconds": 240,
+    "accessTokenSeconds": 300,
     "rasLocalTokenSeconds": 120,
     "approvalSeconds": 300,
     "maxApprovalAgeSeconds": 300
