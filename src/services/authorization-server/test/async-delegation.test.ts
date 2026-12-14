@@ -1272,7 +1272,7 @@ describe("unresolvable Mission fails closed (@spec issuance-grant#effective-set-
   });
 });
 
-describe("async-delegation single count (@spec async-delegation)", () => {
+describe("a code-flow refresh counts one derivation (@spec mission#issuance-gating)", () => {
 
   it("regression: an ordinary code-flow refresh STILL increments derivation_count", async () => {
     const { missionId, missionRefreshToken } = await issueBaseMission();
@@ -1357,14 +1357,14 @@ describe("the Mission's own grant lineage on refresh (@spec mission#mission-boun
   });
 });
 
-describe("async-delegation family fallback preserves lineage (@spec child-delegation#parent-member, expansion#predecessor-member, #651)", () => {
+describe("child actor grant registration and the test-client seam (@spec child-delegation#parent-member, #651, #1158)", () => {
   /**
    * The grant-registration boundary: a child actor registered for the
-   * jwt-bearer grant alone redeems its assertion but cannot open a delegation
-   * family. Pinned on a distinct test-only client (#1158, D361): the shipped
+   * jwt-bearer grant alone redeems its assertion but cannot narrow its token
+   * through a Token Exchange. Pinned on a distinct test-only client (#1158, D361): the shipped
    * child actor carries token exchange.
    */
-  it("a jwt-bearer-only child actor registration permits redemption but refuses the async-delegation exchange", async () => {
+  it("a jwt-bearer-only child actor registration permits redemption but refuses the narrowing exchange", async () => {
     const { missionId, baseAccessToken } = await issueBaseMission();
     const created = await createChildViaExchange(baseAccessToken, missionId, BEARER_ONLY_CLIENT_ID);
     const createdBody = (await created.json()) as { access_token?: string; mission_id?: string };

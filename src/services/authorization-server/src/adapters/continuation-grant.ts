@@ -155,7 +155,7 @@ import { capabilityEnabled, type ProviderCapability } from "./capabilities.js";
 /** @spec RFC 8693 §2.1 — the token-exchange grant type. */
 export const TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
 
-/** @spec RFC 8693 §3 — the access-token token type (the async-delegation subject_token). */
+/** @spec RFC 8693 §3 — the access-token token type (a Mission access token presented as the subject_token). */
 export const ACCESS_TOKEN_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
 /** @spec cross-org-delegation#projection-exchange: the Chain Presentation subject_token_type. */
 const CHAIN_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:mission-delegation-chain";

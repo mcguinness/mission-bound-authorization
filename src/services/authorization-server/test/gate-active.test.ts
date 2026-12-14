@@ -1,5 +1,5 @@
 /**
- * Unit tests for kernel.gateActive (async-delegation foundation). gateActive runs
+ * Unit tests for kernel.gateActive (the Token Exchange gate). gateActive runs
  * the SAME active/lineage gate as gateDerivation (expiry, active-state, ancestor
  * walk) but WITHOUT consuming a derivation: no requested_derivation_limit cap
  * check and no derivation_count increment. Network-free: a bare kernel over a

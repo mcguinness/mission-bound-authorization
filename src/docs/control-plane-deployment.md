@@ -525,7 +525,7 @@ a check at the next guarded transaction, after that write committed.
 | `standing_payment_budget_bindings` | `standing-payment.ts` | managed (`bindBudget`, at template consent) |
 | `standing_payment_admissions`, `standing_payment_dispatches` | `standing-payment.ts` | managed (with the standing-payment instance insert) |
 | `governed_policy_roots`, `governed_policy_consents`, `governed_policy_activations` | `governed-policy-approval.ts` | managed (consent, activation); statement (`withdraw`) |
-| `creation_idempotency` | `creation-idempotency.ts` | managed (reserve, complete, advance); statement (`failReserved`, `completeDelivered`, `recordDelivery`, expiry purge) |
+| `creation_idempotency` | `creation-idempotency.ts` | managed (reserve, complete, advance); statement (`failReserved`, `recordDelivery`, expiry purge) |
 | `expansion_deferrals`, `progressive_refusals` | `deferred.ts` (`ExpansionDeferralStore`) | managed (redemption); statement (open, approve, deny, cancel, polls, refusals) |
 | `carryover_reservations`, `carryover_results`, `carryover_replacements` | `carryover.ts` | managed (reserve, consume, retain); statement (`cancel`) |
 | `mission_approval_deferrals` | `mission-approval-deferral.ts` | managed (open, completion, direct approval); statement (resolve, cancel, polls, delivery claims) |

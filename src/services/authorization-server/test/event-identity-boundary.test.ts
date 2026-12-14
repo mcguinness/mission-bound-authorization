@@ -19,8 +19,8 @@
  * retention` when the reservation row is INSERTED. For the synchronous paths
  * (Dispatch, drawdown, child creation) that is the first statement of the
  * creation transaction (`createCompleted`); for a deferred Expansion it is
- * INITIATION (`reserve`). Completion (`completeInCallerTx`,
- * `completeDelivered`) and delivery (`recordDelivery`) never move it. `find`
+ * INITIATION (`reserve`). Completion (`completeInCallerTx`) and delivery
+ * (`recordDelivery`) never move it. `find`
  * purges only when `now > expires_at`, so the key is retained at exactly
  * `expires_at` and free one millisecond later.
  *
