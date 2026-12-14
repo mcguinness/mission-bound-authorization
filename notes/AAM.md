@@ -33,7 +33,7 @@ gate, and the console-bff Activity Log join).
 
 | AAM component | Mission realization | Draft anchor | Code anchor |
 | --- | --- | --- | --- |
-| Agent Identity Broker | Approval-gated Mission issuance, on two paths: the mission-dispatch grant re-issues a clipped, low-consequence instance in one round trip with no human in the loop; a prohibited class (external-commitment among them) is never dispatched and instead requires an ordinary Mission approval, a fresh human decision (`direct` approval_basis). ICA and async-delegation refresh-token families carry either kind of Mission across a disconnected run. | `draft-mcguinness-oauth-mission.md` (issuance), `draft-mcguinness-oauth-mission-issuance-grant.md`, `draft-mcguinness-oauth-mission-continuation.md` (ICA + async-delegation), `draft-mcguinness-oauth-mission-template.md#prohibited-classes` | `src/services/authorization-server/src/adapters/provider.ts` (`/token`, `MISSION_DISPATCH_GRANT_TYPE`), `.../adapters/continuation-grant.ts` (`handleAsyncDelegationExchange`), `.../kernel/delegation-family-store.ts`, `.../kernel/kernel.ts` (`approve`, the `direct` approval_basis) |
+| Agent Identity Broker | Approval-gated Mission issuance, on two paths: the mission-dispatch grant re-issues a clipped, low-consequence instance in one round trip with no human in the loop; a prohibited class (external-commitment among them) is never dispatched and instead requires an ordinary Mission approval, a fresh human decision (`direct` approval_basis). The Dispatch Handoff gives a dispatched instance to its selected Agent, whose redemption returns an access token and the first refresh token of the instance's grant lineage; the Agent refreshes that lineage across a disconnected run and narrows its access token by Token Exchange. | `draft-mcguinness-oauth-mission.md` (issuance), `draft-mcguinness-oauth-mission-issuance-grant.md`, `draft-mcguinness-oauth-mission-template.md#dispatch-handoff`, `draft-mcguinness-oauth-mission-base.md` (Token Exchange), `draft-mcguinness-oauth-mission-template.md#prohibited-classes` | `src/services/authorization-server/src/adapters/provider.ts` (`/token`, `MISSION_DISPATCH_GRANT_TYPE`), `.../adapters/dispatch-handoff.ts` (`handleDispatchHandoffExchange`, `handleDispatchHandoffRedemption`), `.../adapters/narrowing-exchange.ts` (`handleNarrowingExchange`), `.../kernel/kernel.ts` (`approve`, the `direct` approval_basis) |
 | Task-Scoped Access Engine | A stateless PDP evaluating a per-check MissionView (the Authority Set plus the containment delta) over OpenFGA; no mission tuples are stored. | `draft-mcguinness-mission-authzen.md`, `draft-mcguinness-mission-runtime.md` | `src/services/pdp/src/evaluate.ts`, `.../pdp/src/policy-view.ts` |
 | Mediation Layer | The mediated harness (the MCP tool channel plus the resource-server PEP) for tool calls, and the egress gate for the otherwise-unmediated network path. | `draft-mcguinness-mission-harness.md` | `src/services/mcp-payments/src/pep.ts`, `src/services/agent/src/mediated-harness.ts`, `.../agent/src/egress-gate.ts`, `.../agent/src/harness-scope.ts` |
 | Trust Ratchet | Mission Containment: an authenticated protected event narrows the effective Authority Set deterministically; the PDP then denies the removed action `authority_contained` while everything else still permits. | `draft-mcguinness-oauth-mission-containment.md` | `src/services/authorization-server/src/kernel/kernel.ts` (`contain`, `containOnEvent`), `.../kernel/containment.ts`, `.../adapters/provider.ts` (`/missions/:id/protected-events`), `.../kernel/issuer-evidence.ts` |
@@ -60,10 +60,13 @@ in the test.
    `dispatch_prohibited_class`, even though the capability sits inside the
    consented ceiling; a Dispatch past the ceiling entirely is refused
    `out_of_template_ceiling`, a different reason for a different failure.
-3. Disconnected run. The dispatched (read-only) Mission's access token is
-   exchanged (`request_refresh_token`) for a rotated, sender-constrained
-   refresh-token family whose absolute lifetime is clamped to the Mission
-   expiry. A disconnected refresh yields a fresh access token.
+3. Disconnected run. The scheduler hands the dispatched (read-only) instance
+   to its selected Agent. The Agent redeems the handoff grant under its own
+   key for an access token and the first refresh token of the instance's
+   grant lineage. A disconnected refresh of that lineage yields a fresh
+   access token and a rotated refresh token. The Agent narrows its access
+   token by Token Exchange to the payments resource: one access token, no
+   refresh token. Every token expires no later than the Mission.
 4. Per-action mediation. A tool call (`get_invoice`) is permitted through the
    PEP over the live PDP and recorded as Decision Evidence; `send_remittance_email`
    is denied `out_of_authority` on this same Mission, since it was never
