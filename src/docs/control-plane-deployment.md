@@ -55,11 +55,11 @@ path. Subscribers are classified rather than each given retry state. The
 Signals subscriber's synchronous journal insert is its durable acceptance and
 its unique event key makes a redelivery a no-op. The Status List republisher
 rebuilds from the authoritative record set. The continuation anchors and
-handles and the delegation families are not subscribers: they are tables on
-the kernel database, and the kernel writes them in its committing
-transactions. The activating commit roots a Mission's anchor and initial handle
-with the record, and the terminal commit marks every anchor, handle and family
-of the Mission terminal beside the tombstone, so a commit that is never
+handles are not subscribers: they are tables on the kernel database, and the
+kernel writes them in its committing transactions. The activating commit
+roots a Mission's anchor and initial handle with the record, and the
+terminal commit marks every anchor and handle of the Mission terminal beside
+the tombstone, so a commit that is never
 published still leaves the projections right, and nothing is rebuilt from the
 outbox. A subscriber whose effect leaves the process gets a
 durable delivery row with attempts and a next-retry time, drained by an
@@ -394,12 +394,12 @@ process on one host.
 | State | Where it lives | Across a restart |
 |---|---|---|
 | Mission records, lifecycle events and deliveries, tombstones, creation idempotency, lifecycle responses | Kernel database | Durable on the file-backed kernel |
-| Continuation anchors and handles, delegation families | Kernel database | Durable on the file-backed kernel; a lineage terminated before the restart stays terminal |
+| Continuation anchors and handles | Kernel database | Durable on the file-backed kernel; a lineage terminated before the restart stays terminal |
 | Approval reservations, one per interaction decided (#916) | Kernel database | Durable on the file-backed kernel, though the interaction each reserves is not (oidc-provider's memory adapter). Each is pruned once older than the interaction lifetime (3600 seconds) plus the declared clock skew, never less than oidc-provider's 15-second clock tolerance: every lapsed one at open, at most 100 on each reservation (#1922). A committed decision's identifier is its Mission's `approval_event_id`, which is never pruned |
 | Join evidence events, one per Join Assertion minted (#1560) | Kernel database, written before the assertion is returned | Durable on the file-backed kernel; each is kept until the `retain_until` written when it was recorded (its Mission's expiry plus the declared audit retention: `auditRetentionSeconds`, else 7776000 seconds), which a reboot never recomputes, and boot recovery deletes only events past it |
 | `mission-request-provenance` replay pairs and acceptance records, where the type is enabled (#1963) | Kernel database (`request_provenance_pairs`) | Durable on the file-backed kernel: after a restart a committed assertion is refused as replay and its acceptance record is found, until the later of its `exp` plus the clock-skew allowance and its retention; a reservation in flight at a crash holds its pair until `exp` plus the allowance, while a settlement whose write fails rolls back and releases its reservations. The pushed request a record names is the provider's, and is lost. Witnesses: `request-provenance-restart.test.ts` |
 | A deferred submission's evidence entries as presented, assertion included, and the reference it was accepted under (`expansion_deferrals.evidence_json` and `acceptance_ref`, #939 slice 3a; `mission_approval_deferrals.evidence_json` and `acceptance_ref` at PAR) | Kernel database | Durable on the file-backed kernel, and kept for the deferral row's lifetime: they are not cleared when the deferral activates, is refused or expires, and no deferral row is removed. The activation resumes each entry of a type that relies on its acceptance record from them; a missing or mismatched record refuses the activation `access_denied`, as does, at the expansion, an entry of a type the deployment has since withdrawn. Minimizing what a terminal row keeps, without weakening activation, exact recovery or the replay horizon, is #2082. Witnesses: `request-provenance-creation.test.ts`, `request-provenance-deferred.test.ts` |
-| Provider Grants, refresh tokens, authorization codes, sessions, interactions | oidc-provider's memory adapter (no adapter is configured) | Lost, and not reconstructible from the kernel: refresh continuity is not established. A recovered family whose grant is gone is refused `invalid_grant` |
+| Provider Grants, refresh tokens, authorization codes, sessions, interactions | oidc-provider's memory adapter (no adapter is configured) | Lost, and not reconstructible from the kernel: refresh continuity is not established |
 | `missions.grant_id` (the approval binding) | Kernel database | Durable, but names a provider Grant that is gone |
 | Mission-bound grant index | Its own in-memory database, deliberately off the kernel's | Lost with the grants it classifies |
 | Token issuance index, which is also the delegation accounting (#869): each designation's and delegated token's kind, depth, actor chain, designee and designator key | Its own in-memory database, also when the kernel is file-backed | Deliberately invalidated: introspection of an earlier token answers inactive, an earlier designation is not redeemable (`invalid_request`), and no earlier token can be designated (`invalid_target`) |
@@ -509,7 +509,6 @@ a check at the next guarded transaction, after that write committed.
 | `approval_reservations` | `kernel.ts` | statement (`reserveApproval`, with its bounded prune of lapsed reservations; the full prune at open) |
 | `authority_source_bindings` | `source-binding-store.ts` | managed (with the Mission insert; boot reconciliation) |
 | `continuation_anchors`, `continuation_handles` | `continuation-store.ts` | managed (rooting, termination); statement (a continuation hop's `mint`) |
-| `delegation_families` | `delegation-family-store.ts` | managed (termination); statement (`record`, `invalidate`) |
 | `mission_tombstones` | `tombstones.ts` | managed (with the terminal transition); boot (detail pruning) |
 | `lifecycle_events`, `lifecycle_deliveries` | `lifecycle-outbox.ts` | managed (enqueue with the transition); statement (delivery outcomes, after the commit); boot (pruning, migration) |
 | `lifecycle_responses`, `discharge_events` | `lifecycle-idempotency.ts` | managed (claims, discharge records); statement (`record`, expiry purges) |
@@ -555,7 +554,7 @@ Mission of that issuer. Each of these commits as one transaction or not at all:
 
 - a lifecycle transition, its state version and its durable lifecycle event and
   delivery rows, and on a terminal transition the tombstone and the termination
-  of the Mission's continuation lineages and delegation families;
+  of the Mission's continuation lineages;
 - a containment, as a metadata-only commit at a new version;
 - a Child Mission and its parent's fan-out accounting;
 - an expansion's successor activation and the predecessor's supersession, and
@@ -779,7 +778,7 @@ Revocation runs after the expiry clock, so an expired Mission records
 `expired`, and a terminal one keeps its recorded termination. The predecessor
 stays superseded: nothing is resurrected and no replacement approval is
 created. The cascade terminates the revoked Mission's children
-(`parent_terminated`), and the delegation-family grant revocations are
+(`parent_terminated`), and the durable deliveries those transitions owe are
 attempted before the AS serves; a failed delivery stays pending for the next
 drain. A successor that its own client later approved from a
 revoked one is not a target, since the defect belongs to one creation

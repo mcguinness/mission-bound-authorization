@@ -35,17 +35,16 @@ references are to version 9.10.0 under `lib/`. Tests are in
   `mcp-payments` PEP and the reference PDP to this path. Its deployment
   contract is [initial-runtime-deployment.md](initial-runtime-deployment.md);
   §5 maps its obligations.
-- **Not covered.** Delegation families, Child Missions, expansion, deferred
-  tokens, templates and cross-domain paths share some hooks. They are not part
-  of this path and appear only where a shared hook behaves differently for
-  them.
+- **Not covered.** Child Missions, expansion, deferred tokens, templates
+  and cross-domain paths share some hooks. They are not part of this path
+  and appear only where a shared hook behaves differently for them.
 
 Four stores take part. No transaction spans two of them. The runtime overlay
 adds its own stores (the deployment contract's §7).
 
 | Store | Holds | Persistence |
 |---|---|---|
-| Kernel database (`MissionKernel.db`) | Mission Records, `derivation_count`, `grant_id`, lifecycle events and outbox, tombstones, derivation reservations, lifecycle and creation replay rows, and the continuation anchors and handles and delegation families (`ContinuationStore`, `DelegationFamilyStore`), written in the committing transaction (#250 step 2) | In memory by default. A file-backed single writer is an opt-in (`kernelStore.file` on `buildAuthorizationServer`). `server.ts`, `pnpm issuance-only` and `pnpm as-native` use the default. |
+| Kernel database (`MissionKernel.db`) | Mission Records, `derivation_count`, `grant_id`, lifecycle events and outbox, tombstones, derivation reservations, lifecycle and creation replay rows, and the continuation anchors and handles (`ContinuationStore`), written in the committing transaction (#250 step 2) | In memory by default. A file-backed single writer is an opt-in (`kernelStore.file` on `buildAuthorizationServer`). `server.ts`, `pnpm issuance-only` and `pnpm as-native` use the default. |
 | oidc-provider adapter | Interactions, grants, authorization codes, refresh tokens | In memory. `buildProvider` configures no `adapter`, so oidc-provider's memory adapter applies. |
 | `MissionBoundGrantStore` (`kernel.missionBoundGrants`) | Grant id to Mission, append-only | Its own in-memory handle, built per boot, also when the kernel is file-backed |
 | `TokenIssuanceStore` | (`iss`, `jti`) to the grant id that minted the token | Its own in-memory handle, built per boot |
@@ -129,7 +128,7 @@ the store.
 | Source and authority derivation | Yes | `kernel.derive`; the source gates on the approval page before it renders and in `kernel.approve` (§3.3) | Computed before the record transaction | None | Nothing written before §4.1 | Yes, HTTP; gate detail is kernel-level (§3.3) | No test exercises the decision-time `scope` check on a catalog-sourced `scope_only` target (§3.3) |
 | Record and grant binding | Yes | `kernel.prepareApproval`; the held-grant classification and `grant.save()` under the interaction's grant identity; the hold; then, at the code save on the resume request, the fenced `AuthorizationCode` adapter: `kernel.approve` and `insertRecord`, committing the record already bound, and the code's release (§3.4) | Every refusal at the decision before any write, a consented ceiling's entries and drawdown policy included; the record commits bound (§4.1) in one synchronous turn with the staged code's release, an in-process fence (D663) | Publication of the activating event | A failure in the decision leaves an inert, classified grant and no Mission; a failure at the code save leaves no Mission and no redeemable code; provider state is lost at restart (§4.5) | Yes, HTTP (§3.4) | On the file-backed kernel a crash after the commit keeps the Mission and loses its code, the delivery gap's end state (#1863; §3.4) |
 | Issuance | Yes | `at.save()`: `extraTokenClaims`, `formats.customizers.jwt`, `access_token.issued` (§3.5) | The counter `UPDATE` autocommits before signing; no acceptance callback (§4.2) | None before delivery | A failure the request observes returns the count; a crash or a lost response keeps it (§4.3) | Yes, HTTP (§3.5) | Uncoupled counter: a crash or a lost response after the count stays counted (§4.3); revoke-versus-issue window (§3.5) |
-| Refresh and revocation gating | Yes | `rotateRefreshToken`; the gates in `extraTokenClaims`; the lifecycle route (§3.6) | The lifecycle commit is one kernel transaction; grant destruction follows it | Grant destruction and publication | File-backed state survives; provider grants do not (§4.5) | Yes, HTTP (§3.6) | A state change between the refresh pre-check and the save-time gate is refused after rotation consumes the presented token (§3.6; D772); a fully contained family is refused after rotation, losing no recoverable issuance authority (§3.6) |
+| Refresh and revocation gating | Yes | `rotateRefreshToken`; the gates in `extraTokenClaims`; the lifecycle route (§3.6) | The lifecycle commit is one kernel transaction; grant destruction follows it | Grant destruction and publication | File-backed state survives; provider grants do not (§4.5) | Yes, HTTP (§3.6) | A state change between the refresh pre-check and the save-time gate is refused after rotation consumes the presented token (§3.6; D772) |
 | Scope projection | Yes (`plain-rs` is `scope_only`) | `earlyScopeRefusal`; the decision check; `decideMissionScope`; `preCheckRefreshProjection`; the JWT customizer (§3.7) | In request, before the state gate and before refresh consumption; reads only | None | The mapping is configuration, strictly loaded at boot | Yes, HTTP; the JWT customizer directly and on a delegated mint (§3.7) | Code-exchange refusal after code consumption (§3.7) |
 | Protected introspection | JWT-plus-introspection configuration only | `/introspect` route in `makeRoutes` (§3.8) | Per-request read of current kernel state; may commit an expiry | None | The index is per boot, and so are the keys unless a key ring keeps them; pre-restart tokens introspect `active: false` either way (§3.8) | Yes, HTTP (§3.8) | None: a signed token with no issuance record is never active (§3.8) |
 
@@ -659,10 +658,10 @@ the store.
 
   The refresh token inherits the binding by construction: `createRefreshToken`
   copies the code's `grantId` (`lib/helpers/grant_common.js`).
-- **Resolution.** `kernel.findByGrant`, then the delegation-family store, then
-  the grant index through `missionForBoundGrant`, which refuses `invalid_grant`
-  when the index names a grant whose Mission no longer resolves, and when the
-  grant is a held approval grant no Mission binds. `knownMissionBound` counts
+- **Resolution.** `kernel.findByGrant`, then the grant index through
+  `missionForBoundGrant`, which refuses `invalid_grant` when the index names
+  a grant whose Mission no longer resolves, and when the grant is a held
+  approval grant no Mission binds. `knownMissionBound` counts
   held approval grants, so consent reuse never answers a request without
   `mission_intent` with one. `MissionBoundGrantStore.record` keeps the first
   Mission for a grant id (`ON CONFLICT DO NOTHING`). An approval grant the
@@ -770,7 +769,9 @@ the store.
   - `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a rotating refresh: the rotated refresh token and the new access token expire no later than the Mission` (`exp-clamp.test.ts`)
   - `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime` (`exp-clamp.test.ts`)
   - `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > an authorization resumed with under one second of Mission left redirects access_denied, never invalid_grant, and issues no code` (`exp-clamp.test.ts`)
-  - `async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: a family refresh token lives exactly until expires_at, and a family refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)` (`async-delegation.test.ts`)
+  - `the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)` (`async-delegation.test.ts`)
+  - `the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)` (`async-delegation.test.ts`)
+  - `a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime: on a Mission that outlasts a refresh token's lifetime, a rotation renews that lifetime, and a rotation near expires_at gives a token that lives exactly until expires_at; the Mission's grant and its refresh tokens outlive the 14-day Grant and session defaults (#48 re-home)` (`mission-grant-lifetime.test.ts`)
 - **Tests (kernel-level):** `single-process control-plane fault boundaries > a derivation admitted from a stale snapshot cannot overshoot the cap` (`control-plane-faults.test.ts`).
 - **Unsupported or residual.**
   - The counter is not coupled to the token it pays for (§4.3; D874).
@@ -778,11 +779,13 @@ the store.
     in `buildProvider` sets `AccessToken`, `RefreshToken`, `AuthorizationCode`
     and `IdToken` through one clamp, `clampToMission`: oidc-provider's
     configured lifetime, or the Mission's remaining whole seconds, whichever is
-    shorter. A delegation-family refresh token has no configured cap, so it
-    lives exactly until `expires_at`. The Mission resolves from the token's
-    grant as issuance resolves it (`kernel.findByGrant`, the family store, the
-    bound-grant index), and a grant that was never Mission-bound keeps the
-    configured lifetime unchanged. oidc-provider evaluates a lifetime before
+    shorter. A refresh token's configured lifetime is 14 days, renewed by
+    rotation (§3.6, Rotation rule): each rotated token takes a fresh
+    lifetime, clamped again. The Mission's provider Grant lives until
+    `expires_at` (`missionGrantExp`). The Mission resolves from the token's
+    grant as issuance resolves it (`kernel.findByGrant`, then the bound-grant
+    index), and a grant that was never Mission-bound keeps the configured
+    lifetime unchanged. oidc-provider evaluates a lifetime before
     `extraTokenClaims` runs the gate (`lib/models/formats/opaque.js` L28 before
     L39), and saves a rotated refresh token before the access token is gated
     (L168 before L216), so the hook meets an expired Mission first. It never
@@ -793,15 +796,16 @@ the store.
     minted at the authorization endpoint's resume, refuses `access_denied`
     (`{#error-mapping}`, an authorization decision refused by AS policy),
     because RFC 6749 Section 4.1.2.1 defines no `invalid_grant` there. The
-    deferred, child, dispatch, async-delegation and expansion mints keep their
-    own clamps, whose 1 s floors the access-token clamp overrides; the hook
-    also bounds the deferred token, which its own clamp bounded only by
-    `approved_until`, and the family refresh's access token, which took a flat
-    300 s.
+    deferred, child, dispatch and expansion mints keep their own clamps,
+    whose 1 s floors the access-token clamp overrides; the hook also bounds
+    the deferred token, which its own clamp bounded only by `approved_until`.
+    The narrowing exchange pins its token's `exp` to the earliest of its
+    configured lifetime, the presented token's `exp` and `expires_at`
+    (`pinExpiry`).
   - **A refresh after `expires_at` is refused by the refresh token's own
     expiry,** before the gate: `invalid_grant` with no `mission_error`, and no
-    lazy expiry commit. This holds for the approval grant and a delegation
-    family alike.
+    lazy expiry commit. This holds for every refresh token of a Mission's
+    grant lineage.
   - **Revoke versus issue.** `{#issuance-gating}` refuses a derivation
     answered after an acknowledged revocation, and the AS answers when it
     decides to release the result. After the gate, `save()` awaits the
@@ -840,33 +844,31 @@ the store.
   presented token (L137) and saves the rotated one (L168). Then
   `rarForRefreshTokenResponse` re-projects the grant's `rar` through the
   effective set (`rarThroughEffectiveSet`, L212), and `at.save()` (L216) runs
-  `extraTokenClaims`. That gate is `gateDerivation` for a Mission approval
-  grant, and `gateActive` for a family grant or an index hit whose
-  `grant_id` has moved. A `GateError` becomes `invalid_grant`
-  (`MissionGrantError`). Where a value applies (the Mission's termination
+  `extraTokenClaims`. That gate is `gateDerivation` for a grant whose
+  derivations count (`missionGateTarget`), and `gateActive` for any other
+  index hit. A `GateError` becomes `invalid_grant` (`MissionGrantError`). Where a value applies (the Mission's termination
   reason `revoked`, `expired`, `superseded`, `completed` or
   `parent_terminated`, `suspended`, or `derivations_exhausted`), the
   `grant.error` listener adds `mission_error`; a termination reason it does
   not recognize gets none.
   Both saves evaluate the token's lifetime (`clampToMission`) before any gate,
-  so the rotated refresh token, a family token included, is never saved past
-  the Mission's `expires_at`. The presented token is still consumed first
-  (L137).
+  so the rotated refresh token is never saved past the Mission's
+  `expires_at`. The presented token is still consumed first (L137).
 - **State pre-check (#914).** `preCheckRefreshMissionState` runs the save-time
   gate's checks in `rotateRefreshToken`, before consumption, with nothing
   counted. It resolves the grant's Mission the same way (`missionGateTarget`)
-  and runs `kernel.checkDerivation` for an approval grant (the expiry clock,
-  the lineage walk, the effective-set gate and the cap read, with no counter
-  write) or the same `gateActive` for a family grant or an index hit. A family
-  refresh is therefore never counted and never refused for the Mission's cap. A
-  `GateError` maps through the same `missionGateRefusal`, so the wire refusal
-  is unchanged. It is non-consuming, not read-only: an expiry it discovers
+  and runs `kernel.checkDerivation` for a grant whose derivations count (the
+  expiry clock, the lineage walk, the effective-set gate and the cap read,
+  with no counter write) or the same `gateActive` for any other index hit. A
+  `GateError` maps through the same `missionGateRefusal`, so the wire
+  refusal is unchanged. It is non-consuming, not read-only: an expiry it discovers
   commits, as the gate's does. The save-time gate still runs and stays
   authoritative.
-- **Rotation rule.** `rotateRefreshToken` always rotates a family grant.
-  Otherwise it inlines oidc-provider's default (`lib/helpers/defaults.js`
-  L528-547): rotate a public client's token that is not sender-constrained,
-  else rotate once 70 percent of the lifetime has passed.
+- **Rotation rule.** `rotateRefreshToken` inlines oidc-provider's default
+  (`lib/helpers/defaults.js` L528-547): rotate a public client's token that
+  is not sender-constrained, else rotate once 70 percent of the lifetime has
+  passed, and never once its total lifetime, counted from the first token
+  of its chain, reaches 365.25 days.
 - **Revocation hook.** The advertised Mission Lifecycle endpoint,
   `POST /mission/lifecycle` in `makeRoutes`: a form body carrying
   `mission_id`, the caller authenticated by private-key JWT and authorized by
@@ -882,8 +884,7 @@ the store.
   After that commit, outside it, the handler awaits
   `provider.Grant.find(record.grant_id)` and `destroy()` for a state other
   than `active` or `suspended`, then signs the observation: the answer is the
-  state-only Mission Status Response. Family grants are revoked by the
-  durable subscriber `delegation-family-grant-revoke` (`index.ts`).
+  state-only Mission Status Response.
 - **Boundary.** The lifecycle commit is one kernel transaction. The
   approval-grant destruction is a separate provider write with no retry row.
   The refresh gate is the read-then-count of §3.5.
@@ -894,21 +895,15 @@ the store.
   version and its tombstone survive a restart, and an unpublished event is
   replayed ([control-plane-deployment.md](control-plane-deployment.md)). A
   crash between the commit and the approval-grant destruction loses that grant
-  anyway, because the provider store is in memory. A family revocation has a
-  durable delivery row that `recoverAtBoot` drains. No assembly-level restart
-  test (§4.5).
+  anyway, because the provider store is in memory. No assembly-level
+  restart test (§4.5).
 - **Tests (HTTP):**
   - `M1 tracer slice > suspend gates refresh with invalid_grant; resume restores issuance` (`tracer.test.ts`)
   - `M1 tracer slice > revocation destroys the grant: refresh fails and introspection reports the state` (`tracer.test.ts`)
   - `revocation with a scope-only Resource Server (@spec mission#scope-projection) > after the Mission is revoked, refresh refuses invalid_grant, introspection returns active false, and the plain RS in introspection mode denies the next call` (`scope-projection.test.ts`). It revokes through `kernel.transition`, not the lifecycle route, so the gate alone refuses.
   - `refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse` (`refresh-precheck.test.ts`)
-  - `refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > delegation-family grant: a family refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse` (`refresh-precheck.test.ts`)
   - `refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > approval grant with an exhausted derivation cap: refused derivations_exhausted without counting or consuming, so the same token is refused by the gate again, never as reuse` (`refresh-precheck.test.ts`)
-  - `refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > delegation-family grant over an exhausted cap: the family refresh is not refused for the Mission's cap and counts nothing` (`refresh-precheck.test.ts`)
   - `refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > residual: a suspension landing between the pre-check and the save-time gate is still refused by that gate, after rotation (#250)` (`refresh-precheck.test.ts`)
-  - `a fully contained family is refused after rotation, within the owner's boundary (#914 ruling 3) > (a) and (b): a family whose ENTIRE confined subset is contained is refused, while a sibling family and the approval grant with surviving authority still refresh` (`async-delegation.test.ts`)
-  - `a fully contained family is refused after rotation, within the owner's boundary (#914 ruling 3) > boundary: a family whose confined subset is only PARTLY contained narrows and is not refused` (`async-delegation.test.ts`)
-  - `a fully contained family is refused after rotation, within the owner's boundary (#914 ruling 3) > (c): an Expansion successor is authorized from a Mission access token, never from the contained family's consumed refresh token` (`async-delegation.test.ts`)
 - **Tests (kernel-level):**
   - `lifecycle (@spec status#legal-transitions) > gates derivation on state and derivation cap (@spec mission#lifecycle)` (`kernel.test.ts`)
   - `kernel.gateActive (@spec mission#lifecycle) > a non-active (suspended) mission throws GateError` (`gate-active.test.ts`)
@@ -924,19 +919,6 @@ the store.
     (`refresh_token.js` L121-127). Only refusals detected before rotation
     consume nothing. That window is an accepted single-process residual (D772, D885), and
     no lease is built.
-  - **A fully contained family is refused after rotation.** A delegation family
-    whose effective authority is entirely contained is refused at the `rar`
-    hook (L212), after the presented token is consumed and a rotated one saved,
-    because the family's gate checks live state only. No recoverable issuance
-    authority is lost, because three conditions hold: (a) the family's ENTIRE
-    authority is contained, not merely what this refresh requested, and a
-    family that is only partly contained narrows instead, as the effective-set
-    projection does; (b) the refusal invalidates no other family or grant that
-    still has authority; (c) restoring the authority goes through an Expansion
-    successor, authorized from a Mission access token, never by redeeming the
-    consumed refresh token. These conditions permit the refusal after rotation;
-    they do not require that ordering. Moving it before rotation would be an
-    implementation improvement, not a change to family authorization semantics.
   - The JWT-only `plain-rs` keeps accepting an issued token until its `exp`
     plus the clock tolerance (the revocation test above;
     `issuance-only-deployment.md` §2).
@@ -978,7 +960,7 @@ the store.
   - `ungrantable requested scope (@spec mission#scope-projection, mission#error-mapping) > refuses invalid_scope at PAR a resource scope for an authorization_details target, and a value the scope-only target's mapping does not name`
   - `ungrantable requested scope (@spec mission#scope-projection, mission#error-mapping) > refuses invalid_scope at the authorization decision a mapped value no carried entry makes safe, before any Mission exists`
   - `scope projection at the token endpoint (@spec mission#scope-projection) > refuses invalid_target for an audience the mapping does not know`
-  - `scope projection on derived tokens (@spec mission#scope-projection) > Token Exchange projects the family token's scope from its confined subset, keeps it on the family refresh, and refuses an unenforced constraint before creating a family`: asserts `derivation_count` is unchanged after the refusal.
+  - `scope projection on derived tokens (@spec mission#scope-projection) > Token Exchange projects the narrowed token's scope from its confined subset, and refuses an unenforced constraint before counting a derivation`: asserts `derivation_count` is unchanged after the refusal.
 - **Tests (unit, `packages/mission-core/test/scope-projection.test.ts`):**
   `projectScope (@spec mission#scope-projection) > an unknown mapping refuses invalid_target even when the request names a scope value`.
 - **Tests (the JWT-customizer backstop).** Two surfaces. Invoked directly:
@@ -1144,8 +1126,10 @@ process.
   or ID-token failure. The hook notes the count against the request, and the
   settlement step returns it when the response is not a 200 (#935, D772):
   `a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > the provider access-token hook: a code exchange that fails after the count, before the token leaves, returns the count (#935, D772)`
-  (`derivation-counting.test.ts`). The delegated exchange and the delegation
-  handle note their counts the same way.
+  (`derivation-counting.test.ts`). The narrowing and delegated exchanges
+  note their counts the same way:
+  `a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > narrowing exchange: a failure after the cap check, before the token leaves, returns the count`
+  (`derivation-counting.test.ts`).
 - **Counts, and never returns the count:** a response lost in transit, a
   process exit, and a token the release fence refuses (its Mission has ended;
   D771). No reservation row exists for these, so `recoverAtBoot` has nothing
@@ -1167,11 +1151,6 @@ process.
   `issueCrossDomainGrant`, not through the endpoint:
   `a continuation ID-JAG that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > a continuation grant that fails after admission settles its own reservation as not accepted: the count returns (#935, D772)`
   (`continuation-grant.test.ts`).
-- **Rolled back:** the async-delegation creating exchange counts inside the
-  transaction that commits the family, so a failure before that commit
-  returns the count:
-  `a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > async-delegation creating exchange: a failure after the cap check, inside the commit, rolls the count back`
-  (`derivation-counting.test.ts`).
 
 ### 4.4 Replay and idempotency
 
@@ -1208,12 +1187,11 @@ this path, a restart on the file-backed kernel leaves:
 
 - **Retained:** Mission Records, their committed authority-source roots,
   `derivation_count`, `grant_id`, lifecycle events and tombstones, and the
-  continuation anchors and handles and delegation families, a lineage
-  terminated before the restart staying terminal (#250 step 2).
+  continuation anchors and handles, a lineage terminated before the restart
+  staying terminal (#250 step 2).
 - **Lost:** provider interactions, grants, codes and refresh tokens. Every
   outstanding refresh token is unknown, and oidc-provider refuses it
-  `invalid_grant` (`refresh token not found`). A recovered delegation family
-  whose grant is gone is refused where it is presented.
+  `invalid_grant` (`refresh token not found`).
 - **Empty:** `TokenIssuanceStore` and `MissionBoundGrantStore`.
 - **Signing keys:** kept with a key ring, so a pre-restart access token still
   verifies, misses the issuance index and introspects `active: false`;
@@ -1320,7 +1298,7 @@ The target's AS runs the issuance profile, with Introspection, Revocation
 propagation and Derivation Limits kept on (#2018), plus exactly
 `lifecycle-revoke` and `transaction-authorization`, arms no dev ordinary
 issuance, and refuses
-each of the other 15 optional capabilities with its standard error (D332;
+each of the other 14 optional capabilities with its standard error (D332;
 the contract's §2 maps each to its witness). Ordinary-token minting is a
 test-only composition option that the launcher refuses.
 [FGA]
@@ -1814,9 +1792,6 @@ Runtime overlay:
   and the Mission stays `active` until `expires_at` or a revocation (§3.4).
 - A state change between the refresh pre-check and the save-time gate is
   refused after rotation consumes the presented refresh token (§3.6; D772).
-- A fully contained delegation family is refused after rotation consumes its
-  refresh token; no recoverable issuance authority is lost under the three
-  conditions of §3.6.
 - A failure after the provider hook's counter `UPDATE` leaves that derivation
   counted, and an ID-JAG refused after admission stays counted until an
   authoritative non-acceptance returns it (§4.3).
@@ -1896,15 +1871,14 @@ These are honest workarounds and ordering facts, not protocol requirements.
   (L133-135), consume (L137), rotated save (L168), `rar` hook (L212),
   `at.save()` (L216), ID token (L218).
 - **`rotateRefreshToken` replaces the default.** Supplying it removes
-  oidc-provider's own rule, so the reference inlines that rule for every
-  non-family grant (`lib/helpers/defaults.js` L528-547).
+  oidc-provider's own rule, so the reference inlines that rule
+  (`lib/helpers/defaults.js` L528-547).
 - **Credential lifetimes.** `ttl` sets `AccessToken` (the resource server's
-  `accessTokenTTL`, or 1 hour), `RefreshToken` (14 days; a delegation-family
-  token is uncapped), `AuthorizationCode` (60 seconds) and `IdToken` (1 hour),
-  each clamped to the Mission's `expires_at` by `clampToMission`. Each
-  configured value is oidc-provider 9.10.0's own default
-  (`lib/helpers/defaults.js`), so a token under a grant that is not
-  Mission-bound is unchanged.
+  `accessTokenTTL`, or 1 hour), `RefreshToken` (14 days), `AuthorizationCode`
+  (60 seconds) and `IdToken` (1 hour), each clamped to the Mission's
+  `expires_at` by `clampToMission`. Each configured value is oidc-provider
+  9.10.0's own default (`lib/helpers/defaults.js`), so a token under a grant
+  that is not Mission-bound is unchanged.
 - **Introspection.** The adapter owns `/introspect` (§3.8). Its comment
   records that JWT access tokens cannot use oidc-provider's endpoint, a spike
   finding not re-verified here.
