@@ -948,6 +948,9 @@ of the same `(client, creation_request_id)`:
   ({{fanout-accounting}}), or record a second Child Evidence object
   ({{child-evidence}}).
 
+A recovered delivery to the parent carries no refresh token, since the
+parent is not the Child Mission's client ({{grant-type}}).
+
 A repetition whose `subject_token` does not authorize the recorded
 creation under {{attenuation}}, both its authority bound and its
 `children` controls, with the recorded child counted once toward
@@ -2558,7 +2561,8 @@ apply unchanged.
   derivation-budget warning drops its reference to the continuation
   profile's delegated refresh-token family. The child's first
   redemption, the first token response under the Child Mission to its
-  client, starts the Child Mission's grant lineage.
+  client, starts the Child Mission's grant lineage, and a recovered
+  creation delivery to the parent carries no refresh token.
 
 - Changes requirements (#2094). Request a child lifetime and check
   the confirmations at redemption by the child.
