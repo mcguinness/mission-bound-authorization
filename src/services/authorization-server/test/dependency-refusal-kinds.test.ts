@@ -33,6 +33,7 @@ import {
   type ProviderCapability,
 } from "../src/index.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { CONTROLLED_CLOCK_MS } from "./controlled-clock.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 /** The controlled clock every component here reads, installed before any import runs (D1091). */
@@ -556,7 +557,7 @@ describe("the deferred grant answers a dependency refusal at its resolving poll 
     expect(opened.status, JSON.stringify(opened.body)).toBe(400);
     expect(opened.body.error).toBe("authorization_pending");
     const code = opened.body.deferral_code as string;
-    as.deferrals.approve(code, new Date(Date.now() + 120_000).toISOString());
+    as.deferrals.approve(code, new Date(CONTROLLED_CLOCK_MS + 3_600_000).toISOString());
     return code;
   }
   const resolvePoll = (code: string, keys: Keys) => tokenRequest({ grant_type: DEFERRED, deferral_code: code }, keys);
