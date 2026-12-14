@@ -738,9 +738,10 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   if (redRes.status !== 200 || !redBody.access_token) {
     throw new Error(`dispatch handoff redemption failed: ${redRes.status} ${JSON.stringify(redBody)}`);
   }
+  const lineageStarted = typeof redBody.refresh_token === "string";
   note(
     `the Agent's own access token for ${String(decodeClaims(redBody.access_token).aud)}, bound to its key` +
-      (redBody.refresh_token ? `, with the first refresh token of the instance's grant lineage: the Agent is the instance's client.` : "."),
+      (lineageStarted ? `, with the first refresh token of the instance's grant lineage: the Agent is the instance's client.` : ", and no refresh token (unexpected)."),
   );
 
   // @spec mission-base#exchange: the Agent narrows its own token to the
@@ -778,6 +779,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   const narrowedMissionId = (narrowed?.mission as { id?: string } | undefined)?.id;
   const narrowedExp = narrowed?.exp as number | undefined;
   const narrowOk =
+    lineageStarted &&
     narRes.status === 200 &&
     narBody.refresh_token === undefined &&
     narrowed?.aud === CANONICAL_RESOURCE &&
@@ -788,6 +790,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   outcome({
     decision: "PERMIT",
     observed:
+      `redemption ${lineageStarted ? "started" : "did not start"} the instance's grant lineage; ` +
       `one access token for mission ${narrowedMissionId} at ${String(narrowed?.aud)}, bound to the Agent's key, ` +
       `${narBody.refresh_token === undefined ? "no refresh token" : "a refresh token (unexpected)"}; ` +
       `exp ${narrowedExp} ${typeof narrowedExp === "number" && narrowedExp <= missionExp ? "<=" : ">"} mission expiry ${missionExp}`,
