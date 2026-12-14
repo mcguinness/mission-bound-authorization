@@ -933,8 +933,9 @@ export interface KernelOptions {
    * names its cause, which the caller retains and the derivation gate
    * carries on its {@link GateError}; the wire refusal is the gate's own
    * (`access_denied` at the approval; at a derivation, `invalid_grant` for
-   * known state and 503 `temporarily_unavailable` for state the gate cannot
-   * establish), with no new identifier. Absent, no dependency is gated.
+   * known state, or `invalid_request` at a Token Exchange, and 503
+   * `temporarily_unavailable` for state the gate cannot establish), with no
+   * new identifier. Absent, no dependency is gated.
    */
   authorityDependencyGate?: (
     candidate: {
