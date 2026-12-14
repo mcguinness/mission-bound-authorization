@@ -26,7 +26,7 @@ import type Provider from "oidc-provider";
 import { audienceReferences, derivedAudiences } from "../kernel/approved-audience.js";
 import type { DelegateCandidate } from "../kernel/delegate-matcher.js";
 import { projectThroughEffectiveWithOrigin, SourceUnavailableError } from "../kernel/derive.js";
-import { GateError } from "../kernel/kernel.js";
+import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import type { AccountedActor, RecordedIssuance } from "../kernel/token-issuance-store.js";
 import { standingPaymentRootOf } from "../kernel/standing-payment.js";
 import type { AuthorityEntry, MissionRecord } from "../kernel/types.js";
@@ -50,11 +50,14 @@ import {
   markDelegationHandle,
   markDelegationMint,
   MissionExchangeError,
+  MissionGrantError,
   newResourceServer,
   noteCountedDerivation,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
+  sourceUnavailableError,
   tokenEndpointGateRefusal,
+  unreadableLifecycle,
   type AdapterOptions,
 } from "./provider.js";
 
@@ -114,7 +117,7 @@ const epochOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
  * already reached refuses before settlement. Returns the seconds remaining,
  * or undefined after setting the refusal.
  */
-function pinExpiry(
+export function pinExpiry(
   ctx: KoaContextWithOIDC,
   at: { exp?: number | undefined },
   bounds: readonly number[],
@@ -130,13 +133,52 @@ function pinExpiry(
   return exp - now;
 }
 
-/** The Mission's current state, refusing a Mission that is not active (D369: `invalid_request` on Token Exchange). */
-function activeMission(opts: AdapterOptions, record: MissionRecord): MissionRecord {
-  const active = opts.kernel.applyExpiry(record);
+/**
+ * The Mission's current state, refusing a Mission that is not active (D369:
+ * `invalid_request` on Token Exchange). @spec mission-base#gating (#2095,
+ * D1378 ruling 5): a stored lifecycle the AS cannot read establishes no
+ * state, so it is refused 503 `temporarily_unavailable` with neither Mission
+ * member, never as an ending.
+ */
+export function activeMission(opts: AdapterOptions, record: MissionRecord): MissionRecord {
+  let active: MissionRecord;
+  try {
+    active = opts.kernel.applyExpiry(record);
+  } catch (e) {
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
+    throw e;
+  }
+  if (unreadableLifecycle(active)) throw sourceUnavailableError("the Mission's stored lifecycle could not be read");
   if (active.state !== "active") {
     throw new MissionExchangeError(`mission ${record.id} is ${active.state}`, lifecycleMissionError(active));
   }
   return active;
+}
+
+/** The dependency failures that are known state (provider.ts's set of the same name). */
+const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
+
+/**
+ * @spec mission-base#gating, runtime#input-authority-dependency (#2095, D1378
+ * ruling 5): a gate refusal at a Token Exchange this AS serves. State the AS
+ * cannot establish (an unreadable stored lifecycle, a state read that cannot
+ * complete, a dependency it cannot establish) is 503 `temporarily_unavailable`
+ * with neither Mission member. A dependency known to have failed is
+ * `invalid_grant` with neither member. Every other refusal is the exchange's
+ * gate refusal ({@link tokenEndpointGateRefusal}). Anything else is returned
+ * unchanged.
+ */
+export function exchangeGateRefusal(opts: AdapterOptions, e: unknown, missionId: string): unknown {
+  if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+  if (!(e instanceof GateError)) return e;
+  const observed = opts.kernel.observedRecord(missionId);
+  if (unreadableLifecycle(observed)) return sourceUnavailableError("the Mission's stored lifecycle could not be read");
+  if (e.reason === "authority_dependency") {
+    return e.failure !== undefined && KNOWN_DEPENDENCY_FAILURES.has(e.failure)
+      ? new MissionGrantError(e.message)
+      : sourceUnavailableError(e.message);
+  }
+  return tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, observed), true);
 }
 
 /**
@@ -168,13 +210,7 @@ async function settle(
     noteCountedDerivation(ctx, accounting.missionId);
   } catch (e) {
     store.remove(accounting.iss, accounting.jti);
-    if (!(e instanceof GateError)) throw e;
-    throw tokenEndpointGateRefusal(
-      e.reason,
-      e.message,
-      gateErrorToMissionError(e.reason, opts.kernel.observedRecord(accounting.missionId)),
-      true,
-    );
+    throw exchangeGateRefusal(opts, e, accounting.missionId);
   }
   ctx.oidc.entity("AccessToken", at);
   try {

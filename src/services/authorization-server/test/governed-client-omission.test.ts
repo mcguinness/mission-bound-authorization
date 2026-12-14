@@ -459,6 +459,21 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
     expectRefused(await token(GOVERNED, m.keys, familyParams(WIDENED)), "invalid_authorization_details");
   });
 
+  it("a self-exchange without mission_intent issues exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details", async () => {
+    const m = await issue();
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the Mission access token.
+    const narrowingParams = (entries: unknown[]) => ({
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: m.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource: RESOURCE,
+      ...details(entries),
+    });
+    expectIssued(await token(GOVERNED, m.keys, narrowingParams(NARROWED)), [READ], m.missionId);
+    expectRefused(await token(GOVERNED, m.keys, narrowingParams(WIDENED)), "invalid_authorization_details");
+  });
+
   it("a governed client's designation and a governed delegate's delegated exchange are issued without mission_intent, each within the presented authority; a designation proven under another key is refused", async () => {
     const m = await issue();
     const designationParams = {

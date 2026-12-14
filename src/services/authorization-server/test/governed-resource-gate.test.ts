@@ -447,6 +447,29 @@ describe("a Mission-governed resource gets no token outside a Mission, on every 
     expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(400);
     expect(exchanged.body).toEqual({ error: "invalid_request", error_description: "subject_token is missing the mission claim" });
   });
+
+  it("token exchange: an ordinary access token presented as a Token Exchange's subject token for a governed resource is refused by the exchange's subject validation, and no token is issued", async () => {
+    const keys = await newKeys();
+    const { code } = await ordinaryCode("ap-agent", UNGOVERNED);
+    const ordinary = await tokenRequest(redeemParams(code, UNGOVERNED), "ap-agent", { dpop: keys });
+    expectOrdinaryToken(ordinary, UNGOVERNED);
+    const exchanged = await tokenRequest(
+      [
+        ["grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"],
+        ["subject_token", ordinary.body.access_token as string],
+        ["subject_token_type", "urn:ietf:params:oauth:token-type:access_token"],
+        ["requested_token_type", "urn:ietf:params:oauth:token-type:access_token"],
+        ["resource", CLASSIFIED],
+      ],
+      "ap-agent",
+      { dpop: keys },
+    );
+    // @spec mission-base#exchange (#2095): the narrowing exchange requires a
+    // Mission access token as its subject; a missionless token is refused at
+    // its first step, with neither Mission member.
+    expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(400);
+    expect(exchanged.body).toEqual({ error: "invalid_request", error_description: "subject_token is missing the mission claim" });
+  });
 });
 
 describe("authenticated metadata classifies a resource, and neither source weakens the other (@spec mission#authority-proposal, #1531)", () => {

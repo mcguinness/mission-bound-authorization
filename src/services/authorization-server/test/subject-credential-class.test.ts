@@ -454,6 +454,28 @@ const PATHS: Path[] = [
       expect(typeof body.refresh_token).toBe("string");
     },
   },
+  {
+    // @spec mission-base#exchange (#2095): the base's narrowing exchange.
+    name: "the narrowing exchange",
+    refusal: "invalid_request",
+    legitimate: async () => (await mission([entry(["payments:invoice.read", "payments:remittance.send"])])).accessToken,
+    send: (subjectToken) =>
+      token(
+        "ap-agent",
+        presenter,
+        exchange(subjectToken, {
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+          // Pinned as the grant is (#249 C.3b, D989).
+          authorization_details: JSON.stringify([pinnedToCurrentContract(entry(["payments:invoice.read"]))]),
+        }),
+      ),
+    succeeded: ({ status, body }) => {
+      expect(status, JSON.stringify(body)).toBe(200);
+      expect(decodeJwt(body.access_token as string).aud).toBe(RESOURCE);
+      expect(body.refresh_token).toBeUndefined();
+    },
+  },
 ];
 
 function refused({ status, body }: Answer, code: Path["refusal"], cause: string | RegExp): void {

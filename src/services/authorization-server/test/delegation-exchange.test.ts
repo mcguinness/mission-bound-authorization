@@ -722,10 +722,14 @@ describe("who presents which proof (@spec mission#designation, mission#delegatio
   it("an access token issued for resource access is not a designation, even presented by an eligible delegate", async () => {
     const { missionId, accessToken } = await baseMission(on);
     const before = derivations(on, missionId);
+    // @spec mission-base#exchange (#2095): it carries no `may_act`, so it
+    // selects no delegated exchange; the narrowing exchange refuses a token
+    // issued to another client.
     const res = await redeem(on, accessToken);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_request");
-    expect(res.body.error_description).toMatch(/not a designation naming the requesting client/);
+    expect(res.body.error_description).toMatch(/not issued to the requesting client/);
+    expect(res.body.access_token).toBeUndefined();
     expect(derivations(on, missionId)).toBe(before);
   });
 
@@ -795,18 +799,16 @@ describe("authority bounds every exchange from the credential and the Mission as
     const { missionId, accessToken } = await baseMission(on, [broadReads()]);
     const recorded = (on.as.kernel.get(missionId)?.authority_set as Body[])[0] as Body;
     expect((recorded.actions as string[]).sort()).toEqual(["payments:invoice.list", "payments:invoice.read"]);
-    // The issuer narrows the credential at the async-delegation exchange: a
-    // family token carrying one of the Mission's two actions.
+    // The issuer narrows the credential at the narrowing exchange
+    // (@spec mission-base#exchange, #2095): a token carrying one of the
+    // Mission's two actions.
     const agent = dpop.get("ap-agent") as Keys;
-    const handle = await designate(on, accessToken, "ap-agent");
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
     const narrow = await token(on, "ap-agent", agent, {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify([{ ...recorded, actions: ["payments:invoice.read"] }]),
     });
     expect(narrow.status, JSON.stringify(narrow.body)).toBe(200);
@@ -1274,17 +1276,24 @@ describe("the JWT customizer backstop on a real delegated mint (@spec mission#rs
 });
 
 describe("runtime enablement is opt-in (@spec mission#conformance, D449)", () => {
-  it("with no capability set, delegation is off and both shapes route as before", async () => {
+  it("with no capability set, delegation is off: an audience naming another client is no designation", async () => {
     const { missionId, accessToken } = await baseMission(off);
     const before = derivations(off, missionId);
     const designation = await designate(off, accessToken, SUBAGENT);
     expect(designation.status).toBe(400);
     expect(designation.body.error).toBe("invalid_target");
     expect(designation.body.error_description).toMatch(/delegation handle's audience/);
+    expect(derivations(off, missionId)).toBe(before);
+  });
+
+  it("with no capability set, delegation is off: a redemption-shaped request reaches the narrowing exchange, which refuses a token issued to another client", async () => {
+    const { missionId, accessToken } = await baseMission(off);
+    const before = derivations(off, missionId);
     const redemption = await redeem(off, accessToken);
     expect(redemption.status).toBe(400);
     expect(redemption.body.error).toBe("invalid_request");
-    expect(redemption.body.error_description).toMatch(/creation_request_id required/);
+    expect(redemption.body.error_description).toMatch(/not issued to the requesting client/);
+    expect(redemption.body.access_token).toBeUndefined();
     expect(derivations(off, missionId)).toBe(before);
   });
 
@@ -1885,15 +1894,13 @@ describe("delegation declared without narrowing: a delegated token carries an en
     const entries = entriesOf(accessToken);
     expect(entries).toHaveLength(2);
     const reads = entries.find((e) => (e.actions as string[]).includes("payments:invoice.read")) as Body;
-    const handle = await designate(h, accessToken, "ap-agent");
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
+    // Narrowed at the narrowing exchange (@spec mission-base#exchange, #2095).
     const credential = await token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify([reads]),
     });
     expect(credential.status, JSON.stringify(credential.body)).toBe(200);
