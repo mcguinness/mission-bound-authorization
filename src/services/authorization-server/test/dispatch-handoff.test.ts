@@ -786,6 +786,48 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
     });
   });
 
+  it("on an instance approved for two resources, one of them the scope-only reports resource, the redeemed lineage's refresh token records the scope the instance's authority projects to, and a refresh naming each resource is issued that resource's token: reports with its scope, payments with its entries alone (N-Q3, design-q2 L6)", async () => {
+    await atFixedInstant(async () => {
+      type Issued = { access_token?: string; refresh_token?: string; scope?: string; authorization_details?: AuthorityEntry[] };
+      const instance = await dispatchTwoResourceInstance();
+      const record = as.kernel.get(instance.missionId) as MissionRecord;
+      const rb = await redeemed(instance);
+      // The redeemed token is for payments, an authorization_details audience: it carries no scope.
+      expect(decodeJwt(rb.access_token).aud).toBe(RESOURCE);
+      expect(decodeJwt(rb.access_token).scope).toBeUndefined();
+      // @spec mission#scope-projection (design-q2 L6): the lineage's refresh
+      // token records every value the instance's authority projects to.
+      const stored = (await as.provider.RefreshToken.find(rb.refresh_token as string)) as { scope?: string; resource?: unknown } | undefined;
+      expect(new Set([stored?.resource].flat())).toEqual(new Set([RESOURCE, REPORTS]));
+      expect(stored?.scope).toBe("reports.read");
+
+      let presented = rb.refresh_token as string;
+      for (const resource of [REPORTS, RESOURCE]) {
+        const before = countOf(instance.missionId) as number;
+        const res = await refresh(presented, { resource });
+        const body = (await res.json()) as Issued;
+        expect(res.status, `${resource}: ${JSON.stringify(body)}`).toBe(200);
+        const token = decodeJwt(body.access_token as string);
+        expect(token.aud, resource).toBe(resource);
+        expect((token.cnf as { jkt?: string }).jkt, resource).toBe(agentJkt);
+        expect((token.mission as { id?: string }).id, resource).toBe(instance.missionId);
+        const expected = record.authority_set.filter((e) => e.resource === resource);
+        expect(token.authorization_details, resource).toEqual(expected);
+        expect(body.authorization_details, resource).toEqual(expected);
+        if (resource === REPORTS) {
+          expect(token.scope, resource).toBe("reports.read");
+          expect(body.scope, resource).toBe("reports.read");
+        } else {
+          expect(token.scope, resource).toBeUndefined();
+          expect(body, resource).not.toHaveProperty("scope");
+        }
+        // Every lineage refresh is one counted derivation.
+        expect(countOf(instance.missionId), resource).toBe(before + 1);
+        if (typeof body.refresh_token === "string") presented = body.refresh_token;
+      }
+    });
+  });
+
   it("a redemption that fails after binding the instance's lineage leaves it bound: the retry of the same grant reuses it, counted once, and its refresh token refreshes the instance", async () => {
     await atFixedInstant(async () => {
       const instance = await dispatchInstance();
