@@ -758,9 +758,9 @@ Deferred:
   a polling `interval`. The Approver acts on the deployment's
   asynchronous review surface. The client polls with the substrate's
   deferred grant type and the `deferral_code`; the poll resolves to the
-  successor's access token on approval, or to `access_denied` or
-  `expired_token`. This document references that substrate and does
-  not redefine it.
+  successor's access token and the first refresh token of its grant
+  lineage on approval, or to `access_denied` or `expired_token`. This
+  document references that substrate and does not redefine it.
 
 Interactive:
 : When approval is interactive, the Mission Issuer answers the token
@@ -791,8 +791,9 @@ belongs to the experimental progressive authorization companion
 ({{I-D.draft-mcguinness-oauth-mission-progressive}}). An in-ceiling
 drawdown that passes that companion's policy-adjudication guards
 completes synchronously in the token-exchange response, which returns
-the successor's access token. One that falls back to a fresh human
-approval completes in one of the two modes above.
+the successor's access token and the first refresh token of its grant
+lineage. One that falls back to a fresh human approval completes in
+one of the two modes above.
 
 Whatever the mode, the successor's grant lineage is its own, never an
 extension of the predecessor's: in an interactive completion it starts
@@ -1636,11 +1637,10 @@ The reservation made at initiation, and the single recorded approval
 outcome of {{interactive-handoff}}, prevent a retry or a repeated
 pushed request from starting a second ceremony ({{creation-recovery}}).
 
-A creation exchange that its adopter explicitly profiles, whether or
-not it mints a Mission, adopts these definitions by reference, under
-its own domain-separating `op` value and its own binding of the
-fingerprint's `source` and other members to what that exchange
-actually creates ({{creation-fingerprint}}):
+A creation exchange that its adopter explicitly profiles adopts these
+definitions by reference, under its own domain-separating `op` value
+and its own binding of the fingerprint's `source` and other members to
+what that exchange actually creates ({{creation-fingerprint}}):
 
 - the child delegation profile's child-creation exchange carries the
   same parameter with the same semantics
@@ -1677,7 +1677,7 @@ The fingerprint object carries exactly these members:
   Dispatch ({{I-D.draft-mcguinness-oauth-mission-template}}). This
   member domain-separates the operations that share a creation
   exchange. An adopting profile ({{creation-idempotency}}) declares its
-  own value the same way.
+  own `op` value the same way.
 
 `iss`:
 : The Mission Issuer's issuer identifier.
@@ -2509,8 +2509,10 @@ approved, not the predecessor's authority plus a delta.
   in each mode: at the code redemption of an interactive completion,
   otherwise at the completing response, which carries the lineage's
   first refresh token; a recovered delivery carries a fresh one, which
-  replaces none and which the recorded outcome does not hold.
-  Creation idempotency is adopted by Child Delegation and Template.
+  replaces none and which the recorded outcome does not hold. The
+  deferred poll and an in-ceiling drawdown response carry that first
+  refresh token. Creation idempotency is adopted by Child Delegation
+  and Template, both of which create a Mission.
 
 - A failed check 3 where the token-exchange response completes an
   expansion answers `invalid_request`, as Section 2.2.2 of RFC 8693
