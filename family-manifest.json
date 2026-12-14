@@ -1866,19 +1866,10 @@
    "normative_references": [
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-base",
-    "draft-mcguinness-oauth-mission-cross-domain",
-    "draft-mcguinness-oauth-mission-expansion"
+    "draft-mcguinness-oauth-mission-cross-domain"
    ],
    "adoption_requires": [
     "draft-mcguinness-oauth-mission"
-   ],
-   "requires_when": [
-    {
-     "when": "the async-delegation transport creates refresh families",
-     "requires": [
-      "draft-mcguinness-oauth-mission-expansion"
-     ]
-    }
    ],
    "references": [
     "draft-mcguinness-mission-aauth",
@@ -1891,9 +1882,7 @@
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-cross-domain",
-    "draft-mcguinness-oauth-mission-derivation-limits",
-    "draft-mcguinness-oauth-mission-expansion",
-    "draft-mcguinness-oauth-mission-template"
+    "draft-mcguinness-oauth-mission-derivation-limits"
    ]
   },
   {
