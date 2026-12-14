@@ -14384,9 +14384,45 @@
      "name": "a dependency that fails at a Token Exchange's save-time gate, after the exchange's own, is answered by its kind (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a narrowing exchange whose observation goes stale between its own gate and the save-time gate is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the counted derivation is returned, the Mission is unchanged, and a fresh observation narrows the same token",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095) > a disabled Subject is refused invalid_request with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a %s dependency at the exchange's counted derivation is refused %i %s with neither Mission member, issuing no handoff grant and counting nothing (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption whose dependency is %s at its counted derivation is refused %i %s with neither Mission member, counting nothing; the grant stays redeemable (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "the continuation exchange on state the AS cannot establish (@spec mission-base#gating, runtime#input-authority-dependency, id-continuation-assertion, #2095, D1378) > a %s dependency at the continuation gate is refused %i %s with neither Mission member, counting nothing; the same hop then continues",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "a policy drawdown under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, progressive#in-ceiling-expansion, #2095, D1378) > a %s dependency refuses the drawdown %i %s with neither Mission member before anything is created: the predecessor stays active and unsuperseded, nothing is reserved, and the same creation_request_id then completes",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "a deferred expansion's completing poll under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, expansion#completion-modes, #2095, D1378) > a %s dependency refuses the completing poll %i %s with neither Mission member before the successor is created: the predecessor stays active and unsuperseded, the deferral stays approved, and the next poll completes it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, and the narrowing exchange's 503) and, for the child JWT-bearer redemption, the designation and the delegated exchange, through the kernel gate's injected answer. Partial: a refresh refused for a known withdrawal is not witnessed with neither Mission member and the Mission unchanged asserted; the Dispatch Handoff redemption is not witnessed; at a Token Exchange the Mission's version is not asserted unchanged. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095); the cited designation and delegated-exchange cases still assert the reference's earlier invalid_grant there, so that clause is unwitnessed until they change. The 503 leg at a Token Exchange's save-time gate (a dependency observation that goes stale after the exchange's own gate) is witnessed by dependency-refusal-kinds.test.ts; no window lets a known kind land there."
+   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, the narrowing exchange's disabled Subject and its 503) and, for the child JWT-bearer redemption, the designation, the delegated exchange, the Dispatch Handoff exchange and redemption, the continuation exchange, the policy drawdown and the deferred expansion's completing poll, through the kernel gate's injected answer. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095): the narrowing exchange, the designation, the delegated exchange, the Dispatch Handoff exchange, the continuation exchange and the drawdown assert it; the Dispatch Handoff redemption and the deferred poll, not Token Exchanges, assert invalid_grant. The drawdown and the poll gate the predecessor's dependency before the successor is created, so their refusal leaves the predecessor active, unsuperseded and at its version, and the same creation_request_id or deferral_code completes after. Mutation proofs (#2095 part D): restoring invalid_grant for a known kind in exchangeGateRefusal fails the designation, delegated, narrowing and Dispatch Handoff exchange witnesses; dropping the redemption's dependency branch fails its 503 case; dropping the continuation gate's dependency branch fails both ICA cases; removing the drawdown's or the poll's pre-creation gate fails both of its cases, one because the successor is created and the predecessor superseded before the save-time gate refuses, the other on that gate's code; restoring the redemption's Token Exchange code for a known kind fails its invalidated case. Partial: a refresh refused for a known withdrawal is not witnessed with the Mission's version asserted unchanged. The 503 leg at a Token Exchange's save-time gate (a dependency observation that goes stale after the exchange's own gate) is witnessed by dependency-refusal-kinds.test.ts; no window lets a known kind land there."
   },
   {
    "id": "core.revocation.revoke-by-mission-id",
@@ -118397,7 +118433,7 @@
     },
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
-     "name": "the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095) > a disabled Subject is refused invalid_grant with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows",
+     "name": "the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095) > a disabled Subject is refused invalid_request with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -118414,7 +118450,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_grant` for a request the subset rule refuses); step 1 before steps 2 and 3 is not exercised."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised."
   },
   {
    "id": "base.exchange.issued-token-bounds",
