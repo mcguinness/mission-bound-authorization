@@ -280,7 +280,7 @@ issues only when the Mission is recorded. A declined or abandoned
 request creates neither. A retried or duplicate delivery of one approval
 decision MUST receive the outcome of the first, the same response or the
 same refusal, and MUST NOT create a second Mission or yield a second
-grant that starts a Mission grant lineage.
+grant whose redemption starts a Mission grant lineage.
 
 ## What the Decision Fixes {#decision}
 
