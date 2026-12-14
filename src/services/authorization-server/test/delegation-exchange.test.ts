@@ -210,6 +210,7 @@ async function baseMission(
   h: Harness,
   authority: unknown[] = [delegable()],
   targets: string[] = [RESOURCE],
+  expiresAt = "2027-01-01T00:00:00Z",
 ): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
   const jar = new Map<string, string>();
   const verifier = "delegation-exchange-verifier-0123456789-0123456789-01";
@@ -225,7 +226,7 @@ async function baseMission(
       code_challenge: challenge,
       code_challenge_method: "S256",
       login_hint: "alice",
-      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: targets, expires_at: "2027-01-01T00:00:00Z" } }),
+      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: targets, expires_at: expiresAt } }),
       authorization_details: JSON.stringify(authority),
       client_assertion: await assertion(h, "ap-agent"),
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
@@ -1134,6 +1135,74 @@ describe("lifetimes are absolute across the request (@spec mission#designation, 
     expect(res.body.error).toBe("invalid_request");
     expect(res.body.error_description).toMatch(/designation has expired/);
     expect(derivations(on, missionId)).toBe(before);
+  });
+});
+
+/** Run `request` with the whole clock (`Date.now()` and `new Date()`) stopped at `ms`. */
+async function stoppedAt<T>(ms: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(ms);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095)", () => {
+  /**
+   * A Mission ending 30.95 s after a whole second S, issued at S + 0.1 s: its
+   * access token is clamped to expire at S + 30, so 20 ms before then the
+   * token is still unexpired while the Mission has 0.97 s left.
+   */
+  async function shortMission() {
+    const s = Math.floor(Date.now() / 1000);
+    const expiryMs = (s + 30) * 1000 + 950;
+    const base = await stoppedAt(s * 1000 + 100, () => baseMission(on, [delegable()], [RESOURCE], new Date(expiryMs).toISOString()));
+    expect(decodeJwt(base.accessToken).exp).toBe(s + 30);
+    return { ...base, lastSecond: expiryMs - 970 };
+  }
+
+  it("a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active", async () => {
+    const { missionId, accessToken, lastSecond } = await shortMission();
+    const before = derivations(on, missionId);
+    const res = await stoppedAt(lastSecond, () => designate(on, accessToken, SUBAGENT));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.mission_error).toBe("expired");
+    expect(res.body).not.toHaveProperty("access_token");
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("a delegated exchange under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing", async () => {
+    const { missionId, accessToken, lastSecond } = await shortMission();
+    const designation = await designate(on, accessToken, SUBAGENT);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    const before = derivations(on, missionId);
+    const res = await stoppedAt(lastSecond, () => redeem(on, designation.body.access_token as string));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.mission_error).toBe("expired");
+    expect(res.body).not.toHaveProperty("access_token");
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("a designation of a presented token with under one second left, under a live Mission, is refused invalid_request with no Mission member, counting nothing; with a second and a half left it designates until that token's expiry", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const exp = decodeJwt(accessToken).exp as number;
+    const before = derivations(on, missionId);
+    const late = await stoppedAt(exp * 1000 - 500, () => designate(on, accessToken, SUBAGENT));
+    expect(late.status, JSON.stringify(late.body)).toBe(400);
+    expect(late.body.error).toBe("invalid_request");
+    expect(late.body.error_description).toMatch(/no lifetime left/);
+    expect(Object.keys(late.body).sort()).toEqual(["error", "error_description"]);
+    expect(derivations(on, missionId)).toBe(before);
+
+    const inTime = await stoppedAt(exp * 1000 - 1_500, () => designate(on, accessToken, SUBAGENT));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(exp);
   });
 });
 

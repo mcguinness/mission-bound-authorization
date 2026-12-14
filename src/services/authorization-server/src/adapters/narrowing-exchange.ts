@@ -39,12 +39,11 @@ import {
   verifyAccessTokenSubject,
   verifyTokenEndpointDpop,
 } from "./continuation-grant.js";
-import { exchangeGateRefusal, pinExpiry } from "./delegation-exchange.js";
+import { exchangeGateRefusal, missionLifetimeExhausted, pinExpiry, underOneSecondLeft } from "./delegation-exchange.js";
 import { refuseTokenEndpointProof } from "./dpop-replay.js";
 import {
   isGrantLive,
   markDelegationMint,
-  MissionExchangeError,
   newResourceServer,
   noteCountedDerivation,
   resourceServerInfoFor,
@@ -58,21 +57,6 @@ const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
 /** An ISO instant in epoch seconds, rounded down so a bound never moves later. */
 const epochOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
-
-/** An instant, in epoch milliseconds, that leaves under one whole second from now. */
-const underOneSecondLeft = (instantMs: number): boolean => instantMs - Date.now() < 1000;
-
-/**
- * @spec mission#mission-bound-tokens (D-FRAC): a Mission whose `expires_at`
- * leaves under one whole second has no lifetime left to issue under. It is
- * refused as the save-time clamp refuses it: issuance gating's expiry, with
- * `mission_error` `expired`.
- */
-function missionLifetimeExhausted(active: MissionRecord): Error | undefined {
-  return underOneSecondLeft(Date.parse(active.expires_at))
-    ? new MissionExchangeError("the Mission expires before a credential can be issued", "expired")
-    : undefined;
-}
 
 /** The parsed, state-free part of a narrowing request. */
 interface NarrowingRequest {
