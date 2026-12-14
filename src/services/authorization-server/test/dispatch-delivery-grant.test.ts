@@ -255,6 +255,7 @@ describe("a Dispatcher that is the selected Agent starts the instance's grant li
     const missionId = first.body.mission_id as string;
     const record = as.kernel.get(missionId);
     expect(record?.client_id).toBe(DISPATCHER);
+    expect(first.body.mission_expires_at).toBe(record?.expires_at);
     const lineage = record?.grant_id as string;
     expect(typeof lineage).toBe("string");
     expect(issuedUnder(first.body.access_token as string)).toBe(lineage);
