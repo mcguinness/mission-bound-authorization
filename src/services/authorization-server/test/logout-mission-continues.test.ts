@@ -1,17 +1,21 @@
 /**
- * @spec mission-base#gating, mission-base#lifecycle (#2095): logout is not a
- * lineage revocation. A browser approval without `offline_access` binds the
- * Mission's provider grant to the approver's session, so RP-initiated logout
- * (oidc-provider's end_session) destroys that grant and emits
- * `grant.revoked`, as a replayed code or a client's refresh-token revocation
- * does. Only the token and revocation routes end the Mission; after logout the
- * Mission stays active with its recorded state.
+ * @spec mission-base#gating, mission-base#lifecycle (#2095, owner ruling
+ * D1379 (4)): a Mission is an approval independent of the browser session,
+ * so an OIDC logout revokes no Mission lineage. oidc-provider ties a grant to
+ * the End-User session two ways: a session-bound code makes its tokens expire
+ * with the session (`expiresWithSession`), and RP-initiated logout revokes
+ * the session's grants that do not persist logout (`persistsLogout`, set only
+ * where the code is not session-bound). A Mission-bound code is not
+ * session-bound, so after logout the Mission's refresh token still refreshes,
+ * the Mission stays active with its recorded state, and the client still ends
+ * the Mission by revoking its refresh token (RFC 7009). A grant with no
+ * Mission keeps oidc-provider's behavior: logout revokes it.
  *
  * The file runs on a controlled clock (D1091).
  */
 import type { Server } from "node:http";
 import { TOPOLOGY } from "@mission/demo-data";
-import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
+import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   ALL_PROVIDER_CAPABILITIES,
@@ -37,10 +41,14 @@ const PLAIN = TOPOLOGY.resources.plainRs;
 const SESSIONS = new ApprovalSessionStore();
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const ALICE = { sub: "alice", acr: "mfa" };
+/** The Mission's client. */
+const AGENT = "ap-agent";
+/** A second registered client, whose session slot never holds a Mission grant here. */
+const ORDINARY = "ledger-reconciler";
 
 let as: BuiltAs;
 let server: Server;
-let agentKey: CryptoKey;
+const clientKeys = new Map<string, CryptoKey>();
 
 beforeAll(async () => {
   as = await buildAuthorizationServer({
@@ -51,7 +59,8 @@ beforeAll(async () => {
   });
   server = as.provider.listen(PORT);
   await new Promise<void>((r) => server.once("listening", () => r()));
-  agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+  clientKeys.set(AGENT, (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey);
+  clientKeys.set(ORDINARY, (await importJWK(as.ledgerReconcilerClientJwk as never, "ES256")) as CryptoKey);
 });
 
 afterAll(async () => {
@@ -65,21 +74,23 @@ const newKeys = async (): Promise<Keys> => {
   return { privateKey: pair.privateKey as CryptoKey, jwk: await exportJWK(pair.publicKey) };
 };
 
-const clientAuth = async (): Promise<Record<string, string>> => ({
+const clientAuth = async (clientId: string): Promise<Record<string, string>> => ({
   client_assertion: await new SignJWT({})
-    .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
-    .setIssuer("ap-agent")
-    .setSubject("ap-agent")
+    .setProtectedHeader({ alg: "ES256", kid: `${clientId}-auth` })
+    .setIssuer(clientId)
+    .setSubject(clientId)
     .setAudience(ISSUER)
     .setIssuedAt()
     .setExpirationTime("2m")
     .setJti(crypto.randomUUID())
-    .sign(agentKey),
+    .sign(clientKeys.get(clientId) as CryptoKey),
   client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
 });
 
-/** A DPoP-bound token request as `ap-agent` (one nonce retry). */
-async function tokenRequest(params: Record<string, string>, keys: Keys): Promise<{ status: number; body: Record<string, unknown> }> {
+type TokenResponse = { status: number; body: Record<string, unknown> };
+
+/** A DPoP-bound token request as `clientId` (one nonce retry). */
+async function tokenRequest(clientId: string, params: Record<string, string>, keys: Keys): Promise<TokenResponse> {
   const htu = `${ISSUER}/token`;
   const proof = (nonce?: string) =>
     new SignJWT({ htu, htm: "POST", ...(nonce ? { nonce } : {}) })
@@ -91,12 +102,22 @@ async function tokenRequest(params: Record<string, string>, keys: Keys): Promise
     fetch(htu, {
       method: "POST",
       headers: { ...FORM, dpop: await proof(nonce) },
-      body: new URLSearchParams({ ...params, ...(await clientAuth()) }).toString(),
+      body: new URLSearchParams({ ...params, ...(await clientAuth(clientId)) }).toString(),
     });
   let res = await send();
   const nonce = res.headers.get("dpop-nonce");
   if (res.status === 400 && nonce) res = await send(nonce);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+/** RFC 7009 revocation of `refreshToken` by `clientId`. */
+async function revoke(clientId: string, refreshToken: string): Promise<number> {
+  const res = await fetch(`${ISSUER}/token/revocation`, {
+    method: "POST",
+    headers: FORM,
+    body: new URLSearchParams({ token: refreshToken, token_type_hint: "refresh_token", ...(await clientAuth(clientId)) }).toString(),
+  });
+  return res.status;
 }
 
 type Jar = Map<string, string>;
@@ -116,63 +137,123 @@ const hidden = (html: string, name: string): string => {
 
 const CHALLENGE = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
 
-/**
- * A Mission Alice approved in her own browser session, without
- * `offline_access`, and its code redeemed: the Mission, its provider grant,
- * and the session's cookie jar.
- */
-async function redeemedInSession(goal: string): Promise<{ missionId: string; grantId: string; jar: Jar }> {
+/** A pushed authorization request as `clientId`: a Mission submission when `goal` is given, an ordinary request otherwise. */
+async function push(clientId: string, goal?: string): Promise<string> {
   const pushed = await fetch(`${ISSUER}/request`, {
     method: "POST",
     headers: FORM,
     body: new URLSearchParams({
-      client_id: "ap-agent",
+      client_id: clientId,
       response_type: "code",
       redirect_uri: REDIRECT_URI,
       resource: PLAIN,
       scope: "openid",
       code_challenge: CHALLENGE,
       code_challenge_method: "S256",
-      mission_intent: JSON.stringify({ intent: { goal, target_resources: [PLAIN], expires_at: FIXTURE_EXPIRES_AT } }),
-      ...(await clientAuth()),
+      ...(goal !== undefined
+        ? { mission_intent: JSON.stringify({ intent: { goal, target_resources: [PLAIN], expires_at: FIXTURE_EXPIRES_AT } }) }
+        : {}),
+      ...(await clientAuth(clientId)),
     }).toString(),
   });
   expect(pushed.status).toBe(201);
-  const requestUri = ((await pushed.json()) as { request_uri: string }).request_uri;
+  return ((await pushed.json()) as { request_uri: string }).request_uri;
+}
+
+/** Follow the AS's redirects in `jar` to the client's redirect, and return its code. */
+async function codeAt(res: Response, jar: Jar): Promise<string> {
+  keep(jar, res);
+  let location = res.headers.get("location") ?? "";
+  while (location.startsWith(ISSUER)) {
+    const next = await fetch(location, { redirect: "manual", headers: { cookie: cookieOf(jar) } });
+    keep(jar, next);
+    location = next.headers.get("location") ?? "";
+  }
+  const code = new URL(location).searchParams.get("code") as string;
+  expect(code, location).toBeTruthy();
+  return code;
+}
+
+const redeem = (clientId: string, code: string, keys: Keys) =>
+  tokenRequest(clientId, { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: PLAIN }, keys);
+
+const refresh = (clientId: string, refreshToken: string, keys: Keys) =>
+  tokenRequest(clientId, { grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys);
+
+interface Lineage {
+  missionId: string;
+  grantId: string;
+  refreshToken: string;
+  keys: Keys;
+  jar: Jar;
+}
+
+/**
+ * A Mission Alice approved in her own browser session, without
+ * `offline_access`, its code redeemed: neither the code nor the refresh
+ * token is session-bound.
+ */
+async function missionInSession(goal: string): Promise<Lineage> {
+  const requestUri = await push(AGENT, goal);
   const jar: Jar = new Map();
-  const opened = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: "ap-agent", request_uri: requestUri })}`, { redirect: "manual" });
+  const opened = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: AGENT, request_uri: requestUri })}`, { redirect: "manual" });
   keep(jar, opened);
   const uid = (opened.headers.get("location") ?? "").split("/interaction/")[1] as string;
   const headers = { ...browserApprovalHeaders(SESSIONS, uid, ALICE, cookieOf(jar)), "content-type": "application/json" };
   const render_revision = await renderedRevision(ISSUER, uid, headers);
-  let res = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
+  const decided = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
     method: "POST",
     redirect: "manual",
     headers,
     body: JSON.stringify({ decision: "approve", render_revision }),
   });
-  expect(res.status, await res.clone().text()).toBeLessThan(400);
-  keep(jar, res);
-  let location = res.headers.get("location") ?? "";
-  while (location.startsWith(ISSUER)) {
-    res = await fetch(location, { redirect: "manual", headers: { cookie: cookieOf(jar) } });
-    keep(jar, res);
-    location = res.headers.get("location") ?? "";
-  }
-  const code = new URL(location).searchParams.get("code") as string;
-  expect(code, location).toBeTruthy();
+  expect(decided.status, await decided.clone().text()).toBeLessThan(400);
+  const code = await codeAt(decided, jar);
   const stored = (await as.provider.AuthorizationCode.find(code)) as { grantId?: string; expiresWithSession?: boolean } | undefined;
   const grantId = stored?.grantId as string;
-  // The approval is session-bound: logout reaches its grant.
-  expect(stored?.expiresWithSession).toBe(true);
-  const redeemed = await tokenRequest(
-    { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: PLAIN },
-    await newKeys(),
-  );
+  expect(stored?.expiresWithSession, "the Mission's code is not session-bound").toBeUndefined();
+  const keys = await newKeys();
+  const redeemed = await redeem(AGENT, code, keys);
   expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  const refreshToken = redeemed.body.refresh_token as string;
+  const rt = (await as.provider.RefreshToken.find(refreshToken)) as { expiresWithSession?: boolean } | undefined;
+  expect(rt, "the Mission's refresh token").toBeTruthy();
+  expect(rt?.expiresWithSession, "the Mission's refresh token is not session-bound").toBeUndefined();
   const missionId = as.kernel.findByGrant(grantId)?.id as string;
   expect(as.kernel.get(missionId)?.state).toBe("active");
-  return { missionId, grantId, jar };
+  return { missionId, grantId, refreshToken, keys, jar };
+}
+
+/**
+ * An ordinary grant (no Mission) for Alice and the second client, held in the
+ * session `jar` carries, answering an ordinary request with a code that
+ * redeems: the code is session-bound.
+ */
+async function ordinaryInSession(jar: Jar): Promise<{ grantId: string; refreshToken: string; keys: Keys }> {
+  const grant = new as.provider.Grant({ accountId: "alice", clientId: ORDINARY });
+  grant.addOIDCScope("openid");
+  const grantId = await grant.save();
+  const session = await as.provider.Session.find(jar.get("_session") as string);
+  if (!session) throw new Error("no provider session in this user agent");
+  session.grantIdFor(ORDINARY, grantId);
+  await session.persist();
+  const requestUri = await push(ORDINARY);
+  const answered = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: ORDINARY, request_uri: requestUri })}`, {
+    redirect: "manual",
+    headers: { cookie: cookieOf(jar) },
+  });
+  const code = await codeAt(answered, jar);
+  const stored = (await as.provider.AuthorizationCode.find(code)) as { grantId?: string; expiresWithSession?: boolean } | undefined;
+  expect(stored?.grantId).toBe(grantId);
+  expect(stored?.expiresWithSession, "the ordinary code is session-bound").toBe(true);
+  expect(as.kernel.findByGrant(grantId)).toBeUndefined();
+  const keys = await newKeys();
+  const redeemed = await redeem(ORDINARY, code, keys);
+  expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  expect(redeemed.body).not.toHaveProperty("mission_id");
+  const refreshToken = redeemed.body.refresh_token as string;
+  expect(refreshToken, "the ordinary refresh token").toBeTruthy();
+  return { grantId, refreshToken, keys };
 }
 
 /** RP-initiated logout in the session's browser: the end_session page, then its confirmation with `extra`. */
@@ -190,26 +271,63 @@ async function logout(jar: Jar, query: Record<string, string>, extra: Record<str
   expect(confirmed.status, await confirmed.clone().text()).toBe(303);
 }
 
-describe("logout is not a lineage revocation: a session-bound Mission grant revoked by logout leaves the Mission active (@spec mission-base#gating, mission-base#lifecycle, #2095)", () => {
-  it("logout from every client destroys the session-bound grant and leaves the Mission active with its recorded state", async () => {
-    const { missionId, grantId, jar } = await redeemedInSession("Read the quarterly reports (logged out everywhere)");
-    const before = as.kernel.get(missionId);
-    await logout(jar, {}, { logout: "yes" });
-    expect(await as.provider.Grant.find(grantId), "logout revoked the Mission's grant").toBeUndefined();
-    const after = as.kernel.get(missionId);
-    expect(after?.state).toBe("active");
-    expect(after?.termination ?? null).toEqual(before?.termination ?? null);
-    expect(as.kernel.observedRecord(missionId)?.state).toBe("active");
+const recorded = (missionId: string) => {
+  const r = as.kernel.get(missionId);
+  return { state: r?.state, version: r?.version, derivation_count: r?.derivation_count, termination: r?.termination ?? null };
+};
+
+/** After logout: the Mission's grant stands, its refresh token refreshes, and RFC 7009 on it still ends the Mission `revoked`. */
+async function expectLineageSurvives(m: Lineage, before: ReturnType<typeof recorded>): Promise<void> {
+  expect(recorded(m.missionId), "the Mission's recorded state").toEqual(before);
+  expect(await as.provider.Grant.find(m.grantId), "the Mission's grant").toBeTruthy();
+  const refreshed = await refresh(AGENT, m.refreshToken, m.keys);
+  expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+  expect((decodeJwt(refreshed.body.access_token as string).mission as { id?: string }).id).toBe(m.missionId);
+  expect(as.kernel.get(m.missionId)?.state).toBe("active");
+  const current = (refreshed.body.refresh_token as string | undefined) ?? m.refreshToken;
+  expect(await revoke(AGENT, current)).toBe(200);
+  const ended = as.kernel.observedRecord(m.missionId);
+  expect([ended?.state, ended?.termination?.reason]).toEqual(["terminated", "revoked"]);
+}
+
+describe("Mission grants survive an OIDC logout: logout revokes no Mission lineage (@spec mission-base#gating, mission-base#lifecycle, #2095, D1379)", () => {
+  it("after logout from every client, the Mission's refresh token still refreshes and the Mission stays active with its recorded state; the client's RFC 7009 revocation of that refresh token still ends the Mission revoked", async () => {
+    const m = await missionInSession("Read the quarterly reports (logged out everywhere)");
+    const before = recorded(m.missionId);
+    await logout(m.jar, {}, { logout: "yes" });
+    expect(await as.provider.Session.find(m.jar.get("_session") as string), "the session ended").toBeUndefined();
+    await expectLineageSurvives(m, before);
   });
 
-  it("logout from the one client destroys that client's session-bound grant and leaves the Mission active with its recorded state", async () => {
-    const { missionId, grantId, jar } = await redeemedInSession("Read the quarterly reports (logged out of one client)");
-    const before = as.kernel.get(missionId);
-    await logout(jar, { client_id: "ap-agent" }, {});
-    expect(await as.provider.Grant.find(grantId), "logout revoked the Mission's grant").toBeUndefined();
-    const after = as.kernel.get(missionId);
-    expect(after?.state).toBe("active");
-    expect(after?.termination ?? null).toEqual(before?.termination ?? null);
-    expect(as.kernel.observedRecord(missionId)?.state).toBe("active");
+  it("after logout from the Mission's client alone, the Mission's refresh token still refreshes and the Mission stays active with its recorded state; the client's RFC 7009 revocation of that refresh token still ends the Mission revoked", async () => {
+    const m = await missionInSession("Read the quarterly reports (logged out of one client)");
+    const before = recorded(m.missionId);
+    await logout(m.jar, { client_id: AGENT }, {});
+    await expectLineageSurvives(m, before);
+  });
+});
+
+describe("a grant with no Mission is still revoked by logout (@spec mission-base#lifecycle, #2095, D1379)", () => {
+  it("logout from every client revokes an ordinary session-bound grant: the grant is gone and its refresh token is refused", async () => {
+    const m = await missionInSession("Read the quarterly reports (beside an ordinary grant, logged out everywhere)");
+    const o = await ordinaryInSession(m.jar);
+    await logout(m.jar, {}, { logout: "yes" });
+    expect(await as.provider.Grant.find(o.grantId), "the ordinary grant").toBeUndefined();
+    const refused = await refresh(ORDINARY, o.refreshToken, o.keys);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_grant");
+    expect(refused.body).not.toHaveProperty("access_token");
+  });
+
+  it("logout from the ordinary grant's client revokes that grant: the grant is gone and its refresh token is refused, while the Mission's lineage in the same session stands", async () => {
+    const m = await missionInSession("Read the quarterly reports (beside an ordinary grant, logged out of that client)");
+    const o = await ordinaryInSession(m.jar);
+    await logout(m.jar, { client_id: ORDINARY }, {});
+    expect(await as.provider.Grant.find(o.grantId), "the ordinary grant").toBeUndefined();
+    const refused = await refresh(ORDINARY, o.refreshToken, o.keys);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_grant");
+    expect(await as.provider.Grant.find(m.grantId), "the Mission's grant").toBeTruthy();
+    expect(as.kernel.get(m.missionId)?.state).toBe("active");
   });
 });

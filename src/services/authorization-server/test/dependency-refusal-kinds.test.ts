@@ -437,3 +437,58 @@ describe("a dependency refusal at the token endpoint is answered by its kind, ke
     expect((await storedDeviceCode(s.deviceCode)).consumed).toEqual(expect.any(Number));
   });
 });
+
+describe("a dependency that fails at a Token Exchange's save-time gate, after the exchange's own, is answered by its kind (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)", () => {
+  /** The narrowing exchange of a Mission access token: no `audience`, no `authorization_details`. */
+  const narrow = (subjectToken: string, keys: Keys) =>
+    tokenRequest(
+      {
+        grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+        subject_token: subjectToken,
+        subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
+        requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+      },
+      keys,
+    );
+
+  // The exchange's own counted gate and the save-time gate run in one turn,
+  // with nothing awaited between them, so no source read lands there and a
+  // known withdrawal cannot arise in that window. The window that remains is
+  // time: here the dependency's clock passes the observation's validity just
+  // after the exchange's own gate admits it.
+  it("a narrowing exchange whose observation goes stale between its own gate and the save-time gate is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the counted derivation is returned, the Mission is unchanged, and a fresh observation narrows the same token", async () => {
+    await observe(SHIPPED);
+    const { missionId, code } = await approvedCode("Read the reports (narrowed as the observation ages)");
+    const keys = await newKeys();
+    const redeemed = await redeem(code, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const accessToken = redeemed.body.access_token as string;
+    const lifecycle = lifecycleOf(missionId);
+
+    const gateDerivation = as.kernel.gateDerivation.bind(as.kernel);
+    const exchangeGate = vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+      const admitted = gateDerivation(id);
+      ageObservation();
+      return admitted;
+    });
+    let stale: TokenResponse;
+    let exchangeGateCalls: number;
+    try {
+      stale = await narrow(accessToken, keys);
+    } finally {
+      exchangeGateCalls = exchangeGate.mock.calls.length;
+      exchangeGate.mockRestore();
+    }
+    // The exchange's own gate admitted the request once; the refusal is the save-time gate's.
+    expect(exchangeGateCalls).toBe(1);
+    expectBare(stale, 503, "temporarily_unavailable", "stale at save");
+    expect(stale.retryAfter).toMatch(/^[1-9][0-9]*$/);
+    expect(evidence.entries().at(-1)).toMatchObject({ enforcer: "as", failure: "stale", mission: { id: missionId } });
+    expect(lifecycleOf(missionId)).toEqual(lifecycle);
+
+    await observe(SHIPPED);
+    const narrowed = await narrow(accessToken, keys);
+    expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
+    expect(narrowed.body.mission_id).toBe(missionId);
+  });
+});
