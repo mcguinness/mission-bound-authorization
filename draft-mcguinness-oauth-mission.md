@@ -494,9 +494,9 @@ on the same day.
    resource request involves no Mission-state lookup or complete-set
    retrieval ({{rs-enforcement}}).
 5. **Stop further issuance.** At 12:02 an authorized revocation makes
-   the Mission non-active. A subsequent refresh, if the AS issued a
-   refresh token, is refused with the `invalid_grant` error code
-   ({{refusing-a-derivation}}). The already-issued access token can
+   the Mission non-active. A subsequent refresh is refused with the
+   `invalid_grant` error code ({{refusing-a-derivation}}). The
+   already-issued access token can
    still be honored on this stateless path until 12:05; revocation does
    not undo a completed initiation ({{revocation}}).
 
@@ -2597,7 +2597,10 @@ grant the client presents:
 
 It then applies the gating of {{issuance-gating}}.
 
-A Mission MAY carry zero or more grant bindings. Where a profile
+A Mission MAY carry zero or more grant bindings; the redemption of
+each starts or extends the Mission's one grant lineage
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
+Lineage"). Where a profile
 creates a Mission through a reusable grant it defines (above) rather
 than an authorization code, that grant is the Mission's first
 binding.
@@ -2635,10 +2638,10 @@ The grant binding relates to other mechanisms as follows:
   backing-grant state ({{delegated-exchange}}). A Token Exchange that
   creates another Mission, or that returns a grant for a Resource AS
   to consume, falls under the third or fourth item instead.
-- **Establishing a new binding.** Only a creation path starts a grant
-  lineage, at its first token response to the Mission's client
-  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
-  Creation Paths"). A Token Exchange that issues a token under the
+- **Establishing a new binding.** Only a path that creates a Mission
+  starts a grant lineage, at its first token response to the
+  Mission's client ({{I-D.draft-mcguinness-oauth-mission-base}},
+  Sections "Mission Grant Lineage" and "Other Creation Paths"). A Token Exchange that issues a token under the
   same Mission issues no refresh token
   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
   Exchange").
@@ -4066,8 +4069,7 @@ advertised, schema-valid type ({{discovery}}), narrowed same-type
 ({{subset}}, {{other-types}}) like any other request. The AS issues
 only what both the presented refresh grant ({{Section 6 of RFC9396}})
 and the Authority Set contain, and refuses a request beyond either
-({{refresh-tokens}}), so a refresh token narrower than the Mission
-does not obtain the Mission's wider authority.
+({{refresh-tokens}}).
 
 For entries outside the Authority Set, more authority requires a new
 approval, proposed as for a new Mission ({{authority-proposal}}). A
@@ -4806,7 +4808,8 @@ This document's extension points are:
   approval decision hold unchanged and no Mission reference exists
   before the record is `active`.
 - **Grants and issuance paths.** A companion profile can define a
-  further grant lineage or a profile-defined grant. Its
+  grant whose redemption starts or extends the Mission's grant
+  lineage. Its
   specification states when the AS establishes the binding and how it
   resolves the Mission, and every derivation through the grant passes
   {{issuance-gating}} ({{grant-binding-resolution}}). Neither a
@@ -5198,7 +5201,7 @@ plus a declared post-expiry period. A deployment retains a
 ## Binding Index {#binding-index}
 
 An issuer that needs to cascade a lifecycle operation, or to
-enumerate a Mission's bound grant lineages and credentials, maintains
+enumerate a Mission's bound grants and credentials, maintains
 its own issuer-side index from the Mission to each binding.
 
 # Security Considerations {#security-considerations}

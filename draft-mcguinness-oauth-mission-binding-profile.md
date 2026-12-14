@@ -319,7 +319,7 @@ citations each received.
 | Mission Record (10) | Base, "The Mission Record", with the facts each layer records, in part: shared member names match Mission-Bound Authorization for OAuth 2.0 (`authority_set`, `created_at`), and optional Derivation defines `policy_version`; the base's `sub` has no counterpart in that document's record, and `approval_basis` is not composed |
 | Submitting a Mission Intent (9) | Intent, "Requesting an Intent-Bound Mission" and "The Submission Envelope"; Intent also sets the conditions for direct submission on other creation paths |
 | Revocation (8) | Base, "Lifecycle" and "Mission Record Endpoint": revoking a refresh token ends the Mission, and an authorized operator ends one at the record endpoint |
-| Binding the Mission to the Grant (8) | Base, "Mission Grant Lineage", in part: one lineage per Mission, started only by the grant that creates it; further grant bindings and the consent-reuse rule are not composed |
+| Binding the Mission to the Grant (8) | Base, "Mission Grant Lineage", in part: one lineage per Mission, started at the Mission's client's first token response under it; further grant bindings and the consent-reuse rule are not composed |
 | Caller Authorization and Minimization (8) | Base, "Disclosure of Mission Facts"; each layer's "Disclosure" for its own members |
 | Mission State via Token Introspection (7) | Base, "Mission Record Endpoint" (`GET`); introspection reports activity, not the Mission's state |
 | Intent Submission Evidence (7) | Intent, "The Submission Envelope", in part: the evidence element shape and the required-evidence hook are not composed |

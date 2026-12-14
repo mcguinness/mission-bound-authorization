@@ -182,8 +182,8 @@ Standards-Track document depends on this one.
 A Mission Issuer claims conformance to this document only when it
 continues a Mission across an Identity Continuation or cross-domain
 projection hop under the requirements of
-{{authorization-continuity}} and refuses the async delegation
-transport under a Mission as {{transport-async}} requires; otherwise
+{{authorization-continuity}} and refuses async delegation under a
+Mission as {{transport-async}} requires; otherwise
 it remains a plain issuance-profile Mission Issuer. Nothing here
 places a new requirement back on the issuance profile.
 
@@ -477,15 +477,16 @@ disconnected, over-time work through a delegated refresh-token family.
 This profile refuses it under a Mission, whose grant lineage is its
 only refresh path ({{I-D.draft-mcguinness-oauth-mission-base}},
 Sections "Mission Grant Lineage", "Token Exchange" and "Extension
-Points"). A Mission Issuer MUST refuse a Token Exchange of a
-Mission-bound token that carries that document's
-`request_refresh_token` parameter with `invalid_request` and neither
-`mission_error` nor `mission_refusal`, before it issues anything.
+Points"). A Mission Issuer MUST refuse with `invalid_request`, and
+with neither `mission_error` nor `mission_refusal`, a Token Exchange
+request whose subject token is Mission-bound and that carries
+`request_refresh_token` ({{I-D.draft-zhu-oauth-async-delegation}}),
+before it issues anything.
 
 Over-time work continues from the Mission's grant lineage or an
 authenticated session bound to it ({{authorization-continuity}}),
 without a continuation transport. Each run obtains an access token
-from the root and narrows it by Token Exchange
+from that lineage or session and narrows it by Token Exchange
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
 Exchange"), each issuance gated on the Mission's state.
 
@@ -547,8 +548,8 @@ continuation handle through an intermediary safe: the intermediary
 gains no ability to act.
 Neither the handle-theft claim nor the safe-intermediary claim extends
 to a credential, such as an access token serving as a transport
-reference, or the Mission's refresh token: a stolen refresh token of
-the Mission's lineage protected only as a bearer credential can mint
+reference, or a refresh token of the Mission's grant lineage: a stolen
+one protected only as a bearer credential can mint
 access tokens until detection, revocation or expiry, and ending the
 Mission stops that minting
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant

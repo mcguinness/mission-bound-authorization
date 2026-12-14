@@ -280,7 +280,7 @@ issues only when the Mission is recorded. A declined or abandoned
 request creates neither. A retried or duplicate delivery of one approval
 decision MUST receive the outcome of the first, the same response or the
 same refusal, and MUST NOT create a second Mission or yield a second
-grant whose redemption starts a Mission grant lineage.
+grant.
 
 ## What the Decision Fixes {#decision}
 
@@ -460,8 +460,9 @@ the Mission to its client: the redemption of its authorization code
 ({{creation-paths}}). That response carries the lineage's first
 refresh token ({{token-response}}). Every refresh token the
 authorization server issues under the Mission belongs to its lineage
-and to no other Mission. A lineage can hold several refresh tokens;
-each that has not been replaced by rotation is usable ({{gating}}).
+and to no other Mission. A lineage can hold several refresh tokens,
+each rotating on its own; issuing one revokes none, and the refresh
+check refuses a token that rotation replaced ({{gating}}).
 Each Mission has its own lineage: creating a Mission replaces no
 refresh token the client already holds, for this or any other Mission
 or grant.
@@ -907,9 +908,10 @@ its grant lineage is revoked: the client revoking a refresh token of the
 lineage {{RFC7009}}, or the authorization server revoking the lineage,
 for example on detecting replay of an authorization code or of a
 replaced refresh token ({{gating}}). So a client ends its own
-Mission by revoking its refresh token, and the authorization server MUST
-accept a lineage's refresh token for revocation at a {{RFC7009}}
-endpoint it advertises as `revocation_endpoint` ({{RFC8414}}). The
+Mission by revoking any refresh token of its lineage, and the
+authorization server MUST accept a lineage's refresh token for
+revocation at a {{RFC7009}} endpoint it advertises as
+`revocation_endpoint` ({{RFC8414}}). The
 Mission Record endpoint serves a separate case: an authorized party
 acting on a Mission by its identifier. Rotation, which replaces a
 refresh token with another of the same lineage, is not revocation.
@@ -1383,8 +1385,8 @@ only at its audiences; a bearer token with several
 audiences can be replayed at each of them, within the entries that
 apply there ({{subset}}).
 
-**Refresh token theft.** A Mission's authority lasts as long as its
-refresh token can be used. For a confidential client, the
+**Refresh token theft.** A Mission's authority lasts as long as a
+refresh token of its lineage can be used. For a confidential client, the
 authorization server authenticates the client on refresh and verifies
 that the refresh token was issued to it ({{Section 6 of RFC6749}}).
 Where several users' devices can obtain the client's credentials, that

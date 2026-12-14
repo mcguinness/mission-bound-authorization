@@ -1294,10 +1294,11 @@ instance's Subject, `mission` is the instance's `mission` claim,
 and `exp` bound it. Its lifetime is short and never outlasts the
 instance's `expires_at`. The handoff grant is not part of the
 instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission}},
-Section "Binding the Mission to the Grant"), which starts with the
-refresh token issued at the first redemption of a handoff grant
-({{handoff-redemption}}), and neither is the state the Mission Issuer
-keeps to refuse its replay.
+Section "Binding the Mission to the Grant"), and neither is the state
+the Mission Issuer keeps to refuse the grant's replay. Unless the
+Dispatcher is the selected Agent ({{dispatcher-as-agent}}), the
+lineage starts with the refresh token issued at the first redemption
+of a handoff grant ({{handoff-redemption}}).
 
 The scenario's handoff response is:
 
@@ -1377,11 +1378,12 @@ approved for that audience, and is sender-constrained to the Agent's
 key. The Agent uses it as the instance's approved agent. The
 redemption is a derivation from the instance, gated and counted as the
 issuance profile requires ({{I-D.draft-mcguinness-oauth-mission}}).
-The first redemption is the first token response under the instance
+Unless the Dispatcher is the selected Agent ({{dispatcher-as-agent}}),
+the first redemption is the first token response under the instance
 to its client, the Agent, so it starts the instance's grant lineage
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
-Lineage" and "Other Creation Paths"); a later redemption issues another
-refresh token of the same lineage, which replaces none. The
+Lineage" and "Other Creation Paths"); any other redemption issues
+another refresh token of the same lineage, which replaces none. The
 handed-off authority bounds the access token issued at redemption; a
 refresh is bounded by the instance's Approved Authority
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The Subset

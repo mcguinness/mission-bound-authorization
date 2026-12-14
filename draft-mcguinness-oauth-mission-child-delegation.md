@@ -949,7 +949,7 @@ of the same `(client, creation_request_id)`:
   ({{child-evidence}}).
 
 A recovered delivery to the parent carries no refresh token, since the
-parent is not the Child Mission's client ({{grant-type}}).
+parent is not the Child Mission's client ({{child-client-identity}}).
 
 A repetition whose `subject_token` does not authorize the recorded
 creation under {{attenuation}}, both its authority bound and its
@@ -1816,7 +1816,8 @@ child's own gate satisfied. Termination takes precedence.
 An ancestor whose state the Mission Issuer cannot read establishes no
 termination. Where no readable state ends the descendant or refuses
 the derivation, a derivation under the descendant is refused with
-HTTP 503 and `temporarily_unavailable`
+HTTP 503 and `temporarily_unavailable`, as the OAuth binding refuses
+a dependency it cannot establish
 ({{I-D.draft-mcguinness-oauth-mission}}, Section "Refusing a
 Derivation"), with neither `mission_error` nor `mission_refusal`, and
 the presented grant is not consumed, rotated or revoked.
