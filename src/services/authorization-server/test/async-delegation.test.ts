@@ -43,7 +43,7 @@ import {
   jwtVerify,
   SignJWT,
 } from "jose";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
 import { TOKEN_EXCHANGE_GRANT_TYPE, ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, presentedTokenAuthority } from "../src/adapters/continuation-grant.js";
 import {
@@ -267,6 +267,8 @@ async function issueBaseMission(
   missionId: string;
   baseAccessToken: string;
   missionRefreshToken: string;
+  /** The code exchange response's `authorization_details`. */
+  issuedDetails: unknown;
 }> {
   const jar = new Map<string, string>();
   const verifier = "async-delegation-verifier-0123456789-0123456789-0123";
@@ -331,10 +333,15 @@ async function issueBaseMission(
     code_verifier: verifier,
     resource: RESOURCE,
   });
-  const body = (await tok.json()) as { access_token: string; refresh_token: string };
+  const body = (await tok.json()) as { access_token: string; refresh_token: string; authorization_details?: unknown };
   expect(tok.status, JSON.stringify(body)).toBe(200);
   const claims = decodeJwt(body.access_token) as { mission: { id: string } };
-  return { missionId: claims.mission.id, baseAccessToken: body.access_token, missionRefreshToken: body.refresh_token };
+  return {
+    missionId: claims.mission.id,
+    baseAccessToken: body.access_token,
+    missionRefreshToken: body.refresh_token,
+    issuedDetails: body.authorization_details,
+  };
 }
 
 /**
@@ -452,6 +459,66 @@ async function asyncDelegate(baseAccessToken: string, opts: ExchangeOpts = {}): 
   const nonce = res.headers.get("dpop-nonce");
   if (res.status === 400 && nonce) res = await send({ nonce });
   return res;
+}
+
+/**
+ * POST /token: the narrowing exchange (@spec mission-base#exchange, #2095,
+ * D1378): one access token for the same Mission, bounded by the presented
+ * token's authority, DPoP-bound to the proof key (default `actingDpop`).
+ */
+async function narrowRequest(
+  subjectToken: string,
+  opts: Pick<ExchangeOpts, "authorizationDetails" | "resource" | "actingAs" | "keys" | "extraParams"> = {},
+): Promise<Response> {
+  const params: Record<string, string> = {
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: subjectToken,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    resource: opts.resource ?? RESOURCE,
+    ...opts.extraParams,
+  };
+  if (opts.authorizationDetails !== undefined) {
+    params.authorization_details = JSON.stringify(pinnedRequest(opts.authorizationDetails));
+  }
+  const send = async (extra: Record<string, unknown> = {}): Promise<Response> =>
+    fetch(`${ISSUER}/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(opts.keys ?? actingDpop, extra) },
+      body: new URLSearchParams({
+        ...params,
+        client_assertion: await assertionFor(opts.actingAs),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }).toString(),
+    });
+  let res = await send();
+  const nonce = res.headers.get("dpop-nonce");
+  if (res.status === 400 && nonce) res = await send({ nonce });
+  return res;
+}
+
+/** The narrowing exchange's access token for `subjectToken`; a refusal or a refresh token fails the test. */
+async function narrowed(
+  subjectToken: string,
+  opts: Pick<ExchangeOpts, "authorizationDetails" | "resource" | "actingAs" | "keys"> = {},
+): Promise<string> {
+  const res = await narrowRequest(subjectToken, opts);
+  const body = (await res.json()) as { access_token?: string; refresh_token?: string };
+  expect(res.status, JSON.stringify(body)).toBe(200);
+  expect(body.refresh_token).toBeUndefined();
+  return body.access_token as string;
+}
+
+/**
+ * Make every refresh token in the running test rotate on its next use, as one
+ * past 70% of its lifetime does (a confidential DPoP client's lineage refresh
+ * token rotates only then). Restored when the test finishes.
+ */
+function forceLineageRotation(): void {
+  const aged = vi
+    .spyOn(as.provider.RefreshToken.prototype as unknown as { ttlPercentagePassed(): number }, "ttlPercentagePassed")
+    .mockReturnValue(80);
+  onTestFinished(() => aged.mockRestore());
 }
 
 /** POST /token grant_type=jwt-bearer: the child actor redeems its child-bound
@@ -931,33 +998,35 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
   }
 
   /**
-   * A Mission with three family access tokens, all bound to the acting key:
-   * `broad` (the Mission's whole authority), `narrow` (the invoice read,
-   * keeping the Mission entry's delegation right), and `undelegable` (the
-   * invoice read without that right).
+   * A Mission with three narrowed access tokens (@spec mission-base#exchange),
+   * all bound to the acting key: `broad` (the Mission's whole authority),
+   * `narrow` (the invoice read, keeping the Mission entry's delegation right),
+   * and `undelegable` (the invoice read without that right). Each token is
+   * checked to carry exactly that authority, so a child test never passes on
+   * a token that lost its restriction.
    */
   async function tokens(): Promise<{ missionId: string; broad: string; narrow: string; undelegable: string }> {
     const { missionId, baseAccessToken } = await issueBaseMission();
-    const family = async (authorizationDetails?: unknown): Promise<string> => {
-      const res = await asyncDelegate(baseAccessToken, authorizationDetails ? { authorizationDetails } : {});
-      const body = (await res.json()) as { access_token: string };
-      expect(res.status, JSON.stringify(body)).toBe(200);
-      return body.access_token;
-    };
     const readEntry = as.kernel
       .get(missionId)
       ?.authority_set.find((e) => e.actions.includes("payments:invoice.read"));
     expect(readEntry?.delegation).toBeDefined();
-    return {
-      missionId,
-      broad: await family(),
-      narrow: await family(confinedAuthority().map((e) => ({ ...e, delegation: readEntry?.delegation }))),
-      undelegable: await family(confinedAuthority()),
-    };
+    const broad = await narrowed(baseAccessToken);
+    expect(decodeJwt(broad).authorization_details).toEqual(decodeJwt(baseAccessToken).authorization_details);
+    const narrow = await narrowed(baseAccessToken, {
+      authorizationDetails: confinedAuthority().map((e) => ({ ...e, delegation: readEntry?.delegation })),
+    });
+    const undelegable = await narrowed(baseAccessToken, { authorizationDetails: confinedAuthority() });
+    for (const [jwt, delegation] of [[narrow, readEntry?.delegation], [undelegable, undefined]] as const) {
+      const issued = decodeJwt(jwt).authorization_details as Array<{ actions: string[]; delegation?: unknown }>;
+      expect(issued.map((e) => e.actions)).toEqual([["payments:invoice.read"]]);
+      expect(issued[0]?.delegation).toEqual(delegation);
+    }
+    return { missionId, broad, narrow, undelegable };
   }
 
   /**
-   * A family token for the invoice read whose delegation right carries the
+   * A narrowed token for the invoice read whose delegation right carries the
    * Mission entry's `children` object changed by `restrict`, and the matching
    * child proposal (the same restricted delegation), so the authority bound
    * passes and the token's child-creation controls decide (#1192 review).
@@ -971,10 +1040,12 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
     const delegation = structuredClone(entry?.delegation) as Record<string, unknown>;
     restrict(delegation.children as Record<string, unknown>);
     const proposal = confinedAuthority().map((e) => ({ ...e, delegation }));
-    const res = await asyncDelegate(baseAccessToken, { authorizationDetails: proposal });
-    const body = (await res.json()) as { access_token: string };
-    expect(res.status, JSON.stringify(body)).toBe(200);
-    return { token: body.access_token, proposal };
+    const token = await narrowed(baseAccessToken, { authorizationDetails: proposal });
+    // The narrowed token carries the restricted delegation right as requested.
+    const issued = decodeJwt(token).authorization_details as Array<{ delegation?: unknown }>;
+    expect(issued).toHaveLength(1);
+    expect(issued[0]?.delegation).toEqual(delegation);
+    return { token, proposal };
   }
 
   it.each([
@@ -1011,12 +1082,13 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
     const permissive = confinedAuthority().map((e) => ({ ...e, delegation: structuredClone(entry?.delegation) }));
     const restrictive = structuredClone(permissive);
     restrict(restrictive[0]?.delegation?.children as Record<string, unknown>);
-    const issue = async (authorizationDetails: unknown[]): Promise<string> => {
-      const res = await asyncDelegate(baseAccessToken, { authorizationDetails });
-      const body = (await res.json()) as { access_token: string };
-      expect(res.status, JSON.stringify(body)).toBe(200);
-      expect(decodeJwt(body.access_token).authorization_details).toHaveLength(2);
-      return body.access_token;
+    const issue = async (authorizationDetails: Array<{ delegation?: unknown }>): Promise<string> => {
+      const token = await narrowed(baseAccessToken, { authorizationDetails });
+      // Both entries are issued, in request order, each with its own delegation right.
+      const issued = decodeJwt(token).authorization_details as Array<{ delegation?: unknown }>;
+      expect(issued).toHaveLength(2);
+      expect(issued.map((e) => e.delegation)).toEqual(authorizationDetails.map((e) => e.delegation));
+      return token;
     };
     return {
       permissiveFirst: await issue([...permissive, ...restrictive]),
@@ -1050,8 +1122,7 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
     async (_label, restrict, reason) => {
       const { missionId, baseAccessToken } = await issueBaseMission();
       const { permissiveFirst, restrictiveFirst, proposal } = await overlapping(baseAccessToken, missionId, restrict);
-      const broadRes = await asyncDelegate(baseAccessToken);
-      const broad = ((await broadRes.json()) as { access_token: string }).access_token;
+      const broad = await narrowed(baseAccessToken);
       const creationRequestId = crypto.randomUUID();
       const created = await createChild(broad, missionId, { authorizationDetails: proposal, creationRequestId });
       const createdBody = (await created.json()) as { mission_id?: string };
@@ -1078,16 +1149,14 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
     const body = (await second.json()) as { mission_denial_reason?: string };
     expect(second.status, JSON.stringify(body)).toBe(400);
     expect(body.mission_denial_reason).toBe("fanout_exceeded");
-    const broadRes = await asyncDelegate(baseAccessToken);
-    const broad = ((await broadRes.json()) as { access_token: string }).access_token;
+    const broad = await narrowed(baseAccessToken);
     const third = await createChild(broad, missionId, { authorizationDetails: proposal });
     expect(third.status, JSON.stringify(await third.clone().json())).toBe(200);
   });
 
   it("a retry recovers a recorded child only when the presented token's controls admit it (actor, count)", async () => {
     const { missionId, baseAccessToken } = await issueBaseMission();
-    const broadRes = await asyncDelegate(baseAccessToken);
-    const broad = ((await broadRes.json()) as { access_token: string }).access_token;
+    const broad = await narrowed(baseAccessToken);
 
     // Actor eligibility: a child recorded under the broad token is not recovered by a token that admits no child actor.
     const actors = await restricted(baseAccessToken, missionId, (c) => { c.allowed_child_actors = []; });
@@ -1152,7 +1221,7 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
   });
 
   it("refuses a subject_token whose authority cannot be read, creating nothing", async () => {
-    const { missionId } = await tokens();
+    const { missionId } = await issueBaseMission();
     const actingJkt = await calculateJwkThumbprint(await exportJWK(actingDpop.publicKey));
     const now = Math.floor(Date.now() / 1000);
     const record = as.kernel.get(missionId);
@@ -1516,9 +1585,43 @@ describe("containment refresh-path conformance (derivation MUST NOT carry a cont
     expect(body2.error).toBe("invalid_grant"); // now fully contained: never a re-widened 200
   });
 
+  it("#589: the Mission's grant lineage never re-widens across a contain sequence; the Mission's state version is monotonic and every refresh observes the current (never a rolled-back) one", async () => {
+    const { missionId, missionRefreshToken } = await issueBaseMission();
+    const v0 = as.kernel.get(missionId)?.version as number;
+
+    containRemittance(missionId, "ce-lineage-mono-1");
+    const v1 = as.kernel.get(missionId)?.version as number;
+    expect(v1).toBeGreaterThan(v0);
+
+    const res1 = await refreshFamily(missionRefreshToken, codeDpop);
+    const body1 = (await res1.json()) as { refresh_token?: string; authorization_details?: unknown; error?: string };
+    expect(res1.status, JSON.stringify(body1)).toBe(200);
+    expect(body1.authorization_details).toEqual(withoutRemittance(missionId));
+    expect(typeof body1.refresh_token).toBe("string");
+
+    // A second, independent narrowing: the version advances again, and the
+    // next refresh observes it. The lineage refresh recomputes from the grant
+    // ceiling through the CURRENT effective set, never a stale one.
+    as.kernel.contain(missionId, {
+      event: {
+        type: "tainted_read",
+        source: "https://siem.example/detections",
+        observed_at: new Date().toISOString(),
+        event_id: "ce-lineage-mono-2",
+      },
+      remove: [{ resource: RESOURCE, actions: ["payments:invoice.read"] }],
+    });
+    const v2 = as.kernel.get(missionId)?.version as number;
+    expect(v2).toBeGreaterThan(v1);
+
+    const res2 = await refreshFamily(body1.refresh_token as string, codeDpop);
+    const body2 = (await res2.json()) as { error?: string };
+    expect(res2.status, JSON.stringify(body2)).toBe(400);
+    expect(body2.error).toBe("invalid_grant"); // now fully contained: never a re-widened 200
+  });
+
   it("#589: an active Mission with a still-VALID Status List bit still narrows on refresh (the bit alone is insufficient)", async () => {
-    const { missionId, baseAccessToken } = await issueBaseMission();
-    const first = (await (await asyncDelegate(baseAccessToken)).json()) as { refresh_token: string };
+    const { missionId, missionRefreshToken } = await issueBaseMission();
     const idx = as.kernel.participateInStatusList(missionId);
 
     containRemittance(missionId, "ce-async-statuslist");
@@ -1533,26 +1636,22 @@ describe("containment refresh-path conformance (derivation MUST NOT carry a cont
     // lifecycle signal does not observe containment, but the Effective
     // Authority Set projection (which does not consult the Status List bit
     // at all) still does.
-    const res = await refreshFamily(first.refresh_token);
+    const res = await refreshFamily(missionRefreshToken, codeDpop);
     const body = (await res.json()) as { authorization_details?: unknown; error?: string };
     expect(res.status, JSON.stringify(body)).toBe(200);
     expect(body.authorization_details).toEqual(withoutRemittance(missionId));
   });
 
   it("regression: a no-containment mission's refresh preserves the canonical issuance commitment", async () => {
-    const { baseAccessToken } = await issueBaseMission();
-    const first = (await (await asyncDelegate(baseAccessToken)).json()) as {
-      refresh_token: string;
-      access_token: string;
-      authorization_details?: unknown;
-    };
-    const res = await refreshFamily(first.refresh_token);
+    const { baseAccessToken, missionRefreshToken, issuedDetails } = await issueBaseMission();
+    expect(issuedDetails).toBeDefined();
+    const res = await refreshFamily(missionRefreshToken, codeDpop);
     const body = (await res.json()) as { access_token?: string; authorization_details?: unknown; error?: string };
     expect(res.status, JSON.stringify(body)).toBe(200);
     // Canonical-byte-identical authority across issuance and refresh (JSON member order is not significant).
-    expect(canonicalize(body.authorization_details as JsonValue)).toBe(canonicalize(first.authorization_details as JsonValue));
+    expect(canonicalize(body.authorization_details as JsonValue)).toBe(canonicalize(issuedDetails as JsonValue));
     expect(canonicalize(decodeJwt(body.access_token as string).authorization_details as JsonValue)).toBe(
-      canonicalize(decodeJwt(first.access_token).authorization_details as JsonValue),
+      canonicalize(decodeJwt(baseAccessToken).authorization_details as JsonValue),
     );
   });
 });
@@ -1567,17 +1666,17 @@ describe("containment refresh-path conformance (derivation MUST NOT carry a cont
  */
 describe("transient authority-source failure (@spec issuance-grant#effective-set-projection)", () => {
   it("on refresh: refuses temporarily_unavailable (503 + Retry-After) and consumes neither the presented refresh token nor its rotation; the SAME token then succeeds", async () => {
-    const { missionId, baseAccessToken } = await issueBaseMission();
-    const first = (await (await asyncDelegate(baseAccessToken)).json()) as {
-      refresh_token: string;
-      authorization_details?: unknown;
-    };
+    const { missionId, missionRefreshToken } = await issueBaseMission();
+    const first = { refresh_token: missionRefreshToken };
     expect(typeof first.refresh_token).toBe("string");
+    // The lineage refresh token rotates once 70% of its lifetime has passed:
+    // force that, so the refused refresh would have consumed it.
+    forceLineageRotation();
 
     sourceOutage = "mission status source unreachable";
     let res: Response;
     try {
-      res = await refreshFamily(first.refresh_token);
+      res = await refreshFamily(first.refresh_token, codeDpop);
     } finally {
       sourceOutage = undefined;
     }
@@ -1594,7 +1693,7 @@ describe("transient authority-source failure (@spec issuance-grant#effective-set
     // untouched: the SAME refresh token still redeems once the source recovers.
     // (A refusal thrown from the rar hook or extraTokenClaims instead would have
     // consumed it, and this retry would fail "refresh token already used".)
-    const retry = await refreshFamily(first.refresh_token);
+    const retry = await refreshFamily(first.refresh_token, codeDpop);
     const retryBody = (await retry.json()) as {
       access_token?: string;
       refresh_token?: string;
@@ -1673,12 +1772,26 @@ describe("unresolvable Mission fails closed (@spec issuance-grant#effective-set-
   };
 
   it("a per-delegation family grant whose Mission record is purged refuses refresh instead of reissuing its stale authority", async () => {
-    const { missionId, baseAccessToken } = await issueBaseMission();
-    const first = (await (await asyncDelegate(baseAccessToken, { authorizationDetails: confinedAuthority() })).json()) as {
-      refresh_token: string;
-      authorization_details?: unknown;
-    };
-    expect(first.authorization_details).toMatchObject(confinedAuthority());
+    const { missionId } = await issueBaseMission();
+    // A provider grant the index binds to the Mission as a per-delegation
+    // family, with a refresh token under it, seeded directly.
+    const record = as.kernel.get(missionId) as NonNullable<ReturnType<typeof as.kernel.get>>;
+    const confined = pinnedRequest(confinedAuthority()) as unknown[];
+    const grant = new as.provider.Grant({ accountId: record.subject.sub, clientId: "ap-agent" });
+    for (const entry of confined) (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+    const grantId = await grant.save();
+    as.kernel.missionBoundGrants.record({ grantId, missionId, kind: "delegation-family" });
+    const rt = new as.provider.RefreshToken({
+      accountId: record.subject.sub,
+      client: await as.provider.Client.find("ap-agent"),
+      grantId,
+      gty: TOKEN_EXCHANGE_GRANT_TYPE,
+      rar: confined,
+      resource: RESOURCE,
+    } as never);
+    (rt as unknown as { jkt: string }).jkt = actingJkt;
+    const first = { refresh_token: await rt.save() };
+    expect(as.kernel.missionBoundGrants.resolve(grantId)).toMatchObject({ missionId, kind: "delegation-family" });
 
     purgeMission(missionId);
 
@@ -1727,9 +1840,7 @@ describe("unresolvable Mission fails closed (@spec issuance-grant#effective-set-
   });
 
   it("the index is the discriminator: it survives the Mission's deletion, and an unknown grant resolves undefined (the pass-through case)", async () => {
-    const { missionId, baseAccessToken } = await issueBaseMission();
-    const first = (await (await asyncDelegate(baseAccessToken)).json()) as { refresh_token: string };
-    expect(typeof first.refresh_token).toBe("string");
+    const { missionId } = await issueBaseMission();
 
     const recorded = as.kernel.db
       .prepare("SELECT grant_id FROM missions WHERE id = ?")
@@ -2039,6 +2150,78 @@ describe("async-delegation terminal paths (@spec async-delegation)", () => {
     expect(as.kernel.get(missionId)?.termination?.reason).toBe("expired");
     expect(as.delegationFamilyStore.resolve(grantId)).toBeUndefined();
   }, 15_000);
+});
+
+describe("the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095)", () => {
+  /**
+   * Run `fn` with `Date.now` (the clock token lifetimes are computed on) fixed
+   * at `nowMs`, counting the refresh tokens oidc-provider saves meanwhile.
+   * The kernel's own clock stays real time, so the Mission is still `active`.
+   */
+  async function savedAt<T>(nowMs: number, fn: () => Promise<T>): Promise<{ result: T; saved: number }> {
+    let saved = 0;
+    const onSaved = () => {
+      saved += 1;
+    };
+    as.provider.on("refresh_token.saved", onSaved);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(nowMs);
+    try {
+      return { result: await fn(), saved };
+    } finally {
+      clock.mockRestore();
+      as.provider.removeListener("refresh_token.saved", onSaved);
+    }
+  }
+
+  /** A Mission expires_at at a whole second plus 500 ms, `seconds` out. */
+  const halfSecondExpiry = (seconds: number): { iso: string; ms: number } => {
+    const ms = (Math.floor(Date.now() / 1000) + seconds) * 1000 + 500;
+    return { iso: new Date(ms).toISOString(), ms };
+  };
+  const expiresAtSeconds = (missionId: string): number =>
+    Math.floor(Date.parse(as.kernel.get(missionId)?.expires_at as string) / 1000);
+  type Stored = { iat: number; exp: number };
+
+  it("fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)", async () => {
+    const expiry = halfSecondExpiry(20);
+    // The code exchange runs 5.4 s before expires_at: the lineage refresh
+    // token's lifetime is the Mission's remaining whole seconds, so it
+    // expires at floor(expires_at).
+    const issued = await savedAt(expiry.ms - 5_400, () => issueBaseMission(expiry.iso));
+    expect(issued.saved).toBe(1);
+    const { missionId, missionRefreshToken } = issued.result;
+    const stored = (await as.provider.RefreshToken.find(missionRefreshToken)) as Stored;
+    expect(stored.exp).toBe(expiresAtSeconds(missionId));
+
+    // 0.9 s before expires_at the presented token is still valid and past 70%
+    // of its lifetime, so the refresh reaches rotation: the rotated token
+    // would have under a second.
+    const { result: res, saved } = await savedAt(expiry.ms - 900, () => refreshFamily(missionRefreshToken, codeDpop));
+    const body = (await res.json()) as { error?: string; mission_error?: string; mission_refusal?: string; refresh_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_grant");
+    expect(body.mission_error).toBe("expired");
+    expect(body.refresh_token).toBeUndefined();
+    expect(saved).toBe(0);
+  });
+
+  it("fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)", async () => {
+    const ms = (Math.floor(Date.now() / 1000) + 20) * 1000 + 950;
+    const { missionId } = await issueBaseMission(new Date(ms).toISOString());
+    // The Mission's own approval grant: its lineage refresh tokens are saved under it.
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    expect(as.kernel.missionBoundGrants.resolve(grantId)).toEqual({ missionId, kind: "approval" });
+    const client = await as.provider.Client.find("ap-agent");
+    // floor(now) + 1 here would be one second past floor(expires_at), 50 ms
+    // past expires_at itself: the overrun a 1 s floor produced.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(ms - 900);
+    try {
+      const rt = new as.provider.RefreshToken({ accountId: "alice", client, grantId });
+      await expect(rt.save()).rejects.toMatchObject({ error: "invalid_grant", missionError: "expired" });
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });
 
 describe("async-delegation blast-radius isolation (@spec async-delegation)", () => {
@@ -2519,6 +2702,111 @@ describe("async-delegation family fallback preserves lineage (@spec child-delega
         testClients: [{ client_id: "subagent-invoice-extractor", grant_types: [TOKEN_EXCHANGE_GRANT_TYPE] }],
       }),
     ).rejects.toThrow(/MUST NOT redefine the config-shipped client subagent-invoice-extractor/);
+  });
+});
+
+describe("the narrowing exchange preserves the Mission's lineage members (@spec child-delegation#parent-member, expansion#predecessor-member, mission-base#exchange, #651)", () => {
+  /** A narrower authority than fullAuthority(), so an expansion below genuinely widens. */
+  const readOnlyAuthority = () => [
+    {
+      type: "mission_resource_access",
+      resource: RESOURCE,
+      actions: ["payments:invoice.read"],
+      constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
+    },
+  ];
+
+  it("successor-rooted: a token narrowed from a Successor Mission's own access token preserves `predecessor`", async () => {
+    const { missionId: predecessorId, baseAccessToken: predecessorAccessToken } = await issueBaseMission(
+      FAR_EXP,
+      readOnlyAuthority(),
+    );
+
+    // Widen via the expansion exchange (deferred): ap-agent + codeDpop, the same
+    // client/key the predecessor's own code flow authenticated with.
+    const opened = await codeTokenRequest({
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: predecessorAccessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      login_hint: "alice",
+      mission_intent: JSON.stringify({
+        intent: {
+          goal: "Widen for the narrowing exchange lineage regression (#651)",
+          target_resources: [RESOURCE],
+          expires_at: FAR_EXP,
+        },
+      }),
+      authorization_details: JSON.stringify(fullAuthority()),
+      creation_request_id: crypto.randomUUID(),
+      completion_mode: "deferred",
+    });
+    const ob = (await opened.json()) as { error?: string; deferral_code?: string };
+    expect(opened.status, JSON.stringify(ob)).toBe(400);
+    expect(ob.error).toBe("authorization_pending");
+
+    as.expansionDeferrals.approve(ob.deferral_code as string, {
+      approver: { iss: ISSUER, sub: "bob" },
+      authentication: FIXTURE_BROWSER_LOGIN,
+      approvalEventId: `apev-651-${crypto.randomUUID()}`,
+      approvedUntil: FAR_EXP,
+    });
+    const poll = await codeTokenRequest({
+      grant_type: DEFERRED_GRANT_TYPE,
+      deferral_code: ob.deferral_code as string,
+    });
+    const pb = (await poll.json()) as { access_token?: string };
+    expect(poll.status, JSON.stringify(pb)).toBe(200);
+    const successorAccessToken = pb.access_token as string;
+    const successorClaims = decodeJwt(successorAccessToken) as {
+      client_id?: string;
+      mission?: { id?: string; predecessor?: string };
+    };
+    // The narrowing exchange is open to the Mission's own client: expansion
+    // never reassigns client_id.
+    expect(successorClaims.client_id).toBe("ap-agent");
+    const successorId = successorClaims.mission?.id as string;
+    expect(successorClaims.mission?.predecessor).toBe(predecessorId);
+
+    // Narrow the Successor Mission's OWN access token: the issued token names
+    // the successor and keeps `predecessor` (provider.ts #651).
+    const issued = await narrowed(successorAccessToken);
+    const { payload } = await jwtVerify(issued, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
+    const mission = payload.mission as { id?: string; predecessor?: string };
+    expect(mission.id).toBe(successorId);
+    expect(mission.predecessor).toBe(predecessorId);
+  });
+
+  it("child-rooted: a token narrowed from a Child Mission's own access token preserves `parent`", async () => {
+    // The parent Mission, then a Child Mission whose actor is the test-only
+    // token-exchange-capable child client.
+    const { missionId: parentId, baseAccessToken } = await issueBaseMission();
+    const created = await createChildViaExchange(baseAccessToken, parentId, EXCHANGER_CLIENT_ID);
+    const createdBody = (await created.json()) as { access_token?: string; mission_id?: string };
+    expect(created.status, JSON.stringify(createdBody)).toBe(200);
+    const childId = createdBody.mission_id as string;
+
+    // @spec child-delegation#child-client-identity: the child redeems its OWN
+    // child-bound assertion AS ITSELF for its own DPoP-bound access token.
+    const redeemed = await childRedeem(createdBody.access_token as string, "exchanger");
+    const redeemedBody = (await redeemed.json()) as { access_token?: string };
+    expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
+    const childAccessToken = redeemedBody.access_token as string;
+    const childClaims = decodeJwt(childAccessToken) as {
+      client_id?: string;
+      mission?: { id?: string; parent?: { id?: string } };
+    };
+    expect(childClaims.client_id).toBe(EXCHANGER_CLIENT_ID);
+    expect(childClaims.mission?.id).toBe(childId);
+    expect(childClaims.mission?.parent?.id).toBe(parentId);
+
+    // Narrow the Child Mission's OWN access token, authenticated as the child
+    // actor itself: the issued token names the child and keeps `parent`.
+    const issued = await narrowed(childAccessToken, { actingAs: "exchanger" });
+    const { payload } = await jwtVerify(issued, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
+    const mission = payload.mission as { id?: string; parent?: { id?: string } };
+    expect(mission.id).toBe(childId);
+    expect(mission.parent?.id).toBe(parentId);
   });
 });
 
@@ -3049,6 +3337,60 @@ describe("a fully contained family is refused before rotation, within the owner'
   });
 });
 
+describe("an Expansion successor restores a contained capability from a Mission access token (#914 ruling 3; #1377 review of #1891)", () => {
+  const actionsOf = (details: unknown): string[] =>
+    ((details ?? []) as Array<{ actions: string[] }>).flatMap((e) => e.actions);
+
+  it("(c): an Expansion successor restoring a contained capability is authorized from the Mission's access token, which still carries it", async () => {
+    const { missionId, baseAccessToken } = await issueBaseMission();
+    as.kernel.contain(missionId, {
+      event: {
+        type: "tainted_read",
+        source: "https://siem.example/detections",
+        observed_at: new Date().toISOString(),
+        event_id: "ce-mission-expansion-restore",
+      },
+      remove: [{ resource: RESOURCE, actions: ["payments:invoice.read"] }],
+    });
+    expect(actionsOf(as.kernel.effectiveAuthoritySet(as.kernel.get(missionId) as NonNullable<ReturnType<typeof as.kernel.get>>))).not.toContain("payments:invoice.read");
+    expect(actionsOf(decodeJwt(baseAccessToken).authorization_details)).toContain("payments:invoice.read");
+
+    // Restoring invoice.read widens the contained effective set: an expansion,
+    // whose subject_token is the predecessor's Mission ACCESS token (#448: a
+    // refresh token is never accepted there).
+    const opened = await codeTokenRequest({
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: baseAccessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      login_hint: "alice",
+      mission_intent: JSON.stringify({
+        intent: { goal: "Restore invoice reads after review", target_resources: [RESOURCE], expires_at: FAR_EXP },
+      }),
+      authorization_details: JSON.stringify(fullAuthority()),
+      creation_request_id: crypto.randomUUID(),
+      completion_mode: "deferred",
+    });
+    const ob = (await opened.json()) as { error?: string; deferral_code?: string };
+    expect(opened.status, JSON.stringify(ob)).toBe(400);
+    expect(ob.error).toBe("authorization_pending");
+    as.expansionDeferrals.approve(ob.deferral_code as string, {
+      approver: { iss: ISSUER, sub: "bob" },
+      authentication: FIXTURE_BROWSER_LOGIN,
+      approvalEventId: "apev-restore-after-mission-containment",
+      approvedUntil: FAR_EXP,
+    });
+    const polled = await codeTokenRequest({
+      grant_type: DEFERRED_GRANT_TYPE,
+      deferral_code: ob.deferral_code as string,
+    });
+    const pb = (await polled.json()) as { access_token?: string; mission_id?: string; authorization_details?: unknown };
+    expect(polled.status, JSON.stringify(pb)).toBe(200);
+    expect(pb.mission_id).not.toBe(missionId);
+    expect(actionsOf(pb.authorization_details)).toContain("payments:invoice.read");
+  });
+});
+
 describe("the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179)", () => {
   type Refusal = { error?: string; error_description?: string; mission_error?: string; mission_refusal?: string; access_token?: string; refresh_token?: string };
 
@@ -3322,6 +3664,66 @@ describe("child creation acting-agent authorization (@spec child-delegation#requ
     expect(ownRefreshed.status, JSON.stringify(await ownRefreshed.clone().json())).toBe(200);
     expect(revokeChildrenCreatedByAnotherClient(as.kernel, as.creationIdempotency)).toEqual([]);
   });
+
+  it("the remediation revokes the children another client created before the check, refusing a retained grant and a Token Exchange of a redeemed child's access token; a child the parent's own client created still exchanges", async () => {
+    const { missionId, baseAccessToken } = await issueBaseMission();
+    /** A child of the parent, created by `creator`, whose actor is the token-exchange-capable child client. */
+    const create = async (creator?: ActingClient): Promise<{ id: string; grant: string }> => {
+      const res = await createChildAs(baseAccessToken, missionId, crypto.randomUUID(), creator, EXCHANGER_CLIENT_ID);
+      const body = (await res.json()) as { access_token: string; mission_id: string };
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      return { id: body.mission_id, grant: body.access_token };
+    };
+    /** The child redeems its grant as itself for its own access token. */
+    const redeem = async (grant: string): Promise<string> => {
+      const redeemed = await childRedeem(grant, "exchanger");
+      const redeemedBody = (await redeemed.json()) as { access_token: string };
+      expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
+      return redeemedBody.access_token;
+    };
+
+    const own = await create();
+    const ownAccessToken = await redeem(own.grant);
+    // Seeded as children created before the check existed: while the parent
+    // briefly names the unrelated client as its own, that client creates two.
+    const setClient = (clientId: string) =>
+      as.kernel.db.prepare("UPDATE missions SET client_id = ? WHERE id = ?").run(clientId, missionId);
+    setClient(EXCHANGER_CLIENT_ID);
+    let redeemedChild: { id: string; grant: string };
+    let heldChild: { id: string; grant: string };
+    try {
+      redeemedChild = await create("exchanger");
+      heldChild = await create("exchanger");
+    } finally {
+      setClient("ap-agent");
+    }
+    const unauthorizedAccessToken = await redeem(redeemedChild.grant);
+
+    const revoked = revokeChildrenCreatedByAnotherClient(as.kernel, as.creationIdempotency);
+    expect(revoked).toEqual(expect.arrayContaining([redeemedChild.id, heldChild.id]));
+    expect(revoked).not.toContain(own.id);
+    await as.kernel.drainLifecycleOutbox();
+    for (const { id } of [redeemedChild, heldChild]) {
+      expect(as.kernel.get(id)?.termination?.reason).toBe("revoked");
+    }
+
+    // A Token Exchange of the unauthorized child's access token, and its retained grant, are refused.
+    const exchanged = await narrowRequest(unauthorizedAccessToken, { actingAs: "exchanger" });
+    const exchangedBody = (await exchanged.json()) as Refusal;
+    expect(exchanged.status, JSON.stringify(exchangedBody)).toBe(400);
+    expect(exchangedBody.error).toBe("invalid_request");
+    expect(exchangedBody.mission_error).toBe("revoked");
+    expect(exchangedBody.access_token).toBeUndefined();
+    const held = await childRedeem(heldChild.grant, "exchanger");
+    const heldBody = (await held.json()) as Refusal;
+    expect(held.status, JSON.stringify(heldBody)).toBe(400);
+    expect(heldBody.access_token).toBeUndefined();
+
+    // The parent's own child is untouched, and a second run revokes nothing.
+    expect(as.kernel.get(own.id)?.state).toBe("active");
+    await narrowed(ownAccessToken, { actingAs: "exchanger" });
+    expect(revokeChildrenCreatedByAnotherClient(as.kernel, as.creationIdempotency)).toEqual([]);
+  });
 });
 
 describe("successor remediation (@spec expansion#verification-order step 4, #1349)", () => {
@@ -3335,16 +3737,12 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     },
   ];
 
-  /**
-   * A predecessor its own client expanded through a deferral, with the
-   * successor's access token and a refresh family opened from it.
-   */
-  async function expandedWithCredentials(): Promise<{
+  /** A predecessor its own client expanded through a deferral, with the successor's access token. */
+  async function expanded(): Promise<{
     predecessorId: string;
     successorId: string;
     deferralCode: string;
     accessToken: string;
-    refreshToken: string;
   }> {
     const { missionId: predecessorId, baseAccessToken } = await issueBaseMission(FAR_EXP, readOnlyAuthority());
     const opened = await codeTokenRequest({
@@ -3373,16 +3771,25 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     });
     const polled = (await poll.json()) as { access_token: string; mission_id: string };
     expect(poll.status, JSON.stringify(polled)).toBe(200);
-    const family = await asyncDelegate(polled.access_token);
+    return { predecessorId, successorId: polled.mission_id, deferralCode, accessToken: polled.access_token };
+  }
+
+  /**
+   * A predecessor its own client expanded through a deferral, with the
+   * successor's access token and a refresh family opened from it.
+   */
+  async function expandedWithCredentials(): Promise<{
+    predecessorId: string;
+    successorId: string;
+    deferralCode: string;
+    accessToken: string;
+    refreshToken: string;
+  }> {
+    const successor = await expanded();
+    const family = await asyncDelegate(successor.accessToken);
     const familyBody = (await family.json()) as { refresh_token: string };
     expect(family.status, JSON.stringify(familyBody)).toBe(200);
-    return {
-      predecessorId,
-      successorId: polled.mission_id,
-      deferralCode,
-      accessToken: polled.access_token,
-      refreshToken: familyBody.refresh_token,
-    };
+    return { ...successor, refreshToken: familyBody.refresh_token };
   }
 
   it("revokes a successor whose committed deferral another client opened, refusing its kernel gate, Token Exchange and refresh family while its issued access token still verifies offline until exp; the predecessor stays superseded and an own-client successor keeps refreshing", async () => {
@@ -3433,6 +3840,51 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     expect(as.kernel.get(own.successorId)?.state).toBe("active");
     const ownRefreshed = await refreshFamily(own.refreshToken);
     expect(ownRefreshed.status, JSON.stringify(await ownRefreshed.clone().json())).toBe(200);
+    expect(revokeSuccessorsExpandedByAnotherClient(as.kernel, as.expansionDeferrals).revoked).toEqual([]);
+  });
+
+  it("revokes a successor whose committed deferral another client opened, refusing its kernel gate and a Token Exchange of its access token while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges", async () => {
+    const target = await expanded();
+    const own = await expanded();
+    // Seeded as the provenance a deployment before #1340 retains: another
+    // client opened the committed deferral. The credentials stand for any the
+    // successor holds; that client's own poll could mint none (the mint
+    // refuses any client but the Mission's).
+    as.expansionDeferrals.db
+      .prepare("UPDATE expansion_deferrals SET client_id = ? WHERE deferral_code = ?")
+      .run(EXCHANGER_CLIENT_ID, target.deferralCode);
+    const before = as.kernel.get(target.successorId) as NonNullable<ReturnType<typeof as.kernel.get>>;
+    const predecessorBefore = as.kernel.get(target.predecessorId);
+    expect(as.kernel.checkDerivation(target.successorId).state).toBe("active");
+
+    const remediation = revokeSuccessorsExpandedByAnotherClient(as.kernel, as.expansionDeferrals);
+    expect(remediation.revoked).toEqual([target.successorId]);
+    await as.kernel.drainLifecycleOutbox();
+
+    // Issuer and state-aware paths refuse.
+    expect(as.kernel.get(target.successorId)).toMatchObject({
+      state: "terminated",
+      termination: { reason: "revoked" },
+      version: before.version + 1,
+    });
+    expect(() => as.kernel.checkDerivation(target.successorId)).toThrow(GateError);
+    const exchanged = await narrowRequest(target.accessToken);
+    const exchangedBody = (await exchanged.json()) as Refusal;
+    expect(exchanged.status, JSON.stringify(exchangedBody)).toBe(400);
+    expect(exchangedBody.error).toBe("invalid_request");
+    expect(exchangedBody.mission_error).toBe("revoked");
+    expect(exchangedBody.access_token).toBeUndefined();
+
+    // The disclosed residual: a token-only resource verifying offline still
+    // accepts the issued access token, inside its declared lifetime.
+    const { payload } = await jwtVerify(target.accessToken, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
+    expect((payload.exp as number) - (payload.iat as number)).toBeLessThanOrEqual(TOPOLOGY.ttls.accessTokenSeconds);
+
+    // The predecessor is not revived; the own-client successor is untouched.
+    expect(as.kernel.get(target.predecessorId)).toEqual(predecessorBefore);
+    expect(as.kernel.get(target.predecessorId)?.termination).toMatchObject({ reason: "superseded", successor: target.successorId });
+    expect(as.kernel.get(own.successorId)?.state).toBe("active");
+    await narrowed(own.accessToken);
     expect(revokeSuccessorsExpandedByAnotherClient(as.kernel, as.expansionDeferrals).revoked).toEqual([]);
   });
 });

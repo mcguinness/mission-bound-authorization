@@ -14594,7 +14594,19 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "child creation acting-agent authorization (@spec child-delegation#request-processing step 4, #1326) > the remediation revokes the children another client created before the check, refusing a retained grant and a Token Exchange of a redeemed child's access token; a child the parent's own client created still exchanges",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate, Token Exchange and refresh family while its issued access token still verifies offline until exp; the predecessor stays superseded and an own-client successor keeps refreshing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate and a Token Exchange of its access token while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14767,6 +14779,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: a family refresh token lives exactly until expires_at, and a family refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17468,6 +17486,12 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a delegated token keeps the grant its designation was derived under: revoking the approval grant refuses a pending depth-2 redemption, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -17794,6 +17818,12 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation terminal paths (@spec async-delegation) > family lifetime policy: on a Mission longer than 14 days the family refresh token still lives exactly until expires_at (@spec mission#mission-bound-tokens)",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -17801,6 +17831,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: a family refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17889,6 +17925,12 @@
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a self-exchanged token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -18637,6 +18679,12 @@
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -21479,6 +21527,12 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a delegated token keeps the grant its designation was derived under: revoking the approval grant refuses a pending depth-2 redemption, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -21504,6 +21558,12 @@
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a handle minted at any depth of consecutive self-exchanges stays designatable, and still falls with the approval grant (#1601 review)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a token narrowed nine times stays designatable, and still falls with the approval grant (#1601 review)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63841,6 +63901,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the recipient comes from the record, never the request: an `audience` naming another client changes nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -63900,6 +63966,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a requested set the projection cannot issue whole is refused invalid_authorization_details, issuing no handoff grant; the whole set is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -63938,6 +64010,12 @@
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "D361: aud identifies the redeeming AS, client_id the sole redeemer. Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
@@ -63965,6 +64043,12 @@
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -64228,6 +64312,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > the redeemed authority is narrowed by the effective set at redemption; fully contained, it is refused",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64293,6 +64383,12 @@
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64365,6 +64461,12 @@
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64549,6 +64651,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > wrong client: another client presenting the self-dispatched instance's token, even with its key, is refused and counts nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64632,6 +64740,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > inactive Mission: an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handle is issued or counted (D369)",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64705,6 +64819,12 @@
      "level": "endpoint",
      "surface": "token-endpoint",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "level": "endpoint",
+     "surface": "token-endpoint",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token"
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
@@ -88644,6 +88764,12 @@
      "surface": "token-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "child creation acting-agent authorization (@spec child-delegation#request-processing step 4, #1326) > the remediation revokes the children another client created before the check, refusing a retained grant and a Token Exchange of a redeemed child's access token; a child the parent's own client created still exchanges",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/child-remediation-restart.test.ts",
      "name": "child remediation at build (@spec child-delegation#request-processing step 4, #1326) > building the AS revokes a retained child another client created, and leaves the parent's own child active",
      "level": "cross-component",
@@ -94245,6 +94371,12 @@
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher still cannot continue the instance itself: the async exchange stays open only to the approved agent",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher still cannot continue the instance itself: the narrowing exchange stays open only to the approved agent",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "#1153 review (D353). The AS issues one Mission access token to a client other than the Mission Record's client_id: a Dispatch returns the instance's token to the Dispatcher while the instance's approved agent is the selected Agent. The Dispatcher's exchange of that token is refused (the dispatch-handoff test); the selected Agent reaches the transport through the Template profile's Dispatch Handoff (#1158). The async-delegation test changes the Mission Record's client_id under a real token. #1892 ruling 1 (D1031): self-exchange is an OPTIONAL capability, so the row applies where core.self-exchange is claimed; the reference supports it wherever it registers the Token Exchange grant type."
@@ -94416,6 +94548,12 @@
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: complete, fresh DPoP proofs on both legs (@spec RFC 9449 Section 4.3, #1163 review) > the delegation-handle request and the async exchange refuse an incomplete, stale or future-dated proof; within the window both succeed (#1157 review P1)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: complete, fresh DPoP proofs on both legs (@spec RFC 9449 Section 4.3, #1163 review) > the Agent's narrowing exchange refuses an incomplete, stale or future-dated proof, counting nothing; within the window it succeeds (#1157 review P1)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -94699,6 +94837,12 @@
      "surface": "token-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > issues none for another audience of the Mission: a token for one audience narrowed to another the Mission approves is refused invalid_target, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/emission-overlap.test.ts",
      "name": "the token endpoint checks every entry an audience serves against that audience's own keys (@spec resource-access#resource-access-type, #1266) > does not pair the audience with a sibling outside its segment boundary (boundary)",
      "level": "endpoint",
@@ -94807,6 +94951,12 @@
      "name": "async-delegation issuance (@spec async-delegation) > opens a family only for a target its entries are approved for: a token for one audience opens none for another audience of the Mission, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > issues none for another audience of the Mission: a token for one audience narrowed to another the Mission approves is refused invalid_target, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "#1503 finding 7, D733 (owner rulings on #1604). Ruling 1: audience-specific projection; an unrelated entry does not ride. Proved by carrying every computed entry (the two-audience witnesses were refused at the save-time check), and by bypassing each path's filter: the code and refresh hook, the device redemption, the Deferred Mission Approval, template dispatch and Expansion completion mints each failed its witness. Absorbs core.other-types.original-audience-refusal (#1793, D919): its Declared Transformation Capabilities sentence restated this rule, on the same tests, and was removed. Follow-up: the delegated exchange and child redemption filters are each witnessed (removing either turns the narrowed token into the save-time refusal), so the row is tested."
@@ -94899,6 +95049,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "async-delegation issuance (@spec async-delegation) > opens a family only for a target its entries are approved for: a token for one audience opens none for another audience of the Mission, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > issues none for another audience of the Mission: a token for one audience narrowed to another the Mission approves is refused invalid_target, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -101537,6 +101693,12 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate, Token Exchange and refresh family while its issued access token still verifies offline until exp; the predecessor stays superseded and an own-client successor keeps refreshing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate and a Token Exchange of its access token while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
