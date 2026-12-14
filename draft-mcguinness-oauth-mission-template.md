@@ -1135,10 +1135,12 @@ profile's recovery defines for an expired delivery credential
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Recovery
 Is Delivery"). Recording a replacement makes it the delivery that
 subsequent retries recover. Concurrent retries recover the same
-replacement delivery: the Mission Issuer mints one and returns it to
-each. A recovered delivery to a Dispatcher that is the selected Agent
-carries a fresh refresh token of the instance's grant lineage; the
-Mission Issuer stores none. Tombstone retention follows the expansion
+replacement delivery: the Mission Issuer mints one replacement access
+token and returns it to each. A recovered delivery to a Dispatcher
+that is the selected Agent also carries a fresh refresh token of the
+instance's grant lineage, a distinct one for each retry: another token
+of that lineage, which replaces none. The operation's recorded outcome
+holds no refresh token. Tombstone retention follows the expansion
 profile's rule, against the deployment's published retry horizon
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Tombstone
 Retention"). This makes retry safe at machine speed and keeps
@@ -1368,10 +1370,11 @@ issuance profile requires ({{I-D.draft-mcguinness-oauth-mission}}).
 The first redemption starts the instance's grant lineage, whose client
 is the Agent ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
 "Token Response"); a later redemption issues another refresh token of
-the same lineage. The handed-off authority bounds the access token
-issued at redemption; a refresh is bounded by the instance's Approved
-Authority ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The
-Subset Rule").
+the same lineage, which replaces none. The handed-off authority bounds
+the access token issued at redemption; a refresh is bounded by the
+instance's Approved Authority
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The Subset
+Rule").
 
 In the scenario, `s6BhdRkqt3` redeems the grant under its own DPoP
 key. Its client authentication is omitted:
@@ -1915,12 +1918,13 @@ IANA action. Following the restraint of the sibling profiles:
 - The Dispatch Handoff redemption issues an access token for the
   instance and starts the instance's grant lineage with its refresh
   token, whose client is the Agent; a Dispatcher that is the selected
-  Agent receives that refresh token in the Dispatch response and on a
-  recovered delivery. A refresh is bounded by the instance's Approved
-  Authority, the handed-off authority bounding only the token issued
-  at redemption. The Agent narrows its tokens by Token Exchange; the
-  delegation handle and the async delegation family that continued a
-  dispatched instance are removed.
+  Agent receives the first refresh token in the Dispatch response. A
+  later redemption or a recovered delivery issues another refresh token
+  of the lineage and replaces none. A refresh is bounded by the
+  instance's Approved Authority, the handed-off authority bounding
+  only the token issued at redemption. The Agent narrows its tokens by
+  Token Exchange; the delegation handle and the async delegation family
+  that continued a dispatched instance are removed.
 
 - A Dispatch retry, the handoff exchange and the handoff redemption
   signal an ended instance with `mission_error` and a refusal that

@@ -991,7 +991,8 @@ derivations:
 - An exact creation retry MUST return the recorded result without
   repeating its accounting; returning the existing access token adds
   no derivation, and neither does the fresh refresh token of the
-  successor's grant lineage that the retry carries. A fresh delivery
+  successor's grant lineage that the retry carries, another token of
+  that lineage, which replaces none. A fresh delivery
   token minted on recovery is ordinary
   issuance ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section
   "Recovery Is Delivery"), counted against and gated by the
@@ -1403,7 +1404,7 @@ Denial Reasons Registry"):
 
 - A drawdown response starts the successor's grant lineage and carries
   its first refresh token; an exact retry carries a fresh one, which
-  adds no derivation.
+  adds no derivation and replaces none.
 
 - A drawdown past the successor's `derivation_limit` is refused with
   `invalid_request` and `mission_refusal` `derivations_exhausted`, the

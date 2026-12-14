@@ -1822,11 +1822,15 @@ delivery-artifact metadata. A revalidated retry
   against any creation budget.
 
 A recovered delivery also carries a fresh refresh token of the
-successor's grant lineage; the Mission Issuer stores none.
+successor's grant lineage: another token of that lineage, which
+replaces none. The operation's recorded outcome holds no refresh
+token.
 
 Recovery never re-creates. Whatever the outcome tier, a recovered
-operation yields the Mission the operation already created, or the
-continuation it already opened, and nothing else.
+operation yields the Mission the operation already created, with its
+delivery credential and, where the delivery carries one, a fresh
+refresh token of its lineage, or the continuation it already opened,
+and nothing else.
 
 ## Revalidation and Lookup Order {#creation-revalidation}
 
@@ -2504,7 +2508,8 @@ approved, not the predecessor's authority plus a delta.
 - Completion Modes says where the successor's own grant lineage starts
   in each mode: at the code redemption of an interactive completion,
   otherwise at the completing response, which carries the lineage's
-  first refresh token; a recovered delivery carries a fresh one.
+  first refresh token; a recovered delivery carries a fresh one, which
+  replaces none and which the recorded outcome does not hold.
   Creation idempotency is adopted by Child Delegation and Template.
 
 - A failed check 3 where the token-exchange response completes an
