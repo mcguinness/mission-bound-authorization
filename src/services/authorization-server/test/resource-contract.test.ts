@@ -382,7 +382,6 @@ describe("template consent assembles the ceiling's references and Dispatch prese
     const disclose = (ceiling: AuthorityEntry[], resourceContracts: ResourceContractDeclarations) =>
       templateConsentDisclosure(proposals.propose({ ...body(ceiling) } as never, pinned, { finite: null }), POLICIES, {
         issuer: TISS,
-        asyncDelegation: false,
         resourceContracts,
         perChild: { figure: { finite: null }, held: () => undefined },
       });
