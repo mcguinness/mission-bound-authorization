@@ -602,4 +602,26 @@ describe("the deferred grant answers a dependency refusal at its resolving poll 
     expect(delivered.body.access_token).toEqual(expect.any(String));
   });
 
+  it("a deferral that does not resolve keeps its own answer under a withdrawn delegation: pending is authorization_pending and denied is access_denied, with neither Mission member, and the Mission unchanged", async () => {
+    await observe(SHIPPED);
+    const { missionId, code } = await approvedCode("Read the reports (deferral pending, delegation withdrawn)");
+    const keys = await newKeys();
+    expect((await redeem(code, keys)).status).toBe(200);
+    const requested = as.kernel.get(missionId)?.authority_set ?? [];
+    const opened = await tokenRequest(
+      { grant_type: DEFERRED, deferred_authorization: JSON.stringify({ mission_id: missionId, requested }) },
+      keys,
+    );
+    expect(opened.body.error).toBe("authorization_pending");
+    const deferral = opened.body.deferral_code as string;
+    const lifecycle = lifecycleOf(missionId);
+
+    await observe([{ sub: "alice", withdrawn_delegations: ["ap-agent"] }, { sub: "bob" }, { sub: "dana" }]);
+    const pending = await resolvePoll(deferral, keys);
+    expectBare(pending, 400, "authorization_pending", "pending, withdrawn");
+    as.deferrals.deny(deferral);
+    const denied = await resolvePoll(deferral, keys);
+    expectBare(denied, 400, "access_denied", "denied, withdrawn");
+    expect(lifecycleOf(missionId)).toEqual(lifecycle);
+  });
 });

@@ -4028,19 +4028,21 @@ async function handleDeferredGrant(
         refuseTokenEndpointProof(ctx, { description: "DPoP proof key is not the key bound to this deferral_code" });
         return;
       }
-      // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
-      // Mission's declared dependency is decided before the deferral is
-      // redeemed, so a refusal by its kind (503, or known state
-      // `invalid_grant`) leaves the deferral redeemable and a later poll
-      // delivers. Every other refusal keeps its own answer, below.
+    }
+    // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
+    // Mission's declared dependency is decided once the deferral resolves and
+    // before it is spent, so a refusal by its kind (503, or known state
+    // `invalid_grant`) leaves the deferral redeemable and a later poll
+    // delivers. A pending, denied or expired deferral keeps its own answer,
+    // and every other gate refusal is the save-time gate's.
+    const r = deferrals.redeem(params.deferral_code, (mission) => {
       try {
-        opts.kernel.checkDerivation(recorded.missionId);
+        opts.kernel.checkDerivation(mission.id);
       } catch (e) {
         const dependency = dependencyRefusal(e, ctx);
         if (dependency) throw dependency;
       }
-    }
-    const r = deferrals.redeem(params.deferral_code);
+    });
     if ("error" in r) {
       switch (r.error) {
         case "authorization_pending":
