@@ -59,6 +59,7 @@ import {
   tokenRequestOnce,
 } from "./subject-possession.helper.js";
 import { commitAtNextIssue, commitDuringDrain, expectFenceRefusal } from "./release-fence.helper.js";
+import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
 import {
   ACCESS_TOKEN_TOKEN_TYPE,
   JWT_TOKEN_TYPE,
@@ -92,8 +93,9 @@ let remoteJwks: ReturnType<typeof createRemoteJWKSet>;
 let apev = 0;
 /**
  * @spec child-delegation#carryover-commit — a TEST-ONLY child actor registered
- * for the token-exchange grant, so a carryover REPLACEMENT's own child actor
- * can authenticate at /token and retrieve its committed result.
+ * for the token-exchange and JWT-bearer grants, so a carryover REPLACEMENT's
+ * own child actor can authenticate at /token, retrieve its committed result
+ * and redeem its child-bound grant.
  * `config/clients.json` is untouched (the builder's `testClients` seam adds,
  * never redefines).
  */
@@ -356,7 +358,7 @@ beforeAll(async () => {
       {
         client_id: CARRY_ACTOR,
         client_name: "Carryover replacement child actor (token-exchange capable)",
-        grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE],
+        grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE, CHILD_JWT_BEARER_GRANT_TYPE],
         response_types: [],
         redirect_uris: [],
         token_endpoint_auth_method: "private_key_jwt",
@@ -1770,6 +1772,50 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     expect(body.mission_id).toBe(replacementId);
     expect(body.mission_intent_hash).toBe(intentHash(ISSUER, replacement?.intent as unknown as JsonValue));
     expect(body.mission_subject).toEqual({ iss: ISSUER, sub: replacement?.subject.sub });
+  });
+
+  it("the replacement's first JWT-bearer redemption of its child-bound grant confirms the replacement's own Intent and Subject, never its parent's; a second redemption carries neither (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)", async () => {
+    const pred = await predecessorWithChild();
+    const opened = await expandViaExchange(pred.accessToken, "Widen to add remittance for the redemption confirmation witness", [
+      "payments:invoice.read",
+      "payments:remittance.send",
+    ]);
+    const openedBody = (await opened.json()) as { deferral_code: string };
+    approveDeferral(openedBody.deferral_code);
+    const done = await pollExpansion(openedBody.deferral_code);
+    const completion = (await done.json()) as { carryover_replacements: Array<{ mission_id: string }> };
+    expect(done.status, JSON.stringify(completion)).toBe(200);
+    const replacementId = completion.carryover_replacements[0]?.mission_id as string;
+    const replacement = as.kernel.get(replacementId);
+    const retrieved = await requestAs(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey, carryDpop, {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      requested_token_type: JWT_TOKEN_TYPE,
+      carryover_replacement: replacementId,
+    });
+    const retrievedBody = (await retrieved.json()) as { access_token?: string };
+    expect(retrieved.status, JSON.stringify(retrievedBody)).toBe(200);
+    const childGrant = retrievedBody.access_token as string;
+    const redeem = async (): Promise<Record<string, unknown>> => {
+      const res = await requestAs(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey, carryDpop, {
+        grant_type: CHILD_JWT_BEARER_GRANT_TYPE,
+        assertion: childGrant,
+      });
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      expect((decodeJwt(body.access_token as string) as { mission: { id: string } }).mission.id).toBe(replacementId);
+      return body;
+    };
+
+    const first = await redeem();
+    expect(first.mission_intent_hash).toBe(intentHash(ISSUER, replacement?.intent as unknown as JsonValue));
+    expect(first.mission_subject).toEqual({ iss: ISSUER, sub: replacement?.subject.sub });
+    const parentIntent = as.kernel.get(replacement?.parent?.id as string)?.intent;
+    expect(parentIntent).toBeDefined();
+    expect(first.mission_intent_hash).not.toBe(intentHash(ISSUER, parentIntent as unknown as JsonValue));
+
+    const second = await redeem();
+    expect(second).not.toHaveProperty("mission_intent_hash");
+    expect(second).not.toHaveProperty("mission_subject");
   });
 
   it("retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client", async () => {

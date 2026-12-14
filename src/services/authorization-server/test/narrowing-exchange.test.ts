@@ -149,10 +149,14 @@ const payments = () => ({
   delegation: { max_depth: 2, allowed_delegates: [{ sub_profile: "ai_agent" }] },
 });
 
-/** PAR, approval and code exchange as ap-agent: an active Mission and its access token. */
+/**
+ * PAR, approval and code exchange as ap-agent: an active Mission and its
+ * access token. `also` adds entries (and their targets) beside the payments one.
+ */
 async function baseMission(
   h: Harness,
   expiresAt: string = FAR_EXP,
+  also: { entries: unknown[]; targets: string[] } = { entries: [], targets: [] },
 ): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
   const jar = new Map<string, string>();
   const verifier = "narrowing-exchange-verifier-0123456789-0123456789-0123";
@@ -168,8 +172,10 @@ async function baseMission(
       code_challenge: challenge,
       code_challenge_method: "S256",
       login_hint: "alice",
-      mission_intent: JSON.stringify({ intent: { goal: "Pay Acme invoices", target_resources: [RESOURCE], expires_at: expiresAt } }),
-      authorization_details: JSON.stringify([payments()]),
+      mission_intent: JSON.stringify({
+        intent: { goal: "Pay Acme invoices", target_resources: [RESOURCE, ...also.targets], expires_at: expiresAt },
+      }),
+      authorization_details: JSON.stringify([payments(), ...also.entries]),
       client_assertion: await assertion(h, "ap-agent"),
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
     }).toString(),
@@ -647,6 +653,21 @@ describe("the narrowing exchange's bound is the presented token's authority (@sp
     expect(actionsOf(reply.body.access_token as string)).toEqual(["payments:invoice.read"]);
   });
 
+  it("issues none for another audience of the Mission: a token for one audience narrowed to another the Mission approves is refused invalid_target, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)", async () => {
+    const reportsRead = { type: "mission_resource_access", resource: PLAIN, actions: ["reports:report.read"] };
+    const { missionId, accessToken } = await baseMission(main, FAR_EXP, { entries: [reportsRead], targets: [PLAIN] });
+    expect(new Set(main.as.kernel.get(missionId)?.authority_set.map((e) => e.resource))).toEqual(new Set([RESOURCE, PLAIN]));
+    // The presented token is the payments audience's: the reports entry does not ride in it.
+    expect(new Set(claimsOf(accessToken).authorization_details.map((e) => e.resource))).toEqual(new Set([RESOURCE]));
+    const before = derivations(main, missionId);
+    const reply = await narrow(main, accessToken, { extra: { resource: PLAIN } });
+    expectBareRefusal(reply, 400, "invalid_target");
+    expect(reply.body.error_description).toMatch(
+      new RegExp(`audience ${PLAIN} is not an original approved audience of any entry the token would carry`),
+    );
+    expect(derivations(main, missionId)).toBe(before);
+  });
+
   it("narrows an absent request by the Mission's current effective set: a partly contained authority issues the rest, a wholly contained one is refused invalid_grant with neither Mission member and no Retry-After", async () => {
     const { missionId, accessToken, narrowerToken } = await narrower();
     contain(main, missionId, ["payments:invoice.read"]);
@@ -914,6 +935,15 @@ describe("invalid or unacceptable subject tokens at the narrowing exchange (@spe
     expect(reply.body.error_description).toMatch(/does not match the subject_token confirmation key/);
     expect(derivations(main, missionId)).toBe(before);
     expect((await narrow(main, accessToken)).status).toBe(200);
+  });
+
+  it("refuses a client presenting a token issued to another client, though it holds the token's key: invalid_request, no Mission member and no count", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    const reply = await narrow(main, accessToken, { client: SUBAGENT, keys: dpop.get("ap-agent") as Keys });
+    expectBareRefusal(reply, 400, "invalid_request", "another client");
+    expect(reply.body.error_description).toContain("not issued to the requesting client");
+    expect(derivations(main, missionId)).toBe(before);
   });
 
   it("refuses an invalid DPoP proof invalid_dpop_proof before the subject token is read, counting nothing", async () => {

@@ -254,6 +254,20 @@ async function asyncDelegate(
   });
 }
 
+/** The narrowing exchange's parameters (@spec mission-base#exchange, #2095): `token` for one access token to RESOURCE. */
+const narrowParams = (token: string): Record<string, string> => ({
+  grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+  subject_token: token,
+  subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+  requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+  resource: RESOURCE,
+});
+
+/** The narrowing exchange as `party`, under `keys`. */
+async function narrowRequest(token: string, party: Party = "agent", keys: Keys = agentDpop): Promise<Response> {
+  return tokenRequest(party, keys, narrowParams(token));
+}
+
 /** Handoff then redemption: the Agent's own token for the instance. */
 async function handedOff(instance: Instance, extra: Record<string, string> = {}): Promise<string> {
   const h = await handoff(instance.token, extra);
@@ -477,6 +491,87 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
     expect(handle.status).toBe(400);
     expect(handle.error).toBe("invalid_request");
     expect(handle.error_description).toContain("open only to the Mission's approved agent");
+  });
+
+  it("the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token", async () => {
+    const instance = await dispatchInstance();
+    const before = as.kernel.get(instance.missionId);
+    expect(before?.client_id).toBe(AGENT_ID);
+    expect(before?.template).toBeDefined();
+
+    const h = await handoff(instance.token);
+    const hb = (await h.json()) as { access_token: string; issued_token_type?: string; token_type?: string; expires_in?: number };
+    expect(h.status, JSON.stringify(hb)).toBe(200);
+    expect(hb.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    expect(hb.token_type).toBe("N_A");
+    // @spec mission-template#dispatch-handoff (#1589): the exchange returns the handoff grant and no refresh token.
+    expect((hb as { refresh_token?: string }).refresh_token).toBeUndefined();
+    expect(h.headers.get("cache-control")).toContain("no-store");
+
+    // The grant: its own typ, aud = this AS's token endpoint, client_id = the
+    // Agent (the recorded client_id), the instance's mission claim, short-lived.
+    expect(decodeProtectedHeader(hb.access_token).typ).toBe(DISPATCH_HANDOFF_TYP);
+    const grant = decodeJwt(hb.access_token);
+    expect(grant.iss).toBe(ISSUER);
+    expect(grant.aud).toBe(TOKEN_ENDPOINT);
+    expect(grant.client_id).toBe(AGENT_ID);
+    expect(grant.sub).toBe(before?.subject.sub);
+    expect((grant.mission as { id?: string }).id).toBe(instance.missionId);
+    expect(grant.authorization_details).toEqual(instance.authority);
+    expect((grant.exp as number) - (grant.iat as number)).toBeLessThanOrEqual(MAX_DISPATCH_HANDOFF_LIFETIME_S);
+    expect((grant.exp as number) * 1000).toBeLessThanOrEqual(Date.parse(before?.expires_at as string));
+    // The exchange is one counted derivation from the instance (#1648, D764).
+    expect(as.kernel.get(instance.missionId)?.derivation_count).toBe((before?.derivation_count ?? 0) + 1);
+
+    const r = await redeem(hb.access_token);
+    const rb = (await r.json()) as {
+      access_token: string;
+      token_type?: string;
+      scope?: string;
+      authorization_details?: unknown;
+    };
+    expect(r.status, JSON.stringify(rb)).toBe(200);
+    expect(rb.token_type).toBe("DPoP");
+    const agentToken = decodeJwt(rb.access_token);
+    expect(agentToken.client_id).toBe(AGENT_ID);
+    expect((agentToken.cnf as { jkt?: string }).jkt).toBe(agentJkt);
+    expect((agentToken.cnf as { jkt?: string }).jkt).not.toBe(dispatcherJkt);
+    expect((agentToken.mission as { id?: string }).id).toBe(instance.missionId);
+    expect(rb.authorization_details).toEqual(instance.authority);
+    // @spec mission#scope-projection: payments is an authorization_details
+    // audience, so the redeemed Mission-bound token carries no `scope`.
+    expect(rb.scope).toBeUndefined();
+    expect(agentToken.scope).toBeUndefined();
+    // The redemption counts one more, and the Dispatcher's grant stays the instance's.
+    const after = as.kernel.get(instance.missionId);
+    expect(after?.derivation_count).toBe((before?.derivation_count ?? 0) + 2);
+    expect(after?.grant_id).toBe(before?.grant_id);
+
+    // The Agent continues as the approved agent: one narrowing exchange of its
+    // own token, for the instance, under its own key, counted once more.
+    const narrowed = await narrowRequest(rb.access_token);
+    const nb = (await narrowed.json()) as { access_token?: string; refresh_token?: string; authorization_details?: unknown };
+    expect(narrowed.status, JSON.stringify(nb)).toBe(200);
+    expect(nb.refresh_token).toBeUndefined();
+    const narrowedToken = decodeJwt(nb.access_token as string);
+    expect(narrowedToken.aud).toBe(RESOURCE);
+    expect(narrowedToken.client_id).toBe(AGENT_ID);
+    expect((narrowedToken.cnf as { jkt?: string }).jkt).toBe(agentJkt);
+    expect((narrowedToken.mission as { id?: string }).id).toBe(instance.missionId);
+    expect(nb.authorization_details).toEqual(instance.authority);
+    expect(as.kernel.get(instance.missionId)?.derivation_count).toBe((before?.derivation_count ?? 0) + 3);
+  });
+
+  it("the Dispatcher still cannot continue the instance itself: the narrowing exchange stays open only to the approved agent", async () => {
+    const instance = await dispatchInstance();
+    const before = as.kernel.get(instance.missionId)?.derivation_count;
+    const res = await err(await narrowRequest(instance.token, "dispatcher", dispatcherDpop));
+    expect(res.status).toBe(400);
+    expect(res.error).toBe("invalid_request");
+    expect(res.error_description).toContain("open only to the Mission's approved agent");
+    expect(res.mission_error).toBeUndefined();
+    expect(res.mission_refusal).toBeUndefined();
+    expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
   });
 
   it("the recipient comes from the record, never the request: an `audience` naming another client changes nothing", async () => {
@@ -1087,6 +1182,22 @@ describe("Dispatch Handoff: complete, fresh DPoP proofs on both legs (@spec RFC 
     }
   });
 
+  it("the Agent's narrowing exchange refuses an incomplete, stale or future-dated proof, counting nothing; within the window it succeeds (#1157 review P1)", async () => {
+    const instance = await dispatchInstance();
+    const agentToken = await handedOff(instance);
+    const params = narrowParams(agentToken);
+    const before = as.kernel.get(instance.missionId)?.derivation_count;
+    for (const { label, claims, description } of stale()) {
+      const res = await err(await tokenRequest("agent", agentDpop, params, (extra) => rawProof(agentDpop, { ...claims, ...extra })));
+      expect(res.status, label).toBe(400);
+      expect(res.error, label).toBe("invalid_dpop_proof");
+      expect(res.error_description, label).toContain(description);
+    }
+    expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+    const ok = await tokenRequest("agent", agentDpop, params, (extra) => rawProof(agentDpop, { iat: nowS() - 200, ...extra }));
+    expect(ok.status, JSON.stringify(await ok.clone().json())).toBe(200);
+  });
+
   it("the redemption refuses an incomplete, stale or future-dated proof, or a private or symmetric proof key, taking nothing; the grant then redeems", async () => {
     const instance = await dispatchInstance();
     const h = await handoff(instance.token);
@@ -1557,6 +1668,35 @@ describe("self-dispatch: a Dispatcher that is its instance's selected Agent skip
     expect(refreshed.status, JSON.stringify(rfb)).toBe(200);
     expect((decodeJwt(rfb.access_token as string).mission as { id?: string }).id).toBe(instance.missionId);
     expect(countOf(instance.missionId)).toBe(before + 2);
+  });
+
+  it("narrows the instance token itself under its own key, counted once", async () => {
+    const instance = await selfDispatchInstance();
+    const record = as.kernel.get(instance.missionId);
+    // The Dispatcher is the selected Agent: the instance's recorded client_id
+    // is the client the Dispatch returned the token to, bound to its key.
+    expect(record?.client_id).toBe(clientIds.dispatcher);
+    expect(record?.template).toBeDefined();
+    const dispatched = decodeJwt(instance.token);
+    expect(dispatched.client_id).toBe(clientIds.dispatcher);
+    expect(dispatched.aud).toBe(RESOURCE);
+    expect((dispatched.cnf as { jkt?: string }).jkt).toBe(dispatcherJkt);
+    const before = countOf(instance.missionId) as number;
+
+    const n = await narrowRequest(instance.token, "dispatcher", dispatcherDpop);
+    const nb = (await n.json()) as { access_token: string; issued_token_type?: string; refresh_token?: string; authorization_details?: unknown };
+    expect(n.status, JSON.stringify(nb)).toBe(200);
+    expect(nb.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    expect(nb.refresh_token).toBeUndefined();
+    const narrowed = decodeJwt(nb.access_token);
+    // A resource-audienced token for the instance, under the instance token's key.
+    expect(narrowed.aud).toBe(RESOURCE);
+    expect(narrowed.client_id).toBe(clientIds.dispatcher);
+    expect((narrowed.cnf as { jkt?: string }).jkt).toBe(dispatcherJkt);
+    expect((narrowed.mission as { id?: string }).id).toBe(instance.missionId);
+    expect(nb.authorization_details).toEqual(instance.authority);
+    // D390: skipping the handoff skips no count; the narrowing exchange is one derivation.
+    expect(countOf(instance.missionId)).toBe(before + 1);
   });
 
   it("wrong client: another client presenting the self-dispatched instance's token, even with its key, is refused and counts nothing", async () => {

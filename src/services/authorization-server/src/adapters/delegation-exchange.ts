@@ -110,6 +110,22 @@ const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 /** An ISO instant in epoch seconds, rounded down so a bound never moves later. */
 const epochOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 
+/** An instant, in epoch milliseconds, that leaves under one whole second from now. */
+export const underOneSecondLeft = (instantMs: number): boolean => instantMs - Date.now() < 1000;
+
+/**
+ * @spec mission#mission-bound-tokens, mission#issuance-gating (#2095): a
+ * Mission whose `expires_at` leaves under one whole second has no lifetime
+ * left to issue under. It is refused as the save-time clamp refuses it:
+ * issuance gating's expiry, with `mission_error` `expired`. The pinned
+ * expiry below is in whole seconds, so it cannot see this boundary itself.
+ */
+export function missionLifetimeExhausted(active: MissionRecord): Error | undefined {
+  return underOneSecondLeft(Date.parse(active.expires_at))
+    ? new MissionExchangeError("the Mission expires before a credential can be issued", "expired")
+    : undefined;
+}
+
 /**
  * Pin a token's absolute expiry (#1279 review). The bound is computed after
  * every awaited check, from absolute instants, and set on the token itself,
@@ -367,8 +383,10 @@ export async function handleDesignationExchange(
     return;
   }
 
-  // 5. Lifecycle.
+  // 5. Lifecycle: an active Mission with a whole second left to issue under.
   const active = activeMission(opts, record);
+  const exhausted = missionLifetimeExhausted(active);
+  if (exhausted) throw exhausted;
 
   // 6. Authority: the presented authority within the Mission's current
   // effective authority, keeping only the entries whose delegation policy
@@ -418,6 +436,12 @@ export async function handleDesignationExchange(
   // the presented token and the Mission.
   if (typeof claims.exp !== "number") {
     txError(ctx, 400, "invalid_request", "subject_token carries no exp");
+    return;
+  }
+  // A presented token with under one whole second left bounds nothing it
+  // could designate (@spec mission#mission-bound-tokens, #2095).
+  if (underOneSecondLeft(claims.exp * 1000)) {
+    txError(ctx, 400, "invalid_request", "the presented token has no lifetime left to designate");
     return;
   }
   const at = new provider.AccessToken({
@@ -575,6 +599,8 @@ export async function handleDelegatedExchange(
     return;
   }
   const active = activeMission(opts, record);
+  const exhausted = missionLifetimeExhausted(active);
+  if (exhausted) throw exhausted;
 
   // 5. Narrowing at the accounted depth, for this client as delegate.
   if (issuance.chain.length + 1 > MAX_DELEGATION_CHAIN) {

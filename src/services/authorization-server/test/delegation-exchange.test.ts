@@ -210,6 +210,7 @@ async function baseMission(
   h: Harness,
   authority: unknown[] = [delegable()],
   targets: string[] = [RESOURCE],
+  expiresAt = "2027-01-01T00:00:00Z",
 ): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
   const jar = new Map<string, string>();
   const verifier = "delegation-exchange-verifier-0123456789-0123456789-01";
@@ -225,7 +226,7 @@ async function baseMission(
       code_challenge: challenge,
       code_challenge_method: "S256",
       login_hint: "alice",
-      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: targets, expires_at: "2027-01-01T00:00:00Z" } }),
+      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: targets, expires_at: expiresAt } }),
       authorization_details: JSON.stringify(authority),
       client_assertion: await assertion(h, "ap-agent"),
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
@@ -293,6 +294,9 @@ const redeem = (h: Harness, designation: string, client: Client = SUBAGENT, keys
   for (const p of omit) delete params[p];
   return token(h, client, keys ?? (dpop.get(client) as Keys), params);
 };
+
+/** A narrowing exchange (@spec mission-base#exchange, #2095): ap-agent narrows `subjectToken` for RESOURCE. */
+const narrowing = (h: Harness, subjectToken: string) => redeem(h, subjectToken, "ap-agent");
 
 async function introspect(h: Harness, tokenValue: string, principal: readonly [string, string] = RS_PAYMENTS): Promise<Body> {
   const res = await fetch(`${h.issuer}/introspect`, {
@@ -989,6 +993,34 @@ describe("each redemption validates the grant state backing the designated crede
     expect(await introspect(on, delegated.body.access_token as string)).toEqual({ active: false });
   });
 
+  it("a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    // The narrowing exchange returns only an access token, so it establishes
+    // no new grant lineage: the token rides the grant the presented one did.
+    const narrowedRes = await narrowing(on, accessToken);
+    expect(narrowedRes.status, JSON.stringify(narrowedRes.body)).toBe(200);
+    const narrowed = narrowedRes.body.access_token as string;
+    const pending = (await designate(on, narrowed, SUBAGENT)).body.access_token as string;
+    const delegated = await redeem(on, pending);
+    expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
+
+    const approvalGrant = on.as.kernel.get(missionId)?.grant_id as string;
+    expect(on.as.tokenIssuanceStore.resolve(on.issuer, jtiOf(narrowed))?.grantId).toBe(approvalGrant);
+    await (await on.as.provider.Grant.find(approvalGrant))?.destroy();
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    const before = derivations(on, missionId);
+
+    const redeemed = await redeem(on, pending);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(400);
+    expect(redeemed.body.error).toBe("invalid_request");
+    expect(redeemed.body.error_description).toMatch(/source grant is no longer valid/);
+    const designated = await designate(on, narrowed, SUBAGENT);
+    expect(designated.status, JSON.stringify(designated.body)).toBe(400);
+    expect(designated.body.error).toBe("invalid_request");
+    expect(derivations(on, missionId)).toBe(before);
+    expect(await introspect(on, delegated.body.access_token as string)).toEqual({ active: false });
+  });
+
   it("a delegated token keeps the grant its designation was derived under: revoking the approval grant refuses a pending depth-2 redemption, counting nothing", async () => {
     const { missionId, delegated } = await delegatedToSubagent(on);
     const pending = await designate(on, delegated, SECOND, SUBAGENT);
@@ -1019,6 +1051,25 @@ describe("each redemption validates the grant state backing the designated crede
     await (await on.as.provider.Grant.find(on.as.kernel.get(missionId)?.grant_id as string))?.destroy();
     const before = derivations(on, missionId);
     const refused = await designate(on, handle, SUBAGENT);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_request");
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("a token narrowed nine times stays designatable, and still falls with the approval grant (#1601 review)", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    let narrowed = accessToken;
+    for (let depth = 1; depth <= 9; depth++) {
+      const next = await narrowing(on, narrowed);
+      expect(next.status, `narrowing ${depth}: ${JSON.stringify(next.body)}`).toBe(200);
+      narrowed = next.body.access_token as string;
+    }
+    const designated = await designate(on, narrowed, SUBAGENT);
+    expect(designated.status, JSON.stringify(designated.body)).toBe(200);
+
+    await (await on.as.provider.Grant.find(on.as.kernel.get(missionId)?.grant_id as string))?.destroy();
+    const before = derivations(on, missionId);
+    const refused = await designate(on, narrowed, SUBAGENT);
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(refused.body.error).toBe("invalid_request");
     expect(derivations(on, missionId)).toBe(before);
@@ -1084,6 +1135,74 @@ describe("lifetimes are absolute across the request (@spec mission#designation, 
     expect(res.body.error).toBe("invalid_request");
     expect(res.body.error_description).toMatch(/designation has expired/);
     expect(derivations(on, missionId)).toBe(before);
+  });
+});
+
+/** Run `request` with the whole clock (`Date.now()` and `new Date()`) stopped at `ms`. */
+async function stoppedAt<T>(ms: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(ms);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095)", () => {
+  /**
+   * A Mission ending 30.95 s after a whole second S, issued at S + 0.1 s: its
+   * access token is clamped to expire at S + 30, so 20 ms before then the
+   * token is still unexpired while the Mission has 0.97 s left.
+   */
+  async function shortMission() {
+    const s = Math.floor(Date.now() / 1000);
+    const expiryMs = (s + 30) * 1000 + 950;
+    const base = await stoppedAt(s * 1000 + 100, () => baseMission(on, [delegable()], [RESOURCE], new Date(expiryMs).toISOString()));
+    expect(decodeJwt(base.accessToken).exp).toBe(s + 30);
+    return { ...base, lastSecond: expiryMs - 970 };
+  }
+
+  it("a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active", async () => {
+    const { missionId, accessToken, lastSecond } = await shortMission();
+    const before = derivations(on, missionId);
+    const res = await stoppedAt(lastSecond, () => designate(on, accessToken, SUBAGENT));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.mission_error).toBe("expired");
+    expect(res.body).not.toHaveProperty("access_token");
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("a delegated exchange under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing", async () => {
+    const { missionId, accessToken, lastSecond } = await shortMission();
+    const designation = await designate(on, accessToken, SUBAGENT);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    const before = derivations(on, missionId);
+    const res = await stoppedAt(lastSecond, () => redeem(on, designation.body.access_token as string));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.mission_error).toBe("expired");
+    expect(res.body).not.toHaveProperty("access_token");
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("a designation of a presented token with under one second left, under a live Mission, is refused invalid_request with no Mission member, counting nothing; with a second and a half left it designates until that token's expiry", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const exp = decodeJwt(accessToken).exp as number;
+    const before = derivations(on, missionId);
+    const late = await stoppedAt(exp * 1000 - 500, () => designate(on, accessToken, SUBAGENT));
+    expect(late.status, JSON.stringify(late.body)).toBe(400);
+    expect(late.body.error).toBe("invalid_request");
+    expect(late.body.error_description).toMatch(/no lifetime left/);
+    expect(Object.keys(late.body).sort()).toEqual(["error", "error_description"]);
+    expect(derivations(on, missionId)).toBe(before);
+
+    const inTime = await stoppedAt(exp * 1000 - 1_500, () => designate(on, accessToken, SUBAGENT));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(exp);
   });
 });
 

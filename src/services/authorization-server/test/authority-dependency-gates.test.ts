@@ -26,6 +26,7 @@ import {
 import { AUTHORITY_DEPENDENCIES, parseIdentityState, TOPOLOGY } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, IntentError, validateMissionIntent } from "../src/index.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { delegationHandleParams } from "./delegation-handle.helper.js";
@@ -271,9 +272,22 @@ describe("the issuance gates consult the declared authority dependency beside th
     expectDependencyRefusal(await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys), "disabled");
     // A token exchange of the Mission's access token is refused the same way.
     expectDependencyRefusal(await tokenRequest(delegationHandleParams(redeemed.body.access_token as string, "ap-agent"), keys), "exchange");
+    // So is the narrowing exchange of it (@spec mission-base#gating, #2095), with neither Mission member.
+    const narrowing = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: redeemed.body.access_token as string,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource: PLAIN,
+    };
+    const narrowed = await tokenRequest(narrowing, keys);
+    expectDependencyRefusal(narrowed, "narrowing exchange");
+    expect(narrowed.body).not.toHaveProperty("mission_refusal");
     await observe(SHIPPED);
     const again = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys);
     expect(again.status, JSON.stringify(again.body)).toBe(200);
+    const narrowedAgain = await tokenRequest(narrowing, keys);
+    expect(narrowedAgain.status, JSON.stringify(narrowedAgain.body)).toBe(200);
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 

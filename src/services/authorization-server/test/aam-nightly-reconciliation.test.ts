@@ -292,6 +292,23 @@ async function asyncDelegate(agentToken: string): Promise<Response> {
   );
 }
 
+/**
+ * The narrowing exchange (@spec mission-base#exchange, #2095), as the selected
+ * Agent: its own access token in, one access token for RESOURCE out.
+ */
+async function narrow(agentToken: string): Promise<Response> {
+  return tokenRequest(
+    {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: agentToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource: RESOURCE,
+    },
+    "agent",
+  );
+}
+
 /** A disconnected refresh, as the Agent: native grant_type=refresh_token against the family. */
 async function refreshFamily(refreshToken: string): Promise<Response> {
   return tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }, "agent");
@@ -668,6 +685,45 @@ d("AAM Nightly Reconciliation, realized on Missions", () => {
     expect(typeof rbody.access_token).toBe("string");
     expect(rbody.refresh_token).not.toBe(familyRefreshToken); // mandatory rotation
     expect((decodeJwt(rbody.access_token as string).mission as { id?: string })?.id).toBe(dispatchedMissionId);
+  });
+
+  it("step 3 (dispatched run): the dispatcher hands the instance to its Agent, which narrows its token to the resource, clamped to its expiry", async () => {
+    const record = as.kernel.get(dispatchedMissionId);
+    // The Mission's absolute lifetime is bounded by the template (well below FAR_FUTURE).
+    const missionExp = Math.floor(Date.parse(record?.expires_at as string) / 1000);
+    expect(Date.parse(record?.expires_at as string)).toBeLessThan(Date.parse(FAR_FUTURE));
+    // The dispatcher holds the token; the instance's approved agent is the Agent.
+    expect(decodeJwt(dispatchedAccessToken).client_id).toBe("ap-agent");
+    expect((decodeJwt(dispatchedAccessToken).cnf as { jkt?: string }).jkt).toBe(dispatcherJkt);
+    expect(record?.client_id).toBe("subagent-invoice-extractor");
+
+    // @spec mission-template#dispatch-handoff: the handoff, then the Agent's
+    // redemption under its own key.
+    const handed = await handoff(dispatchedAccessToken);
+    const handedBody = (await handed.json()) as { access_token?: string; issued_token_type?: string };
+    expect(handed.status, JSON.stringify(handedBody)).toBe(200);
+    expect(handedBody.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    const redeemed = await redeemHandoff(handedBody.access_token as string);
+    const redeemedBody = (await redeemed.json()) as { access_token?: string };
+    expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
+    const agentToken = redeemedBody.access_token as string;
+    const agentClaims = decodeJwt(agentToken);
+    expect(agentClaims.client_id).toBe("subagent-invoice-extractor");
+    expect((agentClaims.cnf as { jkt?: string }).jkt).toBe(agentJkt);
+    expect((agentClaims.mission as { id?: string }).id).toBe(dispatchedMissionId);
+
+    // The Agent narrows its own token to the resource: one access token, no
+    // refresh token, bound to its key, never outliving the Mission.
+    const res = await narrow(agentToken);
+    const body = (await res.json()) as { access_token?: string; token_type?: string; refresh_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.token_type).toBe("DPoP");
+    expect(body.refresh_token).toBeUndefined();
+    const narrowed = decodeJwt(body.access_token as string);
+    expect(narrowed.aud).toBe(RESOURCE);
+    expect((narrowed.cnf as { jkt?: string }).jkt).toBe(agentJkt);
+    expect((narrowed.mission as { id?: string }).id).toBe(dispatchedMissionId);
+    expect(narrowed.exp as number).toBeLessThanOrEqual(missionExp);
   });
 
   // STEP 4: Per-action mediation. AAM Mediation Layer (PEP/PDP + egress gate).
