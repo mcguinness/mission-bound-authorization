@@ -842,9 +842,13 @@ The parent provides the child client with the submitted Intent
 and expected local Subject through their authenticated task channel,
 bound to the child identifier. The first token response to the child
 on redemption includes a refresh token, `mission_intent_hash` and
-`mission_subject`. The child verifies both confirmations against the
-bound task before using the result. Missing or mismatched input
-prevents use.
+`mission_subject`. It is the first token response to the Child
+Mission's client that carries a refresh token, so it starts the Child
+Mission's grant lineage ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Other Creation Paths"); a later redemption issues another
+refresh token of that lineage, which replaces none. The child verifies
+both confirmations against the bound task before using the result.
+Missing or mismatched input prevents use.
 
 ## Request Processing {#request-processing}
 
@@ -2548,7 +2552,8 @@ apply unchanged.
   `temporarily_unavailable`, with neither Mission member, and the
   presented grant is kept. The
   derivation-budget warning drops its reference to the continuation
-  profile's delegated refresh-token family.
+  profile's delegated refresh-token family. The child's first
+  redemption starts the Child Mission's grant lineage.
 
 - Changes requirements (#2094). Request a child lifetime and check
   the confirmations at redemption by the child.
