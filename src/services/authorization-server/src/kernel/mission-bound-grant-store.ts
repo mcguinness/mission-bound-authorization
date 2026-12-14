@@ -53,8 +53,20 @@ CREATE TABLE held_approval_grants (
 ) STRICT;
 `;
 
-/** How the grant became Mission-bound (audit only; all fail closed alike). */
-export type MissionBoundGrantKind = "approval" | "delegation-family" | "dispatch-handoff" | "delegation-handle";
+/**
+ * How the grant became Mission-bound. Every kind fails closed alike. A token
+ * saved under an `approval` or `dispatch-delivery` grant is counted at save as
+ * a derivation (the AS's `missionGateTarget`). `dispatch-delivery` is the
+ * grant of a Dispatcher that is not the instance's selected Agent: it carries
+ * the Dispatch's delivered token and never the instance's grant lineage
+ * (@spec mission-template#grant-type, #2095, owner ruling D1379).
+ */
+export type MissionBoundGrantKind =
+  | "approval"
+  | "delegation-family"
+  | "dispatch-handoff"
+  | "delegation-handle"
+  | "dispatch-delivery";
 
 export interface MissionBoundGrant {
   missionId: string;
