@@ -273,9 +273,10 @@ person at the decision, such as by an organizational policy; such a
 specification states what replaces the presentation and the
 authentication above, and records what decided: the authenticated party,
 or a named policy ({{extension-points}}). An approval decision creates
-the Mission and the grant that starts its lineage together: on the path
-this document defines, the authorization code, which the authorization
-server issues only when the Mission is recorded. A declined or abandoned
+the Mission and the grant it delivers together: on the path this
+document defines, the authorization code, whose redemption starts the
+Mission's lineage ({{lineage}}) and which the authorization server
+issues only when the Mission is recorded. A declined or abandoned
 request creates neither. A retried or duplicate delivery of one approval
 decision MUST receive the outcome of the first, the same response or the
 same refusal, and MUST NOT create a second Mission or yield a second
