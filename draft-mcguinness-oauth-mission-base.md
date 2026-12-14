@@ -827,8 +827,9 @@ replaying request is refused with `invalid_grant` and neither
 ended keeps its reason. At the first issuance on
 another creation path, it validates the grant as that path requires.
 At refresh, it authenticates the client, confirms that the
-refresh token belongs to a lineage issued to that client, including
-any sender constraint the token carries, and, for a rotated lineage,
+refresh token belongs to a lineage issued to that client,
+including any sender constraint the token carries,
+and, for a rotated lineage,
 that the token is the lineage's current one, treating the presentation
 of a replaced one as reuse. It then refuses with `mission_error` a
 refresh under a Mission that has ended; then checks the token's own
