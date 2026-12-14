@@ -724,9 +724,9 @@ commit of the PR that published it. Check it out, then run
 | `draft-mcguinness-oauth-mission-issuance-grant.md` | `dc3d3cc0` | Not relied on. The code-exchange and refresh projections (`rarThroughEffectiveSet`) cite its `{#effective-set-projection}`, which governs a consuming AS. This AS is the Mission's issuer, and with containment and discharge off the effective set is the Authority Set |
 
 **Named, not relied on.** §3 cites
-`draft-mcguinness-oauth-mission-base.md` (`14c76970`, its `{#exchange}`)
+`draft-mcguinness-oauth-mission-base.md` (`040d142c`, its `{#exchange}`)
 for the full assembly's narrowing exchange, §8 cites
-`draft-mcguinness-oauth-mission-continuation.md` (`8e89773c`, its
+`draft-mcguinness-oauth-mission-continuation.md` (`040d142c`, its
 `{#transport-async}`) for its refusal of `request_refresh_token`, and
 §3 and §8 name the Child Mission path of
 `draft-mcguinness-oauth-mission-child-delegation.md` (`c610f727`); none

@@ -2597,11 +2597,10 @@ grant the client presents:
 
 It then applies the gating of {{issuance-gating}}.
 
-A Mission MAY carry zero or more grant bindings; the redemption of
-each starts or extends the Mission's one grant lineage
+A Mission MAY carry zero or more grant bindings; every refresh token
+issued through any of them belongs to the Mission's one grant lineage
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
-Lineage"). Where a profile
-creates a Mission through a reusable grant it defines (above) rather
+Lineage"). Where a profile creates a Mission through a reusable grant it defines (above) rather
 than an authorization code, that grant is the Mission's first
 binding.
 
@@ -4808,9 +4807,8 @@ This document's extension points are:
   approval decision hold unchanged and no Mission reference exists
   before the record is `active`.
 - **Grants and issuance paths.** A companion profile can define a
-  grant whose redemption starts or extends the Mission's grant
-  lineage. Its
-  specification states when the AS establishes the binding and how it
+  profile-defined grant; a refresh token its redemption issues belongs
+  to the Mission's grant lineage. Its specification states when the AS establishes the binding and how it
   resolves the Mission, and every derivation through the grant passes
   {{issuance-gating}} ({{grant-binding-resolution}}). Neither a
   returned access token nor a per-request runtime join is a grant
