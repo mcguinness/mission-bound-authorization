@@ -13386,7 +13386,7 @@
    "assertion": "no-side-effect",
    "observation": {
     "normative": "a failed or refused derivation leaves the derivation count unchanged",
-    "local": "Covered: refusals before admission are never counted, at the expansion nothing_to_expand refusal and at the cap boundary on a rotating refresh refused derivations_exhausted by the non-consuming pre-check (#914); a failure after admission on the async-delegation creating exchange, which counts inside the transaction that commits the family, rolls the count back; and a failure after admission that the AS observes in process before any artifact leaves is settled (#935, D772). The provider access-token hook (code exchange, refresh, deferred, child redemption, dispatch and the expansion successor mint), the same-Mission delegated exchange and the delegation handle note each count against the token request, which returns it when it answers anything but a 200 or fails by an exception after its response was prepared; the ID-JAG continuation settles its own fresh reservation as not accepted; and each Dispatch Handoff leg, the exchange and the redemption, settles its fresh reservation with the response, released on a 200 and settled as not accepted when the request fails in process before delivery, a request-path drain that throws included (D942). NOT covered, each by ruling: a token the release fence refuses keeps its count, its Mission having ended (D771, D772); a crash or a lost response after the count is never observed and stays counted, the fail-safe (D772, D874); and a held or replayed reservation keeps its count, since an earlier attempt took it (a Dispatch Handoff redemption that fails inside the handler keeps its reservation for the retry that replays it). Partial on those: closing #935 does not establish unconditional compliance (D942)."
+    "local": "Covered: refusals before admission are never counted, at the expansion nothing_to_expand refusal and at the cap boundary on a rotating refresh refused derivations_exhausted by the non-consuming pre-check (#914); and a failure after admission that the AS observes in process before any artifact leaves is settled (#935, D772). The provider access-token hook (code exchange, refresh, deferred, child redemption, dispatch and the expansion successor mint), the same-Mission delegated exchange and the narrowing exchange note each count against the token request, which returns it when it answers anything but a 200 or fails by an exception after its response was prepared; the ID-JAG continuation settles its own fresh reservation as not accepted; and each Dispatch Handoff leg, the exchange and the redemption, settles its fresh reservation with the response, released on a 200 and settled as not accepted when the request fails in process before delivery, a request-path drain that throws included (D942). NOT covered, each by ruling: a token the release fence refuses keeps its count, its Mission having ended (D771, D772); a crash or a lost response after the count is never observed and stays counted, the fail-safe (D772, D874); and a held or replayed reservation keeps its count, since an earlier attempt took it (a Dispatch Handoff redemption that fails inside the handler keeps its reservation for the retry that replays it). Partial on those: closing #935 does not establish unconditional compliance (D942)."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -13491,10 +13491,10 @@
    "notes": "#869: a delegated exchange whose accounting cannot be recorded counts nothing; a save refused after the count is settled (#935, D772). #2095 fix round: a refresh rotation lost after the provider answered returns the derivation its response counted; a concurrent presentation refused 503 and a device poll refused for suspension count nothing."
   },
   {
-   "id": "derivation-limits.counting.async-family-refreshes-uncounted",
+   "id": "derivation-limits.counting.refresh-and-exchange-counted",
    "spec": "draft-mcguinness-oauth-mission-derivation-limits.md",
    "anchor": "refresh-and-exchange",
-   "text": "the exchange that creates the family is one derivation, and the family's successive refreshes are not counted again",
+   "text": "A refresh is one derivation, and a refresh that rotates both the access token and the refresh token is one. A Token Exchange under the Mission is one derivation",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -13505,62 +13505,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "under the Continuation profile's async delegation transport, the family-creating exchange increments the derivation count by exactly one and the family's later refreshes leave it unchanged, while an ordinary refresh still counts",
-    "local": "requires the deployment to also offer Continuation's async delegation transport"
+    "normative": "each successful refresh under a Mission increments its derivation count by exactly one, including one that rotates both the access token and the refresh token, and each successful Token Exchange under the Mission, whether it narrows a token for the approved agent or issues a delegated token, increments it by exactly one"
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation single count (@spec async-delegation) > derivation_count rises by exactly 1 across issuance + N refreshes",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation single count (@spec async-delegation) > regression: an ordinary code-flow refresh STILL increments derivation_count",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "#885 ruling (2026-10-01). The implementation already coalesced (continuation-grant.ts spends gateDerivation once at family creation; later refreshes re-gate with gateActive), so the ruling moved the spec to the implementation, not the reverse. Level endpoint: both tests drive the family-creating exchange and the refreshes as token-endpoint requests over HTTP, then read the resulting derivation_count from kernel state (the same shape as derivation-limits.counting.failed-derivations-not-counted)."
-  },
-  {
-   "id": "derivation-limits.rendering.async-family-disclosure",
-   "spec": "draft-mcguinness-oauth-mission-derivation-limits.md",
-   "anchor": "approval-rendering",
-   "text": "Where the AS supports the Continuation profile's async delegation transport, the rendering MUST also state that the refreshes of an async delegation family are not counted against the limit",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "derivation-limits.limit"
-   },
-   "profiles": [],
-   "surface": "approval-ceremony",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "where the AS supports async delegation, the approval rendering of an established derivation_limit states that async delegation family refreshes are not counted against it",
-    "local": "requires the deployment to also offer Continuation's async delegation transport"
-   },
-   "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/child-derivation-limit-endpoint.test.ts",
-     "name": "the parent's approval page renders the standing consent its delegable entry gives (@spec derivation-limits#approval-rendering, child-delegation#subtree-rendering, #1119) > renders the established derivation limit, not only the requested one, with the async delegation family statement",
-     "level": "endpoint",
-     "surface": "approval-ceremony"
-    },
-    {
-     "file": "src/services/authorization-server/test/child-derivation-limit-endpoint.test.ts",
-     "name": "the parent's approval page renders the standing consent its delegable entry gives (@spec derivation-limits#approval-rendering, child-delegation#subtree-rendering, #1119) > renders, for the entry admitting policy-created children, the subtree figures, the committed per-child rule and maximum, its local scope and the aggregate statement",
-     "level": "endpoint",
-     "surface": "approval-ceremony"
-    }
-   ],
-   "notes": "#885 ruling (2026-10-01); witnessed under #1119. Async delegation is on wherever the AS holds a family store, and the approval page renders the statement with the Mission's established limit (asserted inside that section) and in each policy-created child block (child-derivation-limit-endpoint.test.ts). Proved by removing it from the established section (that witness fails)."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired derivation-limits.counting.async-family-refreshes-uncounted, whose exception for the refreshes of an async delegation family is removed. Planned witnesses: the retitled cover of removal-design test #42 (an ordinary code-flow refresh increments derivation_count) and N6, removal design 4.4."
   },
   {
    "id": "derivation-limits.rendering.issuance-grant-disclosure",
@@ -13882,7 +13832,7 @@
    "surface": "approval-ceremony",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the standing-consent rendering states that its maximum bounds each admitted Mission locally (with the carryover and ceiling-drawdown counts as Effective Limit defines them), not a budget shared by the admitted Missions, their descendants, or their lifetimes, and carries the async-family and Mission Issuance Grant counting statements where the deployment supports those transports",
+    "normative": "the standing-consent rendering states that its maximum bounds each admitted Mission locally (with the carryover and ceiling-drawdown counts as Effective Limit defines them), not a budget shared by the admitted Missions, their descendants, or their lifetimes, and carries the Mission Issuance Grant counting statement where the deployment supports it",
     "local": "requires a standing-consent basis (core.standing-consent): a Mission Template's consent, a parent's approval of a Child Delegation entry admitting policy_drawdown children, a Progressive ceiling consent, or a governed_policy root's consent"
    },
    "level": "endpoint",

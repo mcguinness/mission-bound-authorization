@@ -90,14 +90,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-continuation:
-    title: "Mission Continuation for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-cross-domain:
     title: "Mission Cross-Domain Projection for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html
@@ -168,10 +160,9 @@ is an issuer-side operational control. It bounds counted issuance
 operations at the token endpoint, or at the Mission Authority
 Server's grant endpoint under the Mission Issuance Grant profile
 ({{issuance-grant-counting}}), not the authority any derived token
-carries or how often a token already issued is used. The refreshes of
-an async delegation family are not counted ({{refresh-and-exchange}}),
-nor is redemption at a consuming Authorization Server under the
-Mission Issuance Grant profile ({{issuance-grant-counting}}).
+carries or how often a token already issued is used. Redemption at a
+consuming Authorization Server under the Mission Issuance Grant
+profile is not counted ({{issuance-grant-counting}}).
 
 The limit uses these extension seams of the OAuth binding and changes
 none of its rules:
@@ -403,14 +394,6 @@ approved agent or issues a delegated token
 ({{I-D.draft-mcguinness-oauth-mission}}, Sections "Self-Exchange
 Down-Scoping" and "Delegation Within a Mission").
 
-The one exception is a delegation family under the Continuation
-profile's async delegation transport
-({{I-D.draft-mcguinness-oauth-mission-continuation}}, Section "Async
-Delegation Transport"): the exchange that creates the family is one
-derivation, and the family's successive refreshes are not counted
-again. That profile makes the Mission's expiry, not this limit, the
-family's continuity ceiling ({{sec-async-family}}).
-
 ## Cross-Domain Issuance {#cross-domain-counting}
 
 The count covers only derivations the issuer AS performs. Tokens
@@ -546,14 +529,11 @@ context beside the
 derived Authority Set, in the rendering step of the OAuth binding's
 approval sequence ({{I-D.draft-mcguinness-oauth-mission}}, Section
 "Mission Approval"). The rendering shows the established value, not
-only the requested one. Where the AS supports the Continuation
-profile's async delegation transport, the rendering MUST also state
-that the refreshes of an async delegation family are not counted
-against the limit ({{refresh-and-exchange}}). Where the Mission Issuer
-is a Mission Authority Server issuing grants under the Mission
-Issuance Grant profile, the rendering MUST also state that the limit
-bounds the grants it issues, not the tokens consuming Authorization
-Servers issue from them ({{issuance-grant-counting}}).
+only the requested one. Where the Mission Issuer is a Mission
+Authority Server issuing grants under the Mission Issuance Grant
+profile, the rendering MUST also state that the limit bounds the
+grants it issues, not the tokens consuming Authorization Servers issue
+from them ({{issuance-grant-counting}}).
 
 A Mission created under a standing-consent basis
 ({{I-D.draft-mcguinness-mission-approval-governance}}, Section
@@ -564,12 +544,11 @@ establishes each such Mission's `derivation_limit`, and either the
 rule's maximum or that no finite maximum is guaranteed. The rule and
 maximum are those of the exact version consented to and of the policy
 state it commits, which the AS retains; {{effective-limit}} bounds each
-Mission by them. The async delegation family and Mission Issuance Grant
-statements above, where they apply, are part of this rendering, and the
-rendering MUST also state that the maximum is local to each Mission, as
-{{effective-limit}} counts it, and is not a budget across the Missions
-the consent admits, their descendants, or their lifetimes
-({{sec-composition}}).
+Mission by them. The Mission Issuance Grant statement above, where it
+applies, is part of this rendering, and the rendering MUST also state
+that the maximum is local to each Mission, as {{effective-limit}}
+counts it, and is not a budget across the Missions the consent admits,
+their descendants, or their lifetimes ({{sec-composition}}).
 
 Where the deployment records Consent Evidence
 ({{I-D.draft-mcguinness-oauth-mission-consent-evidence}}), the
@@ -607,27 +586,13 @@ apply. This section covers what the derivation limit adds.
 ## Issuance, Not Authority {#sec-not-authority}
 
 The derivation limit bounds how many counted issuance operations the
-issuer performs; the refreshes of an async delegation family, and
-redemption at a Mission Issuance Grant consuming Authorization
-Server, are not counted ({{sec-async-family}},
-{{issuance-grant-counting}}). It does not narrow the Authority Set,
-shorten a token's lifetime, or bound the requests a resource server
-honors under a token already issued: a derived token remains usable
-until its `exp`. A deployment that needs to bound use, rather than
-issuance, adopts a runtime control such as metering
-({{I-D.draft-mcguinness-mission-metering}}).
-
-## Async Delegation Families {#sec-async-family}
-
-Because the refreshes of an async delegation family are not counted
-({{refresh-and-exchange}}), the limit does not bound how many tokens
-the issuer mints under such a family. The Continuation profile bounds
-the family instead: its delegated authorization state is a subset of
-the Mission's Authority Set, its absolute lifetime equals the
-Mission's `expires_at`, and it is invalidated when the Mission reaches
-a terminal state
-({{I-D.draft-mcguinness-oauth-mission-continuation}}, Section "Async
-Delegation Transport").
+issuer performs; redemption at a Mission Issuance Grant consuming
+Authorization Server is not counted ({{issuance-grant-counting}}). It
+does not narrow the Authority Set, shorten a token's lifetime, or bound
+the requests a resource server honors under a token already issued: a
+derived token remains usable until its `exp`. A deployment that needs
+to bound use, rather than issuance, adopts a runtime control such as
+metering ({{I-D.draft-mcguinness-mission-metering}}).
 
 ## Delegation Fan-Out {#sec-fan-out}
 
@@ -769,6 +734,11 @@ intent_hash = sha-256:r--mF07yZfWRGV6N28A2u_8rUzIG-bNhpvFSS5FhoBk
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Every refresh and Token Exchange under a Mission is counted. The
+  async delegation family exception, its approval rendering statement
+  and its security consideration are removed, and Continuation leaves
+  the informative references.
 
 - An exhausted limit is a refusal that leaves the Mission running, on
   every derivation path except a Mission Authority Server's minting:
