@@ -147,14 +147,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-continuation:
-    title: "Mission Continuation for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-issuance-grant:
     title: "Mission Issuance Grant for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-issuance-grant.html
@@ -1463,12 +1455,7 @@ profile's attenuation rules
 contrast, binds the whole subtree through one shared latch that the
 metering profile defines (Section "Exclusivity Across Missions" of
 {{I-D.draft-mcguinness-mission-metering}}). This warning is about the
-child-subtree axis specifically; the continuation profile separately
-counts derivations within a single Mission's own continued grants,
-where a delegated refresh-token family's successive refreshes are one
-derivation, not one per refresh
-({{I-D.draft-mcguinness-oauth-mission-continuation}}, Section
-"Authorization Continuity and the Mission").
+child-subtree axis specifically.
 
 # Fan-Out Controls {#fanout}
 
@@ -1818,6 +1805,9 @@ For an otherwise active child gated by a suspended ancestor, use
 ancestor's identity. A reusable grant remains valid until its
 original deadline. Retry requires all ancestors active and the
 child's own gate satisfied. Termination takes precedence.
+
+An ancestor whose state the Mission Issuer cannot read establishes no
+termination: the descendant is refused as transient, not ended.
 
 Where a deployment also runs the Entry Discharge companion's
 completion machinery ({{I-D.draft-mcguinness-oauth-mission-discharge}}),
@@ -2550,6 +2540,11 @@ apply unchanged.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- An ancestor whose state the Mission Issuer cannot read ends no
+  descendant: the descendant is refused as transient. The
+  derivation-budget warning drops its reference to the continuation
+  profile's delegated refresh-token family.
 
 - Changes requirements (#2094). Request a child lifetime and check
   the confirmations at redemption by the child.

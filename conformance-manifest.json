@@ -87320,6 +87320,47 @@
    ]
   },
   {
+   "id": "child-delegation.child-state.unreadable-ancestor-transient",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "child-state",
+   "text": "An ancestor whose state the Mission Issuer cannot read establishes no termination: the descendant is refused as transient, not ended.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a derivation under a Child Mission, at any depth, while an ancestor's state cannot be read is refused with neither mission_error nor mission_refusal, and the refusal is retryable: the descendant records no termination and keeps its stored state, and the same request, once the ancestor's state reads again, is decided on that state",
+    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination or expiry still comes first."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "a descendant of an ancestor whose stored lifecycle cannot be read reads as unreadable and is never ended by it (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > a child and a grandchild observe as unreadable, never parent_terminated, and neither applyExpiry, the gates nor a cascade writes or emits anything for them",
+     "level": "unit",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "the child's JWT-bearer redemption under a parent whose stored lifecycle cannot be read (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > is refused 503 temporarily_unavailable with Retry-After and neither Mission member, the Child Mission's stored lifecycle and count unchanged; once the parent reads again the same assertion redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "the child's JWT-bearer redemption under a parent whose stored lifecycle cannot be read (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > once the parent reads again as terminated, the same assertion is refused invalid_grant with mission_error parent_terminated and the child is recorded parent_terminated",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone."
+  },
+  {
    "id": "child-delegation.denial-reasons.parent-not-active-code",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "denial-reasons",
@@ -88642,7 +88683,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a client not authorized for the parent is refused before the creation_request_id lookup, even when it holds the parent token and its key: no child, reservation or child grant is created",
-    "local": "the reference AS authorizes only the parent's own client_id (an actor_token is carried, never used to authorize another client, #433) and answers invalid_request with no Mission state. The check precedes the lookup, so another client's retained completed operation is refused rather than recovered. A child another client created before the check could still derive credentials: its grant redeems, and a refresh family opened from it outlives the grant. So building the AS revokes every non-terminal child whose retained creation operation names a client other than its parent's (revokeChildrenCreatedByAnotherClient), and issuance gating then refuses the grant and every credential derived from it. The child record names no creating client, so a child whose creation operation was purged before the fix cannot be identified (#1326). Partial: the actor_token arm is not exercised."
+    "local": "the reference AS authorizes only the parent's own client_id (an actor_token is carried, never used to authorize another client, #433) and answers invalid_request with no Mission state. The check precedes the lookup, so another client's retained completed operation is refused rather than recovered. A child another client created before the check could still derive credentials: its grant redeems, and the grant lineage its redemption starts outlives the grant. So building the AS revokes every non-terminal child whose retained creation operation names a client other than its parent's (revokeChildrenCreatedByAnotherClient), and issuance gating then refuses the grant and every credential derived from it. The child record names no creating client, so a child whose creation operation was purged before the fix cannot be identified (#1326). Partial: the actor_token arm is not exercised."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -89803,6 +89844,27 @@
     }
    ],
    "notes": "#1557 cold readers' follow-up; #1590 (D709). Witnessed: the Child Mission has no bound record after the parent's exchange, and after the child actor's redemption its record is its own, distinct from the parent's, with the parent's still resolving to the parent and the token identifying the child. The witnesses assert isolation of the AS's internal grant records, which support issuance and lookup and are not a protocol grant lineage (D709). Not witnessed: a protocol lineage (the redemption issues no refresh token) and deferred or interactive creation (the reference implements only synchronous creation). Mutation: binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails each witness at its grant-differs assertion; the other 170 tests in the three files pass."
+  },
+  {
+   "id": "child-delegation.grant-type.first-redemption-refresh-token",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "grant-type",
+   "text": "The first token response to the child on redemption includes a refresh token, `mission_intent_hash` and `mission_subject`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "the first token response to the child actor's redemption of its child-bound JWT grant carries a refresh token of the Child Mission's grant lineage, mission_intent_hash and mission_subject"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1379 item 1. Witness: N-Q9, Q2 design 4.2 (provider builder, in progress), with the moved #61."
   },
   {
    "id": "child-delegation.carryover.expansion-disclosure",
