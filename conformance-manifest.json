@@ -118392,6 +118392,27 @@
    "tests": []
   },
   {
+   "id": "base.lineage.outside-refresh-refused",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lineage",
+   "text": "The authorization server refuses a refresh token that resolves to a Mission but does not belong to its grant lineage with `invalid_grant` and neither `mission_error` nor `mission_refusal` ({{gating}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A refresh presenting a refresh token that resolves to a Mission but is outside that Mission's grant lineage is refused `invalid_grant` with neither `mission_error` nor `mission_refusal`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "witness: N2, removal design 4.4 (a refresh token under a grant the Mission-bound grant index records as a delegation family is refused invalid_grant with neither Mission member, nothing rotated or counted, also after the Mission record is purged). #2095, owner ruling D1378 item 1."
+  },
+  {
    "id": "base.mission-claim.jwt-exp",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "mission-claim",
@@ -118625,7 +118646,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A Token Exchange response under a Mission carries no refresh token."
+    "normative": "A Token Exchange that issues a token under the same Mission carries no refresh token in its response."
    },
    "level": "endpoint",
    "coverage": "partial",

@@ -456,6 +456,9 @@ it, belong to that Mission and to no other.
 Each Mission has its own lineage: creating a Mission replaces no
 refresh token the client already holds, for this or any other Mission
 or grant.
+The authorization server refuses a refresh token that resolves to a
+Mission but does not belong to its grant lineage with `invalid_grant`
+and neither `mission_error` nor `mission_refusal` ({{gating}}).
 
 ## The mission Claim {#mission-claim}
 
@@ -1657,3 +1660,6 @@ HTTP/1.1 204 No Content
   hook for derived authority, and extension points bounded by limits
   no extension crosses, with registries for states, termination and
   refusal reasons, and members.
+- A refresh token that resolves to a Mission but does not belong to
+  its grant lineage is refused `invalid_grant` with neither Mission
+  member.
