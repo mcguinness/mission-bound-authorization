@@ -3899,13 +3899,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
 export const SCOPE_DECIDED_AT_SAVE = "";
 
 /**
- * @spec continuation#transport-async (#1157, D358): the delegation handles
- * this AS mints (the handle exchange and the Dispatch Handoff redemption): an
- * access token audienced to the acting client itself, which presents it back
- * to this AS's delegation exchange. That exchange consumes the handle's
- * `authorization_details`, so the scope projection omits `scope` for it (core
- * scope-projection step 4) instead of seeking a resource mapping for a client
- * audience. Only AS code marks a token; nothing a client sends can.
+ * @spec mission#designation, core scope-projection step 4 (#1157): the
+ * tokens this AS mints for a client audience, which only the designation
+ * mints: an access token audienced to the designated client, which presents
+ * it back to this AS's delegated exchange. That exchange consumes the
+ * token's `authorization_details`, so the scope projection omits `scope` for
+ * it instead of seeking a resource mapping for a client audience. Only AS
+ * code marks a token; nothing a client sends can.
  */
 const delegationHandles = new WeakSet<object>();
 
