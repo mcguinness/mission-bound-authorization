@@ -601,10 +601,13 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
           audience: RESOURCE,
           mission_intent: JSON.stringify({ intent: { goal: "More", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
           creation_request_id: crypto.randomUUID(),
+          // Complete enough that, without the audience, the Expansion would proceed to its deferral.
+          completion_mode: "deferred",
         },
         omit,
       });
       expectBareRefusal(res, 400, "invalid_request", `expansion with audience, omitting ${omit.join(", ")}`);
+      expect(res.body.error_description).toBe("an Expansion request names no audience");
     }
     expect(derivations(main, missionId)).toBe(before);
     expect(main.as.kernel.allMissions().length).toBe(missions);
