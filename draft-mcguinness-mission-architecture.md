@@ -140,7 +140,6 @@ informative:
         name: Karl McGuinness
     date: 2026
   I-D.draft-mcguinness-oauth-id-continuation-assertion:
-  I-D.draft-zhu-oauth-async-delegation:
   I-D.draft-mcguinness-oauth-mission-continuation:
     title: "Mission Continuation for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
@@ -1545,8 +1544,7 @@ by the question each answers.
               in another trust domain)
 
  continue     Mission Continuation (authorization continuity
-              over ICA, async delegation, and cross-domain
-              transports)
+              over ICA and cross-domain transports)
 
  prove        Consent Evidence, Mandate, Audit
 
@@ -2052,11 +2050,9 @@ The profile keeps three easily conflated things apart:
   Identity Continuation
   ({{I-D.draft-mcguinness-oauth-id-continuation-assertion}}) for
   short-lived, sender-constrained hops among Resource Authorization
-  Servers that trust a common identity provider; async delegation
-  ({{I-D.draft-zhu-oauth-async-delegation}}) for a long-running,
-  disconnected task; and the cross-domain grant
-  ({{I-D.draft-mcguinness-oauth-mission-cross-domain}}) across a trust
-  boundary.
+  Servers that trust a common identity provider, and the cross-domain
+  grant ({{I-D.draft-mcguinness-oauth-mission-cross-domain}}) across a
+  trust boundary.
 - Authorization continuity (what work remains authorized, under which
   constraints, on whose approval) is the Mission's. Every continued
   grant derives a subset of the Mission's Authority Set, is
@@ -5203,6 +5199,10 @@ with no `suspended` state and its own termination reasons, served by
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Mission Continuation carries authorization continuity over the
+  Identity Continuation and cross-domain transports; async delegation
+  is dropped from the verb map and the continuation seam.
 
 - Map the independently usable OAuth base and its six layers and
   profile documents (#2094). No substrate requirement changes.
