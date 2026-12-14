@@ -66,6 +66,7 @@ import {
   clientProposalParam,
   firstIssuanceConfirmations,
   inactiveMissionRefusal,
+  missionGrantExp,
   newResourceServer,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
@@ -553,7 +554,8 @@ export async function pollMissionApprovalDeferral(
  * token the resolving poll returns, and the response body; the caller sends
  * it only once its delivery claim confirms. The Mission's provider grant is
  * bound on first delivery (compare-and-set, so one grant however many polls
- * race). The token carries the Mission's effective Authority Set, is bound to
+ * race), and lives as long as the Mission (missionGrantExp; #2095, D1379).
+ * The token carries the Mission's effective Authority Set, is bound to
  * the poll's DPoP key, and never outlives the Mission; the response carries
  * `mission_id` and `mission_expires_at` from the committed record, and the
  * first-issuance confirmations. Its audience is the resource the submission
@@ -575,7 +577,11 @@ async function mintMissionToken(
   if (record.grant_id) {
     grantId = record.grant_id;
   } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
+    const grant = new provider.Grant({
+      accountId: record.subject.sub,
+      clientId: record.client_id,
+      exp: missionGrantExp(record.expires_at),
+    } as never);
     for (const entry of effective) (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     grantId = kernel.bindFirstGrant(record.id, await grant.save());
   }

@@ -729,6 +729,19 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
   });
 });
 
+describe("the Mission's provider grant on the deferred path (@spec mission#mission-bound-tokens, #2095, D1379)", () => {
+  it("the grant the resolving poll binds to the new Mission ends at the Mission's expires_at, not at the provider's 14-day Grant default", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const delivered = await poll(await openDeferral(keys), keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    const mission = as.kernel.get(delivered.body.mission_id as string) as MissionRecord;
+    expect(typeof mission.grant_id).toBe("string");
+    const grant = (await as.provider.Grant.find(mission.grant_id as string)) as unknown as { exp?: number } | undefined;
+    expect(grant?.exp).toBe(Math.ceil(Date.parse(mission.expires_at) / 1000));
+  });
+});
+
 describe("deferred Mission approval front channel (@spec deferred-approval#front-channel)", () => {
   it("binds the pending-request code to the client, its PKCE challenge, its redirect URI and the substrate's opt-in", async () => {
     useRoot(rootDoc());
