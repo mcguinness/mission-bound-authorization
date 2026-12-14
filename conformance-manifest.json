@@ -67234,7 +67234,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A drawdown that passes every policy-adjudication guard is answered in the token-exchange response with the successor's access token; by the time the response is delivered the successor is active, the predecessor is superseded, and the creation reservation is committed, and a retry with the same creation_request_id recovers that successor rather than creating another. A drawdown that falls back to a fresh human approval completes deferred or interactively instead.",
+    "normative": "A drawdown that passes every policy-adjudication guard is answered in the token-exchange response with the successor's access token and the first refresh token of its grant lineage; by the time the response is delivered the successor is active, the predecessor is superseded, and the creation reservation is committed, and a retry with the same creation_request_id recovers that successor rather than creating another. A drawdown that falls back to a fresh human approval completes deferred or interactively instead.",
     "local": "The reservation, the successor's insert (source ceiling against the committed root, effective expiry, retained policy snapshot), the carried derivation check and the predecessor's supersession run in one kernel transaction before the token is minted. Witnessed: the successor active, the predecessor superseded and the reservation completed when the response arrives; a failure after the commit recovered by the retry without a second creation; a derivation exhaustion and a narrowed source refused inside the step creating nothing; a fallback completing deferred. A predecessor terminated between adjudication and the commit is refused at the commit with invalid_request and mission_expansion_status predecessor_state_changed, and a containment committed after adjudication fails the completion with authority_restricted_since_approval (Expansion reconciliation checks 1 and 3); neither creates, supersedes or reserves anything."
    },
    "level": "endpoint",
@@ -67588,6 +67588,28 @@
     }
    ],
    "notes": "#1079 (D296) specification slice. Gated on progressive.drawdown-derivation-limits: a deployment that runs Progressive ceiling drawdown and also adopts Mission Derivation Limits. Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). #1079 (D296) owns what remains open."
+  },
+  {
+   "id": "progressive.drawdown-derivation.exact-retry-refresh-token-uncounted",
+   "spec": "draft-mcguinness-oauth-mission-progressive.md",
+   "anchor": "in-ceiling-expansion",
+   "text": "returning the existing access token adds no derivation, and neither does the fresh refresh token of the successor's grant lineage that the retry carries",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "progressive.drawdown-derivation-limits"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "an exact creation retry of a drawdown that returns the existing access token carries a fresh refresh token of the successor's grant lineage, and the successor's derivation count is unchanged by the retry"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1379. Witness: N-Q11, Q2 design 4.3, on the drawdown's exact retry (the retry carries a fresh refresh token and leaves derivation_count unchanged)."
   },
   {
    "id": "progressive.drawdown-derivation.recovery-token-gated",
