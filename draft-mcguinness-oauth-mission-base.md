@@ -788,8 +788,8 @@ refresh token atomically with respect to the Mission's entry into a
 state another specification registers. If that entry takes effect
 first, the authorization server MUST refuse the refresh without
 consuming, rotating or revoking its otherwise usable token. If the
-refresh succeeds first, the entry preserves the resulting current
-token. Neither case extends a token's lifetime.
+refresh succeeds first, the entry preserves the refresh token that
+refresh issued. Neither case extends a token's lifetime.
 
 A client that receives `mission_refusal` keeps its grant and
 retries only as both the grant and the refusal reason permit.
