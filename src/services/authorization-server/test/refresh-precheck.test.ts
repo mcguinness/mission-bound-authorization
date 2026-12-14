@@ -19,7 +19,6 @@ import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapt
 import { gateErrorToMissionError } from "../src/adapters/provider.js";
 import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14783;
@@ -156,36 +155,6 @@ async function issue(intentOver: Json = {}): Promise<{
 const refresh = (refreshToken: string, keys: Keys) =>
   token({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
 
-/**
- * The acting client's delegation handle for `base` (#1157, D358), the async
- * transport's subject_token, requested under the base token's own key.
- */
-async function handle(base: string, keys: Keys): Promise<string> {
-  const res = await token(delegationHandleParams(base, "ap-agent"), keys);
-  if (res.status !== 200) throw new Error(`delegation handle refused: ${res.status} ${JSON.stringify(res.body)}`);
-  return res.body.access_token as string;
-}
-
-/** An async-delegation family over the Mission's own access token: its rotating refresh token. */
-async function family(baseAccessToken: string, baseKeys: Keys): Promise<{ refreshToken: string; keys: Keys }> {
-  // #1157: the family keeps the base token's key, through its delegation handle.
-  const acting = baseKeys;
-  const subject = await handle(baseAccessToken, acting);
-  const res = await token(
-    {
-      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: subject,
-      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
-    },
-    acting,
-  );
-  expect(res.status, JSON.stringify(res.body)).toBe(200);
-  return { refreshToken: res.body.refresh_token as string, keys: acting };
-}
-
 async function lifecycle(missionId: string, operation: "suspend" | "resume"): Promise<void> {
   const res = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
     method: "POST",
@@ -275,28 +244,6 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     expect((await refresh(rotated, m.keys)).body.error).toBe("invalid_grant");
   });
 
-  it("delegation-family grant: a family refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse", async () => {
-    const m = await issue();
-    const f = await family(m.accessToken, m.keys);
-    await lifecycle(m.missionId, "suspend");
-    const refused = await countingRefreshSaves(() => refresh(f.refreshToken, f.keys));
-    expect(refused.result.status, JSON.stringify(refused.result.body)).toBe(400);
-    expect(refused.result.body.error).toBe("mission_refused");
-    expect(refused.result.body.mission_refusal).toBe("suspended");
-    expect(refused.saved).toBe(0);
-
-    await lifecycle(m.missionId, "resume");
-    const resumed = await refresh(f.refreshToken, f.keys);
-    expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
-    const rotated = resumed.body.refresh_token as string;
-    expect(rotated).not.toBe(f.refreshToken);
-
-    const replay = await refresh(f.refreshToken, f.keys);
-    expect(replay.status).toBe(400);
-    expect(replay.body.error).toBe("invalid_grant");
-    expect((await refresh(rotated, f.keys)).body.error).toBe("invalid_grant");
-  });
-
   it("approval grant with an exhausted derivation cap: refused derivations_exhausted without counting or consuming, so the same token is refused by the gate again, never as reuse", async () => {
     const m = await issue({ requested_derivation_limit: 1 });
     expect(derivations(m.missionId)).toBe(1);
@@ -311,21 +258,6 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
       expect(refused.saved).toBe(0);
       expect(derivations(m.missionId)).toBe(1);
     }
-  });
-
-  it("delegation-family grant over an exhausted cap: the family refresh is not refused for the Mission's cap and counts nothing", async () => {
-    // The code exchange counts 1, the delegation-handle request 2 (#1157), and
-    // the family's creating exchange 3.
-    const m = await issue({ requested_derivation_limit: 3 });
-    const f = await family(m.accessToken, m.keys);
-    expect(derivations(m.missionId)).toBe(3);
-    // The approval grant is out of derivations...
-    const approval = await refresh(m.refreshToken, m.keys);
-    expect(approval.body.mission_refusal).toBe("derivations_exhausted");
-    // ...and the family's refreshes are not counted, so they continue.
-    const refreshed = await refresh(f.refreshToken, f.keys);
-    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
-    expect(derivations(m.missionId)).toBe(3);
   });
 
   it("suspension before the issuance gate preserves the presented refresh token", async () => {

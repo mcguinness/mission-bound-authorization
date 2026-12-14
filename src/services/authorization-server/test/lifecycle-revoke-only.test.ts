@@ -36,7 +36,6 @@ import {
   type ProviderCapability,
 } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import {
   CLIENT_ASSERTION_TYPE,
   decodeStatusResponse,
@@ -188,27 +187,6 @@ async function issue(): Promise<{ missionId: string; accessToken: string; refres
 const refresh = (refreshToken: string, keys: Keys) =>
   token({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
 
-/** The delegation-handle request (#1157): an exchange of the Mission's access token, under its own key. */
-const handleRequest = (baseAccessToken: string, keys: Keys) =>
-  token(delegationHandleParams(baseAccessToken, "ap-agent"), keys);
-
-/** An async-delegation family over the Mission's access token, through its handle; it keeps the base token's key. */
-async function delegate(baseAccessToken: string, keys: Keys): Promise<{ status: number; body: Json }> {
-  const handle = await handleRequest(baseAccessToken, keys);
-  expect(handle.status, JSON.stringify(handle.body)).toBe(200);
-  return token(
-    {
-      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
-      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
-    },
-    keys,
-  );
-}
-
 /**
  * A request to the advertised Lifecycle endpoint, under a fresh client
  * assertion; the response's exact text, and its JSON body or, for a signed
@@ -278,38 +256,6 @@ afterEach(() => {
 });
 
 describe("revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182)", () => {
-  it("a security tool holding none of the Mission's tokens revokes it, and the refresh, the family refresh and a new exchange then refuse, issuing nothing", async () => {
-    const m = await issue();
-    // The family keeps the base token's key (#1157). Prove its refresh works
-    // with that key before the revocation, so the refusal below is the
-    // revocation's and not a key mismatch.
-    const fam = await delegate(m.accessToken, m.keys);
-    expect(fam.status, JSON.stringify(fam.body)).toBe(200);
-    const usable = await refresh(fam.body.refresh_token as string, m.keys);
-    expect(usable.status, JSON.stringify(usable.body)).toBe(200);
-    const familyRefresh = usable.body.refresh_token as string;
-
-    const revoked = await lifecycle(m.missionId, { operation: "revoke", nonce: crypto.randomUUID() });
-    expect(revoked.status, revoked.text).toBe(200);
-    expect(revoked.json).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
-    const derivations = as.kernel.get(m.missionId)?.derivation_count;
-
-    const after = await countingSaves(async () => [
-      await refresh(m.refreshToken, m.keys),
-      await refresh(familyRefresh, m.keys),
-      await handleRequest(m.accessToken, m.keys),
-    ]);
-    for (const res of after.result) {
-      expect(res.status, JSON.stringify(res.body)).toBe(400);
-      expect(res.body.access_token).toBeUndefined();
-      expect(res.body.refresh_token).toBeUndefined();
-    }
-    // Both refreshes, with the keys that worked before the revocation, refuse invalid_grant.
-    expect(after.result[0]?.body.error).toBe("invalid_grant");
-    expect(after.result[1]?.body.error).toBe("invalid_grant");
-    expect(after.saved).toBe(0);
-    expect(as.kernel.get(m.missionId)?.derivation_count).toBe(derivations);
-  });
 
   it("a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing", async () => {
     const m = await issue();

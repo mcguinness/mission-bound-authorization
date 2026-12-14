@@ -7,11 +7,10 @@
  * of its own) is accepted in its place.
  *
  * One AS, built from a key ring this suite creates so it holds every role's
- * private key, serves the seven paths: the five that resolve their subject
+ * private key, serves the six paths: the four that resolve their subject
  * through `verifySubjectPossession` (child creation, Expansion, the Dispatch
- * Handoff, designation, the delegation handle) and the two that verify it
- * themselves (the delegated exchange, which redeems a designation, and the
- * async-delegation transport, which takes a delegation handle). Each path is
+ * Handoff, designation), the delegated exchange, which verifies its
+ * designation itself, and the narrowing exchange. Each path is
  * driven four ways, each from a fresh legitimate credential:
  *
  * - a real transaction token, minted by the transaction endpoint for a real
@@ -53,7 +52,6 @@ import {
 } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { confirmRing } from "./ring-confirm.helper.js";
 import {
   ACCESS_TOKEN_TOKEN_TYPE,
@@ -317,13 +315,6 @@ async function designation(): Promise<string> {
   return answer.body.access_token as string;
 }
 
-async function delegationHandle(): Promise<string> {
-  const { accessToken } = await mission([entry(["payments:invoice.read", "payments:remittance.send"])]);
-  const answer = await token("ap-agent", presenter, delegationHandleParams(accessToken, "ap-agent"));
-  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
-  return answer.body.access_token as string;
-}
-
 async function dispatchedInstance(): Promise<string> {
   const created = await fetch(`${ISSUER}/templates`, {
     method: "POST",
@@ -413,16 +404,6 @@ const PATHS: Path[] = [
     },
   },
   {
-    name: "the delegation handle",
-    refusal: "invalid_request",
-    legitimate: async () => (await mission([entry(["payments:invoice.read", "payments:remittance.send"])])).accessToken,
-    send: (subjectToken) => token("ap-agent", presenter, delegationHandleParams(subjectToken, "ap-agent")),
-    succeeded: ({ status, body }) => {
-      expect(status, JSON.stringify(body)).toBe(200);
-      expect(decodeJwt(body.access_token as string).aud).toBe("ap-agent");
-    },
-  },
-  {
     name: "the delegated exchange (a designation redeemed)",
     refusal: "invalid_request",
     legitimate: designation,
@@ -431,27 +412,6 @@ const PATHS: Path[] = [
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
       expect(decodeJwt(body.access_token as string).client_id).toBe(SUBAGENT);
-    },
-  },
-  {
-    name: "the async-delegation transport (a delegation handle)",
-    refusal: "invalid_request",
-    legitimate: delegationHandle,
-    send: (subjectToken) =>
-      token("ap-agent", presenter, {
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        request_refresh_token: "true",
-        subject_token: subjectToken,
-        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        resource: RESOURCE,
-        creation_request_id: crypto.randomUUID(),
-        // Pinned as the grant is: the payments resource requires a reference,
-        // so a fresh approval records it (#249 C.3b, D989).
-        authorization_details: JSON.stringify([pinnedToCurrentContract(entry(["payments:invoice.read"]))]),
-      }),
-    succeeded: ({ status, body }) => {
-      expect(status, JSON.stringify(body)).toBe(200);
-      expect(typeof body.refresh_token).toBe("string");
     },
   },
   {

@@ -426,28 +426,6 @@ describe("a Mission-governed resource gets no token outside a Mission, on every 
     expect(claims).not.toHaveProperty("mission");
   });
 
-  it("token exchange: an ordinary access token presented as the async-delegation exchange's subject token for a governed resource is refused by the exchange's subject validation, and no token is issued", async () => {
-    const keys = await newKeys();
-    const { code } = await ordinaryCode("ap-agent", UNGOVERNED);
-    const ordinary = await tokenRequest(redeemParams(code, UNGOVERNED), "ap-agent", { dpop: keys });
-    expectOrdinaryToken(ordinary, UNGOVERNED);
-    const exchanged = await tokenRequest(
-      [
-        ["grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"],
-        ["subject_token", ordinary.body.access_token as string],
-        ["subject_token_type", "urn:ietf:params:oauth:token-type:access_token"],
-        ["request_refresh_token", "true"],
-        ["resource", CLASSIFIED],
-      ],
-      "ap-agent",
-      { dpop: keys },
-    );
-    // The async-delegation exchange issues a resource token from an access
-    // token subject; it requires the subject's Mission.
-    expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(400);
-    expect(exchanged.body).toEqual({ error: "invalid_request", error_description: "subject_token is missing the mission claim" });
-  });
-
   it("token exchange: an ordinary access token presented as a Token Exchange's subject token for a governed resource is refused by the exchange's subject validation, and no token is issued", async () => {
     const keys = await newKeys();
     const { code } = await ordinaryCode("ap-agent", UNGOVERNED);

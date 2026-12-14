@@ -39,7 +39,6 @@ import {
   validateContinuationAssertion,
 } from "../kernel/continuation-assertion.js";
 import { DEFAULT_CONTINUATION_HOP_LIMIT, newContinuationHandle } from "../kernel/continuation-store.js";
-import { audienceProjection, audienceReferences } from "../kernel/approved-audience.js";
 import {
   ID_JAG_TOKEN_TYPE,
   AuthorityNarrowedToEmptyError,
@@ -51,29 +50,16 @@ import {
 } from "../kernel/cross-domain.js";
 import type { DelegateCandidate } from "../kernel/delegate-matcher.js";
 import {
-  malformedMatcherInRequest,
-  refusedMemberInRequest,
   SUPPORTED_AUTHORIZATION_DETAILS_TYPES,
   validateMissionResourceAccessSchema,
 } from "../kernel/authorization-details-metadata.js";
+import { type EffectiveAuthoritySource } from "../kernel/derive.js";
 import {
-  type EffectiveAuthoritySource,
-  projectRarThroughMission,
-  issuedWhole,
-  projectThroughEffective,
-  projectThroughEffectiveUnder,
-  SourceUnavailableError,
-} from "../kernel/derive.js";
-import {
-  DPOP_PROOF_REPLAY_WINDOW_S,
   entryOverlapsResource,
   isSubsetSetIgnoringCapabilitySources,
   isSubsetEntry,
   isSubsetSetUnderIgnoringCapabilitySources,
   narrowingPermits,
-  carriedUnder,
-  projectScope,
-  splitScope,
 } from "@mission/core";
 import { UniqueViolationError } from "@mission/store";
 import { dpopProofIatAcceptableAt, refuseTokenEndpointProof, type TokenEndpointProofFailure } from "./dpop-replay.js";
@@ -82,7 +68,6 @@ import {
   type CreationReservation,
   creationFingerprint,
   isValidCreationRequestId,
-  normalizedScope,
 } from "../kernel/creation-idempotency.js";
 import {
   DEFERRAL_EXPIRES_IN,
@@ -102,7 +87,7 @@ import {
   presentedTokenFanoutRefusal,
 } from "../kernel/child-delegation.js";
 import { creationAcceptanceRef, IntentError, SubmissionAdmission } from "../kernel/intent.js";
-import { GateError } from "../kernel/kernel.js";
+import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import {
   assertSuccessorMaxBudget,
   deploymentCrossDomain,
@@ -134,8 +119,15 @@ import {
   DISPATCH_HANDOFF_PARAM,
   handleDispatchHandoffExchange,
 } from "./dispatch-handoff.js";
-import { DELEGATION_HANDLE_CONFLICTS, handleDelegationHandleExchange } from "./delegation-handle.js";
-import { EXPANSION_SELECTORS, handleDelegatedExchange, handleDesignationExchange } from "./delegation-exchange.js";
+import {
+  DESIGNATION_CONFLICTS,
+  EXPANSION_SELECTORS,
+  handleDelegatedExchange,
+  handleDesignationExchange,
+  KNOWN_DEPENDENCY_FAILURES,
+  knownDependencyFailure,
+  readableLifecycle,
+} from "./delegation-exchange.js";
 import { handleNarrowingExchange } from "./narrowing-exchange.js";
 import {
   childErrorCode,
@@ -145,12 +137,15 @@ import {
   intentErrorToOidc,
   InvalidAuthorizationDetails,
   lifecycleMissionError,
+  MissionExchangeError,
   MissionGrantError,
   audienceCarriedEntries,
   newResourceServer,
   SCOPE_DECIDED_AT_SAVE,
   requiredEvidenceTypesFor,
   resourceServerInfoFor,
+  sourceUnavailableError,
+  unreadableLifecycle,
 } from "./provider.js";
 import type { AdapterOptions } from "./provider.js";
 import { capabilityEnabled, type ProviderCapability } from "./capabilities.js";
@@ -242,12 +237,34 @@ class ContinuationRefusal extends Error {
  * `mission_refusal` and no `mission_error`; contained or exhausted authority
  * gets neither. The release fence (#250) refuses a continuation ID-JAG
  * through this mapping too.
+ * @spec mission-base#gating, runtime#input-authority-dependency (#2095,
+ * D1378 ruling 5): a stored lifecycle the AS cannot read establishes no
+ * state, so it is 503 `temporarily_unavailable` with neither Mission member,
+ * never `invalid_continuation`; so is a dependency the gate cannot establish
+ * (`failure` not a known kind), and a dependency known to have failed makes
+ * the subject token unacceptable for the exchange: `invalid_request` with
+ * neither member.
  */
 export function refuseContinuationGate(
   ctx: KoaContextWithOIDC,
   reason: GateError["reason"],
   observed: { state: string; termination?: { reason: string } } | undefined,
+  failure?: string,
 ): void {
+  if (unreadableLifecycle(observed)) {
+    txError(ctx, 503, "temporarily_unavailable", "the Mission's stored lifecycle could not be read");
+    return;
+  }
+  if (reason === "authority_dependency") {
+    const known = failure !== undefined && KNOWN_DEPENDENCY_FAILURES.has(failure);
+    txError(
+      ctx,
+      known ? 400 : 503,
+      known ? "invalid_request" : "temporarily_unavailable",
+      "the continuation Mission's declared authority dependency is not established",
+    );
+    return;
+  }
   let error: string;
   switch (reason) {
     case "mission_expired":
@@ -290,6 +307,29 @@ function refuseInactiveMission(ctx: KoaContextWithOIDC, observed: MissionRecord,
     const code = response.error;
     Object.assign(response, refusalMembers(missionError, TOKEN_EXCHANGE_GRANT_TYPE));
     response.error = code;
+  }
+}
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
+ * ruling 5): the declared authority dependency of `missionId`, checked before
+ * a successor that inherits its Subject, client and authority source is
+ * created and `missionId` superseded, so a dependency refusal leaves it
+ * active and unsuperseded. A dependency known to have failed is
+ * `invalid_request` at a Token Exchange and `invalid_grant` at any other
+ * grant; one the gate cannot establish is 503 `temporarily_unavailable`;
+ * neither carries a Mission member. Any other gate refusal is left to the
+ * path's own check, which follows.
+ */
+function gateInheritedDependency(opts: AdapterOptions, missionId: string, tokenExchange: boolean): void {
+  try {
+    opts.kernel.gateActive(missionId);
+  } catch (e) {
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
+    if (!(e instanceof GateError)) throw e;
+    if (e.reason !== "authority_dependency") return;
+    if (!knownDependencyFailure(e)) throw sourceUnavailableError(e.message);
+    throw tokenExchange ? new MissionExchangeError(e.message) : new MissionGrantError(e.message);
   }
 }
 
@@ -436,12 +476,6 @@ export async function handleTokenExchangeGrant(
     }
   };
 
-  // @spec async-delegation — dispatch. `request_refresh_token` selects the
-  // async-delegation transport (a base mission access token in; a per-delegation
-  // grant with a rotated, sender-constrained refresh token out). Checked BEFORE the
-  // ICA param hard-checks below, so the ICA continuation path is byte-for-byte
-  // unchanged whenever the flag is absent. The familyStore lookup (NOT a gty string)
-  // is the discriminator on every subsequent hop.
   // @spec mission-template#dispatch-handoff (#1158, D361): the explicit
   // handoff selector, checked FIRST: a malformed value, or one combined with
   // another exchange's selector, is refused here and never falls through to
@@ -467,36 +501,31 @@ export async function handleTokenExchangeGrant(
     return;
   }
 
-  // @spec continuation#transport-async (#1157, review P2): `audience` selects
-  // the delegation-handle request; the async transport takes `resource`, never
-  // `audience`. A request that would route to either and combines `audience`
-  // with another exchange's parameter is refused here, before routing, so it
-  // is never served as that exchange (no family, no reservation, no derivation
-  // count). The Chain Presentation exchange, which takes `audience` itself,
-  // is not one of them.
-  const asyncSelected = params.request_refresh_token === "true" || params.request_refresh_token === true;
+  // @spec mission-base#exchange (#2095, D1378 ruling 1): `request_refresh_token`
+  // names an operation this AS recognizes and does not serve: an exchange
+  // issues no refresh token, so a Mission's over-time work continues on its own
+  // grant lineage. Refused, whatever its value, after the request-shape check
+  // and a DPoP proof sent with it, before the subject token is read, so
+  // nothing is recorded, replayed or counted.
+  if (params.request_refresh_token !== undefined) {
+    singleResource();
+    const proofJws = ctx.get("DPoP");
+    if (proofJws) {
+      const proof = await verifyTokenEndpointDpop(opts, proofJws);
+      if (!proof.ok) {
+        refuseTokenEndpointProof(ctx, proof);
+        return;
+      }
+    }
+    txError(ctx, 400, "invalid_request", "request_refresh_token is not supported: a token exchange issues no refresh token");
+    return;
+  }
   // @spec mission-base#exchange (#2095, D1378 ruling 1): an access-token
   // exchange, by `requested_token_type` access_token, or by an access-token
   // subject with `requested_token_type` omitted (RFC 8693 makes it OPTIONAL).
   const accessTokenExchange =
     params.requested_token_type === ACCESS_TOKEN_TOKEN_TYPE ||
     (params.requested_token_type === undefined && params.subject_token_type === ACCESS_TOKEN_TOKEN_TYPE);
-  const handleSelected = accessTokenExchange && params.subject_token_type !== CHAIN_TOKEN_TYPE;
-  if (params.audience !== undefined && (asyncSelected || handleSelected)) {
-    singleResource();
-    const conflict = DELEGATION_HANDLE_CONFLICTS.find((p) => params[p] !== undefined);
-    if (conflict) {
-      txError(ctx, 400, "invalid_request", `audience (a delegation-handle request) cannot be combined with ${conflict}`);
-      return;
-    }
-  }
-
-  if (asyncSelected) {
-    singleResource();
-    if (profileDisabled("async-delegation")) return;
-    await handleAsyncDelegationExchange(opts, provider, ctx);
-    return;
-  }
 
   // @spec expansion / child-delegation — the possession-fixed delegation exchanges
   // (#448 supersession). `requested_token_type` selects the operation and is
@@ -547,37 +576,45 @@ export async function handleTokenExchangeGrant(
   // subject token, never by the absence of parameters.
   if (accessTokenExchange) {
     singleResource();
-    // @spec continuation#transport-async (#1157, D358): `audience` selects the
-    // delegation-handle request (expansion never carries it); its conflicts
-    // were refused above, before routing.
-    if (params.audience !== undefined) {
-      // @spec mission#designation (#869, D449): where delegation is on, an
-      // `audience` naming a client other than the requester is a
-      // designation; the requester's own client_id stays the handle.
-      const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
-      if (params.audience !== client.clientId && capabilityEnabled(opts, "delegation")) {
-        await handleDesignationExchange(opts, provider, ctx);
-        return;
-      }
-      if (profileDisabled("async-delegation")) return;
-      await handleDelegationHandleExchange(opts, provider, ctx);
-      return;
-    }
     // @spec mission-base#exchange: Expansion is selected by one of its own
-    // parameters; the delegated exchange (mission#delegation, #869, D449) by
-    // a subject token that verifies as a designation (it carries `may_act`,
-    // which only a designation of this AS does). A request selecting both is
-    // refused before anything is read or counted. A request selecting neither
-    // is the narrowing exchange, served wherever the exchange grant is.
+    // parameters; a designation (mission#designation, #869, D449) by an
+    // `audience` naming a registered client other than the requester, where
+    // delegation is on; the delegated exchange (mission#delegation) by a
+    // subject token that verifies as a designation (it carries `may_act`,
+    // which only a designation of this AS does). A request selecting more
+    // than one is refused before anything is read or counted. A request
+    // selecting none is the narrowing exchange, served wherever the exchange
+    // grant is; its `audience`, the requester's own client_id included, names
+    // only its target.
+    const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
+    const audience = params.audience;
     const expansion = EXPANSION_SELECTORS.some((p) => params[p] !== undefined);
+    const designates =
+      typeof audience === "string" &&
+      audience !== client.clientId &&
+      capabilityEnabled(opts, "delegation") &&
+      (await provider.Client.find(audience)) !== undefined;
     const designation = await presentsDesignation(opts, params);
-    if (expansion && designation) {
+    if ([expansion, designates, designation].filter(Boolean).length > 1) {
       txError(ctx, 400, "invalid_request", "the request selects more than one operation");
       return;
     }
     if (expansion) {
       if (profileDisabled("expansion")) return;
+      if (audience !== undefined) {
+        txError(ctx, 400, "invalid_request", "an Expansion request names no audience");
+        return;
+      }
       await handleExpansionExchange(opts, provider, ctx);
+      return;
+    }
+    if (designates) {
+      const conflict = DESIGNATION_CONFLICTS.find((p) => params[p] !== undefined);
+      if (conflict) {
+        txError(ctx, 400, "invalid_request", `a designation request cannot be combined with ${conflict}`);
+        return;
+      }
+      await handleDesignationExchange(opts, provider, ctx);
       return;
     }
     if (designation) {
@@ -809,9 +846,10 @@ export async function handleTokenExchangeGrant(
     opts.kernel.gateActive(resolved.missionId);
   } catch (e) {
     if (e instanceof GateError) {
-      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId));
+      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId), e.failure);
       return;
     }
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
     throw e;
   }
   // invalid_target: every requested resource MUST be served by the named
@@ -1074,9 +1112,10 @@ export async function handleTokenExchangeGrant(
     // distinct description from the store path in rule 4). The checks above
     // leave this to an empty effective set, or to a state change since they ran.
     if (e instanceof GateError) {
-      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId));
+      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId), e.failure);
       return;
     }
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
     // issueCrossDomainGrant throws a bare Error when no authority-set entry maps
     // to the target audience (reachable past the rule-7 check only by a state
     // change since it ran).
@@ -1102,40 +1141,6 @@ export async function handleTokenExchangeGrant(
 }
 
 /**
- * @spec async-delegation — the async-delegation continuation transport at /token.
- *
- * An acting client presents a base mission ACCESS token (RFC 8693 `subject_token`,
- * `subject_token_type` = access_token) and asks (`request_refresh_token=true`) for a
- * durable, disconnected delegation. The AS mints an initial DPoP-bound access token
- * AND a rotated, sender-constrained refresh token, both bound to a NEW per-delegation
- * `Grant` (one Grant per issuance), tracked in the DelegationFamilyStore
- * (grant_id -> mission_id).
- *
- * The per-delegation grant is load-bearing: it is NEVER the Mission's approval grant
- * (a consumed-async-RT reuse-wipe would otherwise destroy the Mission grant and break
- * child-delegation's parent_token). It also makes confinement STRUCTURAL — the grant's
- * `rar` IS the confined subset, so every refreshed access token re-projects exactly
- * that subset (features.richAuthorizationRequests.rarForRefreshTokenResponse reads the
- * grant's rar) and is audienced to the target (the refresh token carries resource =
- * target). Refresh redemption is ordinary native `grant_type=refresh_token`; there is
- * no custom refresh handler.
- *
- * The Mission gate is spent EXACTLY ONCE here (gateDerivation, step 5). The initial
- * access-token save fires extraTokenClaims, whose family fallback re-gates with
- * gateActive (no increment); every later refresh does likewise. So derivation_count
- * stays 1 across N refreshes.
- *
- * @spec continuation#transport-async — retry safety (#485): the exchange REQUIRES
- * `creation_request_id` (the COMMON idempotency primitives adopted from
- * expansion#creation-idempotency; family delivery/recovery defined by the
- * continuation profile itself). The reservation is acquired BEFORE any side
- * effect, the family-created transition commits atomically with the single
- * gateDerivation, and a revalidated retry recovers the operation
- * ({@link recoverAsyncDelegation}) — never a second delegation family, never a
- * second derivation count, and never a sibling refresh token once the initial
- * one is consumed (consumption proves delivery).
- */
-/**
  * @spec mission#self-exchange rule 2 (#825 PR 2c, D353) — the authority a
  * verified Mission access token itself carries, or `undefined` when it cannot
  * be read in full: a missing or empty `authorization_details`, or an entry
@@ -1158,543 +1163,6 @@ export function presentedTokenAuthority(claims: Record<string, unknown>): Author
   return raw as AuthorityEntry[];
 }
 
-export async function handleAsyncDelegationExchange(
-  opts: AdapterOptions,
-  provider: Provider,
-  ctx: KoaContextWithOIDC,
-): Promise<void> {
-  const { kernel } = opts;
-  const params = ctx.oidc.params as Record<string, unknown>;
-
-  // Wiring guard: the family store + resource->AS map must be composed.
-  const familyStore = opts.familyStore;
-  const resourceToAs = opts.resourceToAs;
-  if (!familyStore || !resourceToAs) {
-    throw new errors.InvalidRequest("async-delegation transport is not configured");
-  }
-  // @spec continuation#transport-async, mission#rs-enforcement — this
-  // transport continues the base token's own client and cannot represent a
-  // delegate: an `actor_token` is refused, for every target, before any side
-  // effect, rather than silently dropped.
-  if (params.actor_token !== undefined) {
-    txError(ctx, 400, "invalid_request", "actor_token is not supported on this exchange");
-    return;
-  }
-
-  // Step 1: the authenticated acting client (client auth ran before this handler) +
-  // the DPoP-derived presenter jkt (reuse the ICA handler's DPoP block). The new
-  // access + refresh tokens are sender-constrained to THIS key; a disconnected client
-  // presents a fresh DPoP proof per refresh, matching the refresh token's jkt.
-  // @spec RFC 9449 Section 4.3 (#1157 review P1): the proof proving the
-  // delegation handle's key is complete and fresh, through the shared
-  // token-endpoint verifier (iat window and jti replay included).
-  const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
-  const proofJws = ctx.get("DPoP");
-  if (!proofJws) {
-    txError(ctx, 400, "invalid_dpop_proof", "DPoP proof JWT required");
-    return;
-  }
-  const verifiedProof = await verifyTokenEndpointDpop(opts, proofJws);
-  if (!verifiedProof.ok) {
-    refuseTokenEndpointProof(ctx, verifiedProof);
-    return;
-  }
-  const { jkt } = verifiedProof.proof;
-
-  // Step 2: resolve the Mission from the base mission access token (mirror the
-  // /transaction handler's resolution: verify on the AS jwks, read mission.id).
-  // @spec continuation#transport-async, RFC 8693 Section 2.2.2 (#1178, D415):
-  // the transport assigns no code of its own, so a subject_token that is
-  // invalid or unacceptable (unverifiable, without a Mission, issued or
-  // audienced to another client, bound to another key, or carrying no readable
-  // authority) is invalid_request.
-  if (params.subject_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
-    throw new errors.InvalidRequest("subject_token_type MUST be the access_token token type");
-  }
-  const subjectToken = params.subject_token;
-  if (typeof subjectToken !== "string" || !subjectToken) {
-    throw new errors.InvalidRequest("subject_token (base mission access token) required");
-  }
-  // A Mission access token of this AS (#831): the handle is one.
-  const verifiedBase = await verifyAccessTokenSubject(opts, subjectToken);
-  if (!verifiedBase.ok) {
-    txError(ctx, 400, "invalid_request", verifiedBase.description);
-    return;
-  }
-  const baseClaims = verifiedBase.claims;
-  const missionRef = baseClaims.mission as { id?: string } | undefined;
-  const missionId = missionRef?.id;
-  if (typeof missionId !== "string") {
-    txError(ctx, 400, "invalid_request", "subject_token is missing the mission claim");
-    return;
-  }
-  // @spec continuation#transport-async, mission#rs-enforcement — a
-  // subject_token already carrying `act` holds actor context this transport
-  // cannot carry forward: refused, never stripped.
-  if (baseClaims.act !== undefined) {
-    txError(ctx, 400, "invalid_request", "subject_token actor context (act) is not supported on this exchange");
-    return;
-  }
-  // @spec async-delegation: the delegation handle (the base access token) is
-  // bound to the acting client. Require the base token's client_id to equal the
-  // authenticated acting client, so an authenticated client cannot present a base
-  // token issued to a DIFFERENT client and continue that Mission.
-  if (baseClaims.client_id !== client.clientId) {
-    txError(ctx, 400, "invalid_request", "subject_token was not issued to the acting client");
-    return;
-  }
-  // @spec draft-zhu-oauth-async-delegation-05 Section 4.3,
-  // continuation#transport-async (#1157, D358): the subject_token is a
-  // delegation handle: its audience identifies the authenticated acting
-  // client (a single-valued `aud` equal to its client_id; a resource-audienced
-  // access token is refused), and the exchange enforces its sender constraint
-  // by possession of the handle's OWN confirmation key. Client authentication
-  // never satisfies a constraint bound to another key. Both run before the
-  // idempotency lookup, so a retry recovers a recorded family only through a
-  // handle it can present. The token's own `aud` claim is checked here, not
-  // the request's `audience` parameter, so the refusal is an unacceptable
-  // subject_token, never invalid_target.
-  if (baseClaims.aud !== client.clientId) {
-    txError(ctx, 400, "invalid_request", "subject_token is not a delegation handle audienced to the acting client");
-    return;
-  }
-  // A handle without `cnf.jkt` never matches a DPoP key thumbprint, so this
-  // one comparison refuses both an unconstrained token and a wrong key.
-  if ((baseClaims.cnf as { jkt?: unknown } | undefined)?.jkt !== jkt) {
-    txError(ctx, 400, "invalid_request", "possession proof does not match the subject_token confirmation key (cnf.jkt)");
-    return;
-  }
-  const record = kernel.get(missionId);
-  if (!record) {
-    txError(ctx, 400, "invalid_request", "subject_token mission not found");
-    return;
-  }
-  // @spec mission#self-exchange rule 1 (#825 PR 2c, D353) — a no-actor
-  // exchange is refused unless the authenticated client is the Mission's
-  // approved agent, the Mission Record's own client_id, not merely the client
-  // the base token names.
-  if (record.client_id !== client.clientId) {
-    txError(ctx, 400, "invalid_request", "a no-actor exchange is open only to the Mission's approved agent");
-    return;
-  }
-  // @spec mission#self-exchange rule 2 (#825 PR 2c, D312, D353) — the presented
-  // token's own authority bounds the family. Read here, before the idempotency
-  // lookup, so a retry recovers a recorded family only within it.
-  const presentedAuthority = presentedTokenAuthority(baseClaims);
-  if (!presentedAuthority) {
-    txError(ctx, 400, "invalid_request", "subject_token carries no readable authorization_details");
-    return;
-  }
-
-  // @spec continuation#transport-async — REQUIRED creation_request_id on the
-  // delegation-family-creating exchange, adopting expansion#creation-idempotency
-  // by reference (missing -> invalid_request).
-  const creationRequestId = readCreationRequestId(params);
-
-  // The fingerprint inputs are parsed BEFORE the idempotency lookup: the target
-  // and the requested confined subset (SHAPE only here; the subset-of-effective
-  // check stays a live-state gate below).
-  const resource = params.resource;
-  if (typeof resource !== "string" || !resource) {
-    throw new errors.InvalidRequest("resource (the delegation target) required");
-  }
-  const target = resource;
-  let requestedSubset: AuthorityEntry[] | undefined;
-  const requestedRaw = params.authorization_details;
-  if (requestedRaw !== undefined) {
-    let requested: unknown = requestedRaw;
-    if (typeof requestedRaw === "string") {
-      try {
-        requested = JSON.parse(requestedRaw);
-      } catch {
-        throw new errors.InvalidRequest("authorization_details must be a JSON array");
-      }
-    }
-    if (!Array.isArray(requested)) {
-      throw new errors.InvalidRequest("authorization_details must be a JSON array");
-    }
-    // @spec resource-access#entry-validation (#1278, D457): the confinement
-    // below projects each requested entry, rebuilding it without `locations`,
-    // so an entry of this type carrying it is refused before the idempotency
-    // lookup and before any family opens.
-    const refusedMember = refusedMemberInRequest(requested);
-    if (refusedMember) {
-      txError(ctx, 400, "invalid_authorization_details", refusedMember);
-      return;
-    }
-    // @spec resource-access#matching-allowed-delegates (#1373): confinement
-    // rebuilds each delegate matcher from `sub` and `sub_profile`, so a
-    // requested matcher carrying another member is refused at the same point.
-    const malformedMatcher = malformedMatcherInRequest(requested);
-    if (malformedMatcher) {
-      txError(ctx, 400, "invalid_authorization_details", malformedMatcher);
-      return;
-    }
-    requestedSubset = requested as AuthorityEntry[];
-  }
-
-  // @spec continuation#transport-async — the async-delegation operation
-  // fingerprint: the RESOLVED base Mission (never the raw subject_token), the
-  // acting client's cnf (the handle's own key, whose possession was proved
-  // above), the requested confined subset, the target, and the selecting
-  // request_refresh_token parameter.
-  const fingerprint = creationFingerprint({
-    op: "async-delegation",
-    iss: opts.issuer,
-    client: client.clientId,
-    source: record.id,
-    cnf: { jkt },
-    ...(requestedSubset ? { proposal: requestedSubset } : {}),
-    resource: target,
-    request_refresh_token: true,
-    scope: normalizedScope(params.scope),
-  });
-  const idem = opts.creationIdempotency;
-  if (!idem) {
-    throw new errors.InvalidRequest("creation idempotency is not configured");
-  }
-
-  // @spec expansion#creation-revalidation (adopted) — the lookup runs AFTER
-  // client authentication and possession (the acting-key re-binding) but BEFORE
-  // the Mission lifecycle gate and the derivation gate below: the retry worth
-  // recovering is exactly the one whose first attempt consumed the single
-  // family derivation (or whose Mission changed state) when it succeeded.
-  const existing = idem.find(client.clientId, creationRequestId);
-  if (existing) {
-    await recoverAsyncDelegation(opts, provider, ctx, existing, fingerprint, jkt, presentedAuthority);
-    return;
-  }
-
-  // Step 3: require the Mission ACTIVE, an intra-domain target, and a confined subset.
-  const active = kernel.applyExpiry(record);
-  if (active.state !== "active") {
-    // @spec mission#issuance-gating (#1154, #1179): a Token Exchange refuses a
-    // Mission that is not active with invalid_request. The caller is the
-    // Mission's approved agent holding its handle, so it gets mission_error.
-    refuseInactiveMission(ctx, active, `mission ${missionId} is ${active.state}`);
-    return;
-  }
-  // Intra-domain only: the target MUST be served by this issuer. A cross-domain
-  // target is the ICA/cross-domain flow's job, not async-delegation.
-  if (resourceToAs(target) !== opts.issuer) {
-    txError(ctx, 400, "invalid_target", "target resource is not served by this issuer (async-delegation is intra-domain)");
-    return;
-  }
-  // Confine the requested authorization_details to a subset of the ACTIVE Authority
-  // Set and of the presented token's own authority. Absent -> the presented
-  // token's authority as the active set narrows it (the Mission is the ceiling).
-  // Containment: the ceiling (and the absent-case default) is the EFFECTIVE set,
-  // so a contained capability cannot ride an async-delegation family.
-  // @spec issuance-grant#effective-set-projection (#617 review 1) — resolved
-  // through the authority source, and BEFORE the idempotency reservation of
-  // step 4: a TRANSIENT source failure here refuses 503 having consumed
-  // nothing (no reservation, no family, no derivation count), so the same
-  // creation_request_id is redeemable on retry.
-  let effective: AuthorityEntry[];
-  try {
-    effective = authoritySource(opts).effectiveAuthoritySet(active);
-  } catch (e) {
-    if (e instanceof SourceUnavailableError) {
-      txError(ctx, 503, "temporarily_unavailable", e.message);
-      return;
-    }
-    throw e;
-  }
-  // @spec mission#self-exchange rule 2, runtime#input-authority (#825 PR 2c,
-  // D312) — this is a no-actor exchange of the agent's own token, so the family
-  // is bounded by the presented token's own authority (read above) as well as
-  // the Mission's: a down-scoped token never opens a family broader than itself.
-  // @spec resource-access#qualified-narrowing (#1377, D1025): only the
-  // effective entries issuance may carry, whatever source supplied them; an
-  // entry the projection modified is carried only where the declared
-  // `narrowing` permits it, and an unchanged one as it stands.
-  const narrowing = opts.kernel.narrowingDeclaration();
-  effective = carriedUnder(narrowing, effective, active.authority_set);
-  let confinedSubset: AuthorityEntry[];
-  if (requestedSubset === undefined) {
-    confinedSubset = projectThroughEffectiveUnder(narrowing, presentedAuthority, effective);
-  } else {
-    // @spec resource-access#qualified-narrowing (#1377, D1025): a requested
-    // entry is within the presented and the Mission authority under the
-    // declared `narrowing`: by the subset rule where it is permitted for the
-    // pair, and only by equality otherwise.
-    if (!isSubsetSetUnderIgnoringCapabilitySources(narrowing, requestedSubset, presentedAuthority)) {
-      txError(ctx, 400, "invalid_authorization_details", "requested authorization_details exceed the presented token's authority");
-      return;
-    }
-    if (!isSubsetSetUnderIgnoringCapabilitySources(narrowing, requestedSubset, effective)) {
-      txError(ctx, 400, "invalid_authorization_details", "requested authorization_details exceed the Mission authority");
-      return;
-    }
-    confinedSubset = projectThroughEffectiveUnder(narrowing, requestedSubset, effective);
-    // @spec mission#subset, mission#error-mapping (#1513; #1508, D625): every
-    // requested entry is issued whole, or the request is refused.
-    if (!issuedWhole(requestedSubset, effective)) {
-      txError(ctx, 400, "invalid_authorization_details", "requested authorization_details cannot be issued whole");
-      return;
-    }
-  }
-  if (confinedSubset.length === 0) {
-    txError(ctx, 400, "invalid_authorization_details", "confined authorization_details must be non-empty");
-    return;
-  }
-  // @spec mission#token-response, mission#error-mapping (#1503 finding 7,
-  // D733 ruling 1): the family's tokens carry only the entries whose original
-  // approved audience includes its target. Decided here, before the
-  // reservation, the family grant and the single derivation count, so a
-  // refusal has no side effect; the scope projection below and delivery
-  // decide over the same entries.
-  const forTarget = audienceProjection(
-    audienceReferences(active.authority_set, active.approved_audiences),
-    [target],
-    confinedSubset,
-    requestedSubset !== undefined,
-  );
-  if (forTarget.refusal !== undefined) {
-    txError(ctx, 400, "invalid_target", forTarget.refusal);
-    return;
-  }
-  const targetSubset = forTarget.issued;
-  // @spec mission#scope-projection — the family's access tokens are projected
-  // at save() like every Mission-bound mint; refusing HERE, before the
-  // reservation, the family grant and the single derivation count, keeps the
-  // refusal free of side effects. save() decides with the same function over
-  // the same inputs for a fresh family grant, so the two cannot disagree.
-  // The family token carries no `act` (an actor_token was refused above), so
-  // the delegated-routing rule does not apply; its requested `scope` does.
-  const requestedScope = splitScope(params.scope);
-  if (requestedScope.oidc.length) {
-    txError(ctx, 400, "invalid_scope", `requested scope value ${requestedScope.oidc[0]} cannot be granted on this grant`);
-    return;
-  }
-  const projection = projectScope({
-    mapping: opts.scopeProjection,
-    audiences: [target],
-    entries: targetSubset,
-    projectionDeclared: (type) => opts.kernel.projectionDeclared(type),
-    ...(requestedScope.resource.length
-      ? { requested: { values: requestedScope.resource, explicit: true } }
-      : {}),
-  });
-  if (projection.outcome === "refuse") {
-    txError(ctx, 400, projection.error, projection.reason);
-    return;
-  }
-
-  // Step 4 (RESERVED): acquire the durable (client, creation_request_id)
-  // reservation BEFORE any side effect. The datastore uniqueness constraint is
-  // the concurrency funnel: a concurrent duplicate loses the INSERT and
-  // re-reads the winner (retryable in-progress, a family-created resume, or
-  // the stored response) — it never creates a second family.
-  const reservation: CreationReservation = {
-    clientId: client.clientId,
-    creationRequestId,
-    op: "async-delegation",
-    fingerprint,
-    cnfJkt: jkt,
-    sourceMissionId: record.id,
-  };
-  try {
-    idem.reserve(reservation);
-  } catch (e) {
-    if (e instanceof UniqueViolationError) {
-      const winner = idem.find(client.clientId, creationRequestId);
-      if (winner) {
-        await recoverAsyncDelegation(opts, provider, ctx, winner, fingerprint, jkt, presentedAuthority);
-        return;
-      }
-    }
-    throw e;
-  }
-
-  // Step 5 (FAMILY-CREATED): create the per-delegation Grant (its rar IS the
-  // confined subset — structural confinement; it holds no resource scope:
-  // every family token's `scope` is the scope projection's), record the
-  // family so extraTokenClaims/rotate/ttl recognise it, then record the family
-  // identity on the reservation ATOMICALLY with the single gateDerivation (one
-  // kernel-db transaction). Every later hop (initial mint + refreshes +
-  // resumed delivery) re-gates with gateActive only, so it never recounts.
-  // Crash windows: before this transaction, only the reservation exists (a
-  // retry sees a retryable in-progress result until the tombstone expires; the
-  // token-less grant is inert); after it, a retry finds family-created and
-  // RESUMES delivery of the recorded family. A GateError rolls the count and
-  // the family-created transition back together, invalidates the provisional
-  // family, and records a failed tombstone (the refusal replays).
-  const grant = new provider.Grant({ accountId: record.subject.sub, clientId: client.clientId });
-  // @spec mission#token-response (D733 ruling 1): the family's structural
-  // subset is the entries approved for its target, so a resumed delivery and
-  // every refresh start from them too.
-  for (const entry of targetSubset) {
-    (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
-  }
-  const grantId = await grant.save();
-  familyStore.record({ grantId, missionId: record.id });
-  // @spec issuance-grant#effective-set-projection (#617 review 3) — the DURABLE
-  // Mission-bound discriminator, alongside the family row. The family row is
-  // invalidated on a terminal Mission (and on the GateError rollback below);
-  // this index is append-only, so a later hook that cannot resolve the Mission
-  // still knows the grant was Mission-bound and fails CLOSED instead of
-  // reissuing its stale authority with no `mission` claim.
-  kernel.missionBoundGrants.record({ grantId, missionId: record.id, kind: "delegation-family" });
-  try {
-    idem.advanceReserved(client.clientId, creationRequestId, { grant_id: grantId, target }, () => {
-      kernel.gateDerivation(record.id);
-    });
-  } catch (e) {
-    if (e instanceof GateError) {
-      familyStore.invalidate(grantId);
-      await (grant as unknown as { destroy: () => Promise<void> }).destroy();
-      // @spec mission#issuance-gating (#1154), mission-base#gating (#2095): a
-      // lifecycle refusal on this exchange is invalid_request, and so is the
-      // derivation cap: refusalMembers sets the Token Exchange code with
-      // mission_refusal derivations_exhausted.
-      const lifecycle = e.reason === "mission_not_active" || e.reason === "mission_expired";
-      // @spec mission#issuance-gating (#1179): the Mission member rides the
-      // stored failure as well, so a replay to the same client and key repeats it.
-      const missionError = gateErrorToMissionError(e.reason, kernel.observedRecord(record.id));
-      const body = {
-        error: lifecycle ? "invalid_request" : "invalid_grant",
-        error_description: e.message,
-        ...(missionError ? refusalMembers(missionError, TOKEN_EXCHANGE_GRANT_TYPE) : {}),
-      };
-      idem.failReserved(client.clientId, creationRequestId, { status: 400, body });
-      ctx.status = 400;
-      ctx.body = body;
-      ctx.set("cache-control", "no-store");
-      return;
-    }
-    throw e;
-  }
-
-  // Steps 6-8 (COMPLETED = delivery): mint the family's initial access +
-  // refresh tokens and complete the operation with the stored response.
-  await deliverAsyncDelegationFamily(opts, provider, ctx, {
-    mission: active,
-    grantId,
-    target,
-    tokenRar: targetSubset,
-    refreshRar: targetSubset,
-    jkt,
-    creationRequestId,
-  });
-}
-
-/** The async-delegation response body stored as the delivery artifact. */
-interface AsyncDelegationResponseBody {
-  access_token: string;
-  token_type: string;
-  expires_in: number;
-  refresh_token: string;
-  /** @spec mission#scope-projection — present only when the projection emitted one. */
-  scope?: string;
-  authorization_details: AuthorityEntry[];
-}
-
-/** The inputs of one async-delegation family delivery (initial or resumed). */
-interface AsyncFamilyDelivery {
-  /** The ACTIVE base Mission record (accountId + absolute-lifetime clamp). */
-  mission: MissionRecord;
-  grantId: string;
-  target: string;
-  /** The authorization the initial access token carries. */
-  tokenRar: AuthorityEntry[];
-  /** The family's structural subset, carried on the refresh token across rotations. */
-  refreshRar: AuthorityEntry[];
-  /** The confirmed key the family is sender-constrained to. */
-  jkt: string;
-  creationRequestId: string;
-}
-
-/**
- * @spec continuation#transport-async — DELIVER one async-delegation family:
- * mint the family's initial access token (TTL clamped to the Mission
- * expires_at; save() fires extraTokenClaims -> family fallback -> gateActive,
- * no derivation recount) and its initial refresh token (resource = target
- * keeps every refreshed access token audienced to the target; the jkt MUST be
- * set MANUALLY — setRefreshTokenBindings no-ops for private_key_jwt), then
- * mark the operation COMPLETED with the response as the stored delivery
- * artifact. Shared by the first presentation and by the family-created RESUME
- * path of {@link recoverAsyncDelegation}.
- */
-async function deliverAsyncDelegationFamily(
-  opts: AdapterOptions,
-  provider: Provider,
-  ctx: KoaContextWithOIDC,
-  d: AsyncFamilyDelivery,
-): Promise<void> {
-  const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
-  const ttlClamp = Math.max(1, Math.floor((Date.parse(d.mission.expires_at) - Date.now()) / 1000));
-  const info = resourceServerInfoFor(d.target, Math.min(opts.accessTokenTTL ?? 300, ttlClamp));
-  const at = new provider.AccessToken({
-    accountId: d.mission.subject.sub,
-    client,
-    grantId: d.grantId,
-    gty: TOKEN_EXCHANGE_GRANT_TYPE,
-    rar: d.tokenRar,
-    scope: SCOPE_DECIDED_AT_SAVE,
-  });
-  at.resourceServer = newResourceServer(provider, d.target, info);
-  at.jkt = d.jkt; // sender-constrain to the confirmed key (tokenType -> DPoP)
-  ctx.oidc.entity("AccessToken", at);
-  const accessToken = await at.save();
-  const RefreshTokenCtor = (provider as unknown as {
-    RefreshToken: new (props: Record<string, unknown>) => { jkt?: string; save(): Promise<string> };
-  }).RefreshToken;
-  const rt = new RefreshTokenCtor({
-    accountId: d.mission.subject.sub,
-    client,
-    grantId: d.grantId,
-    gty: TOKEN_EXCHANGE_GRANT_TYPE,
-    // @spec mission#scope-projection — the family records the scope the
-    // initial access token was granted, so a refresh naming a subset is
-    // checked against it and one naming nothing inherits it.
-    ...((at as { scope?: string }).scope ? { scope: (at as { scope?: string }).scope } : {}),
-    rar: d.refreshRar,
-    resource: d.target,
-  });
-  rt.jkt = d.jkt;
-  const refreshTokenValue = await rt.save();
-  // RFC 8693-shaped success (200, no-store). The refreshed access tokens are
-  // obtained via ordinary native grant_type=refresh_token (no custom handler).
-  const responseBody: AsyncDelegationResponseBody = {
-    access_token: accessToken,
-    token_type: "DPoP",
-    expires_in: (at as unknown as { expiration: number }).expiration,
-    refresh_token: refreshTokenValue,
-    // @spec mission#scope-projection — the projected value save() decided.
-    ...((at as { scope?: string }).scope ? { scope: (at as { scope?: string }).scope as string } : {}),
-    authorization_details: d.tokenRar,
-  };
-  opts.creationIdempotency?.completeDelivered(client.clientId, d.creationRequestId, d.mission.id, {
-    grant_id: d.grantId,
-    target: d.target,
-    body: responseBody,
-  });
-  ctx.status = 200;
-  ctx.body = responseBody;
-  ctx.set("cache-control", "no-store");
-}
-
-/**
- * @spec continuation#transport-async (containment conformance), issuance-
- * grant#effective-set-projection (#589) — project a family grant's
- * issuance-time rar through the Mission's CURRENT effective set for a
- * RESUMED delivery, via the shared {@link projectRarThroughMission}
- * primitive (also used by provider.ts's code/refresh rar projection): NEVER
- * bypassed on an absent containment record, since the primitive itself
- * yields the unchanged set (a computed no-op) when nothing currently
- * narrows the Mission. The caller below (recoverAsyncDelegation) reports a
- * full collapse as `invalid_grant`, matching provider.ts's throw for the
- * same condition on the ordinary refresh path.
- */
-function projectRarThroughEffective(
-  opts: AdapterOptions,
-  record: MissionRecord,
-  rar: AuthorityEntry[],
-): AuthorityEntry[] {
-  return projectRarThroughMission(authoritySource(opts), record, rar, opts.kernel.narrowingDeclaration()).projected;
-}
-
 /**
  * @spec issuance-grant#effective-set-projection (#617 review 1) — the
  * Effective Authority Set resolution seam for this adapter's own projections:
@@ -1703,172 +1171,6 @@ function projectRarThroughEffective(
  */
 export function authoritySource(opts: AdapterOptions): EffectiveAuthoritySource {
   return opts.authoritySource ?? opts.kernel;
-}
-
-/**
- * @spec continuation#transport-async — recover a repeated async-delegation
- * exchange. Fingerprint match + proof of the RECORDED confirmation key are
- * REQUIRED (a matching identifier never bypasses possession); recovery is
- * DELIVERY of the single recorded family, never a second family and never a
- * second derivation count:
- *  - failed         -> the recorded refusal is replayed verbatim;
- *  - reserved       -> retryable in-progress (no family exists yet);
- *  - family-created -> RESUME delivery: the recorded family's initial tokens
- *                      are issued and the operation completes (the crash
- *                      window between the family-created transition and the
- *                      response);
- *  - completed      -> the stored response is returned while the initial
- *                      refresh token is unissued or unconsumed. Consumption
- *                      PROVES delivery (the client held the response and
- *                      rotated on it), so once it is consumed — or gone:
- *                      expired, or wiped by reuse detection — creation
- *                      recovery is REFUSED and the caller continues on the
- *                      family's current refresh token. A rotating
- *                      refresh-token family is a single lineage; recovery
- *                      never mints an independent sibling refresh token into
- *                      it.
- */
-async function recoverAsyncDelegation(
-  opts: AdapterOptions,
-  provider: Provider,
-  ctx: KoaContextWithOIDC,
-  op: CreationOperation,
-  fingerprint: string,
-  presenterJkt: string,
-  presentedAuthority: readonly AuthorityEntry[],
-): Promise<void> {
-  if (op.op !== "async-delegation" || op.fingerprint !== fingerprint) {
-    txError(
-      ctx,
-      400,
-      "invalid_request",
-      "creation_request_id was already used for a different creation request",
-    );
-    return;
-  }
-  if (presenterJkt !== op.cnfJkt) {
-    txError(ctx, 400, "invalid_grant", "possession proof does not match the recorded confirmation key");
-    return;
-  }
-  if (op.state === "failed") {
-    ctx.status = op.failure?.status ?? 400;
-    ctx.body = op.failure?.body ?? { error: "invalid_request" };
-    ctx.set("cache-control", "no-store");
-    return;
-  }
-  const stored = op.delivery as
-    | { grant_id?: string; target?: string; body?: AsyncDelegationResponseBody }
-    | undefined;
-  const grantId = typeof stored?.grant_id === "string" ? stored.grant_id : undefined;
-  const target = typeof stored?.target === "string" ? stored.target : undefined;
-  if (op.state === "reserved" && !grantId) {
-    // RESERVED (no family yet): a concurrent first presentation holds the
-    // reservation, or the first attempt crashed before the family-created
-    // transition (nothing was created or counted; the tombstone frees the
-    // identifier at the retry horizon).
-    txError(ctx, 400, "invalid_request", "creation is in progress; retry with the same creation_request_id");
-    return;
-  }
-  // family-created or completed: the recorded family must still be live.
-  const missionId = op.missionId ?? op.sourceMissionId;
-  const record = opts.kernel.get(missionId);
-  if (!record) {
-    txError(ctx, 400, "invalid_grant", "recorded mission not found");
-    return;
-  }
-  const active = opts.kernel.applyExpiry(record);
-  if (active.state !== "active") {
-    refuseInactiveMission(ctx, active, `recorded mission is ${active.state}`);
-    return;
-  }
-  if (!grantId || !target || !opts.familyStore?.resolve(grantId)) {
-    txError(ctx, 400, "invalid_grant", "recorded delegation family not found");
-    return;
-  }
-  // The family's recorded authority: the grant's rar, the structural subset it
-  // was created with, or for a completed delivery whose grant is gone, the
-  // authority its stored response carried.
-  const GrantModel = (provider as unknown as {
-    Grant: { find: (id: string) => Promise<{ rar?: unknown } | undefined> };
-  }).Grant;
-  const grant = await GrantModel.find(grantId);
-  const grantRar = Array.isArray(grant?.rar) ? (grant.rar as AuthorityEntry[]) : undefined;
-  // @spec mission#self-exchange rule 2 (#825 PR 2c, D353) — a retry recovers
-  // the recorded family only within the token it presents: a narrower
-  // replacement token never retrieves, or resumes, a broader family. An
-  // equivalent (or broader) replacement token still recovers.
-  const recordedAuthority = grantRar ?? (stored?.body?.authorization_details as AuthorityEntry[] | undefined);
-  if (recordedAuthority && !isSubsetSetIgnoringCapabilitySources(recordedAuthority, [...presentedAuthority])) {
-    txError(ctx, 400, "invalid_authorization_details", "the recorded delegation exceeds the presented token's authority");
-    return;
-  }
-  if (op.state === "reserved") {
-    // FAMILY-CREATED: the family and its single derivation count exist but the
-    // response was never delivered (no token was ever issued). RESUME delivery
-    // of the RECORDED family: issue its initial tokens and complete — never a
-    // second family, never a second gateDerivation. The grant's rar is the
-    // authoritative structural subset; it is projected through the CURRENT
-    // effective set so a capability contained since creation cannot ride the
-    // resumed delivery. A grant already destroyed fails closed.
-    if (!grantRar) {
-      txError(ctx, 400, "invalid_grant", "recorded delegation family no longer exists");
-      return;
-    }
-    let projected: AuthorityEntry[];
-    try {
-      projected = projectRarThroughEffective(opts, active, grantRar);
-    } catch (e) {
-      // @spec issuance-grant#effective-set-projection (#617 review 1) — a
-      // TRANSIENT source failure on the resumed-delivery path refuses 503
-      // without failing the recorded operation: the reservation stays
-      // recoverable, so the client retries the same creation_request_id.
-      if (e instanceof SourceUnavailableError) {
-        txError(ctx, 503, "temporarily_unavailable", e.message);
-        return;
-      }
-      throw e;
-    }
-    if (projected.length === 0) {
-      txError(ctx, 400, "invalid_grant", "the recorded delegation's authority is fully contained");
-      return;
-    }
-    await deliverAsyncDelegationFamily(opts, provider, ctx, {
-      mission: active,
-      grantId,
-      target,
-      tokenRar: projected,
-      refreshRar: grantRar,
-      jkt: op.cnfJkt,
-      creationRequestId: op.creationRequestId,
-    });
-    return;
-  }
-  // COMPLETED: the stored response is returned while the initial refresh token
-  // is unissued or unconsumed (find() excludes an expired token).
-  const storedBody = stored?.body;
-  if (storedBody?.refresh_token) {
-    const RefreshTokenModel = (provider as unknown as {
-      RefreshToken: { find: (v: string) => Promise<{ consumed?: number } | undefined> };
-    }).RefreshToken;
-    const rt = await RefreshTokenModel.find(storedBody.refresh_token);
-    if (rt && !rt.consumed) {
-      ctx.status = 200;
-      ctx.body = storedBody;
-      ctx.set("cache-control", "no-store");
-      return;
-    }
-  }
-  // Consumption of the initial refresh token PROVES delivery: the client held
-  // the response and rotated on it. The rotating family is a single lineage —
-  // recovery MUST NOT mint an independent sibling refresh token into it, so
-  // creation recovery is refused and the caller continues on its current
-  // refresh token.
-  txError(
-    ctx,
-    400,
-    "invalid_grant",
-    "the delegation was already delivered; continue with the family's current refresh token",
-  );
 }
 
 // ===========================================================================
@@ -1900,9 +1202,7 @@ export interface ResolvedSubject {
  * BOTH exchanges. (1) require an access-token `subject_token` and REJECT a refresh
  * token; verify the token on the AS jwks. (2) resolve the Mission FROM it. (3)
  * verify POSSESSION: the presenter's DPoP proof key MUST equal the subject_token's
- * OWN cnf.jkt. This is the inverse of {@link handleAsyncDelegationExchange}, which
- * deliberately re-binds to the acting client's key. The DPoP `jti` is single-use
- * per RFC 9449, enforced by the shared bounded-TTL replay cache
+ * OWN cnf.jkt. The DPoP `jti` is single-use per RFC 9449, enforced by the shared bounded-TTL replay cache
  * (through {@link verifyTokenEndpointDpop}) like every other DPoP check here.
  * Returns null after setting the ctx error body; the caller returns immediately.
  */
@@ -2323,7 +1623,7 @@ async function retrieveCarryoverResult(
   }
   // Ordinary current lifecycle check before any credential is minted. The
   // retriever is the replacement's own child actor, so it gets mission_error.
-  const replacement = opts.kernel.applyExpiry(retrieved.replacement);
+  const replacement = readableLifecycle(opts.kernel, retrieved.replacement);
   if (replacement.state !== "active") {
     refuseInactiveMission(ctx, replacement, `replacement mission is ${replacement.state}`);
     return;
@@ -2705,7 +2005,7 @@ async function recoverChildCreation(
     txError(ctx, 400, "invalid_grant", "recorded child mission not found");
     return;
   }
-  const observed = opts.kernel.applyExpiry(child);
+  const observed = readableLifecycle(opts.kernel, child);
   if (observed.state !== "active") {
     // @spec mission#issuance-gating (#1179): the lifecycle refusal stays first,
     // but the child's state is disclosed only to the parent's own client, and
@@ -3011,8 +2311,10 @@ export async function handleExpansionExchange(
       throw e;
     }
 
-    // The predecessor MUST be active at request time.
-    const active = opts.kernel.applyExpiry(resolved.record);
+    // The predecessor MUST be active at request time. @spec mission-base#gating
+    // (#2095, D1378 ruling 5): a stored lifecycle the AS cannot read is 503
+    // with neither Mission member and no reconciliation status.
+    const active = readableLifecycle(opts.kernel, resolved.record);
     if (active.state !== "active") {
       // @spec expansion#predecessor-active (#1154, #1179): invalid_request on the
       // expansion exchange. Possession alone does not authorize the presenter
@@ -3334,6 +2636,13 @@ export async function pollDeferredExpansion(
   // `access_denied`, with no successor, as every later poll repeats.
   let activation: { submissionEvidence?: IntentSubmissionEvidenceFact[] } | undefined;
   const pendingActivation = store.pendingActivation(deferralCode);
+  // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): where
+  // this redemption would create the successor, before the activation is
+  // resumed or the predecessor superseded, so a refusal leaves the deferral
+  // approved and the predecessor active. The poll is no Token Exchange.
+  if (pendingActivation && recordedPredecessorId !== undefined) {
+    gateInheritedDependency(opts, recordedPredecessorId, false);
+  }
   if (pendingActivation) {
     try {
       const resumed = await opts.kernel.resumeSubmissionEvidence({
@@ -3512,6 +2821,10 @@ async function completeCeilingDrawdown(
       ...(adjudication.encountered ? { encountered: adjudication.encountered } : {}),
     };
   }
+  // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): before
+  // anything is reserved or superseded, so a refusal leaves the predecessor
+  // active and the same creation_request_id runs again.
+  gateInheritedDependency(opts, predecessor.id, true);
   const reservation: CreationReservation = {
     clientId: client.clientId,
     creationRequestId: d.creationRequestId,
@@ -3566,7 +2879,7 @@ async function completeCeilingDrawdown(
       // Mission's own client, as the request-time check does.
       const observed = opts.kernel.get(d.predecessorId);
       if (e.code === "predecessor_not_active" && observed && isMissionClient(ctx, observed)) {
-        const current = opts.kernel.applyExpiry(observed);
+        const current = readableLifecycle(opts.kernel, observed);
         refuseInactiveMission(ctx, current, `predecessor mission is ${current.state}`);
         (ctx.body as Record<string, unknown>).mission_expansion_status = reconciliationStatusFor(current);
         return true;
@@ -3679,7 +2992,7 @@ async function recoverExpansion(
   }
   // The successor's own state and mission_error, never the predecessor's, and
   // only to its own client (the predecessor's, which it inherits).
-  const observed = opts.kernel.applyExpiry(successor);
+  const observed = readableLifecycle(opts.kernel, successor);
   if (observed.state !== "active") {
     if (isMissionClient(ctx, successor)) {
       refuseInactiveMission(ctx, observed, `recorded successor mission is ${observed.state}`);

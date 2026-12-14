@@ -42,7 +42,6 @@ import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import { ApprovalSessionStore, type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { browserApprovalHeaders, floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { liveCapabilities, UNDECLARED_VARIANTS, withCapability } from "./transformation-capabilities.helper.js";
 import { FAR_EXPIRES_AT, FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -194,17 +193,6 @@ async function token(
   const nonce = res.headers.get("dpop-nonce");
   if (res.status === 400 && nonce) res = await send({ nonce });
   return { status: res.status, body: (await res.json()) as Json };
-}
-
-/**
- * The acting client's delegation handle for `base` (#1157, D358), the async
- * transport's subject_token: requested under the base token's own key, which
- * the handle and the family it opens keep.
- */
-async function handle(base: string, keys: Keys): Promise<string> {
-  const res = await token(delegationHandleParams(base, "ap-agent"), keys);
-  if (res.status !== 200) throw new Error(`delegation handle refused: ${res.status} ${JSON.stringify(res.body)}`);
-  return res.body.access_token as string;
 }
 
 /**
@@ -712,47 +700,6 @@ describe("scope projection on derived tokens (@spec mission#scope-projection)", 
     expect(after.status, JSON.stringify(after.body)).toBe(200);
   });
 
-  it("Token Exchange projects the family token's scope from its confined subset, keeps it on the family refresh, and refuses an unenforced constraint before creating a family", async () => {
-    const base = await issue([entry([READ, WRITE])]);
-    expect(base.status, JSON.stringify(base.body)).toBe(200);
-    const acting = base.keys;
-    const subject = await handle(base.body.access_token as string, acting);
-    const exchange = (authorizationDetails: AuthorityEntry[]) =>
-      token(
-        {
-          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-          request_refresh_token: "true",
-          subject_token: subject,
-          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          resource: PLAIN,
-          creation_request_id: crypto.randomUUID(),
-          authorization_details: JSON.stringify(authorizationDetails),
-        },
-        acting,
-      );
-
-    const family = await exchange([entry([READ])]);
-    expect(family.status, JSON.stringify(family.body)).toBe(200);
-    expect(family.body.scope).toBe("reports.read");
-    const at = family.body.access_token as string;
-    expect(decodeJwt(at).scope).toBe("reports.read");
-    expect((await callRs(RS_PORT, "GET", at, acting)).status).toBe(200);
-    expect((await callRs(RS_PORT, "POST", at, acting)).status).toBe(403);
-
-    const refreshed = await refresh(family.body.refresh_token as string, acting);
-    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
-    expect(refreshed.body.scope).toBe("reports.read");
-    expect(decodeJwt(refreshed.body.access_token as string).scope).toBe("reports.read");
-
-    const missionId = (decodeJwt(base.body.access_token as string).mission as { id: string }).id;
-    const count = as.kernel.get(missionId)?.derivation_count;
-    const refused = await exchange([entry([READ], { constraints: { vendors: ["acme"] } })]);
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_target");
-    expect(refused.body.error_description).toMatch(/no safe scope projection/);
-    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
-  });
-
   it("Token Exchange projects the narrowed token's scope from its confined subset, and refuses an unenforced constraint before counting a derivation", async () => {
     const base = await issue([entry([READ, WRITE])]);
     expect(base.status, JSON.stringify(base.body)).toBe(200);
@@ -988,83 +935,6 @@ describe("the JWT customizer backstop, invoked directly (@spec mission#scope-pro
     const aware = { payload: payload(claims, { act, aud: PAYMENTS }) };
     await customizer()(undefined, projected, aware);
     expect(aware.payload.act).toEqual(act);
-  });
-});
-
-describe("unsupported actor context on the async-delegation exchange (@spec continuation#transport-async)", () => {
-  /** An async-delegation Token Exchange from `base`, optionally presenting an actor_token. */
-  const delegate = (base: string, resource: string, acting: Keys, extra: Record<string, string> = {}) =>
-    token(
-      {
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        request_refresh_token: "true",
-        subject_token: base,
-        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        resource,
-        creation_request_id: crypto.randomUUID(),
-        ...extra,
-      },
-      acting,
-    );
-  const actorAssertion = (acting: Keys) =>
-    new SignJWT({ cnf: { jkt: "delegate" } })
-      .setProtectedHeader({ alg: "ES256", typ: "JWT" })
-      .setIssuer("https://delegates.example")
-      .setSubject("subagent-invoice-extractor")
-      .setIssuedAt()
-      .setExpirationTime("2m")
-      .sign(acting.privateKey);
-
-  it("refuses invalid_request any exchange presenting an actor_token, to a scope-only or a Mission-aware target, spending no derivation; the same exchange with no actor succeeds with the projected scope", async () => {
-    const base = await issue([entry([READ])]);
-    expect(base.status, JSON.stringify(base.body)).toBe(200);
-    const baseToken = base.body.access_token as string;
-    const missionId = (decodeJwt(baseToken).mission as { id: string }).id;
-    const acting = base.keys;
-    const subject = await handle(baseToken, acting);
-    const count = as.kernel.get(missionId)?.derivation_count;
-    const actor = {
-      actor_token: await actorAssertion(acting),
-      actor_token_type: "urn:ietf:params:oauth:token-type:jwt",
-    };
-
-    for (const target of [PLAIN, PAYMENTS]) {
-      const refused = await delegate(subject, target, acting, actor);
-      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-      expect(refused.body.error).toBe("invalid_request");
-      expect(refused.body.error_description).toBe("actor_token is not supported on this exchange");
-    }
-    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
-
-    const self = await delegate(subject, PLAIN, acting);
-    expect(self.status, JSON.stringify(self.body)).toBe(200);
-    expect(self.body.scope).toBe("reports.read");
-    const claims = decodeJwt(self.body.access_token as string);
-    expect(claims.scope).toBe("reports.read");
-    expect(claims.act).toBeUndefined();
-    expect((await callRs(RS_PORT, "GET", self.body.access_token as string, acting)).status).toBe(200);
-  });
-
-  it("refuses invalid_request a subject_token that already carries act, rather than stripping it", async () => {
-    const base = await issue([entry([READ])]);
-    expect(base.status, JSON.stringify(base.body)).toBe(200);
-    const claims = decodeJwt(base.body.access_token as string);
-    const missionId = (claims.mission as { id: string }).id;
-    const count = as.kernel.get(missionId)?.derivation_count;
-    const withAct = await new SignJWT({ ...claims, act: { iss: ISSUER, sub: "subagent-invoice-extractor" } })
-      .setProtectedHeader({ alg: "RS256", kid: "as-token", typ: "at+jwt" })
-      .sign(signingKey);
-    const refused = await delegate(withAct, PLAIN, await newKeys());
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_request");
-    expect(refused.body.error_description).toMatch(/actor context \(act\) is not supported/);
-    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
-    // The delegation-handle request refuses it too, rather than minting a
-    // handle that silently drops the actor context (#1157).
-    const handleRefused = await token(delegationHandleParams(withAct, "ap-agent"), base.keys);
-    expect(handleRefused.status, JSON.stringify(handleRefused.body)).toBe(400);
-    expect(handleRefused.body.error).toBe("invalid_request");
-    expect(handleRefused.body.error_description).toMatch(/actor context \(act\) is not supported/);
   });
 });
 
@@ -1500,61 +1370,6 @@ describe("ungrantable requested scope (@spec mission#scope-projection, mission#e
   });
 });
 
-describe("async-delegation idempotency covers the requested scope (@spec continuation#transport-async, mission#scope-projection)", () => {
-  const exchange = (base: string, acting: Keys, creationRequestId: string, scope: string) =>
-    token(
-      {
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        request_refresh_token: "true",
-        subject_token: base,
-        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        resource: PLAIN,
-        creation_request_id: creationRequestId,
-        scope,
-      },
-      acting,
-    );
-
-  it("the same creation_request_id with a different scope is a different request: refused invalid_request, with no second derivation", async () => {
-    const base = await issue([entry([READ, WRITE])]);
-    expect(base.status, JSON.stringify(base.body)).toBe(200);
-    const baseToken = base.body.access_token as string;
-    const missionId = (decodeJwt(baseToken).mission as { id: string }).id;
-    const acting = base.keys;
-    const subject = await handle(baseToken, acting);
-    const id = crypto.randomUUID();
-    const first = await exchange(subject, acting, id, "reports.read reports.write");
-    expect(first.status, JSON.stringify(first.body)).toBe(200);
-    const count = as.kernel.get(missionId)?.derivation_count;
-
-    const reused = await exchange(subject, acting, id, "reports.read");
-    expect(reused.status, JSON.stringify(reused.body)).toBe(400);
-    expect(reused.body.error).toBe("invalid_request");
-    expect(reused.body.error_description).toContain("different creation request");
-    expect(reused.body.access_token).toBeUndefined();
-    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
-  });
-
-  it("the same creation_request_id with the same scope values in another order replays the stored response", async () => {
-    const base = await issue([entry([READ, WRITE])]);
-    expect(base.status, JSON.stringify(base.body)).toBe(200);
-    const baseToken = base.body.access_token as string;
-    const missionId = (decodeJwt(baseToken).mission as { id: string }).id;
-    const acting = base.keys;
-    const subject = await handle(baseToken, acting);
-    const id = crypto.randomUUID();
-    const first = await exchange(subject, acting, id, "reports.write reports.read");
-    expect(first.status, JSON.stringify(first.body)).toBe(200);
-    const count = as.kernel.get(missionId)?.derivation_count;
-
-    const retry = await exchange(subject, acting, id, "reports.read  reports.write");
-    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
-    expect(retry.body.refresh_token).toBe(first.body.refresh_token);
-    expect(retry.body.access_token).toBe(first.body.access_token);
-    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
-  });
-});
-
 describe("refresh preserved on a projection refusal (@spec mission#scope-projection)", () => {
   /**
    * A rotating refresh token for a plain RS Mission over READ and WRITE: the
@@ -1863,39 +1678,6 @@ describe("the projection capability gates scope projection (@spec mission#transf
     expect(declared.body.scope).toBe("reports.read");
     const intentOnly = await authorize(undefined, { scope: "reports.read" });
     expect(intentOnly.code, JSON.stringify(intentOnly)).toBeTruthy();
-  });
-
-  it("the async-delegation Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared", async () => {
-    const base = await issue([entry([READ])]);
-    expect(base.status, JSON.stringify(base.body)).toBe(200);
-    const acting = base.keys;
-    const subject = await handle(base.body.access_token as string, acting);
-    const exchange = () =>
-      token(
-        {
-          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-          request_refresh_token: "true",
-          subject_token: subject,
-          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          resource: PLAIN,
-          creation_request_id: crypto.randomUUID(),
-        },
-        acting,
-      );
-    const missionId = (decodeJwt(base.body.access_token as string).mission as { id: string }).id;
-    const count = as.kernel.get(missionId)?.derivation_count;
-    for (const variant of UNDECLARED_VARIANTS) {
-      await withCapability(CAPS, "projection", variant, async () => {
-        const res = await exchange();
-        expect(res.status, `${variant}: ${JSON.stringify(res.body)}`).toBe(400);
-        expect(res.body.error).toBe("invalid_target");
-        expect(res.body.error_description).toMatch(/no safe scope projection/);
-      });
-    }
-    expect(as.kernel.get(missionId)?.derivation_count).toBe(count);
-    const declared = await exchange();
-    expect(declared.status, JSON.stringify(declared.body)).toBe(200);
-    expect(declared.body.scope).toBe("reports.read");
   });
 
   it("the narrowing Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared", async () => {

@@ -28,7 +28,6 @@ import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapt
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs, MISSION_LIFECYCLE_SCOPE } from "../src/index.js";
 import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
 import { TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14194;
@@ -388,8 +387,9 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
   });
 
   it("step 6 (the agent's own exchange): a no-actor Token Exchange by the agent succeeds while the Mission is active, keeping the workload principal as sub", async () => {
-    const handle = await token(delegationHandleParams(issued.access_token as string, AGENT), keys);
-    const claims = decodeJwt(handle.access_token as string);
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the agent's own token.
+    const narrowed = await token(exchange(issued.access_token as string, { resource: RESOURCE }), keys);
+    const claims = decodeJwt(narrowed.access_token as string);
     expect(claims.sub).toBe(WORKLOAD);
     expect(claims.client_id).toBe(AGENT);
     expect(claims.act).toBeUndefined();
@@ -439,10 +439,10 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
     // @spec mission#issuance-gating (#1154, D369): a Token Exchange refuses an
     // inactive Mission with invalid_request, carrying the mission_error.
-    const exchange = await tokenRequest(delegationHandleParams(issued.access_token as string, AGENT), keys);
-    expect(exchange.status).toBe(400);
-    expect(exchange.body.error).toBe("invalid_request");
-    expect(exchange.body.mission_error).toBe("revoked");
-    expect(exchange.body.access_token).toBeUndefined();
+    const exchanged = await tokenRequest(exchange(issued.access_token as string, { resource: RESOURCE }), keys);
+    expect(exchanged.status).toBe(400);
+    expect(exchanged.body.error).toBe("invalid_request");
+    expect(exchanged.body.mission_error).toBe("revoked");
+    expect(exchanged.body.access_token).toBeUndefined();
   });
 });

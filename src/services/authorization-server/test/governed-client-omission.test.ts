@@ -23,7 +23,7 @@
  *    for every client, governed or not: the deployment requires PAR;
  *  - a governed client's token requests carry no `mission_intent` and are not
  *    refused for it: a narrowing code exchange and refresh, a self-exchange
- *    (the delegation handle and the family it opens), a designation, and a
+ *    (the narrowing exchange), a designation, and a
  *    governed delegate's delegated exchange. Each keeps its own checks: a
  *    widening request is refused `invalid_authorization_details`, Issuance
  *    Gating and the grant's client binding refuse a refresh, and a designation
@@ -37,7 +37,6 @@ import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ALL_PROVIDER_CAPABILITIES, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14779;
@@ -440,23 +439,6 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
     const suspended = await refresh(GOVERNED, m.refreshToken, m.keys, details(NARROWED));
     expectRefused(suspended, "mission_refused");
     expect(suspended.body.mission_refusal).toBe("suspended");
-  });
-
-  it("a self-exchange without mission_intent issues the delegation handle and opens a family narrowed to exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details", async () => {
-    const m = await issue();
-    const handle = await token(GOVERNED, m.keys, delegationHandleParams(m.accessToken, GOVERNED));
-    expectIssued(handle, [LIST, READ], m.missionId);
-    const familyParams = (entries: unknown[]) => ({
-      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
-      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
-      ...details(entries),
-    });
-    expectIssued(await token(GOVERNED, m.keys, familyParams(NARROWED)), [READ], m.missionId);
-    expectRefused(await token(GOVERNED, m.keys, familyParams(WIDENED)), "invalid_authorization_details");
   });
 
   it("a self-exchange without mission_intent issues exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details", async () => {

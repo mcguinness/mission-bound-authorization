@@ -374,6 +374,20 @@ describe("the narrowing exchange's response (@spec mission-base#exchange, missio
     expect(actor.body.error_description).toBe("actor_token is not supported on this exchange");
     expect(derivations(main, missionId)).toBe(before);
   });
+
+  it("names its target by audience as by resource: an audience alone is issued for that target; resource and audience naming different targets are refused invalid_target, and an OIDC scope value invalid_scope, each counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const byAudience = await narrow(main, accessToken, { extra: { audience: RESOURCE }, omit: ["resource"] });
+    expect(byAudience.status, JSON.stringify(byAudience.body)).toBe(200);
+    expect(claimsOf(byAudience.body.access_token as string).aud).toBe(RESOURCE);
+    const before = derivations(main, missionId);
+    const unequal = await narrow(main, accessToken, { extra: { audience: PLAIN } });
+    expectBareRefusal(unequal, 400, "invalid_target", "resource and audience unequal");
+    expect(unequal.body.error_description).toBe("resource and audience name different targets");
+    const scoped = await narrow(main, accessToken, { extra: { scope: "openid" } });
+    expectBareRefusal(scoped, 400, "invalid_scope", "an OIDC scope value");
+    expect(derivations(main, missionId)).toBe(before);
+  });
 });
 
 describe("the narrowing exchange counts one derivation per success (@spec mission-base#exchange, derivation-limits#counted-operations, #2095)", () => {
@@ -587,13 +601,131 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
           audience: RESOURCE,
           mission_intent: JSON.stringify({ intent: { goal: "More", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
           creation_request_id: crypto.randomUUID(),
+          // Complete enough that, without the audience, the Expansion would proceed to its deferral.
+          completion_mode: "deferred",
         },
         omit,
       });
       expectBareRefusal(res, 400, "invalid_request", `expansion with audience, omitting ${omit.join(", ")}`);
+      expect(res.body.error_description).toBe("an Expansion request names no audience");
     }
     expect(derivations(main, missionId)).toBe(before);
     expect(main.as.kernel.allMissions().length).toBe(missions);
+  });
+
+  it("an audience naming the requester's own client_id selects no operation: the narrowing exchange refuses it invalid_target, issuing and counting nothing; the same request naming no audience is issued, its authorization_details included", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    for (const omit of [["resource"], ["resource", "requested_token_type"]]) {
+      const own = await narrow(main, accessToken, { extra: { audience: "ap-agent" }, omit });
+      expectBareRefusal(own, 400, "invalid_target", `the requester's own client_id, omitting ${omit.join(", ")}`);
+    }
+    expect(derivations(main, missionId)).toBe(before);
+    const issued = await narrow(main, accessToken, { details: claimsOf(accessToken).authorization_details, omit: ["resource"] });
+    expect(issued.status, JSON.stringify(issued.body)).toBe(200);
+    expect(claimsOf(issued.body.access_token as string).aud).toBe(RESOURCE);
+    expect(derivations(main, missionId)).toBe(before + 1);
+  });
+
+  it("a designation redeemed with an audience naming another target than its resource is refused invalid_target, issuing and counting nothing; with the audience equal to the resource it is redeemed", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const designation = await designate(main, accessToken);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    const before = derivations(main, missionId);
+    for (const audience of [SUBAGENT, PLAIN]) {
+      const refused = await redeem(main, designation.body.access_token as string, { audience });
+      expectBareRefusal(refused, 400, "invalid_target", `audience ${audience}`);
+      expect(refused.body.error_description, audience).toBe("resource and audience name different targets");
+    }
+    expect(derivations(main, missionId)).toBe(before);
+    const redeemed = await redeem(main, designation.body.access_token as string, { audience: RESOURCE });
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(claimsOf(redeemed.body.access_token as string).aud).toBe(RESOURCE);
+  });
+});
+
+/**
+ * @spec continuation#transport-async, mission-base#exchange (#2095, D1378
+ * ruling 1): a Token Exchange asking for a refresh token family names an
+ * operation this AS recognizes and does not serve.
+ */
+describe("a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095)", () => {
+  const FAMILY_REFUSED = "request_refresh_token is not supported: a token exchange issues no refresh token";
+
+  it("request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const keys = dpop.get("ap-agent") as Keys;
+    const boundGrants = () =>
+      main.as.kernel.missionBoundGrants.db.prepare("SELECT grant_id FROM mission_bound_grants WHERE mission_id = ?").all(missionId).length;
+    // A recorded operation under this client: a request that consulted it would replay this outcome.
+    const recorded = crypto.randomUUID();
+    main.as.creationIdempotency.recordFailure(
+      {
+        clientId: "ap-agent",
+        creationRequestId: recorded,
+        op: "async-delegation",
+        fingerprint: "sha-256:a-recorded-operation",
+        cnfJkt: await jktOf(keys),
+        sourceMissionId: missionId,
+      },
+      { status: 403, body: { error: "access_denied", error_description: "the recorded outcome" } },
+    );
+    const fresh = crypto.randomUUID();
+    const before = derivations(main, missionId);
+    const grants = boundGrants();
+    const cases: [string, string, NarrowOpts][] = [
+      ["true", accessToken, { extra: { request_refresh_token: "true" } }],
+      ["false", accessToken, { extra: { request_refresh_token: "false" } }],
+      ["a subject token that is no token", "not-a-token", { extra: { request_refresh_token: "true" } }],
+      ["with audience", accessToken, { extra: { request_refresh_token: "true", audience: "ap-agent" }, omit: ["resource"] }],
+      [
+        "with audience and no requested_token_type",
+        accessToken,
+        { extra: { request_refresh_token: "true", audience: "ap-agent" }, omit: ["resource", "requested_token_type"] },
+      ],
+      ["with a fresh creation_request_id", accessToken, { extra: { request_refresh_token: "true", creation_request_id: fresh } }],
+      ["with a recorded creation_request_id", accessToken, { extra: { request_refresh_token: "true", creation_request_id: recorded } }],
+    ];
+    for (const [label, subjectToken, o] of cases) {
+      const reply = await narrow(main, subjectToken, o);
+      expectBareRefusal(reply, 400, "invalid_request", label);
+      expect(reply.body.error_description, label).toBe(FAMILY_REFUSED);
+      expect(reply.body, label).not.toHaveProperty("refresh_token");
+    }
+    expect(derivations(main, missionId)).toBe(before);
+    expect(boundGrants()).toBe(grants);
+    expect(main.as.creationIdempotency.find("ap-agent", fresh)).toBeUndefined();
+    expect(main.as.creationIdempotency.find("ap-agent", recorded)?.state).toBe("failed");
+  });
+
+  it("a DPoP proof sent with request_refresh_token is checked first: an invalid one is refused invalid_dpop_proof, with neither Mission member", async () => {
+    const keys = dpop.get("ap-agent") as Keys;
+    const send = async (extra: Record<string, unknown>) =>
+      fetch(`${main.issuer}/token`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          dpop: await proof(main, keys, { htu: `${main.issuer}/not-the-token-endpoint`, ...extra }),
+        },
+        body: new URLSearchParams({
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          request_refresh_token: "true",
+          subject_token: "not-a-token",
+          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+          client_assertion: await assertion(main, "ap-agent"),
+          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        }).toString(),
+      });
+    let res = await send({});
+    const nonce = res.headers.get("dpop-nonce");
+    if (res.status === 400 && nonce) res = await send({ nonce });
+    const body = (await res.json()) as Body;
+    expect(res.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_dpop_proof");
+    expect(body).not.toHaveProperty("mission_error");
+    expect(body).not.toHaveProperty("mission_refusal");
+    expect(body).not.toHaveProperty("access_token");
   });
 });
 
@@ -861,15 +993,16 @@ describe("the narrowing exchange's counted derivation refusals (@spec mission-ba
 /**
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
  * ruling 5): at the designation's and the delegated exchange's counted
- * derivation, a dependency failure known to the AS refuses `invalid_grant`,
- * and one it cannot establish 503, each with neither Mission member. The
- * kernel gate's answer is injected at the count.
+ * derivation, a dependency failure known to the AS refuses `invalid_request`
+ * (a Token Exchange, RFC 8693 Section 2.2.2), and one it cannot establish
+ * 503, each with neither Mission member. The kernel gate's answer is injected
+ * at the count.
  */
 describe("ruling 5 at the designation and the delegated exchange (@spec runtime#input-authority-dependency, mission-base#gating, #2095)", () => {
   it.each([
-    ["designation", "withdrawn", 400, "invalid_grant"],
+    ["designation", "withdrawn", 400, "invalid_request"],
     ["designation", "stale", 503, "temporarily_unavailable"],
-    ["delegated exchange", "withdrawn", 400, "invalid_grant"],
+    ["delegated exchange", "withdrawn", 400, "invalid_request"],
     ["delegated exchange", "stale", 503, "temporarily_unavailable"],
   ] as const)("the %s refuses a %s dependency %i %s with neither Mission member", async (operation, failure, status, error) => {
     const { missionId, accessToken } = await baseMission(main);
@@ -1055,8 +1188,9 @@ describe("the narrowing exchange's lifecycle and limit refusals (@spec mission-b
 
 /**
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
- * ruling 5): a dependency known to have failed refuses `invalid_grant`, state
- * the AS cannot establish 503; both at issuance gating, before the subset rule.
+ * ruling 5): a dependency known to have failed refuses `invalid_request` (a
+ * Token Exchange, RFC 8693 Section 2.2.2), state the AS cannot establish 503;
+ * both at issuance gating, before the subset rule.
  */
 describe("the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095)", () => {
   const SHIPPED = [{ sub: "alice" }, { sub: "bob" }, { sub: "dana" }];
@@ -1146,7 +1280,7 @@ describe("the narrowing exchange under a declared authority dependency (@spec ru
     return { missionId: (decodeJwt(accessToken) as { mission: { id: string } }).mission.id, accessToken };
   }
 
-  it("a disabled Subject is refused invalid_grant with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows", async () => {
+  it("a disabled Subject is refused invalid_request with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows", async () => {
     readAtMs = Date.now();
     await observe(SHIPPED);
     const { missionId, accessToken } = await aliceMission();
@@ -1160,7 +1294,7 @@ describe("the narrowing exchange under a declared authority dependency (@spec ru
     await observe([{ sub: "alice", status: "disabled" }, { sub: "bob" }, { sub: "dana" }]);
     const before = dep.as.kernel.get(missionId);
     for (const [label, o] of [["no request", {}], ["beyond the token", { details: beyond }]] as const) {
-      expectBareRefusal(await toPlain(o), 400, "invalid_grant", label);
+      expectBareRefusal(await toPlain(o), 400, "invalid_request", label);
     }
     const after = dep.as.kernel.get(missionId);
     expect([after?.state, after?.version, after?.derivation_count]).toEqual([before?.state, before?.version, before?.derivation_count]);
