@@ -363,6 +363,45 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
 }
 
 /**
+ * @spec mission-base#token-response, child-delegation#grant-type (#2095,
+ * owner ruling D1379 (1)): a refresh token of `record`'s own grant lineage,
+ * for a creation path whose token response starts that lineage. Its
+ * authority is the lineage grant's, the Mission's issuable set, so a refresh
+ * is bounded by the Approved Authority (D1379 (2)); its `resource` is every
+ * resource of that set, a string for one and an array for several; it is
+ * bound to the request's DPoP key `jkt`; and its lifetime is
+ * `ttl.RefreshToken`, clamped to the Mission. Saving it counts nothing: only
+ * an access token's save is gated and counted. It is an ordinary lineage
+ * refresh token, so refresh, rotation, reuse detection and RFC 7009 apply.
+ */
+export async function mintLineageRefreshToken(
+  opts: AdapterOptions,
+  provider: Provider,
+  ctx: KoaContextWithOIDC,
+  d: { record: MissionRecord; grantId: string; jkt: string; gty: string; scope?: string },
+): Promise<string> {
+  const rar = opts.kernel.issuableAuthoritySet(d.record);
+  const resources = [
+    ...new Set(rar.map((entry) => (entry as { resource?: unknown }).resource).filter((r): r is string => typeof r === "string")),
+  ];
+  const RefreshTokenCtor = (provider as unknown as {
+    RefreshToken: new (props: Record<string, unknown>) => { jkt?: string; save(): Promise<string> };
+  }).RefreshToken;
+  const rt = new RefreshTokenCtor({
+    accountId: d.record.subject.sub,
+    client: ctx.oidc.client,
+    grantId: d.grantId,
+    gty: d.gty,
+    rar,
+    ...(resources.length === 1 ? { resource: resources[0] } : resources.length > 1 ? { resource: resources } : {}),
+    rotations: 0,
+    ...(d.scope ? { scope: d.scope } : {}),
+  });
+  rt.jkt = d.jkt;
+  return rt.save();
+}
+
+/**
  * @spec mission-intent#confirming, mission-approval-ceremony#confirming
  * (#2095): the members the token response that first issues tokens under a
  * Mission carries, on every creation path and never on a refresh: the
@@ -4357,7 +4396,18 @@ async function handleChildJwtBearerGrant(
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
 
-  // 9. Response — mirror mintDeferredToken.
+  // 9. The lineage's refresh token, after the gated and counted access token
+  // is saved: @spec child-delegation#grant-type, mission-base#token-response
+  // (#2095, owner ruling D1379 (1)), on every redemption that answers.
+  const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+    record,
+    grantId,
+    jkt,
+    gty: CHILD_JWT_BEARER_GRANT_TYPE,
+    ...(at.scope ? { scope: at.scope } : {}),
+  });
+
+  // 10. Response — mirror mintDeferredToken.
   // @spec mission-intent#confirming, mission-approval-ceremony#confirming
   // (#2095, D1378 ruling 4): the first redemption to release a token under
   // the Child Mission confirms its Intent and Subject; the release records it.
@@ -4368,9 +4418,13 @@ async function handleChildJwtBearerGrant(
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
+    refresh_token: refreshToken,
     // @spec mission#scope-projection — the projected value save() decided.
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
+    // @spec mission-base#token-response: the committed record values.
+    mission_id: record.id,
+    mission_expires_at: record.expires_at,
     ...(first ? firstIssuanceConfirmations(record) : {}),
   };
   ctx.set("cache-control", "no-store");
