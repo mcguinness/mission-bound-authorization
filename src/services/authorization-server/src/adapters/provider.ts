@@ -445,19 +445,23 @@ function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
  * other kind (stale, unavailable, unresolved, an overdue reconciliation, or
  * none named) is state the gate cannot establish.
  */
-const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
+export const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
 
 /**
  * @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
  * grants whose dependency refusal the token endpoint answers by its kind:
- * the authorization code, the device code, refresh, and the JWT-bearer
- * redemption.
+ * the authorization code, the device code, refresh, the JWT-bearer
+ * redemption, and a Token Exchange whose dependency fails at the save-time
+ * gate, after the exchange's own.
  */
 const DEPENDENCY_CLASSIFIED_GRANTS: ReadonlySet<unknown> = new Set([
   "authorization_code",
   DEVICE_CODE_GRANT_TYPE,
   "refresh_token",
   CHILD_JWT_BEARER_GRANT_TYPE,
+  // TOKEN_EXCHANGE_GRANT_TYPE, spelled out: continuation-grant.ts imports
+  // this module, so its binding can be uninitialized while this one loads.
+  "urn:ietf:params:oauth:grant-type:token-exchange",
 ]);
 
 /** Token requests refused for a known dependency state at a first code redemption: the code stays usable. */
