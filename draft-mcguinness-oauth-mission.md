@@ -2555,7 +2555,9 @@ either:
 
 - the authorization code issued at approval and, where its
   redemption emits one, the refresh-token family that follows it; or
-- another reusable grant a profile defines ({{grant-binding-related}}).
+- another reusable grant a profile defines
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
+  Creation Paths").
 
 ### Establishing and Resolving a Binding {#grant-binding-resolution}
 
