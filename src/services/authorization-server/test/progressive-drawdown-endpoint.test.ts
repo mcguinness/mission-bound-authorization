@@ -1012,6 +1012,9 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(typeof body.refresh_token).toBe("string");
     const stored = await storedRefreshToken(body.refresh_token as string);
     expect(stored?.grantId).toBe(successorGrant);
+    // The lineage's provider Grant lives until the successor's expires_at.
+    const successorEnd = Math.ceil(Date.parse(successor.expires_at) / 1000);
+    expect(((await as.provider.Grant.find(successorGrant)) as { exp?: number } | undefined)?.exp).toBe(successorEnd);
     expect(stored?.clientId).toBe("ap-agent");
     expect(stored?.jkt).toBe(await calculateJwkThumbprint(await exportJWK(ap.dpop.publicKey)));
     const refreshed = await refreshLineage(body.refresh_token as string);

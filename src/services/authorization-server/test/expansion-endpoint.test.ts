@@ -826,6 +826,9 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     expect(typeof refreshToken).toBe("string");
     const stored = await storedRefreshToken(refreshToken);
     expect(stored?.grantId).toBe(successorGrant);
+    // The lineage's provider Grant lives until the successor's expires_at.
+    const successorEnd = Math.ceil(Date.parse(as.kernel.get(successorId)?.expires_at as string) / 1000);
+    expect(((await as.provider.Grant.find(successorGrant)) as { exp?: number } | undefined)?.exp).toBe(successorEnd);
     expect(stored?.clientId).toBe("ap-agent");
     expect(stored?.jkt).toBe(await calculateJwkThumbprint(await exportJWK(dpopKeys.publicKey)));
     const refreshed = await refreshLineage(refreshToken);
