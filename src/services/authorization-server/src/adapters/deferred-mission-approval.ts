@@ -66,6 +66,7 @@ import {
   clientProposalParam,
   firstIssuanceConfirmations,
   inactiveMissionRefusal,
+  mintLineageRefreshToken,
   missionGrantExp,
   newResourceServer,
   resourceServerInfoFor,
@@ -531,9 +532,12 @@ export async function pollMissionApprovalDeferral(
         throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
     }
   }
-  // The approval is redeemed only once the credential exists: a failure
-  // before then (a token store fault, say) releases the claim, so a later
-  // poll delivers; a claim another poll settled first sends nothing.
+  // The approval is redeemed only once the credentials exist: a failure
+  // before then (a token store fault, say, or a refusal at the save-time
+  // gate) releases the claim, so a later poll delivers a fresh access token
+  // and refresh token of the same lineage, revoking none; a claim another
+  // poll settled first sends nothing. The approval is delivered once: a poll
+  // after the delivery is refused invalid_grant.
   let body: Record<string, unknown>;
   try {
     body = await mintMissionToken(opts, provider, ctx, r.mission, verified.proof.jkt, r.resource);
@@ -561,6 +565,12 @@ export async function pollMissionApprovalDeferral(
  * first-issuance confirmations. Its audience is the resource the submission
  * selected, as the authorization code of a synchronous approval would carry
  * it; with none, the first entry's resource, as on the direct path.
+ *
+ * @spec mission-base#token-response (#2095, owner ruling D1379 (1)): the
+ * delivery starts the Mission's own grant lineage, so it carries a refresh
+ * token of the Mission's grant ({@link mintLineageRefreshToken}), minted
+ * once the gated and counted access token is saved: a refusal at the
+ * save-time gate mints none.
  */
 async function mintMissionToken(
   opts: AdapterOptions,
@@ -606,10 +616,18 @@ async function mintMissionToken(
   at.jkt = jkt;
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
+  const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+    record,
+    grantId,
+    jkt,
+    gty: DEFERRED_GRANT_TYPE,
+    ...(at.scope ? { scope: at.scope } : {}),
+  });
   return {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
+    refresh_token: refreshToken,
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
     mission_id: record.id,

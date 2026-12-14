@@ -435,6 +435,7 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     expect(mission.state).toBe("active");
     expect(delivered.body.mission_expires_at).toBe(mission.expires_at);
     expect(delivered.body.token_type).toBe("DPoP");
+    expect(typeof delivered.body.refresh_token).toBe("string");
     expect(delivered.body.authorization_details).toEqual(as.kernel.effectiveAuthoritySet(mission));
     const claims = decodeJwt(delivered.body.access_token as string) as Record<string, unknown> & {
       mission: { id: string };
@@ -754,16 +755,22 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
       const gate = vi.spyOn(as.kernel, "gateDerivation").mockImplementation(() => {
         throw new GateError("authority_dependency", `authority dependency ${failure}`, failure);
       });
+      const rtSave = vi.spyOn(as.provider.RefreshToken.prototype as unknown as { save(): Promise<string> }, "save");
       let r: Awaited<ReturnType<typeof resolve>>;
       let gateCalls: number;
+      let refreshTokensSaved: number;
       try {
         r = await resolve(deferralCode, keys);
       } finally {
         gateCalls = gate.mock.calls.length;
+        refreshTokensSaved = rtSave.mock.calls.length;
         gate.mockRestore();
+        rtSave.mockRestore();
       }
-      // The refusal is the save-time gate's, reached once.
+      // The refusal is the save-time gate's, reached once, and mints no refresh token.
       expect(gateCalls).toBe(1);
+      expect(refreshTokensSaved).toBe(0);
+      expect(r.body).not.toHaveProperty("refresh_token");
       expect(r.status, JSON.stringify(r.body)).toBe(status);
       expect(r.body.error).toBe(error);
       if (status === 503) expect(r.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
@@ -776,8 +783,54 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
       const delivered = await resolve(deferralCode, keys);
       expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
       expect((decodeJwt(delivered.body.access_token as string).mission as { id?: string }).id).toBe(done.mission.id);
+      expect(typeof delivered.body.refresh_token).toBe("string");
     },
   );
+});
+
+describe("the resolving poll starts the Mission's grant lineage (@spec mission-base#token-response, deferred-approval#deferred-sequencing, #2095, D1379)", () => {
+  it("the delivered refresh token is the Mission's, bound to the poll's key: a refresh under it is counted and issued for the same Mission under that key, and the client's RFC 7009 revocation of it ends the Mission revoked, after which it refreshes nothing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(clockMs);
+    try {
+      useRoot(rootDoc());
+      const keys = await newKeys();
+      const delivered = await poll(await openDeferral(keys), keys);
+      expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+      const missionId = delivered.body.mission_id as string;
+      const refreshToken = delivered.body.refresh_token as string;
+      const stored = (await as.provider.RefreshToken.find(refreshToken)) as
+        | { grantId?: string; clientId?: string; jkt?: string }
+        | undefined;
+      expect(stored?.grantId).toBe(as.kernel.get(missionId)?.grant_id);
+      expect(stored?.clientId).toBe(AGENT);
+      expect(stored?.jkt).toBe(keys.jkt);
+
+      const counted = as.kernel.get(missionId)?.derivation_count as number;
+      const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
+      expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+      const claims = decodeJwt(refreshed.body.access_token as string) as { mission?: { id?: string }; cnf?: { jkt?: string } };
+      expect(claims.mission?.id).toBe(missionId);
+      expect(claims.cnf?.jkt).toBe(keys.jkt);
+      expect(as.kernel.get(missionId)?.derivation_count).toBe(counted + 1);
+      const current = (refreshed.body.refresh_token as string | undefined) ?? refreshToken;
+
+      const revoked = await fetch(`${ISSUER}/token/revocation`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: current, token_type_hint: "refresh_token", ...(await clientAuth(AGENT)) }).toString(),
+      });
+      expect(revoked.status).toBe(200);
+      expect(as.kernel.get(missionId)?.state).toBe("terminated");
+      expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
+      const after = await tokenRequest({ grant_type: "refresh_token", refresh_token: current }, keys);
+      expect(after.status, JSON.stringify(after.body)).toBe(400);
+      expect(after.body.error).toBe("invalid_grant");
+      expect(after.body).not.toHaveProperty("access_token");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("the Mission's provider grant on the deferred path (@spec mission#mission-bound-tokens, #2095, D1379)", () => {

@@ -47,17 +47,17 @@ const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE; // served by ISSUER (intra-domain target)
 const FAR_EXP = FIXTURE_EXPIRES_AT;
 /**
- * @spec async-delegation (#651): the TEST-ONLY child actor client, with the
- * jwt-bearer, token-exchange and refresh_token grant types, so a Child Mission
- * naming it as `child_actor` can mint and refresh a child-rooted family through
- * /token. Registered through the AS builder's `testClients` seam;
- * config/clients.json is untouched.
+ * @spec child-delegation#child-client-identity (#651): the TEST-ONLY child
+ * actor client, with the jwt-bearer, token-exchange and refresh_token grant
+ * types, so a Child Mission naming it as `child_actor` can redeem its grant
+ * and narrow its own access token through /token. Registered through the AS
+ * builder's `testClients` seam; config/clients.json is untouched.
  */
 const EXCHANGER_CLIENT_ID = "test-child-exchanger";
 /**
  * The TEST-ONLY jwt-bearer-only child actor (#1158, D361): a registration
  * without the token-exchange grant, which redeems its child grant but cannot
- * open a delegation family. The shipped `subagent-invoice-extractor` carries
+ * make a Token Exchange. The shipped `subagent-invoice-extractor` carries
  * token exchange (it continues a dispatched instance it was handed), so the
  * grant-registration refusal is pinned on this distinct client.
  */
@@ -73,7 +73,7 @@ let childClientKey: CryptoKey; // child actor private_key_jwt key
 let exchangerClientKey: CryptoKey; // TEST-ONLY child actor private_key_jwt key (#651)
 let bearerOnlyClientKey: CryptoKey; // TEST-ONLY jwt-bearer-only child actor key (#1158)
 let codeDpop: Keys; // DPoP key for the base-mission code flow
-let actingDpop: Keys; // DPoP key for the async exchange + refreshes (the code-flow key, #1157)
+let actingDpop: Keys; // DPoP key for the exchanges + refreshes (the code-flow key, #1157)
 let actingJkt: string;
 let remoteJwks: ReturnType<typeof createRemoteJWKSet>;
 
@@ -297,12 +297,11 @@ async function issueBaseMission(
 
 /**
  * Which registered client a /token request authenticates as. Default (absent) is
- * the acting client `ap-agent`. @spec #651 — the async-delegation exchange
- * requires the `subject_token`'s client_id to equal the authenticated client
- * (continuation-grant.ts), so a family rooted at a Child Mission's own access
- * token is opened by that Mission's OWN child actor: `child` is the shipped one,
- * `exchanger` the test-only one, `bearerOnly` the test-only jwt-bearer-only one
- * (so the exchange is refused).
+ * the acting client `ap-agent`. @spec #651: the narrowing exchange requires the
+ * `subject_token`'s client_id to equal the authenticated client, so a Child
+ * Mission's own access token is exchanged by that Mission's OWN child actor:
+ * `child` is the shipped one, `exchanger` the test-only one, `bearerOnly` the
+ * test-only jwt-bearer-only one (so the exchange is refused).
  */
 type ActingClient = "child" | "exchanger" | "bearerOnly";
 
@@ -313,7 +312,7 @@ interface ExchangeOpts {
   creationRequestId?: string | null;
   /** Authenticate as a child actor client instead of `ap-agent` (@see ActingClient). */
   actingAs?: ActingClient;
-  /** The key the async exchange's DPoP proof is signed under (default: `actingDpop`). */
+  /** The key the exchange's DPoP proof is signed under (default: `actingDpop`). */
   keys?: Keys;
   /** Extra request parameters (the conflict cases). */
   extraParams?: Record<string, string>;
@@ -443,8 +442,9 @@ async function childRedeem(
 
 /**
  * Native grant_type=refresh_token with a FRESH DPoP proof (default key =
- * actingDpop). The per-delegation Grant is owned by the client that opened the
- * family, so a child-rooted family (#651) refreshes as that child actor.
+ * actingDpop), refreshing a Mission's grant lineage as the client `actingAs`
+ * names (default `ap-agent`): a Child Mission's lineage (#651) refreshes as
+ * its child actor.
  */
 async function refreshFamily(
   refreshToken: string,
@@ -512,9 +512,10 @@ let sourceOutage: string | undefined;
 const RETRY_AFTER_SECONDS = 7;
 
 beforeAll(async () => {
-  // @spec async-delegation (#651) — the TEST-ONLY child actor registration (see
-  // EXCHANGER_CLIENT_ID). The test holds the private half and signs its own
-  // client assertions; the AS only ever sees the public JWK.
+  // @spec child-delegation#child-client-identity (#651): the TEST-ONLY child
+  // actor registration (see EXCHANGER_CLIENT_ID). The test holds the private
+  // half and signs its own client assertions; the AS only ever sees the
+  // public JWK.
   const exchangerKeys = await generateKeyPair("ES256", { extractable: true });
   exchangerClientKey = exchangerKeys.privateKey;
   const exchangerJwk = {
@@ -577,9 +578,9 @@ beforeAll(async () => {
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
   childClientKey = (await importJWK(as.childClientJwk as never, "ES256")) as CryptoKey;
   codeDpop = await generateKeyPair("ES256", { extractable: true });
-  // #1157 (D358): the delegation handle keeps the presented token's key, and
-  // the exchange proves possession of it, so the family is bound to the
-  // code-flow key; there is no separate acting key to re-bind to.
+  // #1157 (D358): a Token Exchange keeps the presented token's key and proves
+  // possession of it, so the exchanges and refreshes here use the code-flow
+  // key; there is no separate acting key to re-bind to.
   actingDpop = codeDpop;
   actingJkt = await calculateJwkThumbprint(await exportJWK(actingDpop.publicKey));
   remoteJwks = createRemoteJWKSet(new URL(`${ISSUER}/jwks`));
