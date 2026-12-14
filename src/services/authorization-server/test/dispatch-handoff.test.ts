@@ -768,6 +768,38 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
     });
   });
 
+  it("a redemption that fails after binding the instance's lineage leaves it bound: the retry of the same grant reuses it, counted once, and its refresh token refreshes the instance", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const grant = await grantFor(instance);
+      const before = countOf(instance.missionId) as number;
+      const save = vi
+        .spyOn(as.provider.RefreshToken.prototype as unknown as { save(): Promise<string> }, "save")
+        .mockRejectedValueOnce(new Error("injected refresh token save failure"));
+      let failed: Response;
+      try {
+        failed = await redeem(grant);
+      } finally {
+        save.mockRestore();
+      }
+      expect(failed.status).toBe(500);
+      expect(((await failed.json()) as Record<string, unknown>).access_token).toBeUndefined();
+      const lineage = as.kernel.get(instance.missionId)?.grant_id as string;
+      expect(typeof lineage).toBe("string");
+
+      const r = await redeem(grant);
+      const rb = (await r.json()) as Redeemed;
+      expect(r.status, JSON.stringify(rb)).toBe(200);
+      expect(as.kernel.get(instance.missionId)?.grant_id).toBe(lineage);
+      expect((await storedRefreshToken(rb.refresh_token as string))?.grantId).toBe(lineage);
+      expect(countOf(instance.missionId)).toBe(before + 1);
+      const res = await refresh(rb.refresh_token as string);
+      const body = (await res.json()) as Refreshed;
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      expect((decodeJwt(body.access_token as string).mission as { id?: string }).id).toBe(instance.missionId);
+    });
+  });
+
   it("a later redemption issues another refresh token of the same lineage, never a second lineage, and both refresh the instance", async () => {
     await atFixedInstant(async () => {
       const instance = await dispatchInstance();
