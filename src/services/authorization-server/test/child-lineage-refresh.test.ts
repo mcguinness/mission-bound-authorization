@@ -323,6 +323,26 @@ describe("the Child Mission's JWT-bearer redemption starts the child's own grant
     expect(stolen.body.error).toBe("invalid_grant");
   });
 
+  it("a refresh token of the child's lineage presented with a DPoP proof from another key is refused invalid_grant, issuing nothing and counting nothing, while the child's own key still refreshes it (F-A1 re-home)", async () => {
+    const parent = await issueParent("Pay Acme invoices (the child's lineage is key-bound)");
+    const child = await createChild(parent, "Extract Acme invoices (refreshed under another key)");
+    const r = await redeemed(child);
+    const before = countOf(child.missionId);
+
+    const otherKey = await tokenAs(CHILD, await newKeys(), { grant_type: "refresh_token", refresh_token: r.refreshToken });
+    expect(otherKey.status, JSON.stringify(otherKey.body)).toBe(400);
+    expect(otherKey.body.error).toBe("invalid_grant");
+    expect(otherKey.body).not.toHaveProperty("access_token");
+    expect(otherKey.body).not.toHaveProperty("mission_error");
+    expect(otherKey.body).not.toHaveProperty("mission_refusal");
+    expect(countOf(child.missionId)).toBe(before);
+    expect(as.kernel.get(child.missionId)?.state).toBe("active");
+
+    const own = await refreshChild(r.refreshToken);
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    expect(countOf(child.missionId)).toBe(before + 1);
+  });
+
   it("the remediation revokes the children another client created before the check: a remediated child's lineage refresh and its retained grant are refused, while a child the parent's own client created keeps refreshing (#81 whole)", async () => {
     const parent = await issueParent("Pay Acme invoices (children of another client are remediated)");
     const own = await createChild(parent, "Extract Acme invoices (the parent's own client's child)");

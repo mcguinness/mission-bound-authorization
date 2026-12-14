@@ -363,6 +363,24 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
 }
 
 /**
+ * @spec mission#mission-bound-tokens (#2095, the principle of owner ruling
+ * D1379 (4)): the `exp` of a provider Grant a Mission binds: the first whole
+ * second at or after `expiresAt`, and at least a second from now. A
+ * Mission's Grant lives as long as the Mission: otherwise its lineage dies
+ * with the Grant while the Mission is active, and the client can neither
+ * refresh under it nor end it. oidc-provider sets a Grant's `exp` at its
+ * first save from `ttl.Grant` (14 days by default) unless the Grant already
+ * has one, and a lazily bound Grant is saved before it is bound, so no
+ * `ttl.Grant` function could resolve its Mission: each Mission path
+ * constructs its Grant with this `exp`. Every other Grant keeps the default.
+ * A refresh token keeps its own lifetime, renewed by rotation and clamped to
+ * the Mission's `expires_at`.
+ */
+export function missionGrantExp(expiresAt: string): number {
+  return Math.max(Math.ceil(Date.parse(expiresAt) / 1000), Math.floor(Date.now() / 1000) + 1);
+}
+
+/**
  * @spec mission-base#token-response, child-delegation#grant-type (#2095,
  * owner ruling D1379 (1)): a refresh token of `record`'s own grant lineage,
  * for a creation path whose token response starts that lineage. Its
@@ -1816,7 +1834,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * An approval grant the index resolves (its Mission's `grant_id` no longer
    * names it) still counts (#916): a Mission's binding never moves
    * (`kernel.bindGrant` is compare-and-set), and if it ever did, an approval
-   * grant must not escape the derivation limit.
+   * grant must not escape the derivation limit. A Dispatcher's delivery grant
+   * (`dispatch-delivery`, #2095) counts as an approval grant does, so the
+   * Dispatch and each re-minted delivery are one derivation at save.
    *
    * Undefined for a grant that was never Mission-bound, or a family whose
    * Mission no longer resolves. An index hit with no Mission refuses
@@ -1832,7 +1852,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     }
     const indexed = missionForBoundGrant(grantId);
     if (!indexed) return undefined;
-    return { record: indexed, counted: kernel.missionBoundGrants.resolve(grantId)?.kind === "approval" };
+    const kind = kernel.missionBoundGrants.resolve(grantId)?.kind;
+    return { record: indexed, counted: kind === "approval" || kind === "dispatch-delivery" };
   }
 
   /**
@@ -4363,7 +4384,11 @@ async function handleChildJwtBearerGrant(
   if (record.grant_id) {
     grantId = record.grant_id;
   } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
+    const grant = new provider.Grant({
+      accountId: record.subject.sub,
+      clientId: record.client_id,
+      exp: missionGrantExp(record.expires_at),
+    } as never);
     for (const entry of effective) {
       (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     }
@@ -7987,18 +8012,78 @@ async function handleMissionDispatchGrant(
   // gated mint below: an inactive instance is refused by its own gate, and an
   // expired or narrowed delivery is re-minted as a delivery event, never as a
   // second Dispatch.
-  if (recovery && replayDispatchDelivery(ctx, kernel, record, recovery.delivery, audienceCarriedEntries(record, [resource], effective))) {
-    return;
+  // @spec mission-template#dispatcher-as-agent (#2095, owner ruling D1379
+  // (1)): a Dispatcher that is the instance's selected Agent is the
+  // instance's client, so its Dispatch starts the instance's grant lineage.
+  const selfDispatch = record.client_id === client.clientId;
+  const lineage = selfDispatch ? record.grant_id : undefined;
+  if (recovery) {
+    const replayed = await replayDispatchDelivery(
+      ctx,
+      kernel,
+      record,
+      recovery.delivery,
+      audienceCarriedEntries(record, [resource], effective),
+      // @spec mission-template#dispatch (#2095): a recovered delivery to a
+      // Dispatcher that is the selected Agent carries a fresh refresh token
+      // of the lineage; none is stored with the delivery.
+      lineage
+        ? (scope) =>
+            mintLineageRefreshToken(opts, provider, ctx, {
+              record,
+              grantId: lineage,
+              jkt,
+              gty: MISSION_DISPATCH_GRANT_TYPE,
+              ...(scope ? { scope } : {}),
+            })
+        : undefined,
+    );
+    if (replayed) return;
   }
   let grantId: string;
-  if (record.grant_id) {
-    grantId = record.grant_id;
-  } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: client.clientId });
-    for (const entry of effective) {
-      (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+  if (selfDispatch) {
+    if (record.grant_id) {
+      grantId = record.grant_id;
+    } else {
+      const grant = new provider.Grant({
+        accountId: record.subject.sub,
+        clientId: client.clientId,
+        exp: missionGrantExp(record.expires_at),
+      } as never);
+      for (const entry of effective) {
+        (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+      }
+      grantId = kernel.bindFirstGrant(record.id, await grant.save());
     }
-    grantId = kernel.bindFirstGrant(record.id, await grant.save());
+  } else {
+    // @spec mission-template#grant-type (#2095, owner ruling D1379 (1)): a
+    // Dispatcher that is not the selected Agent receives the instance's token
+    // under a grant of its own, recorded as the Dispatch's delivery grant and
+    // counted as the Dispatch. The instance's grant lineage, whose client is
+    // the Agent, starts at the Agent's redemption, so the Dispatch binds no
+    // grant to the instance. A re-mint reuses the delivery grant while it
+    // exists, never the instance's lineage grant.
+    const stored = recovery?.delivery?.grant_id;
+    const indexed = typeof stored === "string" ? kernel.missionBoundGrants.resolve(stored) : undefined;
+    if (
+      typeof stored === "string" &&
+      indexed?.missionId === record.id &&
+      indexed.kind === "dispatch-delivery" &&
+      (await provider.Grant.find(stored))
+    ) {
+      grantId = stored;
+    } else {
+      const grant = new provider.Grant({
+        accountId: record.subject.sub,
+        clientId: client.clientId,
+        exp: missionGrantExp(record.expires_at),
+      } as never);
+      for (const entry of effective) {
+        (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+      }
+      grantId = await grant.save();
+      kernel.missionBoundGrants.record({ grantId, missionId: record.id, kind: "dispatch-delivery" });
+    }
   }
 
   // Resource + TTL — mirror mintDeferredToken; clamp the TTL to the instance's
@@ -8032,13 +8117,27 @@ async function handleMissionDispatchGrant(
     access_token: jwt,
     exp: decodeJwt(jwt).exp,
     authorization_details: carried,
+    ...(selfDispatch ? {} : { grant_id: grantId }),
   });
+  // @spec mission-template#dispatcher-as-agent, mission-base#token-response
+  // (#2095, owner ruling D1379 (1)): the first refresh token of the
+  // instance's grant lineage, only when the Dispatcher is the selected Agent.
+  const refreshToken = selfDispatch
+    ? await mintLineageRefreshToken(opts, provider, ctx, {
+        record,
+        grantId,
+        jkt,
+        gty: MISSION_DISPATCH_GRANT_TYPE,
+        ...(at.scope ? { scope: at.scope } : {}),
+      })
+    : undefined;
 
   ctx.status = 200;
   ctx.body = {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     // @spec mission#scope-projection — the projected value save() decided.
     ...(at.scope ? { scope: at.scope } : {}),
     mission_id: record.id,
@@ -8057,14 +8156,17 @@ async function handleMissionDispatchGrant(
  * when it answered; false when the retry must mint instead: no delivery is
  * recorded, the token has expired, the instance is no longer active, or the
  * token carries other authority than the instance's token would carry now.
+ * `lineageRefreshToken`, given only when the Dispatcher is the selected
+ * Agent, mints the fresh refresh token the answer carries (#2095).
  */
-function replayDispatchDelivery(
+async function replayDispatchDelivery(
   ctx: KoaContextWithOIDC,
   kernel: MissionKernel,
   record: MissionRecord,
   stored: Record<string, unknown> | undefined,
   carriedNow: unknown[],
-): boolean {
+  lineageRefreshToken?: (scope: string | undefined) => Promise<string>,
+): Promise<boolean> {
   const token = stored?.access_token;
   const exp = stored?.exp;
   if (typeof token !== "string" || typeof exp !== "number") return false;
@@ -8073,11 +8175,13 @@ function replayDispatchDelivery(
   if (kernel.applyExpiry(record).state !== "active") return false;
   if (JSON.stringify(stored?.authorization_details) !== JSON.stringify(carriedNow)) return false;
   const scope = decodeJwt(token).scope;
+  const refreshToken = lineageRefreshToken ? await lineageRefreshToken(typeof scope === "string" ? scope : undefined) : undefined;
   ctx.status = 200;
   ctx.body = {
     access_token: token,
     token_type: "DPoP",
     expires_in: exp - nowS,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     // @spec mission#scope-projection: the stored token's own projected scope.
     ...(typeof scope === "string" ? { scope } : {}),
     mission_id: record.id,
@@ -8852,10 +8956,27 @@ async function decide(
     if (mode === "hold" && !existing) {
       opts.kernel.missionBoundGrants.recordHeldApproval({ grantId, approvalEventId });
     }
+    // @spec mission#mission-bound-tokens (#2095): the grant lives as long as
+    // the Mission (missionGrantExp). A retry's Mission is committed; a
+    // new decision's commits at the latest when this interaction ends (a
+    // hold lasts no longer), so the expiry resolved as of then is no earlier
+    // than the one the commit establishes.
+    const grantExpiresAt =
+      existing?.expires_at ??
+      opts.kernel.resolveEffectiveExpiry({
+        requested: approveInput.intent.expires_at,
+        createdAt: new Date((details.exp ?? Math.floor(Date.now() / 1000) + INTERACTION_TTL_S) * 1000).toISOString(),
+        ...(approveInput.renderedExpiresAt ? { ceilings: { rendered: approveInput.renderedExpiresAt } } : {}),
+      });
     // @spec mission#approval-authentication (#826): the provider account is the
     // authenticated Approver; the Mission records the Subject, and every
     // Mission-bound token projects it (the JWT customizer).
-    const grant = new provider.Grant({ jti: grantId, accountId: approver, clientId: String(params.client_id) } as never);
+    const grant = new provider.Grant({
+      jti: grantId,
+      accountId: approver,
+      clientId: String(params.client_id),
+      exp: missionGrantExp(grantExpiresAt),
+    } as never);
     // @spec mission#scope-projection — the grant holds exactly what the
     // request named: its OIDC values (openid enables an id_token), and any
     // resource values the check above let through, so the authorization code

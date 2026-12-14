@@ -18014,6 +18014,18 @@
      "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime: on a Mission that outlasts a refresh token's lifetime, a rotation renews that lifetime, and a rotation near expires_at gives a token that lives exactly until expires_at; the Mission's grant and its refresh tokens outlive the 14-day Grant and session defaults (#48 re-home)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > a Child Mission's lineage, bound at its redemption, refreshes past 14 days: its grant ends no earlier than the Child Mission's expires_at, and a rotation near it gives a refresh token that lives exactly until then",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ]
   },
@@ -63047,9 +63059,16 @@
     "normative": "a Dispatch retry recovered for a Dispatcher that is the instance's selected Agent returns a newly issued refresh token of the instance's grant lineage, never the one an earlier delivery returned"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1, Dispatch idempotency). Added beyond the round's mint list because the sentence states a present-tense obligation. Planned witness: N-Q6."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-delivery-grant.test.ts",
+     "name": "a Dispatcher that is the selected Agent starts the instance's grant lineage at the Dispatch (@spec mission-template#dispatcher-as-agent, mission-template#dispatch, mission-base#token-response, #2095, D1379) > the Dispatch response carries the first refresh token of the instance's lineage, under the instance's grant and the Dispatcher's key, which refreshes; a lost-response retry returns the delivered access token with a fresh refresh token of the same lineage, saving no access token, storing no refresh token with the delivery and counting nothing (N-Q6)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1, Dispatch idempotency). Added beyond the round's mint list because the sentence states a present-tense obligation. Reference AS: N-Q6 asserts a lost-response retry of a self-dispatch returns a refresh token other than the first, stored under the instance's lineage grant, and that the recorded delivery holds neither refresh token. Mutants killed: the recovered delivery carries no fresh refresh token; the delivery stores the first refresh token and the retry replays it; the delivery stores the first refresh token while the retry mints a fresh one."
   },
   {
    "id": "template.dispatch.fingerprint-mismatch-refusal",
@@ -63859,9 +63878,22 @@
     "normative": "a Dispatch whose Dispatcher is the instance's selected Agent returns a refresh_token of the instance's grant lineage, whose refresh yields tokens for the instance; a Dispatch whose selected Agent is another client returns no refresh_token"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1). Planned witnesses: the moved removal-design test #109 and N-Q6."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-delivery-grant.test.ts",
+     "name": "a Dispatcher that is the selected Agent starts the instance's grant lineage at the Dispatch (@spec mission-template#dispatcher-as-agent, mission-template#dispatch, mission-base#token-response, #2095, D1379) > the Dispatch response carries the first refresh token of the instance's lineage, under the instance's grant and the Dispatcher's key, which refreshes; a lost-response retry returns the delivered access token with a fresh refresh token of the same lineage, saving no access token, storing no refresh token with the delivery and counting nothing (N-Q6)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-delivery-grant.test.ts",
+     "name": "a Dispatcher that is not the selected Agent receives the instance's token under a delivery grant of its own (@spec mission-template#grant-type, mission-template#dispatch, #2095, D1379) > the Dispatch delivers under the Dispatcher's own delivery grant, counted once, binding no grant to the instance and carrying no refresh token; once the instance's lineage is bound to its Agent, a retry after the delivered token expired re-mints under that same delivery grant, counted once as a delivery, and the re-minted token introspects active for the Dispatcher (N-Q5)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1). Reference AS: N-Q6 asserts the self-dispatched instance's Dispatch response carries a refresh token stored under the instance's lineage grant and the Dispatcher's key, whose refresh yields tokens for the instance; N-Q5 asserts a Dispatch whose selected Agent is another client carries none. Mutants killed: no refresh token on a self-dispatch (N-Q6), a refresh token on a non-self Dispatch (N-Q5)."
   },
   {
    "id": "template.handoff.selector-refusal",
@@ -118511,9 +118543,15 @@
      "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-delivery-grant.test.ts",
+     "name": "a Dispatcher that is the selected Agent starts the instance's grant lineage at the Dispatch (@spec mission-template#dispatcher-as-agent, mission-template#dispatch, mission-base#token-response, #2095, D1379) > the Dispatch response carries the first refresh token of the instance's lineage, under the instance's grant and the Dispatcher's key, which refreshes; a lost-response retry returns the delivered access token with a fresh refresh token of the same lineage, saving no access token, storing no refresh token with the delivery and counting nothing (N-Q6)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted. The reference AS on the child's JWT-bearer redemption, the response that starts the Child Mission's lineage (#2095, D1379): every redemption that answers carries a refresh token of the child's lineage, `mission_id` and `mission_expires_at`. Mutants killed: no refresh token, a refresh token on the first redemption only, no Mission members. Partial: the Template Dispatch Handoff redemption and the Expansion successor's resolving poll are not witnessed."
+   "notes": "Independent HTTP fixture, #2095: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted. The reference AS on the child's JWT-bearer redemption, the response that starts the Child Mission's lineage (#2095, D1379): every redemption that answers carries a refresh token of the child's lineage, `mission_id` and `mission_expires_at`. Mutants killed: no refresh token, a refresh token on the first redemption only, no Mission members. The reference AS on a Template Dispatch whose Dispatcher is the selected Agent, the response that starts the instance's lineage (N-Q6): it carries a refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no `mission_expires_at`. Partial: the Template Dispatch Handoff redemption and the Expansion successor's resolving poll are not witnessed."
   },
   {
    "id": "base.token-response.other-responses",
