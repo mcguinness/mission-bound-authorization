@@ -1056,7 +1056,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 16 June 2027</td>
+<td class="center">Expires 17 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1072,12 +1072,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-13" class="published">13 December 2026</time>
+<time datetime="2026-12-14" class="published">14 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-16">16 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-17">17 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1128,7 +1128,7 @@ their own description and approval mechanisms.<a href="#section-abstract-1" clas
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 16 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 17 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1974,9 +1974,9 @@ retrieval (<a href="#rs-enforcement" class="auto internal xref">Section 9.1</a>)
 </li>
           <li id="section-2.2-3.5">
             <p id="section-2.2-3.5.1"><strong>Stop further issuance.</strong> At 12:02 an authorized revocation makes
-the Mission non-active. A subsequent refresh, if the AS issued a
-refresh token, is refused with the <code>invalid_grant</code> error code
-(<a href="#refusing-a-derivation" class="auto internal xref">Section 7.1.1</a>). The already-issued access token can
+the Mission non-active. A subsequent refresh is refused with the
+<code>invalid_grant</code> error code (<a href="#refusing-a-derivation" class="auto internal xref">Section 7.1.1</a>). The
+already-issued access token can
 still be honored on this stateless path until 12:05; revocation does
 not undo a completed initiation (<a href="#revocation" class="auto internal xref">Section 10.2</a>).<a href="#section-2.2-3.5.1" class="pilcrow">¶</a></p>
 </li>
@@ -4636,17 +4636,20 @@ from one persistent, redeemable <strong>grant lineage</strong> to exactly one
 Mission. The AS alone establishes a binding and resolves it from the
 grant itself; a client never supplies or negotiates one, and no
 client input determines its Mission.<a href="#section-6.4-2" class="pilcrow">¶</a></p>
-<p id="section-6.4-3">A grant lineage is state the AS can resolve again on a later request,
-either:<a href="#section-6.4-3" class="pilcrow">¶</a></p>
+<p id="section-6.4-3">A grant lineage is state the AS can resolve again on a later request:
+the Mission's refresh tokens to its client
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Mission Grant
+Lineage"). It starts at that client's first token response under the
+Mission, either:<a href="#section-6.4-3" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-6.4-4.1">
-            <p id="section-6.4-4.1.1">the authorization code issued at approval and, where its
-redemption emits one, the refresh-token family that follows it; or<a href="#section-6.4-4.1.1" class="pilcrow">¶</a></p>
+            <p id="section-6.4-4.1.1">the redemption of the authorization code issued at approval; or<a href="#section-6.4-4.1.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-6.4-4.2">
-            <p id="section-6.4-4.2.1">another profile-defined reusable grant, such as a refresh-token
-family a Token Exchange establishes later for the same Mission
-(<a href="#grant-binding-related" class="auto internal xref">Section 6.4.2</a>).<a href="#section-6.4-4.2.1" class="pilcrow">¶</a></p>
+            <p id="section-6.4-4.2.1">the response a creation path defines, such as the redemption of
+another reusable grant a profile defines
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Other
+Creation Paths").<a href="#section-6.4-4.2.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 <div id="grant-binding-resolution">
@@ -4668,10 +4671,10 @@ otherwise acquire an earlier Mission's binding with no submission or
 approval of its own. This rule governs grant selection for a new
 authorization request. It neither prohibits ordinary consent nor
 changes how a derivation resolves an existing binding.<a href="#section-6.4.1-2" class="pilcrow">¶</a></p>
-<p id="section-6.4.1-3">The code itself carries no refresh-token family; only a successful
-redemption produces one. A refresh-token family so produced inherits
-the code's binding atomically with its issuance, extending the same
-Mission grant binding rather than starting a second one.<a href="#section-6.4.1-3" class="pilcrow">¶</a></p>
+<p id="section-6.4.1-3">The code itself is not part of the lineage; only a successful
+redemption issues the lineage's first refresh token. That token
+inherits the code's binding atomically with its issuance, extending
+the same Mission grant binding rather than starting a second one.<a href="#section-6.4.1-3" class="pilcrow">¶</a></p>
 <p id="section-6.4.1-4">At each subsequent derivation the AS resolves the Mission from the
 grant the client presents:<a href="#section-6.4.1-4" class="pilcrow">¶</a></p>
 <ul class="normal">
@@ -4691,11 +4694,13 @@ reference it carries.<a href="#section-6.4.1-5.4.1" class="pilcrow">¶</a></p>
 </li>
           </ul>
 <p id="section-6.4.1-6">It then applies the gating of <a href="#issuance-gating" class="auto internal xref">Section 7.1</a>.<a href="#section-6.4.1-6" class="pilcrow">¶</a></p>
-<p id="section-6.4.1-7">A Mission <span class="bcp14">MAY</span> carry zero or more grant bindings. Beyond any
-authorization-code lineage established at approval, a refresh-token
-family a Token Exchange establishes later (above) is a further
-binding, or the Mission's first where it has none, rooted in the
-Mission its own <code>subject_token</code> resolved to.<a href="#section-6.4.1-7" class="pilcrow">¶</a></p>
+<p id="section-6.4.1-7">A Mission <span class="bcp14">MAY</span> carry zero or more grant bindings; the redemption of
+each starts or extends the Mission's one grant lineage
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Mission Grant
+Lineage"). Where a profile
+creates a Mission through a reusable grant it defines (above) rather
+than an authorization code, that grant is the Mission's first
+binding.<a href="#section-6.4.1-7" class="pilcrow">¶</a></p>
 <p id="section-6.4.1-8">The AS <span class="bcp14">MUST</span> resolve a bound grant lineage to the same Mission on
 every derivation performed against it: the mapping is fixed for the
 lineage's lifetime and is never reassigned to a different Mission.
@@ -4734,10 +4739,13 @@ creates another Mission, or that returns a grant for a Resource AS
 to consume, falls under the third or fourth item instead.<a href="#section-6.4.2-2.1.1" class="pilcrow">¶</a></p>
 </li>
             <li class="normal" id="section-6.4.2-2.2">
-              <p id="section-6.4.2-2.2.1"><strong>Establishing a new binding.</strong> A Token Exchange that establishes a
-redeemable grant lineage, such as by issuing a refresh token,
-creates a new grant binding, rooted in the Mission its
-<code>subject_token</code> resolved to.<a href="#section-6.4.2-2.2.1" class="pilcrow">¶</a></p>
+              <p id="section-6.4.2-2.2.1"><strong>Establishing a new binding.</strong> Only a path that creates a Mission
+starts a grant lineage, at its first token response to the
+Mission's client (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Sections "Mission Grant Lineage" and "Other Creation Paths"). A Token Exchange that issues a token under the
+same Mission issues no refresh token
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Token
+Exchange").<a href="#section-6.4.2-2.2.1" class="pilcrow">¶</a></p>
 </li>
             <li class="normal" id="section-6.4.2-2.3">
               <p id="section-6.4.2-2.3.1"><strong>Creating another Mission.</strong> Missions created from an existing
@@ -4754,9 +4762,9 @@ destination-side grant binding. The Resource AS consumes it, and
 the local access token it mints there is a derived token: it
 identifies the one originating Mission (<code>mission.id</code>,
 <code>mission.issuer</code>) but is not backed by a persistent local lineage. A
-Resource AS holds a destination-side grant binding only where it
-separately establishes a redeemable grant lineage mapped to the
-Mission, such as a refresh-token family.<a href="#section-6.4.2-2.4.1" class="pilcrow">¶</a></p>
+Resource AS issues no refresh token under the Mission
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Redemption
+and Issuance"), so it holds no destination-side grant binding.<a href="#section-6.4.2-2.4.1" class="pilcrow">¶</a></p>
 </li>
             <li class="normal" id="section-6.4.2-2.5">
               <p id="section-6.4.2-2.5.1"><strong>Runtime joins.</strong> A decision-time runtime join, in which a policy
@@ -4964,6 +4972,25 @@ restore an entry removed by containment, discharge or local policy.
 A stale or unavailable check cannot establish that the work ended
 or authorize release. Preserve the underlying grant's validation
 order and errors.<a href="#section-7.1.1-1" class="pilcrow">¶</a></p>
+<p id="section-7.1.1-2">A deployment can require an authority outside the Mission to remain
+effective, such as the Subject's continuing delegation to the client,
+and have the AS evaluate it (<span>[<a href="#I-D.draft-mcguinness-mission-runtime" class="cite xref">I-D.draft-mcguinness-mission-runtime</a>]</span>,
+Section "Authority Dependencies"). The AS evaluates such a dependency
+only for an active Mission, as a condition of the presented grant
+rather than of the Mission, so a refusal under it is not a refusal by
+the Mission gate (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
+"Issuance Gating"). The AS refuses with HTTP status code 503
+(<span><a href="https://rfc-editor.org/rfc/rfc9110#section-15.6.4" class="relref">Section 15.6.4</a> of [<a href="#RFC9110" class="cite xref">RFC9110</a>]</span>) and <code>temporarily_unavailable</code> when it
+cannot establish the dependency
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span> registers that
+error code for the token endpoint). When it knows the dependency is
+withdrawn or has observed an applicable invalidation, it refuses with
+<code>invalid_grant</code>, or at a Token Exchange with <code>invalid_request</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Token
+Exchange"). Either refusal carries neither <code>mission_error</code> nor <code>mission_refusal</code>, leaves the
+Mission unchanged, and does not consume, rotate or revoke the
+presented grant, including an authorization code at its first
+issuance.<a href="#section-7.1.1-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="mission-error-member">
@@ -5990,29 +6017,21 @@ association with the delegate and output key cannot be established.
 <a href="#error-mapping" class="auto internal xref">Section 11</a> gives the error codes for these refusals.<a href="#section-8.3-4.3.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-8.3-4.4">
-            <p id="section-8.3-4.4.1">If the exchange issues a refresh token, and so establishes a
-redeemable grant lineage (<a href="#grant-binding-related" class="auto internal xref">Section 6.4.2</a>), the
-grant-continuity rules of
-<span><a href="https://datatracker.ietf.org/doc/html/draft-mcguinness-oauth-client-instance-id-01#section-5.1" class="relref">Section 5.1</a> of [<a href="#I-D.draft-mcguinness-oauth-client-instance-id" class="cite xref">I-D.draft-mcguinness-oauth-client-instance-id</a>]</span> apply
-alongside <a href="#grant-binding" class="auto internal xref">Section 6.4</a>; instance continuity alone does not
-authorize replacement of the recorded instance or key rebinding.<a href="#section-8.3-4.4.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-8.3-4.5">
-            <p id="section-8.3-4.5.1">Consumers establish presenter attribution under Sections 7.3 and 7.5
+            <p id="section-8.3-4.4.1">Consumers establish presenter attribution under Sections 7.3 and 7.5
 of <span>[<a href="#I-D.draft-mcguinness-oauth-client-instance-id" class="cite xref">I-D.draft-mcguinness-oauth-client-instance-id</a>]</span>. A consumer
 requiring attribution rejects unestablished associations under
-<span><a href="https://datatracker.ietf.org/doc/html/draft-mcguinness-oauth-client-instance-id-01#section-7.6" class="relref">Section 7.6</a> of [<a href="#I-D.draft-mcguinness-oauth-client-instance-id" class="cite xref">I-D.draft-mcguinness-oauth-client-instance-id</a>]</span>.<a href="#section-8.3-4.5.1" class="pilcrow">¶</a></p>
+<span><a href="https://datatracker.ietf.org/doc/html/draft-mcguinness-oauth-client-instance-id-01#section-7.6" class="relref">Section 7.6</a> of [<a href="#I-D.draft-mcguinness-oauth-client-instance-id" class="cite xref">I-D.draft-mcguinness-oauth-client-instance-id</a>]</span>.<a href="#section-8.3-4.4.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-8.3-4.6">
-            <p id="section-8.3-4.6.1">This composition does not add provenance to <code>client_instance</code>: a
+          <li class="normal" id="section-8.3-4.5">
+            <p id="section-8.3-4.5.1">This composition does not add provenance to <code>client_instance</code>: a
 consumer can use the direct-attestation trust configuration only when
 the issuer meets that configuration's restriction against upstream
-context.<a href="#section-8.3-4.6.1" class="pilcrow">¶</a></p>
+context.<a href="#section-8.3-4.5.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-8.3-4.7">
-            <p id="section-8.3-4.7.1">An issuer also conveying upstream context needs a separately
+          <li class="normal" id="section-8.3-4.6">
+            <p id="section-8.3-4.6.1">An issuer also conveying upstream context needs a separately
 specified, authenticated provenance mechanism before its context can
-support presenter attribution.<a href="#section-8.3-4.7.1" class="pilcrow">¶</a></p>
+support presenter attribution.<a href="#section-8.3-4.6.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 </section>
@@ -6458,8 +6477,7 @@ advertised, schema-valid type (<a href="#discovery" class="auto internal xref">S
 (<a href="#subset" class="auto internal xref">Section 5.4</a>, <a href="#other-types" class="auto internal xref">Section 5.5</a>) like any other request. The AS issues
 only what both the presented refresh grant (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-6" class="relref">Section 6</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>)
 and the Authority Set contain, and refuses a request beyond either
-(<a href="#refresh-tokens" class="auto internal xref">Section 7.4</a>), so a refresh-token family narrower than the
-Mission does not obtain the Mission's wider authority.<a href="#section-9.1.5-2" class="pilcrow">¶</a></p>
+(<a href="#refresh-tokens" class="auto internal xref">Section 7.4</a>).<a href="#section-9.1.5-2" class="pilcrow">¶</a></p>
 <p id="section-9.1.5-3">For entries outside the Authority Set, more authority requires a new
 approval, proposed as for a new Mission (<a href="#authority-proposal" class="auto internal xref">Section 4.3</a>). A
 client holding no refresh grant that covers the entries proposes them as
@@ -7127,6 +7145,11 @@ exchange rows of the third table.<a href="#section-11-4" class="pilcrow">¶</a><
               <code>mission_refused</code> at refresh and <code>invalid_request</code> on ordinary exchange, with <code>mission_refusal</code>. See <a href="#mission-error-member" class="auto internal xref">Section 7.1.2</a> for first issuance.</td>
           </tr>
           <tr>
+            <td class="text-left" rowspan="1" colspan="1">Token endpoint: an authority dependency the deployment requires does not hold (<a href="#refusing-a-derivation" class="auto internal xref">Section 7.1.1</a>)</td>
+            <td class="text-left" rowspan="1" colspan="1">HTTP 503 (<span><a href="https://rfc-editor.org/rfc/rfc9110#section-15.6.4" class="relref">Section 15.6.4</a> of [<a href="#RFC9110" class="cite xref">RFC9110</a>]</span>) with <code>temporarily_unavailable</code> when the AS cannot establish it; <code>invalid_grant</code> (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), or <code>invalid_request</code> at Token Exchange, when it is known withdrawn or invalidated. Neither carries <code>mission_error</code> or <code>mission_refusal</code>. Detail: safe <code>error_description</code>
+</td>
+          </tr>
+          <tr>
             <td class="text-left" rowspan="1" colspan="1">Token endpoint (<a href="#subset" class="auto internal xref">Section 5.4</a>, <a href="#refresh-tokens" class="auto internal xref">Section 7.4</a>): the requested RAR subset exceeds the Mission's granted authority, or, on refresh, the presented refresh grant</td>
             <td class="text-left" rowspan="1" colspan="1">
               <code>invalid_authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-6" class="relref">Section 6</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>). Detail: safe <code>error_description</code>
@@ -7578,14 +7601,15 @@ before the record is <code>active</code>.<a href="#section-14.1-2.9.1" class="pi
 </li>
           <li class="normal" id="section-14.1-2.10">
             <p id="section-14.1-2.10.1"><strong>Grants and issuance paths.</strong> A companion profile can define a
-further grant lineage or a profile-defined grant. Its
+grant whose redemption starts or extends the Mission's grant
+lineage. Its
 specification states when the AS establishes the binding and how it
 resolves the Mission, and every derivation through the grant passes
 <a href="#issuance-gating" class="auto internal xref">Section 7.1</a> (<a href="#grant-binding-resolution" class="auto internal xref">Section 6.4.1</a>). Neither a
 returned access token nor a per-request runtime join is a grant
 lineage (<a href="#grant-binding" class="auto internal xref">Section 6.4</a>). Without such a profile, the AS
-resolves a Mission only from the authorization-code lineage and a
-Mission-bound <code>subject_token</code>.<a href="#section-14.1-2.10.1" class="pilcrow">¶</a></p>
+resolves a Mission only from an authorization code, the grant
+lineage its redemption starts, and a Mission-bound <code>subject_token</code>.<a href="#section-14.1-2.10.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 <p id="section-14.1-3">This document defines no capability-negotiation mechanism or
@@ -8084,7 +8108,7 @@ plus a declared post-expiry period. A deployment retains a
 <a href="#section-16.3" class="section-number selfRef">16.3. </a><a href="#name-binding-index" class="section-name selfRef">Binding Index</a>
         </h3>
 <p id="section-16.3-1">An issuer that needs to cascade a lifecycle operation, or to
-enumerate a Mission's bound grant lineages and credentials, maintains
+enumerate a Mission's bound grants and credentials, maintains
 its own issuer-side index from the Mission to each binding.<a href="#section-16.3-1" class="pilcrow">¶</a></p>
 </section>
 </div>
@@ -9201,6 +9225,10 @@ member's registration in its own IANA considerations.<a href="#section-20.9-9" c
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Cross-Domain Projection for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html" class="reader-edition-ext-link" target="_blank" rel="noopener">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html</a><span class="reader-edition-ext-marker"> (opens in a new tab)</span>&gt;</span>. </dd>
 <dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-issuance-grant">[I-D.draft-mcguinness-oauth-mission-issuance-grant]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Issuance Grant for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-issuance-grant.html" class="reader-edition-ext-link" target="_blank" rel="noopener">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-issuance-grant.html</a><span class="reader-edition-ext-marker"> (opens in a new tab)</span>&gt;</span>. </dd>
+<dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-resource-access">[I-D.draft-mcguinness-oauth-mission-resource-access]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Resource Access Profile for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html" class="reader-edition-ext-link" target="_blank" rel="noopener">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html</a><span class="reader-edition-ext-marker"> (opens in a new tab)</span>&gt;</span>. </dd>
@@ -10096,6 +10124,18 @@ only <code>mission_resource_access</code> (#2009).<a href="#appendix-E-4.9.1" cl
           <p id="appendix-E-4.10.1">Approval authentication: the published floor covers high-risk
 authority the Mission Intent carries, a cumulative consumption bound,
 as well as the derived Authority Set (#2032).<a href="#appendix-E-4.10.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.11">
+          <p id="appendix-E-4.11.1">Grant lineage and dependencies: a grant lineage is the Mission's
+refresh tokens to its client, and only a creation path starts one,
+at its first token response to the Mission's client; a Token
+Exchange under the same Mission issues no refresh token, so
+the instance-context rule for an exchange that issues one is
+removed. A refusal because a required
+authority dependency does not hold is 503 <code>temporarily_unavailable</code>
+when it cannot be established and <code>invalid_grant</code> (<code>invalid_request</code>
+at Token Exchange) when it is known withdrawn, with neither Mission
+member, the grant kept and the Mission unchanged (#2095).<a href="#appendix-E-4.11.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-E-5"><strong>Examples</strong><a href="#appendix-E-5" class="pilcrow">¶</a></p>

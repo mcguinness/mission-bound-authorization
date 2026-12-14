@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                            OAuth 2.0 Mission
@@ -52,7 +52,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -201,9 +201,8 @@ Table of Contents
    Approved Authority:  The authorization_details array the approval
       established for a Mission.
 
-   Mission grant lineage:  The grant that created a Mission (the
-      authorization code, or the grant a creation path defines;
-      Section 4.2) and the refresh tokens issued from it.
+   Mission grant lineage:  The refresh tokens the authorization server
+      issues under a Mission to the Mission's client (Section 6.2).
 
    Mission-bound token:  An access token or refresh token issued under a
       Mission.
@@ -313,13 +312,14 @@ Table of Contents
    replaces the presentation and the authentication above, and records
    what decided: the authenticated party, or a named policy
    (Section 12).  An approval decision creates the Mission and the grant
-   that starts its lineage together: on the path this document defines,
-   the authorization code, which the authorization server issues only
-   when the Mission is recorded.  A declined or abandoned request
-   creates neither.  A retried or duplicate delivery of one approval
-   decision MUST receive the outcome of the first, the same response or
-   the same refusal, and MUST NOT create a second Mission or yield a
-   second grant that starts a Mission grant lineage.
+   it delivers together: on the path this document defines, the
+   authorization code, whose redemption starts the Mission's lineage
+   (Section 6.2) and which the authorization server issues only when the
+   Mission is recorded.  A declined or abandoned request creates
+   neither.  A retried or duplicate delivery of one approval decision
+   MUST receive the outcome of the first, the same response or the same
+   refusal, and MUST NOT create a second Mission or yield a second
+   grant.
 
 4.1.  What the Decision Fixes
 
@@ -348,10 +348,14 @@ Table of Contents
    as a backchannel or device authorization flow, a deferred approval,
    or the activation of a standing approval.  Such a path:
 
-   *  creates the Mission atomically with the grant that starts its
-      lineage (Section 6.2).  Where the client already holds a code for
-      a pending request, approval binds that code to the grant.  Before
-      approval the code conveys no authority;
+   *  creates the Mission atomically with the grant or token response it
+      delivers, and starts the Mission's lineage at its first token
+      response to the Mission's client (Section 6.2), which can follow
+      creation when the Mission's client is not the party that requested
+      it; it issues no refresh token under the Mission before then.
+      Where the requesting client already holds a code for a pending
+      request, approval binds that code to the grant.  Before approval
+      the code conveys no authority;
 
    *  carries the client's requested lifetime, as mission_expires_in or
       an equivalent the path defines, and the requested authority, as
@@ -454,11 +458,10 @@ Table of Contents
 
 6.1.  Token Response
 
-   The token response that starts issuance from the Mission's grant
-   lineage by redeeming its code or the grant a creation path defines
-   MUST carry a refresh token, so that the client can always end its
-   Mission (Section 7), and, besides the tokens and the granted
-   authorization_details (Section 7 of [RFC9396]):
+   The token response that starts the Mission's grant lineage
+   (Section 6.2) MUST carry a refresh token, so that the client can
+   always end its Mission (Section 7), and, besides the tokens and the
+   granted authorization_details (Section 7 of [RFC9396]):
 
    mission_id:  A string: the Mission Identifier.  It is a reference
       only; presenting it authorizes nothing.
@@ -478,10 +481,20 @@ Table of Contents
 
 6.2.  Mission Grant Lineage
 
-   The grant that created a Mission, and every refresh token issued from
-   it, belong to that Mission and to no other.  Each Mission has its own
-   lineage: creating a Mission replaces no refresh token the client
-   already holds, for this or any other Mission or grant.
+   A Mission's grant lineage starts at the first token response under
+   the Mission to its client: the redemption of its authorization code
+   (Section 4), or the response a creation path defines (Section 4.2).
+   That response carries the lineage's first refresh token
+   (Section 6.1).  Every refresh token the authorization server issues
+   under the Mission belongs to its lineage and to no other Mission.  A
+   lineage can hold several refresh tokens, each rotating on its own;
+   issuing one revokes none, and the refresh check refuses a token that
+   rotation replaced (Section 6.6).  Each Mission has its own lineage:
+   creating a Mission replaces no refresh token the client already
+   holds, for this or any other Mission or grant.  The authorization
+   server refuses a refresh token that resolves to a Mission but does
+   not belong to its grant lineage with invalid_grant and neither
+   mission_error nor mission_refusal (Section 6.6).
 
 6.3.  The mission Claim
 
@@ -804,8 +817,8 @@ Table of Contents
    registers.  If that entry takes effect first, the authorization
    server MUST refuse the refresh without consuming, rotating or
    revoking its otherwise usable token.  If the refresh succeeds first,
-   the entry preserves the resulting current token.  Neither case
-   extends a token's lifetime.
+   the entry preserves the refresh token that refresh issued.  Neither
+   case extends a token's lifetime.
 
    A client that receives mission_refusal keeps its grant and retries
    only as both the grant and the refusal reason permit.  For an unknown
@@ -851,21 +864,22 @@ Table of Contents
    keeps its reason.  At the first issuance on another creation path, it
    validates the grant as that path requires.  At refresh, it
    authenticates the client, confirms that the refresh token belongs to
-   a lineage issued to that client, including any sender constraint the
-   token carries, and, for a rotated lineage, that the token is the
-   lineage's current one, treating the presentation of a replaced one as
-   reuse.  It then refuses with mission_error a refresh under a Mission
-   that has ended; then checks the token's own expiry and revocation,
-   refusing a token that fails them with invalid_grant; and only then
-   refuses with mission_refused a refresh under a Mission that has not
-   ended.  So the current refresh token of an ended Mission that the
-   authorization server still recognizes, including one it revoked when
-   the Mission ended, is refused with mission_error; a replaced one is
-   refused as replay, with neither member.  At refresh, mission_refused
-   is returned only for a token that remains usable.  At Token Exchange
-   it follows the order of Section 6.5.  It returns mission_error,
-   mission_refused, or mission_refusal only to a request that passes the
-   checks preceding this gate.
+   the Mission's grant lineage (Section 6.2) and was issued to that
+   client, including any sender constraint the token carries, and, where
+   refresh tokens rotate, that the token has not been replaced, treating
+   the presentation of a replaced one as reuse.  It then refuses with
+   mission_error a refresh under a Mission that has ended; then checks
+   the token's own expiry and revocation, refusing a token that fails
+   them with invalid_grant; and only then refuses with mission_refused a
+   refresh under a Mission that has not ended.  So a refresh token whose
+   Mission has ended is refused with mission_error when it has not been
+   replaced and the authorization server still recognizes it, including
+   one it revoked when the Mission ended; a replaced one is refused as
+   replay, with neither member.  At refresh, mission_refused is returned
+   only for a token that remains usable.  At Token Exchange it follows
+   the order of Section 6.5.  It returns mission_error, mission_refused,
+   or mission_refusal only to a request that passes the checks preceding
+   this gate.
 
 6.7.  Mission-Governed Resources
 
@@ -879,13 +893,14 @@ Table of Contents
    by default, and refuses the whole request with invalid_target
    (Section 2 of [RFC8707]) when any of them is Mission-governed and the
    issuance is not under a Mission, before it consumes or rotates a
-   refresh token.  An issuance is under a Mission when it derives from
-   the Mission's grant lineage, from an exchange of a Mission-bound
-   token, or from a token or grant an issuer relationship names
-   (Section 6.5.2).  A token for the Mission Record endpoint (Section 8)
-   is not a token for a Mission-governed resource.  Authentication,
-   syntax, and grant-validation failures keep their own errors and
-   precedence.
+   refresh token.  An issuance is under a Mission when it starts or
+   derives from the Mission's grant lineage, is a creation path's
+   issuance for the Mission (Section 4.2), derives from an exchange of a
+   Mission-bound token, or derives from a token or grant an issuer
+   relationship names (Section 6.5.2).  A token for the Mission Record
+   endpoint (Section 8) is not a token for a Mission-governed resource.
+   Authentication, syntax, and grant-validation failures keep their own
+   errors and precedence.
 
 7.  Lifecycle
 
@@ -924,16 +939,16 @@ Table of Contents
    token of the lineage [RFC7009], or the authorization server revoking
    the lineage, for example on detecting replay of an authorization code
    or of a replaced refresh token (Section 6.6).  So a client ends its
-   own Mission by revoking its refresh token, and the authorization
-   server MUST accept a lineage's refresh token for revocation at a
-   [RFC7009] endpoint it advertises as revocation_endpoint ([RFC8414]).
-   The Mission Record endpoint serves a separate case: an authorized
-   party acting on a Mission by its identifier.  Rotation, which
-   replaces a refresh token with another of the same lineage, is not
-   revocation.  Revoking an access token alone does not end the Mission;
-   where the authorization server also revokes the refresh token, as
-   Section 2.1 of [RFC7009] permits, the lineage is revoked and the
-   Mission ends.
+   own Mission by revoking any refresh token of its lineage, and the
+   authorization server MUST accept a lineage's refresh token for
+   revocation at a [RFC7009] endpoint it advertises as
+   revocation_endpoint ([RFC8414]).  The Mission Record endpoint serves
+   a separate case: an authorized party acting on a Mission by its
+   identifier.  Rotation, which replaces a refresh token with another of
+   the same lineage, is not revocation.  Revoking an access token alone
+   does not end the Mission; where the authorization server also revokes
+   the refresh token, as Section 2.1 of [RFC7009] permits, the lineage
+   is revoked and the Mission ends.
 
    Separating the ending from its reason lets other specifications
    extend the lifecycle without changing this document:
@@ -1408,14 +1423,14 @@ Table of Contents
    several audiences can be replayed at each of them, within the entries
    that apply there (Section 6.4).
 
-   *Refresh token theft.* A Mission's authority lasts as long as its
-   refresh token can be used.  For a confidential client, the
-   authorization server authenticates the client on refresh and verifies
-   that the refresh token was issued to it (Section 6 of [RFC6749]).
-   Where several users' devices can obtain the client's credentials,
-   that check does not separate them, and binding the refresh token to a
-   proof-of-possession key [RFC9449] does.  The security best current
-   practice [RFC9700] applies.
+   *Refresh token theft.* A Mission's authority lasts as long as a
+   refresh token of its lineage can be used.  For a confidential client,
+   the authorization server authenticates the client on refresh and
+   verifies that the refresh token was issued to it (Section 6 of
+   [RFC6749]).  Where several users' devices can obtain the client's
+   credentials, that check does not separate them, and binding the
+   refresh token to a proof-of-possession key [RFC9449] does.  The
+   security best current practice [RFC9700] applies.
 
    *Acceptance after ending.* A resource server can accept a token
    issued before a Mission ended until the acceptance window closes: at
@@ -1834,6 +1849,16 @@ Document History
       attributes, a hook for derived authority, and extension points
       bounded by limits no extension crosses, with registries for
       states, termination and refusal reasons, and members.
+
+   *  A Mission's grant lineage is the refresh tokens the authorization
+      server issues under the Mission to its client, starting at that
+      client's first token response under the Mission.  A lineage can
+      hold several refresh tokens, and the refresh check refuses a
+      replaced one.
+
+   *  A refresh token that resolves to a Mission but does not belong to
+      its grant lineage is refused invalid_grant with neither Mission
+      member.
 
 Author's Address
 

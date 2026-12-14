@@ -1059,7 +1059,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 16 June 2027</td>
+<td class="center">Expires 17 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1072,12 +1072,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-derivation-limits-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-13" class="published">13 December 2026</time>
+<time datetime="2026-12-14" class="published">14 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-16">16 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-17">17 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1132,7 +1132,7 @@ bound on the authority a token carries or on how that token is used.<a href="#se
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 16 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 17 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1220,19 +1220,16 @@ bound on the authority a token carries or on how that token is used.<a href="#se
                 <p id="section-toc.1-1.9.2.1.1"><a href="#section-9.1" class="auto internal xref">9.1</a>.  <a href="#name-issuance-not-authority" class="internal xref">Issuance, Not Authority</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9.2.2">
-                <p id="section-toc.1-1.9.2.2.1"><a href="#section-9.2" class="auto internal xref">9.2</a>.  <a href="#name-async-delegation-families" class="internal xref">Async Delegation Families</a></p>
+                <p id="section-toc.1-1.9.2.2.1"><a href="#section-9.2" class="auto internal xref">9.2</a>.  <a href="#name-delegation-fan-out" class="internal xref">Delegation Fan-Out</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9.2.3">
-                <p id="section-toc.1-1.9.2.3.1"><a href="#section-9.3" class="auto internal xref">9.3</a>.  <a href="#name-delegation-fan-out" class="internal xref">Delegation Fan-Out</a></p>
+                <p id="section-toc.1-1.9.2.3.1"><a href="#section-9.3" class="auto internal xref">9.3</a>.  <a href="#name-composition-across-missions" class="internal xref">Composition Across Missions</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9.2.4">
-                <p id="section-toc.1-1.9.2.4.1"><a href="#section-9.4" class="auto internal xref">9.4</a>.  <a href="#name-composition-across-missions" class="internal xref">Composition Across Missions</a></p>
+                <p id="section-toc.1-1.9.2.4.1"><a href="#section-9.4" class="auto internal xref">9.4</a>.  <a href="#name-audit-recomputation" class="internal xref">Audit Recomputation</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9.2.5">
-                <p id="section-toc.1-1.9.2.5.1"><a href="#section-9.5" class="auto internal xref">9.5</a>.  <a href="#name-audit-recomputation" class="internal xref">Audit Recomputation</a></p>
-</li>
-              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9.2.6">
-                <p id="section-toc.1-1.9.2.6.1"><a href="#section-9.6" class="auto internal xref">9.6</a>.  <a href="#name-concurrent-derivation" class="internal xref">Concurrent Derivation</a></p>
+                <p id="section-toc.1-1.9.2.5.1"><a href="#section-9.5" class="auto internal xref">9.5</a>.  <a href="#name-concurrent-derivation" class="internal xref">Concurrent Derivation</a></p>
 </li>
             </ul>
 </li>
@@ -1282,10 +1279,9 @@ is an issuer-side operational control. It bounds counted issuance
 operations at the token endpoint, or at the Mission Authority
 Server's grant endpoint under the Mission Issuance Grant profile
 (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>), not the authority any derived token
-carries or how often a token already issued is used. The refreshes of
-an async delegation family are not counted (<a href="#refresh-and-exchange" class="auto internal xref">Section 4.3</a>),
-nor is redemption at a consuming Authorization Server under the
-Mission Issuance Grant profile (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>).<a href="#section-1-1" class="pilcrow">¶</a></p>
+carries or how often a token already issued is used. Redemption at a
+consuming Authorization Server under the Mission Issuance Grant
+profile is not counted (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>).<a href="#section-1-1" class="pilcrow">¶</a></p>
 <p id="section-1-2">The limit uses these extension seams of the OAuth binding and changes
 none of its rules:<a href="#section-1-2" class="pilcrow">¶</a></p>
 <ul class="normal">
@@ -1501,7 +1497,7 @@ and <a href="#counting" class="auto internal xref">Section 4</a> the running der
 </dl>
 <p id="section-3.3-3">Neither integrity anchor commits <code>derivation_limit</code>
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Integrity
-Anchors"). <a href="#sec-audit" class="auto internal xref">Section 9.5</a> describes how an auditor checks it.<a href="#section-3.3-3" class="pilcrow">¶</a></p>
+Anchors"). <a href="#sec-audit" class="auto internal xref">Section 9.4</a> describes how an auditor checks it.<a href="#section-3.3-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -1574,13 +1570,6 @@ Mission is one derivation, whether it down-scopes a token for the
 approved agent or issues a delegated token
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Sections "Self-Exchange
 Down-Scoping" and "Delegation Within a Mission").<a href="#section-4.3-1" class="pilcrow">¶</a></p>
-<p id="section-4.3-2">The one exception is a delegation family under the Continuation
-profile's async delegation transport
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-continuation" class="cite xref">I-D.draft-mcguinness-oauth-mission-continuation</a>]</span>, Section "Async
-Delegation Transport"): the exchange that creates the family is one
-derivation, and the family's successive refreshes are not counted
-again. That profile makes the Mission's expiry, not this limit, the
-family's continuity ceiling (<a href="#sec-async-family" class="auto internal xref">Section 9.2</a>).<a href="#section-4.3-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="cross-domain-counting">
@@ -1737,14 +1726,11 @@ context beside the
 derived Authority Set, in the rendering step of the OAuth binding's
 approval sequence (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section
 "Mission Approval"). The rendering shows the established value, not
-only the requested one. Where the AS supports the Continuation
-profile's async delegation transport, the rendering <span class="bcp14">MUST</span> also state
-that the refreshes of an async delegation family are not counted
-against the limit (<a href="#refresh-and-exchange" class="auto internal xref">Section 4.3</a>). Where the Mission Issuer
-is a Mission Authority Server issuing grants under the Mission
-Issuance Grant profile, the rendering <span class="bcp14">MUST</span> also state that the limit
-bounds the grants it issues, not the tokens consuming Authorization
-Servers issue from them (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>).<a href="#section-7-1" class="pilcrow">¶</a></p>
+only the requested one. Where the Mission Issuer is a Mission
+Authority Server issuing grants under the Mission Issuance Grant
+profile, the rendering <span class="bcp14">MUST</span> also state that the limit bounds the
+grants it issues, not the tokens consuming Authorization Servers issue
+from them (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>).<a href="#section-7-1" class="pilcrow">¶</a></p>
 <p id="section-7-2">A Mission created under a standing-consent basis
 (<span>[<a href="#I-D.draft-mcguinness-mission-approval-governance" class="cite xref">I-D.draft-mcguinness-mission-approval-governance</a>]</span>, Section
 "Standing-Consent Bases") has no human approval, and so no consent
@@ -1754,19 +1740,18 @@ establishes each such Mission's <code>derivation_limit</code>, and either the
 rule's maximum or that no finite maximum is guaranteed. The rule and
 maximum are those of the exact version consented to and of the policy
 state it commits, which the AS retains; <a href="#effective-limit" class="auto internal xref">Section 3.2</a> bounds each
-Mission by them. The async delegation family and Mission Issuance Grant
-statements above, where they apply, are part of this rendering, and the
-rendering <span class="bcp14">MUST</span> also state that the maximum is local to each Mission, as
-<a href="#effective-limit" class="auto internal xref">Section 3.2</a> counts it, and is not a budget across the Missions
-the consent admits, their descendants, or their lifetimes
-(<a href="#sec-composition" class="auto internal xref">Section 9.4</a>).<a href="#section-7-2" class="pilcrow">¶</a></p>
+Mission by them. The Mission Issuance Grant statement above, where it
+applies, is part of this rendering, and the rendering <span class="bcp14">MUST</span> also state
+that the maximum is local to each Mission, as <a href="#effective-limit" class="auto internal xref">Section 3.2</a>
+counts it, and is not a budget across the Missions the consent admits,
+their descendants, or their lifetimes (<a href="#sec-composition" class="auto internal xref">Section 9.3</a>).<a href="#section-7-2" class="pilcrow">¶</a></p>
 <p id="section-7-3">Where the deployment records Consent Evidence
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-consent-evidence" class="cite xref">I-D.draft-mcguinness-oauth-mission-consent-evidence</a>]</span>), the
 Consent Disclosure object of that approval <span class="bcp14">MUST</span> carry this rendering
 in <code>mission_summary</code>, so <code>consent_rendering_hash</code> commits it. A
 Mission the standing consent admits has no disclosure or Consent
 Evidence of its own.<a href="#section-7-3" class="pilcrow">¶</a></p>
-<p id="section-7-4">The rendered limit is one Mission's local bound (<a href="#sec-composition" class="auto internal xref">Section 9.4</a>).
+<p id="section-7-4">The rendered limit is one Mission's local bound (<a href="#sec-composition" class="auto internal xref">Section 9.3</a>).
 Where a deployment runs child delegation, that profile states what an
 approval interface discloses beside it
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-child-delegation" class="cite xref">I-D.draft-mcguinness-oauth-mission-child-delegation</a>]</span>).<a href="#section-7-4" class="pilcrow">¶</a></p>
@@ -1815,61 +1800,43 @@ apply. This section covers what the derivation limit adds.<a href="#section-9-1"
 <a href="#section-9.1" class="section-number selfRef">9.1. </a><a href="#name-issuance-not-authority" class="section-name selfRef">Issuance, Not Authority</a>
         </h3>
 <p id="section-9.1-1">The derivation limit bounds how many counted issuance operations the
-issuer performs; the refreshes of an async delegation family, and
-redemption at a Mission Issuance Grant consuming Authorization
-Server, are not counted (<a href="#sec-async-family" class="auto internal xref">Section 9.2</a>,
-<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>). It does not narrow the Authority Set,
-shorten a token's lifetime, or bound the requests a resource server
-honors under a token already issued: a derived token remains usable
-until its <code>exp</code>. A deployment that needs to bound use, rather than
-issuance, adopts a runtime control such as metering
-(<span>[<a href="#I-D.draft-mcguinness-mission-metering" class="cite xref">I-D.draft-mcguinness-mission-metering</a>]</span>).<a href="#section-9.1-1" class="pilcrow">¶</a></p>
-</section>
-</div>
-<div id="sec-async-family">
-<section id="section-9.2">
-        <h3 id="name-async-delegation-families">
-<a href="#section-9.2" class="section-number selfRef">9.2. </a><a href="#name-async-delegation-families" class="section-name selfRef">Async Delegation Families</a>
-        </h3>
-<p id="section-9.2-1">Because the refreshes of an async delegation family are not counted
-(<a href="#refresh-and-exchange" class="auto internal xref">Section 4.3</a>), the limit does not bound how many tokens
-the issuer mints under such a family. The Continuation profile bounds
-the family instead: its delegated authorization state is a subset of
-the Mission's Authority Set, its absolute lifetime equals the
-Mission's <code>expires_at</code>, and it is invalidated when the Mission reaches
-a terminal state
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-continuation" class="cite xref">I-D.draft-mcguinness-oauth-mission-continuation</a>]</span>, Section "Async
-Delegation Transport").<a href="#section-9.2-1" class="pilcrow">¶</a></p>
+issuer performs; redemption at a Mission Issuance Grant consuming
+Authorization Server is not counted (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>). It
+does not narrow the Authority Set, shorten a token's lifetime, or bound
+the requests a resource server honors under a token already issued: a
+derived token remains usable until its <code>exp</code>. A deployment that needs
+to bound use, rather than issuance, adopts a runtime control such as
+metering (<span>[<a href="#I-D.draft-mcguinness-mission-metering" class="cite xref">I-D.draft-mcguinness-mission-metering</a>]</span>).<a href="#section-9.1-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-fan-out">
-<section id="section-9.3">
+<section id="section-9.2">
         <h3 id="name-delegation-fan-out">
-<a href="#section-9.3" class="section-number selfRef">9.3. </a><a href="#name-delegation-fan-out" class="section-name selfRef">Delegation Fan-Out</a>
+<a href="#section-9.2" class="section-number selfRef">9.2. </a><a href="#name-delegation-fan-out" class="section-name selfRef">Delegation Fan-Out</a>
         </h3>
-<p id="section-9.3-1">In-Mission delegation bounds the length and breadth of a delegation
+<p id="section-9.2-1">In-Mission delegation bounds the length and breadth of a delegation
 chain through each entry's type-defined delegation policy
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Delegation
 Constraints"). The derivation limit caps total derivations, including
 each Token Exchange that issues a delegated token
 (<a href="#refresh-and-exchange" class="auto internal xref">Section 4.3</a>), however the resulting credentials are
-distributed.<a href="#section-9.3-1" class="pilcrow">¶</a></p>
+distributed.<a href="#section-9.2-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-composition">
-<section id="section-9.4">
+<section id="section-9.3">
         <h3 id="name-composition-across-missions">
-<a href="#section-9.4" class="section-number selfRef">9.4. </a><a href="#name-composition-across-missions" class="section-name selfRef">Composition Across Missions</a>
+<a href="#section-9.3" class="section-number selfRef">9.3. </a><a href="#name-composition-across-missions" class="section-name selfRef">Composition Across Missions</a>
         </h3>
-<p id="section-9.4-1"><code>derivation_limit</code> is a per-Mission bound the issuer AS enforces for
+<p id="section-9.3-1"><code>derivation_limit</code> is a per-Mission bound the issuer AS enforces for
 that Mission alone; a Child Mission's own <code>derivation_limit</code> is
 independent of its parent's, and the parent's cap does not bound the
 child subtree by default. The derivations summed across an entire
 child subtree can therefore exceed what a single approval appears to
 bound at consent time. Likewise, the maximum a standing consent
 renders bounds each Mission it admits, not their sum
-(<a href="#approval-rendering" class="auto internal xref">Section 7</a>).<a href="#section-9.4-1" class="pilcrow">¶</a></p>
-<p id="section-9.4-2">For example, a child-delegation deployment
+(<a href="#approval-rendering" class="auto internal xref">Section 7</a>).<a href="#section-9.3-1" class="pilcrow">¶</a></p>
+<p id="section-9.3-2">For example, a child-delegation deployment
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-child-delegation" class="cite xref">I-D.draft-mcguinness-oauth-mission-child-delegation</a>]</span>) allowing
 <code>max_children</code> 3 per Mission with <code>max_child_depth</code> 2 admits up to 12
 concurrently non-terminal descendant Missions (3 in the first
@@ -1881,23 +1848,23 @@ non-terminal children, so a completed child frees its slot and its
 replacement brings its own <code>derivation_limit</code>. Absent a lineage-wide
 bound (<span>[<a href="#I-D.draft-mcguinness-mission-metering" class="cite xref">I-D.draft-mcguinness-mission-metering</a>]</span>), no count limits
 what the subtree derives over its lifetime; Mission expiry bounds only
-its duration.<a href="#section-9.4-2" class="pilcrow">¶</a></p>
-<p id="section-9.4-3">Cross-domain projection composes separately: local issuance at a
+its duration.<a href="#section-9.3-2" class="pilcrow">¶</a></p>
+<p id="section-9.3-3">Cross-domain projection composes separately: local issuance at a
 Resource AS is not counted against the origin issuer's cap
 (<a href="#cross-domain-counting" class="auto internal xref">Section 4.4</a>), and neither are the tokens a consuming
 Authorization Server issues under the Mission Issuance Grant profile
 (<a href="#issuance-grant-counting" class="auto internal xref">Section 4.5</a>). The Mission Security Model's
 effective-ceiling analysis applies to the derivation limit as to the
 other bounds (<span>[<a href="#I-D.draft-mcguinness-mission-security-model" class="cite xref">I-D.draft-mcguinness-mission-security-model</a>]</span>, Section
-"Adversary Model and Coverage").<a href="#section-9.4-3" class="pilcrow">¶</a></p>
+"Adversary Model and Coverage").<a href="#section-9.3-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-audit">
-<section id="section-9.5">
+<section id="section-9.4">
         <h3 id="name-audit-recomputation">
-<a href="#section-9.5" class="section-number selfRef">9.5. </a><a href="#name-audit-recomputation" class="section-name selfRef">Audit Recomputation</a>
+<a href="#section-9.4" class="section-number selfRef">9.4. </a><a href="#name-audit-recomputation" class="section-name selfRef">Audit Recomputation</a>
         </h3>
-<p id="section-9.5-1">An auditor recomputes the expected <code>derivation_limit</code> from the
+<p id="section-9.4-1">An auditor recomputes the expected <code>derivation_limit</code> from the
 recorded <code>requested_derivation_limit</code> (or its absence) and the
 Mission's <code>policy_version</code> (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
 Section "Mission Authority") against the deployment's retained,
@@ -1906,17 +1873,17 @@ investigate, not a Mission-record integrity failure, since neither
 integrity anchor commits <code>derivation_limit</code>. For a Mission created
 under a standing consent, the auditor also checks the recorded value
 against the maximum of the consented version's retained policy state
-(<a href="#effective-limit" class="auto internal xref">Section 3.2</a>).<a href="#section-9.5-1" class="pilcrow">¶</a></p>
+(<a href="#effective-limit" class="auto internal xref">Section 3.2</a>).<a href="#section-9.4-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-concurrency">
-<section id="section-9.6">
+<section id="section-9.5">
         <h3 id="name-concurrent-derivation">
-<a href="#section-9.6" class="section-number selfRef">9.6. </a><a href="#name-concurrent-derivation" class="section-name selfRef">Concurrent Derivation</a>
+<a href="#section-9.5" class="section-number selfRef">9.5. </a><a href="#name-concurrent-derivation" class="section-name selfRef">Concurrent Derivation</a>
         </h3>
-<p id="section-9.6-1">A count that is read and then incremented in separate steps lets
+<p id="section-9.5-1">A count that is read and then incremented in separate steps lets
 parallel refreshes or exchanges exceed the limit. <a href="#concurrency" class="auto internal xref">Section 4.2</a>
-forbids that outcome, not a particular locking design.<a href="#section-9.6-1" class="pilcrow">¶</a></p>
+forbids that outcome, not a particular locking design.<a href="#section-9.5-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -2043,10 +2010,6 @@ Mission Members" registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-b
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Child Delegation for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-child-delegation.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-child-delegation.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
-<dt id="I-D.draft-mcguinness-oauth-mission-continuation">[I-D.draft-mcguinness-oauth-mission-continuation]</dt>
-        <dd>
-<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Continuation for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html</a>&gt;</span>. </dd>
-<dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-cross-domain">[I-D.draft-mcguinness-oauth-mission-cross-domain]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Cross-Domain Projection for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html</a>&gt;</span>. </dd>
@@ -2128,7 +2091,13 @@ intent_hash = sha-256:r--mF07yZfWRGV6N28A2u_8rUzIG-bNhpvFSS5FhoBk
 <p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-B-2.1">
-          <p id="appendix-B-2.1.1">An exhausted limit is a refusal that leaves the Mission running, on
+          <p id="appendix-B-2.1.1">Every refresh and Token Exchange under a Mission is counted. The
+async delegation family exception, its approval rendering statement
+and its security consideration are removed, and Continuation leaves
+the informative references.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.2">
+          <p id="appendix-B-2.2.1">An exhausted limit is a refusal that leaves the Mission running, on
 every derivation path except a Mission Authority Server's minting:
 <code>mission_refusal</code> <code>derivations_exhausted</code>
 with the path's code (<code>mission_refused</code> at refresh, <code>invalid_request</code>
@@ -2138,13 +2107,13 @@ at Token Exchange), replacing <code>invalid_grant</code> with an optional
 registry and for <code>derivation_limit</code> and <code>derivations_remaining</code> in
 the OAuth Mission Members registry. Redemption at an Issuance Grant
 consuming Authorization Server is uncounted, and it issues no
-refresh token. OAuth 2.0 Mission becomes a normative reference.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+refresh token. OAuth 2.0 Mission becomes a normative reference.<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-B-2.2">
-          <p id="appendix-B-2.2.1">Standing-consent bases are cited from Approval Governance's Approval
+        <li class="normal" id="appendix-B-2.3">
+          <p id="appendix-B-2.3.1">Standing-consent bases are cited from Approval Governance's Approval
 Basis Contract, which states the same requirements the OAuth binding
 does; Approval Governance becomes a normative reference. No
-requirement changed (#1915).<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
+requirement changed (#1915).<a href="#appendix-B-2.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-B-3">-00<a href="#appendix-B-3" class="pilcrow">¶</a></p>

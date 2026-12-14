@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: agent
-Generated: 2026-12-13T21:10:49Z
-Source repository commit: ca240e1025bfd85cae42ce817e80fa9b5fe4d893
+Generated: 2026-12-14T18:19:06Z
+Source repository commit: 2787449a783c1af6183a9fca39314232271f2ada
 Member count: 9
 
 Reading order:
@@ -30,8 +30,8 @@ Reading order:
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Informational                          13 December 2026
-Expires: 16 June 2027
+Intended status: Informational                          14 December 2026
+Expires: 17 June 2027
 
 
             An Architecture for Mission-Bound Authorization
@@ -84,7 +84,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -1225,8 +1225,7 @@ Table of Contents
                  in another trust domain)
 
     continue     Mission Continuation (authorization continuity
-                 over ICA, async delegation, and cross-domain
-                 transports)
+                 over ICA and cross-domain transports)
 
     prove        Consent Evidence, Mandate, Audit
 
@@ -1936,11 +1935,9 @@ Table of Contents
       Identity Continuation
       ([I-D.draft-mcguinness-oauth-id-continuation-assertion]) for
       short-lived, sender-constrained hops among Resource Authorization
-      Servers that trust a common identity provider; async delegation
-      ([I-D.draft-zhu-oauth-async-delegation]) for a long-running,
-      disconnected task; and the cross-domain grant
-      ([I-D.draft-mcguinness-oauth-mission-cross-domain]) across a trust
-      boundary.
+      Servers that trust a common identity provider, and the cross-
+      domain grant ([I-D.draft-mcguinness-oauth-mission-cross-domain])
+      across a trust boundary.
 
    *  Authorization continuity (what work remains authorized, under
       which constraints, on whose approval) is the Mission's.  Every
@@ -5038,13 +5035,6 @@ Table of Contents
               October 2026, <https://datatracker.ietf.org/doc/html/
               draft-niyikiza-oauth-attenuating-agent-tokens-02>.
 
-   [I-D.draft-zhu-oauth-async-delegation]
-              Zhu, L. and Z. Berg, "Delegated Refresh Tokens for OAuth
-              2.0 Token Exchange", Work in Progress, Internet-Draft,
-              draft-zhu-oauth-async-delegation-05, 3 August 2026,
-              <https://datatracker.ietf.org/doc/html/draft-zhu-oauth-
-              async-delegation-05>.
-
    [OAUTH-BINDING-SNAPSHOT]
               McGuinness, K., "Mission-Bound Authorization for OAuth
               2.0, Editor's Draft Snapshot", Editor's Draft at commit
@@ -6521,6 +6511,10 @@ Appendix J.  Document History
 
    [[ To be removed from the final specification ]]
 
+   *  Mission Continuation carries authorization continuity over the
+      Identity Continuation and cross-domain transports; async
+      delegation is dropped from the verb map and the continuation seam.
+
    *  Map the independently usable OAuth base and its six layers and
       profile documents (#2094).  No substrate requirement changes.
 
@@ -6922,8 +6916,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                      Mission Substrate Requirements
@@ -6981,7 +6975,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -8533,8 +8527,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                Mission-Bound Authorization for OAuth 2.0
@@ -8578,7 +8572,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -8973,11 +8967,11 @@ Table of Contents
        retrieval (Section 9.1).
 
    5.  *Stop further issuance.* At 12:02 an authorized revocation makes
-       the Mission non-active.  A subsequent refresh, if the AS issued a
-       refresh token, is refused with the invalid_grant error code
-       (Section 7.1.1).  The already-issued access token can still be
-       honored on this stateless path until 12:05; revocation does not
-       undo a completed initiation (Section 10.2).
+       the Mission non-active.  A subsequent refresh is refused with the
+       invalid_grant error code (Section 7.1.1).  The already-issued
+       access token can still be honored on this stateless path until
+       12:05; revocation does not undo a completed initiation
+       (Section 10.2).
 
    A payments service that instead introspects on every request stops
    honoring the token on its next request after revocation, through the
@@ -11022,15 +11016,18 @@ Table of Contents
    grant itself; a client never supplies or negotiates one, and no
    client input determines its Mission.
 
-   A grant lineage is state the AS can resolve again on a later request,
-   either:
+   A grant lineage is state the AS can resolve again on a later request:
+   the Mission's refresh tokens to its client
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Mission Grant
+   Lineage").  It starts at that client's first token response under the
+   Mission, either:
 
-   *  the authorization code issued at approval and, where its
-      redemption emits one, the refresh-token family that follows it; or
+   *  the redemption of the authorization code issued at approval; or
 
-   *  another profile-defined reusable grant, such as a refresh-token
-      family a Token Exchange establishes later for the same Mission
-      (Section 6.4.2).
+   *  the response a creation path defines, such as the redemption of
+      another reusable grant a profile defines
+      ([I-D.draft-mcguinness-oauth-mission-base], Section "Other
+      Creation Paths").
 
 6.4.1.  Establishing and Resolving a Binding
 
@@ -11050,10 +11047,10 @@ Table of Contents
    authorization request.  It neither prohibits ordinary consent nor
    changes how a derivation resolves an existing binding.
 
-   The code itself carries no refresh-token family; only a successful
-   redemption produces one.  A refresh-token family so produced inherits
-   the code's binding atomically with its issuance, extending the same
-   Mission grant binding rather than starting a second one.
+   The code itself is not part of the lineage; only a successful
+   redemption issues the lineage's first refresh token.  That token
+   inherits the code's binding atomically with its issuance, extending
+   the same Mission grant binding rather than starting a second one.
 
    At each subsequent derivation the AS resolves the Mission from the
    grant the client presents:
@@ -11070,11 +11067,12 @@ Table of Contents
 
    It then applies the gating of Section 7.1.
 
-   A Mission MAY carry zero or more grant bindings.  Beyond any
-   authorization-code lineage established at approval, a refresh-token
-   family a Token Exchange establishes later (above) is a further
-   binding, or the Mission's first where it has none, rooted in the
-   Mission its own subject_token resolved to.
+   A Mission MAY carry zero or more grant bindings; the redemption of
+   each starts or extends the Mission's one grant lineage
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Mission Grant
+   Lineage").  Where a profile creates a Mission through a reusable
+   grant it defines (above) rather than an authorization code, that
+   grant is the Mission's first binding.
 
    The AS MUST resolve a bound grant lineage to the same Mission on
    every derivation performed against it: the mapping is fixed for the
@@ -11110,10 +11108,13 @@ Table of Contents
       Mission, or that returns a grant for a Resource AS to consume,
       falls under the third or fourth item instead.
 
-   *  *Establishing a new binding.* A Token Exchange that establishes a
-      redeemable grant lineage, such as by issuing a refresh token,
-      creates a new grant binding, rooted in the Mission its
-      subject_token resolved to.
+   *  *Establishing a new binding.* Only a path that creates a Mission
+      starts a grant lineage, at its first token response to the
+      Mission's client ([I-D.draft-mcguinness-oauth-mission-base],
+      Sections "Mission Grant Lineage" and "Other Creation Paths").  A
+      Token Exchange that issues a token under the same Mission issues
+      no refresh token ([I-D.draft-mcguinness-oauth-mission-base],
+      Section "Token Exchange").
 
    *  *Creating another Mission.* Missions created from an existing
       Mission's authority are new Missions.  Any grant binding or
@@ -11127,10 +11128,10 @@ Table of Contents
       binding.  The Resource AS consumes it, and the local access token
       it mints there is a derived token: it identifies the one
       originating Mission (mission.id, mission.issuer) but is not backed
-      by a persistent local lineage.  A Resource AS holds a destination-
-      side grant binding only where it separately establishes a
-      redeemable grant lineage mapped to the Mission, such as a refresh-
-      token family.
+      by a persistent local lineage.  A Resource AS issues no refresh
+      token under the Mission
+      ([I-D.draft-mcguinness-oauth-mission-base], Section "Redemption
+      and Issuance"), so it holds no destination-side grant binding.
 
    *  *Runtime joins.* A decision-time runtime join, in which a policy
       decision point joins an ordinary OAuth credential to a Mission per
@@ -11290,6 +11291,26 @@ Table of Contents
    A stale or unavailable check cannot establish that the work ended or
    authorize release.  Preserve the underlying grant's validation order
    and errors.
+
+   A deployment can require an authority outside the Mission to remain
+   effective, such as the Subject's continuing delegation to the client,
+   and have the AS evaluate it ([I-D.draft-mcguinness-mission-runtime],
+   Section "Authority Dependencies").  The AS evaluates such a
+   dependency only for an active Mission, as a condition of the
+   presented grant rather than of the Mission, so a refusal under it is
+   not a refusal by the Mission gate
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Issuance
+   Gating").  The AS refuses with HTTP status code 503 (Section 15.6.4
+   of [RFC9110]) and temporarily_unavailable when it cannot establish
+   the dependency ([I-D.draft-mcguinness-oauth-mission-issuance-grant]
+   registers that error code for the token endpoint).  When it knows the
+   dependency is withdrawn or has observed an applicable invalidation,
+   it refuses with invalid_grant, or at a Token Exchange with
+   invalid_request ([I-D.draft-mcguinness-oauth-mission-base],
+   Section "Token Exchange").  Either refusal carries neither
+   mission_error nor mission_refusal, leaves the Mission unchanged, and
+   does not consume, rotate or revoke the presented grant, including an
+   authorization code at its first issuance.
 
 7.1.2.  Mission Error Member
 
@@ -12153,13 +12174,6 @@ Table of Contents
       association with the delegate and output key cannot be
       established.  Section 11 gives the error codes for these refusals.
 
-   *  If the exchange issues a refresh token, and so establishes a
-      redeemable grant lineage (Section 6.4.2), the grant-continuity
-      rules of Section 5.1 of
-      [I-D.draft-mcguinness-oauth-client-instance-id] apply alongside
-      Section 6.4; instance continuity alone does not authorize
-      replacement of the recorded instance or key rebinding.
-
    *  Consumers establish presenter attribution under Sections 7.3 and
       7.5 of [I-D.draft-mcguinness-oauth-client-instance-id].  A
       consumer requiring attribution rejects unestablished associations
@@ -12549,9 +12563,7 @@ Table of Contents
    type (Section 12), narrowed same-type (Section 5.4, Section 5.5) like
    any other request.  The AS issues only what both the presented
    refresh grant (Section 6 of [RFC9396]) and the Authority Set contain,
-   and refuses a request beyond either (Section 7.4), so a refresh-token
-   family narrower than the Mission does not obtain the Mission's wider
-   authority.
+   and refuses a request beyond either (Section 7.4).
 
    For entries outside the Authority Set, more authority requires a new
    approval, proposed as for a new Mission (Section 4.3).  A client
@@ -13126,6 +13138,18 @@ Table of Contents
    |                                 | See Section 7.1.2 for first     |
    |                                 | issuance.                       |
    +---------------------------------+---------------------------------+
+   | Token endpoint: an authority    | HTTP 503 (Section 15.6.4 of     |
+   | dependency the deployment       | [RFC9110]) with                 |
+   | requires does not hold          | temporarily_unavailable when    |
+   | (Section 7.1.1)                 | the AS cannot establish it;     |
+   |                                 | invalid_grant (Section 5.2 of   |
+   |                                 | [RFC6749]), or invalid_request  |
+   |                                 | at Token Exchange, when it is   |
+   |                                 | known withdrawn or invalidated. |
+   |                                 | Neither carries mission_error   |
+   |                                 | or mission_refusal.  Detail:    |
+   |                                 | safe error_description          |
+   +---------------------------------+---------------------------------+
    | Token endpoint (Section 5.4,    | invalid_authorization_details   |
    | Section 7.4): the requested     | (Section 6 of [RFC9396]).       |
    | RAR subset exceeds the          | Detail: safe error_description  |
@@ -13570,14 +13594,14 @@ Table of Contents
       reference exists before the record is active.
 
    *  *Grants and issuance paths.* A companion profile can define a
-      further grant lineage or a profile-defined grant.  Its
-      specification states when the AS establishes the binding and how
-      it resolves the Mission, and every derivation through the grant
-      passes Section 7.1 (Section 6.4.1).  Neither a returned access
-      token nor a per-request runtime join is a grant lineage
-      (Section 6.4).  Without such a profile, the AS resolves a Mission
-      only from the authorization-code lineage and a Mission-bound
-      subject_token.
+      grant whose redemption starts or extends the Mission's grant
+      lineage.  Its specification states when the AS establishes the
+      binding and how it resolves the Mission, and every derivation
+      through the grant passes Section 7.1 (Section 6.4.1).  Neither a
+      returned access token nor a per-request runtime join is a grant
+      lineage (Section 6.4).  Without such a profile, the AS resolves a
+      Mission only from an authorization code, the grant lineage its
+      redemption starts, and a Mission-bound subject_token.
 
    This document defines no capability-negotiation mechanism or profile-
    version field; an extension declares its own identifiers and, where
@@ -13980,8 +14004,8 @@ Table of Contents
 16.3.  Binding Index
 
    An issuer that needs to cascade a lifecycle operation, or to
-   enumerate a Mission's bound grant lineages and credentials, maintains
-   its own issuer-side index from the Mission to each binding.
+   enumerate a Mission's bound grants and credentials, maintains its own
+   issuer-side index from the Mission to each binding.
 
 17.  Security Considerations
 
@@ -14940,6 +14964,12 @@ Table of Contents
               authorization/draft-mcguinness-oauth-mission-cross-
               domain.html>.
 
+   [I-D.draft-mcguinness-oauth-mission-issuance-grant]
+              McGuinness, K., "Mission Issuance Grant for OAuth 2.0",
+              2026, <https://mcguinness.github.io/mission-bound-
+              authorization/draft-mcguinness-oauth-mission-issuance-
+              grant.html>.
+
    [I-D.draft-mcguinness-oauth-mission-resource-access]
               McGuinness, K., "Mission Resource Access Profile for OAuth
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
@@ -15752,6 +15782,16 @@ Appendix E.  Document History
    *  Approval authentication: the published floor covers high-risk
       authority the Mission Intent carries, a cumulative consumption
       bound, as well as the derived Authority Set (#2032).
+   *  Grant lineage and dependencies: a grant lineage is the Mission's
+      refresh tokens to its client, and only a creation path starts one,
+      at its first token response to the Mission's client; a Token
+      Exchange under the same Mission issues no refresh token, so the
+      instance-context rule for an exchange that issues one is removed.
+      A refusal because a required authority dependency does not hold is
+      503 temporarily_unavailable when it cannot be established and
+      invalid_grant (invalid_request at Token Exchange) when it is known
+      withdrawn, with neither Mission member, the grant kept and the
+      Mission unchanged (#2095).
 
    *Examples*
 
@@ -15983,8 +16023,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                Mission Status and Lifecycle for OAuth 2.0
@@ -16036,7 +16076,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -18458,8 +18498,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                    Mission-Bound Runtime Enforcement
@@ -18518,7 +18558,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -24135,8 +24175,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                         Mission Runtime Evidence
@@ -24186,7 +24226,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -27344,8 +27384,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
            Mission-Bound Runtime Enforcement: AuthZEN Profile
@@ -27395,7 +27435,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -31533,8 +31573,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                      Mission-Aware Agent Harnesses
@@ -31586,7 +31626,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -33999,8 +34039,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                  Mission Consent Evidence for OAuth 2.0
@@ -34055,7 +34095,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 

@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        13 December 2026
-Expires: 16 June 2027
+Intended status: Standards Track                        14 December 2026
+Expires: 17 June 2027
 
 
                     Mission Expansion for OAuth 2.0
@@ -56,7 +56,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -739,9 +739,10 @@ Table of Contents
       polling interval.  The Approver acts on the deployment's
       asynchronous review surface.  The client polls with the
       substrate's deferred grant type and the deferral_code; the poll
-      resolves to the successor's access token on approval, or to
-      access_denied or expired_token.  This document references that
-      substrate and does not redefine it.
+      resolves to the successor's access token and the first refresh
+      token of its grant lineage on approval, or to access_denied or
+      expired_token.  This document references that substrate and does
+      not redefine it.
 
    Interactive:  When approval is interactive, the Mission Issuer
       answers the token exchange with the interaction-required response
@@ -770,17 +771,16 @@ Table of Contents
    ([I-D.draft-mcguinness-oauth-mission-progressive]).  An in-ceiling
    drawdown that passes that companion's policy-adjudication guards
    completes synchronously in the token-exchange response, which returns
-   the successor's access token.  One that falls back to a fresh human
-   approval completes in one of the two modes above.
+   the successor's access token and the first refresh token of its grant
+   lineage.  One that falls back to a fresh human approval completes in
+   one of the two modes above.
 
-   Whatever the mode, any grant binding the successor carries is its
-   own, never an extension of the predecessor's: in an interactive
-   completion, the authorization code the client redeems and any
-   refresh-token family that redemption emits; otherwise, a refresh-
-   token family the completing response emits, if any.  A deferred
-   completion or synchronous drawdown that returns only an access token
-   establishes no grant binding ([I-D.draft-mcguinness-oauth-mission],
-   Section "Grant Bindings and Related Mechanisms").
+   Whatever the mode, the successor's grant lineage is its own, never an
+   extension of the predecessor's: in an interactive completion it
+   starts at the client's redemption of the authorization code;
+   otherwise at the completing response, which carries the lineage's
+   first refresh token ([I-D.draft-mcguinness-oauth-mission-base],
+   Section "Token Response").
 
    In either mode, obtaining the fresh approval follows the issuance
    profile's approval event.  The Mission Issuer:
@@ -839,9 +839,10 @@ Table of Contents
    The following is an example of the response to the first poll after
    the Approver approves, which activates the successor (Section 5.4).
    In this example, the response carries the token exchange's
-   issued_token_type (Section 2.2.1 of [RFC8693]), the successor's
-   mission_id, the effective expiry in mission_expires_at (Section 5.6),
-   and the granted authorization_details:
+   issued_token_type (Section 2.2.1 of [RFC8693]), the first refresh
+   token of the successor's grant lineage, the successor's mission_id,
+   the effective expiry in mission_expires_at (Section 5.6), and the
+   granted authorization_details:
 
    HTTP/1.1 200 OK
    Content-Type: application/json
@@ -853,6 +854,7 @@ Table of Contents
        "urn:ietf:params:oauth:token-type:access_token",
      "token_type": "DPoP",
      "expires_in": 300,
+     "refresh_token": "rt_9pW3nK7vQ2mT5xL8cR4j",
      "mission_id": "msn_2Yt7Qv9LqMv4z7sA2bN1k0YpEdHc9RfX",
      "mission_expires_at": "2026-12-31T23:59:59Z",
      "authorization_details": [
@@ -1643,19 +1645,14 @@ Table of Contents
    outcome of Section 5.3, prevent a retry or a repeated pushed request
    from starting a second ceremony (Section 11.3).
 
-   A creation exchange that its adopter explicitly profiles, whether or
-   not it mints a Mission, adopts these definitions by reference, under
-   its own domain-separating op value and its own binding of the
-   fingerprint's source and other members to what that exchange actually
-   creates (Section 11.1):
+   A creation exchange that its adopter explicitly profiles adopts these
+   definitions by reference, under its own domain-separating op value
+   and its own binding of the fingerprint's source and other members to
+   what that exchange actually creates (Section 11.1):
 
    *  the child delegation profile's child-creation exchange carries the
       same parameter with the same semantics
-      ([I-D.draft-mcguinness-oauth-mission-child-delegation]);
-
-   *  the continuation profile's async-delegation exchange adopts it for
-      a delegated refresh-token family, which is not a Mission
-      ([I-D.draft-mcguinness-oauth-mission-continuation]); and
+      ([I-D.draft-mcguinness-oauth-mission-child-delegation]); and
 
    *  the template profile's Dispatch adopts it for a dispatched Mission
       ([I-D.draft-mcguinness-oauth-mission-template]).
@@ -1688,28 +1685,23 @@ Table of Contents
       child delegation profile's; dispatch for the template profile's
       Dispatch ([I-D.draft-mcguinness-oauth-mission-template]).  This
       member domain-separates the operations that share a creation
-      exchange.  An adopting profile (Section 11) declares its own value
-      the same way, as the continuation profile's async-delegation
-      exchange declares async-delegation
-      ([I-D.draft-mcguinness-oauth-mission-continuation]).
+      exchange.  An adopting profile (Section 11) declares its own op
+      value the same way.
 
    iss:  The Mission Issuer's issuer identifier.
 
    client:  The authenticated client identifier.
 
    source:  The mission_id of the source Mission resolved from
-      subject_token (Section 4.2): the predecessor here, the parent
-      under child delegation, and the base Mission under the
-      continuation profile's async-delegation exchange
-      ([I-D.draft-mcguinness-oauth-mission-continuation]).  The resolved
-      identifier is the member, never the raw subject_token, since a
-      legitimate retry may carry a newly issued token for the same
-      Mission, and never the optional cross-check alone, which is non-
-      authoritative.  An adopting profile whose exchange has no source
-      Mission or subject_token to resolve binds source to its own
-      profiled source authority instead, stated in its own adoption
-      clause: the template profile's Dispatch binds it to the dispatched
-      Mission Template's id
+      subject_token (Section 4.2): the predecessor here and the parent
+      under child delegation.  The resolved identifier is the member,
+      never the raw subject_token, since a legitimate retry may carry a
+      newly issued token for the same Mission, and never the optional
+      cross-check alone, which is non-authoritative.  An adopting
+      profile whose exchange has no source Mission or subject_token to
+      resolve binds source to its own profiled source authority instead,
+      stated in its own adoption clause: the template profile's Dispatch
+      binds it to the dispatched Mission Template's id
       ([I-D.draft-mcguinness-oauth-mission-template]), never pretending
       that identifier is a Mission ID.
 
@@ -1827,9 +1819,16 @@ Table of Contents
       accounting: no second creation lifecycle event, no second evidence
       emission, no second count against any creation budget.
 
+   A recovered delivery to the successor's client also carries a fresh
+   refresh token of the successor's grant lineage: another token of that
+   lineage, which replaces none.  The operation's recorded outcome holds
+   no refresh token.
+
    Recovery never re-creates.  Whatever the outcome tier, a recovered
-   operation yields the Mission the operation already created, or the
-   continuation it already opened, and nothing else.
+   operation yields the Mission the operation already created, with its
+   delivery credential and, where the delivery carries one, a fresh
+   refresh token of its lineage, or the continuation it already opened,
+   and nothing else.
 
 11.4.  Revalidation and Lookup Order
 
@@ -2640,12 +2639,6 @@ Table of Contents
               <https://mcguinness.github.io/mission-bound-authorization/
               draft-mcguinness-oauth-mission-containment.html>.
 
-   [I-D.draft-mcguinness-oauth-mission-continuation]
-              McGuinness, K., "Mission Continuation for OAuth 2.0",
-              2026, <https://mcguinness.github.io/mission-bound-
-              authorization/draft-mcguinness-oauth-mission-
-              continuation.html>.
-
    [I-D.draft-mcguinness-oauth-mission-discharge]
               McGuinness, K., "Mission Entry Discharge for OAuth 2.0",
               2026, <https://mcguinness.github.io/mission-bound-
@@ -2754,10 +2747,15 @@ Appendix B.  Document History
       the horizon ends survives until its operation ends; a reuse after
       the tombstone expires receives a new approval_event_id (#1915).
 
-   *  Completion Modes says where any grant binding a successor carries
-      comes from in each mode, and that a deferred completion or
-      synchronous drawdown returning only an access token establishes
-      none.  No requirement changed.
+   *  Completion Modes says where the successor's own grant lineage
+      starts in each mode: at the code redemption of an interactive
+      completion, otherwise at the completing response, which carries
+      the lineage's first refresh token; a recovered delivery to the
+      successor's client carries a fresh one, which replaces none and
+      which the recorded outcome does not hold.  The deferred poll and
+      an in-ceiling drawdown response carry that first refresh token.
+      Creation idempotency is adopted by Child Delegation and Template,
+      both of which create a Mission.
 
    *  A failed check 3 where the token-exchange response completes an
       expansion answers invalid_request, as Section 2.2.2 of RFC 8693

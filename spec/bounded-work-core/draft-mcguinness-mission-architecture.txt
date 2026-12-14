@@ -4,8 +4,8 @@
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Informational                          13 December 2026
-Expires: 16 June 2027
+Intended status: Informational                          14 December 2026
+Expires: 17 June 2027
 
 
             An Architecture for Mission-Bound Authorization
@@ -58,7 +58,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -1199,8 +1199,7 @@ Table of Contents
                  in another trust domain)
 
     continue     Mission Continuation (authorization continuity
-                 over ICA, async delegation, and cross-domain
-                 transports)
+                 over ICA and cross-domain transports)
 
     prove        Consent Evidence, Mandate, Audit
 
@@ -1910,11 +1909,9 @@ Table of Contents
       Identity Continuation
       ([I-D.draft-mcguinness-oauth-id-continuation-assertion]) for
       short-lived, sender-constrained hops among Resource Authorization
-      Servers that trust a common identity provider; async delegation
-      ([I-D.draft-zhu-oauth-async-delegation]) for a long-running,
-      disconnected task; and the cross-domain grant
-      ([I-D.draft-mcguinness-oauth-mission-cross-domain]) across a trust
-      boundary.
+      Servers that trust a common identity provider, and the cross-
+      domain grant ([I-D.draft-mcguinness-oauth-mission-cross-domain])
+      across a trust boundary.
 
    *  Authorization continuity (what work remains authorized, under
       which constraints, on whose approval) is the Mission's.  Every
@@ -5012,13 +5009,6 @@ Table of Contents
               October 2026, <https://datatracker.ietf.org/doc/html/
               draft-niyikiza-oauth-attenuating-agent-tokens-02>.
 
-   [I-D.draft-zhu-oauth-async-delegation]
-              Zhu, L. and Z. Berg, "Delegated Refresh Tokens for OAuth
-              2.0 Token Exchange", Work in Progress, Internet-Draft,
-              draft-zhu-oauth-async-delegation-05, 3 August 2026,
-              <https://datatracker.ietf.org/doc/html/draft-zhu-oauth-
-              async-delegation-05>.
-
    [OAUTH-BINDING-SNAPSHOT]
               McGuinness, K., "Mission-Bound Authorization for OAuth
               2.0, Editor's Draft Snapshot", Editor's Draft at commit
@@ -6494,6 +6484,10 @@ Appendix I.  Mission Document Map
 Appendix J.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  Mission Continuation carries authorization continuity over the
+      Identity Continuation and cross-domain transports; async
+      delegation is dropped from the verb map and the continuation seam.
 
    *  Map the independently usable OAuth base and its six layers and
       profile documents (#2094).  No substrate requirement changes.

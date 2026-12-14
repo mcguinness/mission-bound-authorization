@@ -1066,7 +1066,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 16 June 2027</td>
+<td class="center">Expires 17 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1079,12 +1079,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-progressive-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-13" class="published">13 December 2026</time>
+<time datetime="2026-12-14" class="published">14 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Experimental</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-16">16 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-17">17 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1145,7 +1145,7 @@ human approval, even within the ceiling.<a href="#section-abstract-2" class="pil
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 16 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 17 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1976,17 +1976,17 @@ consent, unchanged: a narrowing is not a consent, so it resets neither
 the review cadence (<a href="#ceiling-review" class="auto internal xref">Section 3.2</a>) nor the cumulative drawdown
 count (<a href="#audit-linkage" class="auto internal xref">Section 5</a>).<a href="#section-3.1.5-2" class="pilcrow">¶</a></p>
 <p id="section-3.1.5-3">A drawdown request that passes every policy-adjudication guard of
-<a href="#in-ceiling-expansion" class="auto internal xref">Section 3.1</a> completes synchronously in the
-token-exchange response (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>,
-Section "The Expansion Request"), which returns the successor's
-access token. The successor is still created through the full
-approval-event machinery of the expansion profile, under the
-<code>ceiling_drawdown</code> basis (<a href="#ceiling-drawdown-basis" class="auto internal xref">Section 3.1.7</a>); only the
-interactive prompt is skipped. The Mission Issuer <span class="bcp14">MUST</span> commit the
-successor's activation, the predecessor's supersession, and the
-creation reservation, applying the expansion profile's activation
-checks in that same atomic step, before it delivers the response. A
-lost response is recovered through <code>creation_request_id</code>
+<a href="#in-ceiling-expansion" class="auto internal xref">Section 3.1</a> completes synchronously in the token-exchange
+response (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>, Section "The
+Expansion Request"), which returns the successor's access token and the
+first refresh token of its grant lineage. The successor is still created
+through the full approval-event machinery of the expansion profile,
+under the <code>ceiling_drawdown</code> basis (<a href="#ceiling-drawdown-basis" class="auto internal xref">Section 3.1.7</a>); only
+the interactive prompt is skipped. The Mission Issuer <span class="bcp14">MUST</span> commit the
+successor's activation, the predecessor's supersession, and the creation
+reservation, applying the expansion profile's activation checks in that
+same atomic step, before it delivers the response. A lost response is
+recovered through <code>creation_request_id</code>
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>, Section "Creation
 Idempotency").<a href="#section-3.1.5-3" class="pilcrow">¶</a></p>
 <p id="section-3.1.5-4">In the example scenario (<a href="#example-scenario" class="auto internal xref">Section 2.1</a>), the agent finds an
@@ -2022,8 +2022,8 @@ policy-adjudicated drawdown, the ceiling consent is 75 minutes old
 against a 30-day review cadence, and the policy snapshot matches its
 <code>digest</code> and authorizes the widening. The drawdown policy therefore
 adjudicates the request. The following is an example of the response,
-which carries the successor's access token and its granted
-<code>authorization_details</code>:<a href="#section-3.1.5-6" class="pilcrow">¶</a></p>
+which carries the successor's access token, the first refresh token of
+its grant lineage, and its granted <code>authorization_details</code>:<a href="#section-3.1.5-6" class="pilcrow">¶</a></p>
 <div class="lang-json sourcecode" id="section-3.1.5-7">
 <pre>
 {
@@ -2032,6 +2032,7 @@ which carries the successor's access token and its granted
     "urn:ietf:params:oauth:token-type:access_token",
   "token_type": "DPoP",
   "expires_in": 300,
+  "refresh_token": "rt_3tH8kZ5wN1pV6cQ9mX2d",
   "mission_id": "msn_uG1kkHwXSlzUs4OKztGGk5FOmBnkpTOb",
   "mission_expires_at": "2026-12-31T23:59:59Z",
   "authorization_details": [
@@ -2261,7 +2262,10 @@ nothing.<a href="#section-3.1.8-2.3.1" class="pilcrow">¶</a></p>
             <li class="normal" id="section-3.1.8-2.4">
               <p id="section-3.1.8-2.4.1">An exact creation retry <span class="bcp14">MUST</span> return the recorded result without
 repeating its accounting; returning the existing access token adds
-no derivation. A fresh delivery token minted on recovery is ordinary
+no derivation, and neither does the fresh refresh token of the
+successor's grant lineage that the retry carries, another token of
+that lineage, which replaces none. A fresh delivery
+token minted on recovery is ordinary
 issuance (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>, Section
 "Recovery Is Delivery"), counted against and gated by the
 successor's <code>derivation_limit</code>.<a href="#section-3.1.8-2.4.1" class="pilcrow">¶</a></p>
@@ -2902,17 +2906,22 @@ expansion.<a href="#section-9.1-2.2.1" class="pilcrow">¶</a></p>
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">A drawdown past the successor's <code>derivation_limit</code> is refused with
-<code>invalid_request</code> and <code>mission_refusal</code> <code>derivations_exhausted</code>, the
-Token Exchange signal for a refusal that leaves the Mission running,
-not <code>invalid_grant</code> with <code>mission_error</code>.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.1.1">A drawdown response starts the successor's grant lineage and carries
+its first refresh token; an exact retry carries a fresh one, which
+adds no derivation and replaces none.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">The <code>ceiling_drawdown</code> basis meets Approval Governance's Approval
+          <p id="appendix-A-2.2.1">A drawdown past the successor's <code>derivation_limit</code> is refused with
+<code>invalid_request</code> and <code>mission_refusal</code> <code>derivations_exhausted</code>, the
+Token Exchange signal for a refusal that leaves the Mission running,
+not <code>invalid_grant</code> with <code>mission_error</code>.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.3">
+          <p id="appendix-A-2.3.1">The <code>ceiling_drawdown</code> basis meets Approval Governance's Approval
 Basis Contract, and the drawdown policy reference, its verification
 and the ceiling review cadence cite that contract, which states the
 same requirements the OAuth binding does. Approval Governance becomes
-a normative reference. No requirement changed (#1915).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+a normative reference. No requirement changed (#1915).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-A-3">-01<a href="#appendix-A-3" class="pilcrow">¶</a></p>

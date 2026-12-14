@@ -4,8 +4,8 @@
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Experimental                           13 December 2026
-Expires: 16 June 2027
+Intended status: Experimental                           14 December 2026
+Expires: 17 June 2027
 
 
      Mapping the Agent Access Model to Mission-Bound Authorization
@@ -53,7 +53,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 16 June 2027.
+   This Internet-Draft will expire on 17 June 2027.
 
 Copyright Notice
 
@@ -153,8 +153,8 @@ Table of Contents
    +==========+==================+====================================================+
    |Agent     |Approval-gated    |[I-D.draft-mcguinness-oauth-mission],               |
    |Identity  |Mission issuance, |[I-D.draft-mcguinness-oauth-mission-issuance-grant],|
-   |Broker    |on two paths:     |[I-D.draft-mcguinness-oauth-mission-template],      |
-   |          |machine-speed     |[I-D.draft-mcguinness-oauth-mission-continuation]   |
+   |Broker    |on two paths:     |[I-D.draft-mcguinness-oauth-mission-template]       |
+   |          |machine-speed     |                                                    |
    |          |Dispatch of a     |                                                    |
    |          |clipped, low-     |                                                    |
    |          |consequence       |                                                    |
@@ -255,11 +255,7 @@ Table of Contents
    (irreversible, external-commitment, privileged-administration,
    external-communication, or cross-domain capability) is never
    dispatched, and instead requires an ordinary Mission approval, a
-   fresh human decision recorded as a direct approval basis.  Both kinds
-   of Mission ride the same continuation transports across a
-   disconnected run ([I-D.draft-mcguinness-oauth-mission-continuation]):
-   a rotated, sender-constrained refresh-token family whose absolute
-   lifetime is clamped to the Mission expiry.
+   fresh human decision recorded as a direct approval basis.
 
    The credential is task-scoped and sender-constrained in exactly AAM's
    sense; the split adds the property that the machine-speed path
@@ -350,9 +346,10 @@ Table of Contents
        ceiling entirely is refused as out of ceiling, a different reason
        for a different failure.
 
-   3.  Disconnected run.  The dispatched Mission's access token is
-       exchanged for a rotated, sender-constrained refresh-token family
-       whose absolute lifetime is clamped to the Mission expiry.
+   3.  Handoff.  The dispatched Mission is handed to its selected Agent,
+       which redeems the handoff, receiving an access token and the
+       first refresh token of the instance's grant lineage, and narrows
+       tokens by Token Exchange.
 
    4.  Per-action mediation.  A read tool call is permitted through the
        Policy Enforcement Point over the live Policy Decision Point and
@@ -566,12 +563,6 @@ Table of Contents
               <https://mcguinness.github.io/mission-bound-authorization/
               draft-mcguinness-oauth-mission-containment.html>.
 
-   [I-D.draft-mcguinness-oauth-mission-continuation]
-              McGuinness, K., "Mission Continuation for OAuth 2.0",
-              2026, <https://mcguinness.github.io/mission-bound-
-              authorization/draft-mcguinness-oauth-mission-
-              continuation.html>.
-
    [I-D.draft-mcguinness-oauth-mission-expansion]
               McGuinness, K., "Mission Expansion for OAuth 2.0", 2026,
               <https://mcguinness.github.io/mission-bound-authorization/
@@ -602,6 +593,12 @@ Table of Contents
 Appendix A.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  The reference scenario's third step is the Dispatch Handoff: the
+      selected Agent's redemption starts the instance's grant lineage,
+      and the Agent narrows tokens by Token Exchange.  Mission
+      Continuation leaves the Agent Identity Broker's governing
+      documents.
 
    *  The Grant Review Loop is realized for the family's standing
       consent: the Template's review_cadence and Progressive's ceiling
