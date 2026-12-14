@@ -290,6 +290,7 @@ describe("credentials never outlive the Mission (@spec mission#mission-bound-tok
       expect(res.status, JSON.stringify(res.body)).toBe(400);
       expect(res.body.error).toBe("invalid_grant");
       expect(res.body.mission_error).toBeUndefined();
+      expect(res.body.access_token).toBeUndefined();
       // The gate never ran, so the lazy expiry commit did not land either.
       expect(as.kernel.get(id)?.state).toBe("active");
     },

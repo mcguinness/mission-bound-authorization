@@ -46,6 +46,8 @@ const RESOURCE = CANONICAL_RESOURCE;
 const PLAIN = TOPOLOGY.resources.plainRs;
 const SUBAGENT = "subagent-invoice-extractor";
 const FAR_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
+/** The `Retry-After` seconds the main harness stamps on a `temporarily_unavailable`. */
+const RETRY_AFTER_SECONDS = 7;
 
 type Keys = { privateKey: CryptoKey; publicKey: CryptoKey };
 type Body = Record<string, unknown>;
@@ -280,6 +282,7 @@ function expectBareRefusal(reply: Reply, status: number, error: string, label = 
   expect(reply.body, label).not.toHaveProperty("mission_error");
   expect(reply.body, label).not.toHaveProperty("mission_refusal");
   expect(reply.body, label).not.toHaveProperty("access_token");
+  expect(reply.body, label).not.toHaveProperty("refresh_token");
 }
 
 /** Make the Mission's stored lifecycle unreadable, and restore it. */
@@ -307,7 +310,10 @@ beforeAll(async () => {
   asTokenKey = signing.privateKey;
   asTokenJwk = (await exportJWK(signing.privateKey)) as JWK;
   for (const c of ["ap-agent", SUBAGENT] as Client[]) dpop.set(c, await generateKeyPair("ES256", { extractable: true }));
-  main = await harness(PORTS.main, { capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "delegation"]) });
+  main = await harness(PORTS.main, {
+    capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "delegation"]),
+    stateRecoveryRetryAfter: RETRY_AFTER_SECONDS,
+  });
   delegationOnly = await harness(PORTS.delegationOnly, { capabilities: new Set(["delegation"]) });
 });
 afterAll(() => {
@@ -453,6 +459,7 @@ describe("the narrowing exchange checks in the base's order (@spec mission-base#
     expect(lastSecond.body.error).toBe("invalid_request");
     expect(lastSecond.body.mission_error).toBe("expired");
     expect(lastSecond.body).not.toHaveProperty("access_token");
+    expect(lastSecond.body).not.toHaveProperty("refresh_token");
     expect(main.as.kernel.get(short.missionId)?.state).toBe("active");
     expect(derivations(main, short.missionId)).toBe(shortBefore);
 
@@ -613,6 +620,27 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
     expect(main.as.kernel.allMissions().length).toBe(missions);
   });
 
+  it("an audience combined with one Expansion parameter alone, mission_intent or creation_request_id, is refused invalid_request; a resource scope value at an audience that consumes authorization_details is refused invalid_scope; each creates and counts nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    const missions = main.as.kernel.allMissions().length;
+    for (const [param, value] of [
+      ["mission_intent", "{}"],
+      ["creation_request_id", crypto.randomUUID()],
+    ] as const) {
+      const res = await narrow(main, accessToken, { extra: { audience: "ap-agent", [param]: value }, omit: ["resource"] });
+      expectBareRefusal(res, 400, "invalid_request", `audience with ${param} alone`);
+      expect(res.body.error_description, param).toBe("an Expansion request names no audience");
+    }
+    const scoped = await narrow(main, accessToken, { extra: { audience: RESOURCE, scope: "payments" }, omit: ["resource"] });
+    expectBareRefusal(scoped, 400, "invalid_scope", "a resource scope value");
+    expect(scoped.body.error_description).toBe(
+      `requested scope value payments cannot be granted: audience ${RESOURCE} consumes authorization_details for every entry`,
+    );
+    expect(derivations(main, missionId)).toBe(before);
+    expect(main.as.kernel.allMissions().length).toBe(missions);
+  });
+
   it("an audience naming the requester's own client_id selects no operation: the narrowing exchange refuses it invalid_target, issuing and counting nothing; the same request naming no audience is issued, its authorization_details included", async () => {
     const { missionId, accessToken } = await baseMission(main);
     const before = derivations(main, missionId);
@@ -729,11 +757,11 @@ describe("a Token Exchange requesting a refresh token family (@spec continuation
   });
 });
 
-/** Remove `actions` of RESOURCE from the Mission's effective set (a containment event). */
-const contain = (h: Harness, missionId: string, actions: string[]) =>
+/** Remove `actions` of RESOURCE, or the whole resource, from the Mission's effective set (a containment event). */
+const contain = (h: Harness, missionId: string, actions?: string[]) =>
   h.as.kernel.contain(missionId, {
     event: { type: "tainted_read", source: "https://siem.example/detections", observed_at: new Date().toISOString(), event_id: crypto.randomUUID() },
-    remove: [{ resource: RESOURCE, actions }],
+    remove: [actions === undefined ? { resource: RESOURCE } : { resource: RESOURCE, actions }],
   });
 
 /** The presented token's entries that carry `action`. */
@@ -751,13 +779,13 @@ const actionsOf = (jwt: string) =>
  */
 describe("the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095)", () => {
   /** A Mission access token and a narrower token issued from it: invoice.read only. */
-  async function narrower(): Promise<{ missionId: string; accessToken: string; narrowerToken: string }> {
-    const { missionId, accessToken } = await baseMission(main);
+  async function narrower(): Promise<{ missionId: string; accessToken: string; refreshToken: string; narrowerToken: string }> {
+    const { missionId, accessToken, refreshToken } = await baseMission(main);
     const reply = await narrow(main, accessToken, { details: entriesWith(accessToken, "payments:invoice.read") });
     expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     const narrowerToken = reply.body.access_token as string;
     expect(actionsOf(narrowerToken)).toEqual(["payments:invoice.read"]);
-    return { missionId, accessToken, narrowerToken };
+    return { missionId, accessToken, refreshToken, narrowerToken };
   }
 
   it("confines an absent request to the presented token's authority, never the Mission's", async () => {
@@ -780,9 +808,11 @@ describe("the narrowing exchange's bound is the presented token's authority (@sp
 
   it("permits a request within the presented token's authority", async () => {
     const { narrowerToken } = await narrower();
-    const reply = await narrow(main, narrowerToken, { details: claimsOf(narrowerToken).authorization_details as Body[] });
+    const requested = claimsOf(narrowerToken).authorization_details as Body[];
+    const reply = await narrow(main, narrowerToken, { details: requested });
     expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     expect(actionsOf(reply.body.access_token as string)).toEqual(["payments:invoice.read"]);
+    expect(reply.body.authorization_details).toEqual(requested);
   });
 
   it("issues none for another audience of the Mission: a token for one audience narrowed to another the Mission approves is refused invalid_target, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)", async () => {
@@ -801,7 +831,12 @@ describe("the narrowing exchange's bound is the presented token's authority (@sp
   });
 
   it("narrows an absent request by the Mission's current effective set: a partly contained authority issues the rest, a wholly contained one is refused invalid_grant with neither Mission member and no Retry-After", async () => {
-    const { missionId, accessToken, narrowerToken } = await narrower();
+    const { missionId, accessToken, refreshToken, narrowerToken } = await narrower();
+    // A sibling narrowed token whose authority the containment leaves whole.
+    const siblingReply = await narrow(main, accessToken, { details: entriesWith(accessToken, "payments:remittance.send") });
+    expect(siblingReply.status, JSON.stringify(siblingReply.body)).toBe(200);
+    const sibling = siblingReply.body.access_token as string;
+    expect(actionsOf(sibling)).toEqual(["payments:remittance.send"]);
     contain(main, missionId, ["payments:invoice.read"]);
     // The Mission's effective set is not empty: remittance.send remains.
     const partly = await narrow(main, accessToken);
@@ -814,6 +849,16 @@ describe("the narrowing exchange's bound is the presented token's authority (@sp
     expect(wholly.body.error_description).toMatch(/no longer within the Mission's effective authority/);
     expect(wholly.headers.get("retry-after")).toBeNull();
     expect(derivations(main, missionId)).toBe(before);
+
+    // After the refusal, the sibling token whose authority survives still narrows.
+    const siblingAfter = await narrow(main, sibling);
+    expect(siblingAfter.status, JSON.stringify(siblingAfter.body)).toBe(200);
+    expect(actionsOf(siblingAfter.body.access_token as string)).toEqual(["payments:remittance.send"]);
+    // And the Mission's own grant lineage refreshes, without the contained action.
+    const lineage = await token(main, "ap-agent", dpop.get("ap-agent") as Keys, { grant_type: "refresh_token", refresh_token: refreshToken });
+    expect(lineage.status, JSON.stringify(lineage.body)).toBe(200);
+    expect(actionsOf(lineage.body.access_token as string)).toEqual(["payments:remittance.send"]);
+    expect((lineage.body.authorization_details as Body[]).flatMap((e) => e.actions as string[])).not.toContain("payments:invoice.read");
   });
 
   it("refuses a request naming a contained capability the presented token still carries: invalid_authorization_details as exceeding the Mission authority, counting nothing", async () => {
@@ -839,6 +884,24 @@ describe("the narrowing exchange's requested set is validated and issued whole (
     expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     expect(reply.body.authorization_details).toEqual(main.as.kernel.get(missionId)?.authority_set);
     expect(claimsOf(reply.body.access_token as string).authorization_details).toEqual(reply.body.authorization_details);
+  });
+
+  it("a requested entry naming no capability_sources is issued with the bindings the Mission records for its actions, exactly and non-empty (@spec capability-binding#capability-source-binding)", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const action = "payments:invoice.read";
+    const recorded = (main.as.kernel.get(missionId)?.authority_set ?? [])
+      .flatMap((e) => e.capability_sources ?? [])
+      .filter((b) => b.action === action);
+    expect(recorded.length, "the Mission records a binding for the read action").toBeGreaterThan(0);
+    const bare = entriesWith(accessToken, action).map(({ capability_sources: _bindings, ...e }) => e);
+    expect(bare).toHaveLength(1);
+    expect(bare[0]).not.toHaveProperty("capability_sources");
+    const reply = await narrow(main, accessToken, { details: bare });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    for (const issued of [reply.body.authorization_details as Body[], claimsOf(reply.body.access_token as string).authorization_details]) {
+      expect(issued).toHaveLength(1);
+      expect(issued[0]?.capability_sources).toEqual(recorded);
+    }
   });
 
   it.each([
@@ -873,10 +936,13 @@ describe("the narrowing exchange's requested set is validated and issued whole (
       expect(reply.body.error_description).toBe(description);
       expect(derivations(main, missionId)).toBe(before);
     }
-    const wellFormed = await narrow(main, accessToken, {
-      details: read.map((e) => ({ ...e, delegation: delegationWithMatcher(WELL_FORMED_MATCHER, "allowed_delegates") })),
-    });
-    expect(wellFormed.status, JSON.stringify(wellFormed.body)).toBe(200);
+    // Positive control: with a well-formed matcher in either list, the same request is issued.
+    for (const [list] of MATCHER_LIST_CASES) {
+      const wellFormed = await narrow(main, accessToken, {
+        details: read.map((e) => ({ ...e, delegation: delegationWithMatcher(WELL_FORMED_MATCHER, list) })),
+      });
+      expect(wellFormed.status, `${list} ${JSON.stringify(wellFormed.body)}`).toBe(200);
+    }
   });
 
   it("each vector the projection cannot issue whole is refused invalid_authorization_details, with no token and no count; the whole request is issued", async () => {
@@ -933,6 +999,7 @@ describe("the narrowing exchange's requested set is validated and issued whole (
     const ok = await narrow(main, accessToken, { details: [read, named] });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body.authorization_details).toHaveLength(2);
+    for (const entry of ok.body.authorization_details as Body[]) expect(entry.capability_sources).toEqual([recorded]);
   });
 
   it("an authority source the AS cannot reach is refused 503 temporarily_unavailable with Retry-After and neither Mission member, counting nothing; the same request then succeeds", async () => {
@@ -948,6 +1015,7 @@ describe("the narrowing exchange's requested set is validated and issued whole (
     expectBareRefusal(reply, 503, "temporarily_unavailable", "source outage");
     expect(reply.body.error_description).toMatch(/rolled-back/);
     expect(reply.headers.get("retry-after")).not.toBeNull();
+    expect(reply.headers.get("retry-after")).toBe(String(RETRY_AFTER_SECONDS));
     expect(derivations(main, missionId)).toBe(before);
     const retry = await narrow(main, accessToken);
     expect(retry.status, JSON.stringify(retry.body)).toBe(200);
@@ -965,6 +1033,7 @@ describe("the narrowing exchange's counted derivation refusals (@spec mission-ba
     ["the derivation limit", "derivation_cap_exhausted", undefined, "mission_refusal", "derivations_exhausted"],
     ["a revocation committed at the count", "mission_not_active", "revoke", "mission_error", "revoked"],
     ["a suspension committed at the count", "mission_not_active", "suspend", "mission_refusal", "suspended"],
+    ["the Mission expiring between the early check and the count", "mission_expired", undefined, "mission_error", "expired"],
   ] as const)(
     "%s is refused invalid_request with its Mission member, no token, and no count",
     async (_label, reason, transition, member, value) => {
@@ -982,6 +1051,7 @@ describe("the narrowing exchange's counted derivation refusals (@spec mission-ba
         expect(reply.body[member]).toBe(value);
         expect(reply.body).not.toHaveProperty(member === "mission_error" ? "mission_refusal" : "mission_error");
         expect(reply.body).not.toHaveProperty("access_token");
+        expect(reply.body).not.toHaveProperty("refresh_token");
       } finally {
         gate.mockRestore();
       }
@@ -1133,11 +1203,11 @@ describe("invalid or unacceptable subject tokens at the narrowing exchange (@spe
  */
 describe("the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095)", () => {
   it.each([
-    ["suspend", "mission_refusal", "suspended", /is suspended/],
-    ["revoke", "mission_error", "revoked", /is terminated/],
+    ["suspend", "mission_refusal", "suspended", /is suspended/, "suspended"],
+    ["revoke", "mission_error", "revoked", /is terminated/, "terminated (revoked)"],
   ] as const)(
     "a Mission after %s is refused invalid_request with its Mission member, no token and no count; a proof under another key is refused at possession first, with no member",
-    async (operation, member, value, description) => {
+    async (operation, member, value, description, state) => {
       const { missionId, accessToken } = await baseMission(main);
       main.as.kernel.transition(missionId, operation);
       const before = derivations(main, missionId);
@@ -1148,7 +1218,9 @@ describe("the narrowing exchange's lifecycle and limit refusals (@spec mission-b
       // A suspended Mission continues: no mission_error. A revoked one has ended: no mission_refusal.
       expect(reply.body).not.toHaveProperty(member === "mission_error" ? "mission_refusal" : "mission_error");
       expect(reply.body.error_description).toMatch(description);
+      expect(reply.body.error_description).toBe(`mission ${missionId} is ${state}`);
       expect(reply.body).not.toHaveProperty("access_token");
+      expect(reply.body).not.toHaveProperty("refresh_token");
       const otherKey = await narrow(main, accessToken, { keys: await generateKeyPair("ES256", { extractable: true }) });
       expectBareRefusal(otherKey, 400, "invalid_request", `${operation}, another key`);
       expect(otherKey.body.error_description).toMatch(/does not match the subject_token confirmation key/);
@@ -1166,8 +1238,36 @@ describe("the narrowing exchange's lifecycle and limit refusals (@spec mission-b
     expect(reply.body.mission_refusal).toBe("derivations_exhausted");
     expect(reply.body).not.toHaveProperty("mission_error");
     expect(reply.body).not.toHaveProperty("access_token");
+    expect(reply.body).not.toHaveProperty("refresh_token");
     expect(main.as.kernel.get(missionId)?.state).toBe("active");
     expect(derivations(main, missionId)).toBe(count);
+  });
+
+  it("a Mission whose effective set is empty, its whole resource contained, is refused invalid_grant at issuance gating with neither Mission member and no Retry-After, before the subset rule, issuing and counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    contain(main, missionId);
+    expect(main.as.kernel.effectiveAuthoritySet(main.as.kernel.get(missionId) as never)).toEqual([]);
+    const before = derivations(main, missionId);
+    // With no request, and with a request the subset rule would refuse as exceeding the Mission authority.
+    for (const [label, o] of [
+      ["no request", {}],
+      ["a request", { details: entriesWith(accessToken, "payments:invoice.read") }],
+    ] as const) {
+      const check = vi.spyOn(main.as.kernel, "checkDerivation");
+      try {
+        const reply = await narrow(main, accessToken, o);
+        expectBareRefusal(reply, 400, "invalid_grant", label);
+        // The issuance gate's refusal, not the subset rule's.
+        expect(reply.body.error_description, label).toBe("grant request is invalid");
+        expect(reply.headers.get("retry-after"), label).toBeNull();
+        const gated = check.mock.results.at(-1);
+        expect(gated?.type, label).toBe("throw");
+        expect((gated?.value as GateError).reason, label).toBe("authority_contained");
+      } finally {
+        check.mockRestore();
+      }
+    }
+    expect(derivations(main, missionId)).toBe(before);
   });
 
   it("issues a token that expires no later than the Mission: on a 60 s Mission, exp is at most floor(expires_at) and in the future", async () => {
