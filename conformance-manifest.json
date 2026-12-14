@@ -13342,6 +13342,12 @@
      "name": "token-endpoint Mission gate refusal by grant (@spec mission#issuance-gating, #1154) > an exhausted limit is a continuing exchange refusal, unlike empty authority",
      "level": "unit",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > each refresh of the child's lineage counts one derivation against the Child Mission; at its limit a refresh that would rotate the refresh token is refused mission_refused derivations_exhausted, counting nothing and keeping that refresh token, which refreshes once the limit allows (N-Q10)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "D1376, D1371, #2095. Partial: the cited witnesses exercise Token Exchange only. The refresh path (refresh-precheck.test.ts, cited on derivation-limits.counting.failed-derivations-not-counted), the Template handoff exchange and redemption (template.handoff.exchange-counted, template.handoff.redemption-refusal-signal) and the Progressive drawdown (progressive.drawdown-derivation.exhaustion-refuses) are witnessed on their own rows; no witness covers every path. The async-delegation citation's title still says invalid_grant; that test and its citation are the continuation builder's (Ruling B)."
@@ -13508,9 +13514,16 @@
     "normative": "each successful refresh under a Mission increments its derivation count by exactly one, including one that rotates both the access token and the refresh token, and each successful Token Exchange under the Mission, whether it narrows a token for the approved agent or issues a delegated token, increments it by exactly one"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1378 item 1: successor of the retired derivation-limits.counting.async-family-refreshes-uncounted, whose exception for the refreshes of an async delegation family is removed. Planned witnesses: the retitled cover of removal-design test #42 (an ordinary code-flow refresh increments derivation_count) and N6, removal design 4.4."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > each refresh of the child's lineage counts one derivation against the Child Mission; at its limit a refresh that would rotate the refresh token is refused mission_refused derivations_exhausted, counting nothing and keeping that refresh token, which refreshes once the limit allows (N-Q10)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired derivation-limits.counting.async-family-refreshes-uncounted, whose exception for the refreshes of an async delegation family is removed. Planned witnesses: the retitled cover of removal-design test #42 (an ordinary code-flow refresh increments derivation_count) and N6, removal design 4.4. N-Q10 witnesses the refresh clauses on a Child Mission's lineage, a rotating refresh included (child-lineage-refresh.test.ts). Partial: the Token Exchange clause awaits N6."
   },
   {
    "id": "derivation-limits.rendering.issuance-grant-disclosure",
@@ -15197,6 +15210,12 @@
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "keeps the recorded reason of an ended Mission when its code or replaced refresh token is replayed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > a replaced refresh token of the child's rotated lineage presented again revokes that lineage: the Child Mission ends revoked, while the parent's lineage refreshes and the parent creates another child (N-Q8, the #52 analogue)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -17638,9 +17657,22 @@
    "observation": {
     "normative": "any protocol grant lineage a successor or Child Mission carries, such as an interactive completion's authorization code or a refresh-token family, resolves to that Mission and never to the origin's"
    },
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1590 (D709). The Child Mission's JWT-bearer redemption gives the child its own protocol grant lineage: a refresh token under the child's grant, never the parent's (#2095, D1379). Other successor and child creation paths and interactive completion are not covered here. The isolation facet is core.grant-binding.new-missions-isolated."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > a replaced refresh token of the child's rotated lineage presented again revokes that lineage: the Child Mission ends revoked, while the parent's lineage refreshes and the parent creates another child (N-Q8, the #52 analogue)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#1590 (D709). The Child Mission's JWT-bearer redemption gives the child its own protocol grant lineage: a refresh token under the child's grant, never the parent's (#2095, D1379). Other successor and child creation paths and interactive completion are not covered here. The isolation facet is core.grant-binding.new-missions-isolated. Witnessed for the Child Mission by N-Q9 and N-Q8 (#2095). Mutation: minting the child's refresh token under the parent's grant fails N-Q9 at its stored-grant assertion."
   },
   {
    "id": "core.grant-binding.runtime-join-not-persistent-binding",
@@ -26075,6 +26107,12 @@
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
      "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension before the issuance gate preserves the presented refresh token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > a refresh that would rotate the child's refresh token while the parent's suspension holds the child suspended is refused mission_refused suspended and keeps that refresh token, which refreshes once the parent resumes; once the parent ends, the refresh is refused with the cascade's parent_terminated (N-Q7)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -89697,9 +89735,22 @@
     "normative": "the first token response to the child actor's redemption of its child-bound JWT grant carries a refresh token of the Child Mission's grant lineage, mission_intent_hash and mission_subject"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1379 item 1. Witness: N-Q9, Q2 design 4.2 (provider builder, in progress), with the moved #61."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > the child refreshes its lineage from its redemption as itself, with its own key: the refreshed token is the child's under its parent, keeping the parent member (#61 whole)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1379 item 1 (#2095). N-Q9 asserts the first redemption's refresh token of the child's lineage (stored under the child's grant, bound to the child's DPoP key), mission_intent_hash and mission_subject; #61 refreshes that lineage as the child. Mutants killed: no refresh token, no jkt, refresh token on the first redemption only, refresh token minted under the parent's grant."
   },
   {
    "id": "child-delegation.carryover.expansion-disclosure",
@@ -119451,6 +119502,18 @@
      "name": "revoking the lineage ends the Mission revoked (@spec mission-base#gating, mission-base#lifecycle, #2095) > RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint is accepted and ends the Mission revoked",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/logout-mission-continues.test.ts",
+     "name": "Mission grants survive an OIDC logout: logout revokes no Mission lineage (@spec mission-base#gating, mission-base#lifecycle, #2095, D1379) > after logout from every client, the Mission's refresh token still refreshes and the Mission stays active with its recorded state; the client's RFC 7009 revocation of that refresh token still ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/logout-mission-continues.test.ts",
+     "name": "Mission grants survive an OIDC logout: logout revokes no Mission lineage (@spec mission-base#gating, mission-base#lifecycle, #2095, D1379) > after logout from the Mission's client alone, the Mission's refresh token still refreshes and the Mission stays active with its recorded state; the client's RFC 7009 revocation of that refresh token still ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant."
