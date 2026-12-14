@@ -14229,9 +14229,45 @@
      "name": "a device code survives a non-ending refusal (@spec device-authorization#issuance, mission-base#gating, #2095) > a transient refusal at the gate leaves the code unconsumed, and the next poll redeems it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_grant as before, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "the presented token's authority bounds a Child Mission (@spec child-delegation#attenuation, #825, D353) > a retry recovering a recorded child whose stored lifecycle cannot be read is refused 503 temporarily_unavailable with neither Mission member for a token that admits the child, and for a narrower token as an ended child is, never the 503; once readable, the retry recovers the child (@spec mission-base#gating, mission#issuance-gating, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "expansion acting-agent authorization (@spec expansion#verification-order step 4, #1326) > an unrelated client holding the predecessor's token and key is refused at step 4 before the predecessor's lifecycle is read: a stored lifecycle that cannot be read gives it invalid_request with neither Mission member, never the 503, while the predecessor's own client is answered 503 (@spec expansion#verification-order step 4, mission-base#gating, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > a predecessor whose stored lifecycle becomes unreadable between adjudication and the commit is refused 503 temporarily_unavailable with neither Mission member and no reconciliation status, creating, superseding and reserving nothing; once readable, the same creation_request_id completes (@spec mission-base#gating, expansion#reconciliation, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > the recovery of a completed operation whose successor's stored lifecycle cannot be read is refused 503 temporarily_unavailable to the successor's own client with neither Mission member and no token; a successor recorded under another client is refused invalid_grant before its lifecycle is read, never the 503; once restored, the recovery delivers (@spec mission-base#gating, expansion#creation-recovery, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "the continuation exchange on state the AS cannot establish (@spec mission-base#gating, runtime#input-authority-dependency, id-continuation-assertion, #2095, D1378) > a %s dependency at the counted derivation gate, after the continuation gate admitted the hop, is refused %i %s with neither Mission member, counting nothing; the same hop then continues",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round: the AS half of the retired core.lifecycle.mission-error-diagnostic (an AS SHOULD that read as a diagnostic); the client duty is core.lifecycle.client-stops-on-mission-error. Citations carried unchanged from the retired row; they exercise a subset of grants and refusals, so the row stays partial. The refresh-settlement and device-redemption witnesses add both halves on the refresh and device grants: an ended Mission's refusal carries `mission_error`, and a lost rotation, reuse, a concurrent presentation, a suspension and a transient failure under a continuing Mission carry none."
+   "notes": "#2095 fix round: the AS half of the retired core.lifecycle.mission-error-diagnostic (an AS SHOULD that read as a diagnostic); the client duty is core.lifecycle.client-stops-on-mission-error. Citations carried unchanged from the retired row; they exercise a subset of grants and refusals, so the row stays partial. The refresh-settlement and device-redemption witnesses add both halves on the refresh and device grants: an ended Mission's refusal carries `mission_error`, and a lost rotation, reuse, a concurrent presentation, a suspension and a transient failure under a continuing Mission carry none. #2095 (D1378 ruling 5): the replacement retrieval, the child recovery, expansion initiation, the drawdown commit, the successor recovery and the continuation exchange's counted gate refuse a Mission whose stored lifecycle cannot be read, or whose dependency does not hold, with no mission_error."
   },
   {
    "id": "core.lifecycle.client-stops-on-mission-error",
@@ -14408,9 +14444,15 @@
      "name": "a deferred expansion's completing poll under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, expansion#completion-modes, #2095, D1378) > a %s dependency refuses the completing poll %i %s with neither Mission member before the successor is created: the predecessor stays active and unsuperseded, the deferral stays approved, and the next poll completes it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "the continuation exchange on state the AS cannot establish (@spec mission-base#gating, runtime#input-authority-dependency, id-continuation-assertion, #2095, D1378) > a %s dependency at the counted derivation gate, after the continuation gate admitted the hop, is refused %i %s with neither Mission member, counting nothing; the same hop then continues",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, the narrowing exchange's disabled Subject and its 503) and, for the child JWT-bearer redemption, the designation, the delegated exchange, the Dispatch Handoff exchange and redemption, the continuation exchange, the policy drawdown and the deferred expansion's completing poll, through the kernel gate's injected answer. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095): the narrowing exchange, the designation, the delegated exchange, the Dispatch Handoff exchange, the continuation exchange and the drawdown assert it; the Dispatch Handoff redemption and the deferred poll, not Token Exchanges, assert invalid_grant. The drawdown and the poll gate the predecessor's dependency before the successor is created, so their refusal leaves the predecessor active, unsuperseded and at its version, and the same creation_request_id or deferral_code completes after. Mutation proofs (#2095 part D): restoring invalid_grant for a known kind in exchangeGateRefusal fails the designation, delegated, narrowing and Dispatch Handoff exchange witnesses; dropping the redemption's dependency branch fails its 503 case; dropping the continuation gate's dependency branch fails both ICA cases; removing the drawdown's or the poll's pre-creation gate fails both of its cases, one because the successor is created and the predecessor superseded before the save-time gate refuses, the other on that gate's code; restoring the redemption's Token Exchange code for a known kind fails its invalidated case. Partial: a refresh refused for a known withdrawal is not witnessed with the Mission's version asserted unchanged. The 503 leg at a Token Exchange's save-time gate (a dependency observation that goes stale after the exchange's own gate) is witnessed by dependency-refusal-kinds.test.ts; no window lets a known kind land there."
+   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, the narrowing exchange's disabled Subject and its 503) and, for the child JWT-bearer redemption, the designation, the delegated exchange, the Dispatch Handoff exchange and redemption, the continuation exchange, the policy drawdown and the deferred expansion's completing poll, through the kernel gate's injected answer. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095): the narrowing exchange, the designation, the delegated exchange, the Dispatch Handoff exchange, the continuation exchange and the drawdown assert it; the Dispatch Handoff redemption and the deferred poll, not Token Exchanges, assert invalid_grant. The drawdown and the poll gate the predecessor's dependency before the successor is created, so their refusal leaves the predecessor active, unsuperseded and at its version, and the same creation_request_id or deferral_code completes after. Mutation proofs (#2095 part D): restoring invalid_grant for a known kind in exchangeGateRefusal fails the designation, delegated, narrowing and Dispatch Handoff exchange witnesses; dropping the redemption's dependency branch fails its 503 case; dropping the continuation gate's dependency branch fails both ICA cases; removing the drawdown's or the poll's pre-creation gate fails both of its cases, one because the successor is created and the predecessor superseded before the save-time gate refuses, the other on that gate's code; restoring the redemption's Token Exchange code for a known kind fails its invalidated case. Partial: a refresh refused for a known withdrawal is not witnessed with the Mission's version asserted unchanged. The 503 leg at a Token Exchange's save-time gate (a dependency observation that goes stale after the exchange's own gate) is witnessed by dependency-refusal-kinds.test.ts; no window lets a known kind land there. The continuation exchange's counted derivation gate, after its continuation gate admitted the hop, is witnessed too (#2095 C): dropping the dependency's failure kind there fails its withdrawn case."
   },
   {
    "id": "core.revocation.revoke-by-mission-id",
@@ -14575,7 +14617,7 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate and a Token Exchange of its access token while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges",
+     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate, a Token Exchange of its access token and a refresh of its grant lineage while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges and refreshes",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17562,9 +17604,27 @@
      "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > a replaced refresh token of the child's rotated lineage presented again revokes that lineage: the Child Mission ends revoked, while the parent's lineage refreshes and the parent creates another child (N-Q8, the #52 analogue)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "expansion wire: DEFERRED widening via the DTR substrate (@spec expansion#deferred-window) > a widening request defers (authorization_pending + deferral_code); after async approval a poll (no subject_token) mints the successor and supersedes the predecessor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > completes in the token-exchange response: the successor is active under ceiling_drawdown, the predecessor superseded and the reservation committed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > once the completing poll supersedes the predecessor, a refresh of the predecessor's lineage is refused invalid_grant with mission_error superseded, issuing and counting nothing, while the successor's own lineage refreshes under the successor (@spec expansion#completion-modes, expansion#superseded-state, #2095, D1379, N-Q12)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1590 (D709). The Child Mission's JWT-bearer redemption gives the child its own protocol grant lineage: a refresh token under the child's grant, never the parent's (#2095, D1379). Other successor and child creation paths and interactive completion are not covered here. The isolation facet is core.grant-binding.new-missions-isolated. Witnessed for the Child Mission by N-Q9 and N-Q8 (#2095). Mutation: minting the child's refresh token under the parent's grant fails N-Q9 at its stored-grant assertion."
+   "notes": "#1590 (D709). The Child Mission's JWT-bearer redemption gives the child its own protocol grant lineage: a refresh token under the child's grant, never the parent's (#2095, D1379). The Expansion successor's deferred poll and synchronous drawdown give the successor its own lineage: a refresh token under the successor's Grant, never the predecessor's, which refreshes under the successor while the predecessor's is refused superseded (N-Q12; #2095, D1379). Interactive completion and the other creation paths are not covered here. The isolation facet is core.grant-binding.new-missions-isolated. Witnessed for the Child Mission by N-Q9 and N-Q8 (#2095). Mutation: minting the child's refresh token under the parent's grant fails N-Q9 at its stored-grant assertion. Mutation: minting the successor's completing refresh token under the predecessor's Grant fails the poll and drawdown witnesses at the stored grant and N-Q12 at the successor's refresh."
   },
   {
    "id": "core.grant-binding.runtime-join-not-persistent-binding",
@@ -67305,7 +67365,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#998 option (a), endorsed by owner review 2026-10-02. Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). The state check is proved by removing the activating step's re-read (a server error, not the specified refusal) and by dropping the status; check 3 by skipping it (the successor was created)."
+   "notes": "#998 option (a), endorsed by owner review 2026-10-02. Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). The state check is proved by removing the activating step's re-read (a server error, not the specified refusal) and by dropping the status; check 3 by skipping it (the successor was created). #2095 (D1379): the completing witness asserts the response's refresh token, stored under the successor's Grant and bound to the client's key, and its refresh under the successor; dropping the refresh token from the completing response fails it."
   },
   {
    "id": "progressive.in-ceiling.approval-event-id-per-drawdown",
@@ -67623,9 +67683,16 @@
     "normative": "an exact creation retry of a drawdown that returns the existing access token carries a fresh refresh token of the successor's grant lineage, and the successor's derivation count is unchanged by the retry"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1379. Witness: N-Q11, Q2 design 4.3, on the drawdown's exact retry (the retry carries a fresh refresh token and leaves derivation_count unchanged)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "derivation limits through the drawdown (@spec progressive#in-ceiling-expansion, derivation-limits#effective-limit) > an exact retry returns the recorded access token with a fresh refresh token of the successor's lineage, stored under the successor's grant and not with the delivery, and counts neither; the refresh token refreshes the successor (@spec progressive#in-ceiling-expansion, #2095, D1379, N-Q11)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1379. Witnessed by N-Q11 on the drawdown's exact retry: the retry returns the recorded access token with a refresh token other than the first, stored under the successor's Grant and bound to the client's key, and the successor's derivation_count is unchanged; the refresh token then refreshes the successor. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the replay fails it; a replay whose refresh token counts a derivation fails it at the count."
   },
   {
    "id": "progressive.drawdown-derivation.recovery-token-gated",
@@ -86508,6 +86575,12 @@
      "name": "Child Mission Carryover observation and retrieval (@spec child-delegation#carryover-evidence, #carryover-commit) > retrieves a committed replacement result only for its own child actor and refuses another actor",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_grant as before, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378)",
+     "level": "cross-component",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "The retrieval mode of the child-creation completion surface at the real token endpoint (`carryover_replacement`, no `subject_token`, no new endpoint and no new metadata member). Authorization is the replacement record's own `client_id`: the replacement's child actor authenticates with its own private_key_jwt and DPoP key and retrieves the committed result, a repeat creates no duplicate replacement and repeats no approval, and a different authenticated client holding a valid assertion and proof is refused. The deterministic approval event identifier is a correlation key, never retrieval authorization."
@@ -100656,6 +100729,12 @@
      "name": "mission_error on a refresh after expansion (@spec expansion#superseded-state, mission#issuance-gating, #1065) > a refresh of the superseded predecessor's refresh token is refused invalid_grant with mission_error superseded, issuing, saving and counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > once the completing poll supersedes the predecessor, a refresh of the predecessor's lineage is refused invalid_grant with mission_error superseded, issuing and counting nothing, while the successor's own lineage refreshes under the successor (@spec expansion#completion-modes, expansion#superseded-state, #2095, D1379, N-Q12)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "#1065 (D415)."
@@ -101264,7 +101343,7 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate and a Token Exchange of its access token while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges",
+     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate, a Token Exchange of its access token and a refresh of its grant lineage while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges and refreshes",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -101290,6 +101369,12 @@
      "file": "src/services/authorization-server/test/expansion-successor-remediation-restart.test.ts",
      "name": "successor remediation at build (@spec expansion#verification-order step 4, #1349) > reports, and neither revokes nor expires, a committed deferral whose predecessor or successor is another issuer's, or whose predecessor, approval event, supersession or client disagrees (#1392)",
      "level": "cross-component",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "expansion acting-agent authorization (@spec expansion#verification-order step 4, #1326) > an unrelated client holding the predecessor's token and key is refused at step 4 before the predecessor's lifecycle is read: a stored lifecycle that cannot be read gives it invalid_request with neither Mission member, never the 503, while the predecessor's own client is answered 503 (@spec expansion#verification-order step 4, mission-base#gating, #2095, D1378)",
+     "level": "endpoint",
      "surface": "token-endpoint"
     }
    ]
@@ -101570,9 +101655,15 @@
      "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > completes in the token-exchange response: the successor is active under ceiling_drawdown, the predecessor superseded and the reservation committed",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > once the completing poll supersedes the predecessor, a refresh of the predecessor's lineage is refused invalid_grant with mission_error superseded, issuing and counting nothing, while the successor's own lineage refreshes under the successor (@spec expansion#completion-modes, expansion#superseded-state, #2095, D1379, N-Q12)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1557 cold readers' follow-up; #1590 (D709). Witnessed: on the deferred poll and the in-ceiling drawdown the successor's records are its own, distinct from the predecessor's, each still resolving to its own Mission, and the issued token identifies the successor. The witnesses assert isolation of the AS's internal grant records, which support issuance and lookup and are not a protocol grant lineage (D709). Not witnessed: the interactive completion's authorization code and any refresh-token family (the reference implements no interactive completion and issues no refresh token on these paths), and the clause that an access-token-only completion establishes no grant binding. Mutation: binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails each witness at its grant-differs assertion; the other 170 tests in the three files pass."
+   "notes": "#1557 cold readers' follow-up; #1590 (D709); #2095, owner ruling D1379. Witnessed on the resolving deferred poll and the synchronous drawdown: the completing response carries a refresh token stored under the successor's own Grant (distinct from the predecessor's, each Grant still resolving to its own Mission), issued to the client and bound to its DPoP key, the Grant living until the successor's expires_at, and a refresh with it issues a token naming the successor with its predecessor member. N-Q12: once the poll supersedes the predecessor, a refresh of the predecessor's lineage is refused invalid_grant with mission_error superseded, counting nothing, while the successor's lineage refreshes. Partial: the interactive completion, whose lineage starts at the client's code redemption, is not implemented by the reference AS. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the completing response fails both witnesses and N-Q12; minting it under the predecessor's Grant fails both witnesses at the stored grant and N-Q12 at the successor's refresh; the successor's Grant without the Mission's expiry fails both witnesses at the Grant's exp."
   },
   {
    "id": "expansion.completion.approver-authenticated",
@@ -102008,9 +102099,22 @@
     "normative": "a retry that recovers the delivery of a completed expansion carries a refresh token of the successor's grant lineage that no earlier response delivered, and a refresh with it issues under the successor; the Mission Issuer replays no stored refresh token"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1379. Witness: N-Q11, Q2 design 4.3 (a recovered poll returns a fresh refresh token of the successor's lineage and counts as the recovery rules say)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > a recovered delivery of the completed operation carries a fresh refresh token of the successor's lineage and stores none with the delivery: the stored access token is returned counting nothing, a fresh one once it has expired counts one, and each refresh token refreshes the successor (@spec expansion#creation-recovery, #2095, D1379, N-Q11)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "derivation limits through the drawdown (@spec progressive#in-ceiling-expansion, derivation-limits#effective-limit) > an exact retry returns the recorded access token with a fresh refresh token of the successor's lineage, stored under the successor's grant and not with the delivery, and counts neither; the refresh token refreshes the successor (@spec progressive#in-ceiling-expansion, #2095, D1379, N-Q11)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1379. Witnessed by N-Q11 on the deferred expansion's recovery, both tiers (the stored access token returned while valid; a fresh one minted for the same successor once it expired), and on the drawdown's exact retry: each recovered delivery carries a refresh token no earlier response delivered, stored under the successor's Grant, and a refresh with it issues under the successor; the retained operation holds none of the refresh tokens. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the replay fails both; storing the completing refresh token with the delivery and replaying it fails both on the fresh-token assertion; minting the recovery's refresh token under the predecessor's Grant fails both at the stored grant."
   },
   {
    "id": "expansion.request.client-possession-proof",
@@ -118111,9 +118215,21 @@
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "expansion wire: DEFERRED widening via the DTR substrate (@spec expansion#deferred-window) > a widening request defers (authorization_pending + deferral_code); after async approval a poll (no subject_token) mints the successor and supersedes the predecessor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > completes in the token-exchange response: the successor is active under ceiling_drawdown, the predecessor superseded and the reservation committed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted. The reference AS on the child's JWT-bearer redemption, the response that starts the Child Mission's lineage (#2095, D1379): every redemption that answers carries a refresh token of the child's lineage, `mission_id` and `mission_expires_at`. Mutants killed: no refresh token, a refresh token on the first redemption only, no Mission members. The reference AS on a Template Dispatch whose Dispatcher is the selected Agent, the response that starts the instance's lineage (N-Q6): it carries a refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no `mission_expires_at`. The reference AS on the Template Dispatch Handoff redemption, the response that starts the instance's lineage when the selected Agent is another client (#2095 C4f, D1379): the moved #105 asserts its refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no Mission members. Partial: the Expansion successor's resolving poll is not witnessed."
+   "notes": "Independent HTTP fixture, #2095: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted. The reference AS on the child's JWT-bearer redemption, the response that starts the Child Mission's lineage (#2095, D1379): every redemption that answers carries a refresh token of the child's lineage, `mission_id` and `mission_expires_at`. Mutants killed: no refresh token, a refresh token on the first redemption only, no Mission members. The reference AS on a Template Dispatch whose Dispatcher is the selected Agent, the response that starts the instance's lineage (N-Q6): it carries a refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no `mission_expires_at`. The reference AS on the Template Dispatch Handoff redemption, the response that starts the instance's lineage when the selected Agent is another client (#2095 C4f, D1379): the moved #105 asserts its refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no Mission members. The reference AS on the Expansion successor's completing responses, the resolving deferred poll and the synchronous drawdown (#2095 C4f, D1379): each witness asserts the refresh token of the successor's lineage, `mission_id` and `mission_expires_at`; mutant killed: no refresh token. Partial: the reference AS's authorization-code, device-code and Deferred Mission Approval first responses are not cited on this row."
   },
   {
    "id": "base.token-response.other-responses",
