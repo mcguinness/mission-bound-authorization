@@ -453,9 +453,14 @@ Mission's authority for the Mission's whole lifetime.
 
 ## Mission Grant Lineage {#lineage}
 
-The grant that starts a Mission's lineage ({{creation-paths}}), and
-every refresh token issued from it, belong to that Mission and to no
-other.
+A Mission's grant lineage starts at the first token response under
+the Mission to its client: the redemption of its authorization code
+({{approval}}), or the response a creation path defines
+({{creation-paths}}). That response carries the lineage's first
+refresh token ({{token-response}}). Every refresh token the
+authorization server issues under the Mission belongs to its lineage
+and to no other Mission. A lineage can hold several refresh tokens;
+each that has not been replaced by rotation is usable ({{gating}}).
 Each Mission has its own lineage: creating a Mission replaces no
 refresh token the client already holds, for this or any other Mission
 or grant.
