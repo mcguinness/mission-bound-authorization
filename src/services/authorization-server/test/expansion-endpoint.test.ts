@@ -502,7 +502,7 @@ async function atInstant<T>(atMs: number, request: () => Promise<T>): Promise<T>
 }
 
 describe("expansion wire: a predecessor whose stored lifecycle cannot be read (@spec mission-base#gating, expansion#predecessor-active, #2095, D1378)", () => {
-  it("is refused 503 temporarily_unavailable with neither Mission member and no reconciliation status, creating no successor and counting nothing; once readable, the same exchange opens a deferral", async () => {
+  it("is refused 503 temporarily_unavailable with neither Mission member and no reconciliation status, creating no successor and counting nothing; once readable, the same exchange with the same creation_request_id opens a deferral", async () => {
     // The approval fixture's session runs on the real clock; the exchanges
     // run at a fixed instant, one second after the predecessor's token.
     const pred = await issuePredecessor(["payments:invoice.read"]);
@@ -510,9 +510,10 @@ describe("expansion wire: a predecessor whose stored lifecycle cannot be read (@
       const missionCountBefore = as.kernel.allMissions().length;
       const derivationCountBefore = as.kernel.get(pred.missionId)?.derivation_count;
       const wide = ["payments:invoice.read", "payments:remittance.send"];
+      const crid = crypto.randomUUID();
       as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", pred.missionId);
       try {
-        const res = await expandViaExchange(pred.accessToken, "Widen to add remittance", wide);
+        const res = await expandViaExchange(pred.accessToken, "Widen to add remittance", wide, crid);
         const body = (await res.json()) as Record<string, unknown>;
         expect(res.status, JSON.stringify(body)).toBe(503);
         expect(body.error).toBe("temporarily_unavailable");
@@ -525,7 +526,7 @@ describe("expansion wire: a predecessor whose stored lifecycle cannot be read (@
       }
       expect(as.kernel.allMissions().length).toBe(missionCountBefore);
       expect(as.kernel.get(pred.missionId)?.derivation_count).toBe(derivationCountBefore);
-      const again = await expandViaExchange(pred.accessToken, "Widen to add remittance", wide);
+      const again = await expandViaExchange(pred.accessToken, "Widen to add remittance", wide, crid);
       const againBody = (await again.json()) as { error?: string; deferral_code?: string };
       expect(again.status, JSON.stringify(againBody)).toBe(400);
       expect(againBody.error).toBe("authorization_pending");
