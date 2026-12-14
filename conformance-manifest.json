@@ -17543,9 +17543,15 @@
      "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > completes in the token-exchange response: the successor is active under ceiling_drawdown, the predecessor superseded and the reservation committed",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > a replaced refresh token of the child's rotated lineage presented again revokes that lineage: the Child Mission ends revoked, while the parent's lineage refreshes and the parent creates another child (N-Q8, the #52 analogue)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1590 (D709). Witnessed for the deferred expansion poll, the in-ceiling drawdown and synchronous policy-drawdown child creation. Not witnessed: interactive expansion, which the reference does not implement, and direct-basis children, which the reference creates only as carryover replacements, redeemed through the same first-bind path but not covered by these witnesses. The gate omits mas.expansion-child-creation: a Mission Authority Server issues no token on that surface. The witnesses assert isolation of the AS's internal grant records, which support issuance and lookup and are not a protocol grant lineage (D709). Mutation: binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails each witness at its grant-differs assertion; the other 170 tests in the three files pass. The protocol facet is core.grant-binding.new-missions-own-binding."
+   "notes": "#1590 (D709). Witnessed for the deferred expansion poll, the in-ceiling drawdown and synchronous policy-drawdown child creation. Not witnessed: interactive expansion, which the reference does not implement, and direct-basis children, which the reference creates only as carryover replacements, redeemed through the same first-bind path but not covered by these witnesses. The gate omits mas.expansion-child-creation: a Mission Authority Server issues no token on that surface. The witnesses assert isolation of the AS's internal grant records, which support issuance and lookup and are not a protocol grant lineage (D709). Mutation: binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails each witness at its grant-differs assertion; the other 170 tests in the three files pass. The protocol facet is core.grant-binding.new-missions-own-binding. #2095 (D1379): a replayed rotated refresh token of a Child Mission's lineage ends only the Child Mission; the parent's lineage keeps refreshing and the parent creates another child."
   },
   {
    "spec": "draft-mcguinness-oauth-mission.md",
@@ -89778,9 +89784,21 @@
      "name": "PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #child-client-identity) > happy path: child redeems its assertion -> 200 DPoP-bound child token carrying the child mission",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > the child refreshes its lineage from its redemption as itself, with its own key: the refreshed token is the child's under its parent, keeping the parent member (#61 whole)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1557 cold readers' follow-up; #1590 (D709). Witnessed: the Child Mission has no bound record after the parent's exchange, and after the child actor's redemption its record is its own, distinct from the parent's, with the parent's still resolving to the parent and the token identifying the child. The witnesses assert isolation of the AS's internal grant records, which support issuance and lookup and are not a protocol grant lineage (D709). Not witnessed: a protocol lineage (the redemption issues no refresh token) and deferred or interactive creation (the reference implements only synchronous creation). Mutation: binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails each witness at its grant-differs assertion; the other 170 tests in the three files pass."
+   "notes": "#1557 cold readers' follow-up; #1590 (D709). Witnessed: the Child Mission has no bound record after the parent's exchange, and after the child actor's redemption its record is its own, distinct from the parent's, with the parent's still resolving to the parent and the token identifying the child. The child's protocol lineage comes from its redemption (#2095, D1379): each redemption carries a refresh token stored under the Child Mission's own grant, for the child actor and its DPoP key, never under the parent's grant, and the child refreshes it as itself, the refreshed token identifying the child under its parent. Mutation: binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails each witness at its grant-differs assertion. Not witnessed: deferred or interactive creation (the reference implements only synchronous creation)."
   },
   {
    "id": "child-delegation.carryover.expansion-disclosure",
@@ -118339,9 +118357,15 @@
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted."
+   "notes": "Independent HTTP fixture, #2095. The reference AS on the child's JWT-bearer redemption, the response that starts the Child Mission's lineage by redeeming the grant its creation path defines: every redemption that answers carries a refresh token of the child's lineage, `mission_id` and `mission_expires_at` (#2095, D1379). Mutants killed: no refresh token, a refresh token on the first redemption only, no Mission members. Partial: the fixture does not assert `mission_expires_at`, and the Template Dispatch Handoff redemption and the Expansion successor's resolving poll are not yet witnessed."
   },
   {
    "id": "base.token-response.other-responses",

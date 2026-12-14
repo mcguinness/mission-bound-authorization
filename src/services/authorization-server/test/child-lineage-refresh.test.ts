@@ -284,7 +284,11 @@ describe("the Child Mission's JWT-bearer redemption starts the child's own grant
     const stored = (await as.provider.RefreshToken.find(first.refreshToken)) as
       | { grantId?: string; clientId?: string; jkt?: string; resource?: unknown; expiresWithSession?: boolean }
       | undefined;
+    // The lineage is the child's own: its grant resolves to the Child
+    // Mission, never to the parent's grant.
     expect(stored?.grantId).toBe(grantId);
+    expect(grantId).not.toBe(as.kernel.get(parent.missionId)?.grant_id);
+    expect(as.kernel.findByGrant(grantId)?.id).toBe(child.missionId);
     expect(stored?.clientId).toBe(CHILD);
     expect(stored?.resource).toBe(RESOURCE);
     expect(typeof stored?.jkt).toBe("string");
