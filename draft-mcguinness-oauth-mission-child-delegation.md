@@ -1807,7 +1807,9 @@ original deadline. Retry requires all ancestors active and the
 child's own gate satisfied. Termination takes precedence.
 
 An ancestor whose state the Mission Issuer cannot read establishes no
-termination: the descendant is refused as transient, not ended.
+termination. The Mission Issuer refuses the descendant with HTTP 503
+and `temporarily_unavailable`, with neither `mission_error` nor
+`mission_refusal`, and keeps the presented grant.
 
 Where a deployment also runs the Entry Discharge companion's
 completion machinery ({{I-D.draft-mcguinness-oauth-mission-discharge}}),
@@ -2542,7 +2544,9 @@ apply unchanged.
 \[\[ To be removed from the final specification ]]
 
 - An ancestor whose state the Mission Issuer cannot read ends no
-  descendant: the descendant is refused as transient. The
+  descendant: the descendant is refused with HTTP 503 and
+  `temporarily_unavailable`, with neither Mission member, and the
+  presented grant is kept. The
   derivation-budget warning drops its reference to the continuation
   profile's delegated refresh-token family.
 
