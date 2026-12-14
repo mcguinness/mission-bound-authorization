@@ -213,7 +213,7 @@ const intentJson = (goal: string, _actions: string[], expiresAt: string = FAR_EX
  * approved actions parametrize whether a later expansion widens or is refused
  * as non-widening.
  */
-async function issuePredecessor(actions: string[]): Promise<{ missionId: string; accessToken: string }> {
+async function issuePredecessor(actions: string[]): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
   const jar = new Map<string, string>();
   const verifier = "expansion-endpoint-verifier-0123456789-0123456789";
   const challenge = Buffer.from(
@@ -269,10 +269,22 @@ async function issuePredecessor(actions: string[]): Promise<{ missionId: string;
     code_verifier: verifier,
     resource: RESOURCE,
   });
-  const body = (await tok.json()) as { access_token: string };
+  const body = (await tok.json()) as { access_token: string; refresh_token: string };
   expect(tok.status, JSON.stringify(body)).toBe(200);
   const claims = decodeJwt(body.access_token) as { mission: { id: string } };
-  return { missionId: claims.mission.id, accessToken: body.access_token };
+  return { missionId: claims.mission.id, accessToken: body.access_token, refreshToken: body.refresh_token };
+}
+
+/** A refresh of a Mission's grant lineage as ap-agent, under dpopKeys. */
+async function refreshLineage(refreshToken: string): Promise<Response> {
+  return tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
+}
+
+/** The AS's stored record of a refresh token it issued. */
+async function storedRefreshToken(
+  refreshToken: string,
+): Promise<{ grantId?: string; clientId?: string; jkt?: string } | undefined> {
+  return (await as.provider.RefreshToken.find(refreshToken)) as never;
 }
 
 /** Open an expansion exchange (requested_token_type=access_token). */
@@ -796,10 +808,8 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     expect(pb.mission_id).toBe(successorId);
     expect(pb.mission_expires_at).toBe(as.kernel.get(successorId)?.expires_at);
 
-    // @spec mission#grant-binding-related (#1590): the successor's internal grant is its own,
-    // distinct from the predecessor's, and each still resolves to its own Mission. These witness
-    // isolation of the AS's records, not a protocol lineage: the poll returns only an access token.
-    expect((pb as { refresh_token?: string }).refresh_token).toBeUndefined();
+    // @spec mission#grant-binding-related (#1590): the successor's grant is its own, distinct
+    // from the predecessor's, and each still resolves to its own Mission.
     const successorGrant = as.kernel.get(successorId)?.grant_id as string;
     expect(predGrant).toBeTruthy();
     expect(successorGrant).toBeTruthy();
@@ -808,6 +818,21 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     expect(as.kernel.findByGrant(predGrant)?.id).toBe(pred.missionId);
     expect(as.kernel.findByGrant(successorGrant)?.id).toBe(successorId);
     expect(as.kernel.missionBoundGrants.resolve(successorGrant)?.missionId).toBe(successorId);
+    // @spec expansion#completion-modes, mission-base#token-response (#2095, owner ruling D1379):
+    // the resolving poll starts the successor's own grant lineage, so it carries the lineage's
+    // first refresh token, stored under the successor's grant (never the predecessor's) and bound
+    // to the poll's DPoP key; a refresh with it issues under the successor.
+    const refreshToken = (pb as { refresh_token?: string }).refresh_token as string;
+    expect(typeof refreshToken).toBe("string");
+    const stored = await storedRefreshToken(refreshToken);
+    expect(stored?.grantId).toBe(successorGrant);
+    expect(stored?.clientId).toBe("ap-agent");
+    expect(stored?.jkt).toBe(await calculateJwkThumbprint(await exportJWK(dpopKeys.publicKey)));
+    const refreshed = await refreshLineage(refreshToken);
+    const rb = (await refreshed.json()) as { access_token?: string };
+    expect(refreshed.status, JSON.stringify(rb)).toBe(200);
+    const { payload: refreshedPayload } = await jwtVerify(rb.access_token as string, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
+    expect(refreshedPayload.mission).toMatchObject({ id: successorId, predecessor: pred.missionId });
   });
 
   it("a successor approved for two audiences completes with a token carrying only the entries approved for its audience: the other audience's entry does not ride (@spec mission#token-response, #1503 finding 7, D733)", async () => {
@@ -2422,7 +2447,9 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     error_description?: string;
     deferral_code?: string;
     access_token?: string;
+    refresh_token?: string;
     mission_id?: string;
+    mission_error?: string;
   };
   const read = async (res: Response) => ({ status: res.status, ...((await res.json()) as Body) });
 
@@ -2524,6 +2551,88 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     const optedIn = await initiate(pred.accessToken, creationRequestId, "deferred");
     expect(optedIn.status, JSON.stringify(optedIn)).toBe(200);
     expect(optedIn.access_token).toBe(completed.access_token);
+  });
+
+  it("a recovered delivery of the completed operation carries a fresh refresh token of the successor's lineage and stores none with the delivery: the stored access token is returned counting nothing, a fresh one once it has expired counts one, and each refresh token refreshes the successor (@spec expansion#creation-recovery, #2095, D1379, N-Q11)", async () => {
+    const { pred, creationRequestId, code } = await openDeferral();
+    // The approval fixture's session runs on the real clock; the completion
+    // and its recovery run at a fixed instant, one second after the
+    // predecessor's token.
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      approveDeferral(code);
+      const completed = await read(await pollExpansion(code));
+      expect(completed.status, JSON.stringify(completed)).toBe(200);
+      const successorId = completed.mission_id as string;
+      const successorGrant = as.kernel.get(successorId)?.grant_id as string;
+      const missions = as.kernel.allMissions().length;
+      const count = () => as.kernel.get(successorId)?.derivation_count as number;
+      const delivered = count();
+      const retained = () => JSON.stringify(as.creationIdempotency.find("ap-agent", creationRequestId));
+
+      // The delivered access token is still valid: the retry returns it with
+      // a refresh token no earlier response delivered, counting nothing.
+      const replayed = await initiate(pred.accessToken, creationRequestId, "deferred");
+      expect(replayed.status, JSON.stringify(replayed)).toBe(200);
+      expect(replayed.access_token).toBe(completed.access_token);
+      expect(typeof replayed.refresh_token).toBe("string");
+      expect(replayed.refresh_token).not.toBe(completed.refresh_token);
+      expect((await storedRefreshToken(replayed.refresh_token as string))?.grantId).toBe(successorGrant);
+      expect(count()).toBe(delivered);
+
+      // The delivered access token has expired: the retry mints a fresh one
+      // for the same successor, ordinary issuance counting one; its refresh
+      // token is fresh again and counts nothing.
+      as.creationIdempotency.recordDelivery("ap-agent", creationRequestId, {
+        mode: "deferred",
+        access_token: completed.access_token as string,
+        exp: 0,
+      });
+      const reminted = await initiate(pred.accessToken, creationRequestId, "deferred");
+      expect(reminted.status, JSON.stringify(reminted)).toBe(200);
+      expect(reminted.access_token).not.toBe(completed.access_token);
+      expect((decodeJwt(reminted.access_token as string) as { mission: { id: string } }).mission.id).toBe(successorId);
+      expect(typeof reminted.refresh_token).toBe("string");
+      expect(new Set([completed.refresh_token, replayed.refresh_token, reminted.refresh_token]).size).toBe(3);
+      expect((await storedRefreshToken(reminted.refresh_token as string))?.grantId).toBe(successorGrant);
+      expect(count()).toBe(delivered + 1);
+      expect(as.kernel.allMissions().length).toBe(missions);
+
+      // The retained operation holds no refresh token, so none is replayed.
+      for (const rt of [completed.refresh_token, replayed.refresh_token, reminted.refresh_token]) {
+        expect(retained()).not.toContain(rt as string);
+      }
+      for (const rt of [replayed.refresh_token, reminted.refresh_token]) {
+        const refreshed = await read(await refreshLineage(rt as string));
+        expect(refreshed.status, JSON.stringify(refreshed)).toBe(200);
+        expect((decodeJwt(refreshed.access_token as string) as { mission: { id: string } }).mission.id).toBe(successorId);
+      }
+    });
+  });
+
+  it("once the completing poll supersedes the predecessor, a refresh of the predecessor's lineage is refused invalid_grant with mission_error superseded, issuing and counting nothing, while the successor's own lineage refreshes under the successor (@spec expansion#completion-modes, expansion#superseded-state, #2095, D1379, N-Q12)", async () => {
+    const { pred, code } = await openDeferral();
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      approveDeferral(code);
+      const completed = await read(await pollExpansion(code));
+      expect(completed.status, JSON.stringify(completed)).toBe(200);
+      const successorId = completed.mission_id as string;
+      expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: successorId });
+      const predecessorCount = as.kernel.get(pred.missionId)?.derivation_count;
+      const successorCount = as.kernel.get(successorId)?.derivation_count as number;
+
+      const refused = await read(await refreshLineage(pred.refreshToken));
+      expect(refused.status, JSON.stringify(refused)).toBe(400);
+      expect(refused.error).toBe("invalid_grant");
+      expect(refused.mission_error).toBe("superseded");
+      expect(refused.access_token).toBeUndefined();
+      expect(refused.refresh_token).toBeUndefined();
+      expect(as.kernel.get(pred.missionId)?.derivation_count).toBe(predecessorCount);
+
+      const refreshed = await read(await refreshLineage(completed.refresh_token as string));
+      expect(refreshed.status, JSON.stringify(refreshed)).toBe(200);
+      expect(decodeJwt(refreshed.access_token as string).mission).toMatchObject({ id: successorId, predecessor: pred.missionId });
+      expect(as.kernel.get(successorId)?.derivation_count).toBe(successorCount + 1);
+    });
   });
 
   it("refuses a token exchange carrying a deferral_code with invalid_request naming the deferred grant, and completes the deferral on the deferred grant", async () => {

@@ -139,6 +139,8 @@ import {
   lifecycleMissionError,
   MissionExchangeError,
   MissionGrantError,
+  missionGrantExp,
+  mintLineageRefreshToken,
   audienceCarriedEntries,
   newResourceServer,
   SCOPE_DECIDED_AT_SAVE,
@@ -1422,6 +1424,13 @@ function secondsUntil(iso: string): number {
  * under the successor `mission` (a deferred expansion's completion, a ceiling
  * drawdown, or the recovery of either), so the body carries the first-issuance
  * confirmations.
+ *
+ * @spec mission-base#token-response, expansion#completion-modes,
+ * expansion#creation-recovery, progressive#in-ceiling-expansion (#2095, owner
+ * ruling D1379 (1)): the completing response starts the successor's own grant
+ * lineage, so it also carries a refresh token of that lineage, minted after
+ * the counted access token and counting nothing; a recovery that mints again
+ * carries a fresh one, and none is stored.
  */
 async function mintMissionAccessToken(
   opts: AdapterOptions,
@@ -1442,7 +1451,11 @@ async function mintMissionAccessToken(
   if (mission.grant_id) {
     grantId = mission.grant_id;
   } else {
-    const grant = new provider.Grant({ accountId: mission.subject.sub, clientId: mission.client_id });
+    const grant = new provider.Grant({
+      accountId: mission.subject.sub,
+      clientId: mission.client_id,
+      exp: missionGrantExp(mission.expires_at),
+    } as never);
     for (const entry of effective) (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     grantId = opts.kernel.bindFirstGrant(mission.id, await grant.save());
   }
@@ -1463,11 +1476,20 @@ async function mintMissionAccessToken(
   at.jkt = jkt; // sender-constrain to the possession key (tokenType -> DPoP)
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
+  const scope = (at as { scope?: string }).scope;
+  const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+    record: mission,
+    grantId,
+    jkt,
+    gty: TOKEN_EXCHANGE_GRANT_TYPE,
+    ...(scope ? { scope } : {}),
+  });
   ctx.status = 200;
   ctx.body = {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: (at as unknown as { expiration: number }).expiration,
+    refresh_token: refreshToken,
     // @spec mission#scope-projection — the projected value save() decided.
     ...((at as { scope?: string }).scope ? { scope: (at as { scope?: string }).scope } : {}),
     // @spec mission#grant-binding, expansion#successor-expiry — expansion
@@ -2990,25 +3012,41 @@ async function recoverExpansion(
     txError(ctx, 400, "invalid_grant", "recorded successor mission not found");
     return;
   }
-  // The successor's own state and mission_error, never the predecessor's, and
-  // only to its own client (the predecessor's, which it inherits).
+  // Only the successor's own client (the predecessor's, which it inherits)
+  // recovers its delivery or learns its state. @spec mission-base#gating
+  // (#2095): any other client is refused before the lifecycle is read, so it
+  // learns neither the state nor that the stored lifecycle cannot be read.
+  if (!isMissionClient(ctx, successor)) {
+    txError(ctx, 400, "invalid_grant", "acting client is not the mission client");
+    return;
+  }
+  // The successor's own state and mission_error, never the predecessor's.
   const observed = readableLifecycle(opts.kernel, successor);
   if (observed.state !== "active") {
-    if (isMissionClient(ctx, successor)) {
-      refuseInactiveMission(ctx, observed, `recorded successor mission is ${observed.state}`);
-    } else {
-      txError(ctx, 400, "invalid_request", "recorded successor mission is not active");
-    }
+    refuseInactiveMission(ctx, observed, `recorded successor mission is ${observed.state}`);
     return;
   }
   const stored = op.delivery as { access_token?: string; exp?: number } | undefined;
   const nowS = Math.floor(opts.kernel.nowDate().getTime() / 1000);
-  if (stored?.access_token && typeof stored.exp === "number" && stored.exp > nowS) {
+  const lineage = opts.kernel.get(successor.id)?.grant_id;
+  if (stored?.access_token && typeof stored.exp === "number" && stored.exp > nowS && lineage) {
+    // @spec expansion#creation-recovery, progressive#in-ceiling-expansion
+    // (#2095, D1379): the stored access token, with a fresh refresh token of
+    // the successor's lineage; neither the replay nor the refresh token counts.
+    const storedScope = decodeJwt(stored.access_token).scope;
+    const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+      record: successor,
+      grantId: lineage,
+      jkt: presenterJkt,
+      gty: TOKEN_EXCHANGE_GRANT_TYPE,
+      ...(typeof storedScope === "string" ? { scope: storedScope } : {}),
+    });
     ctx.status = 200;
     ctx.body = {
       access_token: stored.access_token,
       token_type: "DPoP",
       expires_in: stored.exp - nowS,
+      refresh_token: refreshToken,
       // @spec mission#scope-projection — a replay returns the stored token's
       // own projected `scope` (the claim save() wrote), never a fixed value.
       ...(typeof decodeJwt(stored.access_token).scope === "string"

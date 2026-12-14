@@ -1388,7 +1388,7 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
     },
   ];
 
-  it("successor-rooted: a token narrowed from a Successor Mission's own access token preserves `predecessor`", async () => {
+  it("successor-rooted: a token narrowed from a Successor Mission's own access token, and a refresh of the successor's own grant lineage, preserve `predecessor`", async () => {
     const { missionId: predecessorId, baseAccessToken: predecessorAccessToken } = await issueBaseMission(
       FAR_EXP,
       readOnlyAuthority(),
@@ -1427,7 +1427,7 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
       grant_type: DEFERRED_GRANT_TYPE,
       deferral_code: ob.deferral_code as string,
     });
-    const pb = (await poll.json()) as { access_token?: string };
+    const pb = (await poll.json()) as { access_token?: string; refresh_token?: string };
     expect(poll.status, JSON.stringify(pb)).toBe(200);
     const successorAccessToken = pb.access_token as string;
     const successorClaims = decodeJwt(successorAccessToken) as {
@@ -1447,6 +1447,20 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
     const mission = payload.mission as { id?: string; predecessor?: string };
     expect(mission.id).toBe(successorId);
     expect(mission.predecessor).toBe(predecessorId);
+
+    // @spec expansion#completion-modes (#2095, owner ruling D1379): the poll
+    // started the successor's own grant lineage; a refresh of it names the
+    // successor and keeps `predecessor` too.
+    const refreshed = await refreshFamily(pb.refresh_token as string, codeDpop);
+    const refreshedBody = (await refreshed.json()) as { access_token?: string };
+    expect(refreshed.status, JSON.stringify(refreshedBody)).toBe(200);
+    const { payload: refreshedPayload } = await jwtVerify(refreshedBody.access_token as string, remoteJwks, {
+      issuer: ISSUER,
+      audience: RESOURCE,
+    });
+    const refreshedMission = refreshedPayload.mission as { id?: string; predecessor?: string };
+    expect(refreshedMission.id).toBe(successorId);
+    expect(refreshedMission.predecessor).toBe(predecessorId);
   });
 
   it("child-rooted: a token narrowed from a Child Mission's own access token preserves `parent`", async () => {
@@ -1710,12 +1724,13 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     },
   ];
 
-  /** A predecessor its own client expanded through a deferral, with the successor's access token. */
+  /** A predecessor its own client expanded through a deferral, with the successor's access and refresh tokens. */
   async function expanded(): Promise<{
     predecessorId: string;
     successorId: string;
     deferralCode: string;
     accessToken: string;
+    refreshToken: string;
   }> {
     const { missionId: predecessorId, baseAccessToken } = await issueBaseMission(FAR_EXP, readOnlyAuthority());
     const opened = await codeTokenRequest({
@@ -1742,12 +1757,18 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
       grant_type: DEFERRED_GRANT_TYPE,
       deferral_code: deferralCode,
     });
-    const polled = (await poll.json()) as { access_token: string; mission_id: string };
+    const polled = (await poll.json()) as { access_token: string; refresh_token: string; mission_id: string };
     expect(poll.status, JSON.stringify(polled)).toBe(200);
-    return { predecessorId, successorId: polled.mission_id, deferralCode, accessToken: polled.access_token };
+    return {
+      predecessorId,
+      successorId: polled.mission_id,
+      deferralCode,
+      accessToken: polled.access_token,
+      refreshToken: polled.refresh_token,
+    };
   }
 
-  it("revokes a successor whose committed deferral another client opened, refusing its kernel gate and a Token Exchange of its access token while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges", async () => {
+  it("revokes a successor whose committed deferral another client opened, refusing its kernel gate, a Token Exchange of its access token and a refresh of its grant lineage while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges and refreshes", async () => {
     const target = await expanded();
     const own = await expanded();
     // Seeded as the provenance a deployment before #1340 retains: another
@@ -1778,6 +1799,12 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     expect(exchangedBody.error).toBe("invalid_request");
     expect(exchangedBody.mission_error).toBe("revoked");
     expect(exchangedBody.access_token).toBeUndefined();
+    const refreshed = await refreshFamily(target.refreshToken, codeDpop);
+    const refreshedBody = (await refreshed.json()) as Refusal;
+    expect(refreshed.status, JSON.stringify(refreshedBody)).toBe(400);
+    expect(refreshedBody.error).toBe("invalid_grant");
+    expect(refreshedBody.mission_error).toBe("revoked");
+    expect(refreshedBody.access_token).toBeUndefined();
 
     // The disclosed residual: a token-only resource verifying offline still
     // accepts the issued access token, inside its declared lifetime.
@@ -1789,6 +1816,10 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     expect(as.kernel.get(target.predecessorId)?.termination).toMatchObject({ reason: "superseded", successor: target.successorId });
     expect(as.kernel.get(own.successorId)?.state).toBe("active");
     await narrowed(own.accessToken);
+    const ownRefreshed = await refreshFamily(own.refreshToken, codeDpop);
+    const ownRefreshedBody = (await ownRefreshed.json()) as { access_token?: string };
+    expect(ownRefreshed.status, JSON.stringify(ownRefreshedBody)).toBe(200);
+    expect((decodeJwt(ownRefreshedBody.access_token as string) as { mission: { id: string } }).mission.id).toBe(own.successorId);
     expect(revokeSuccessorsExpandedByAnotherClient(as.kernel, as.expansionDeferrals).revoked).toEqual([]);
   });
 });
