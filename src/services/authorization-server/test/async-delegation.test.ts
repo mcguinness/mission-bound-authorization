@@ -589,6 +589,17 @@ afterAll(() => {
   asServer?.close();
 });
 
+/** Run `request` with Date fixed at `atMs` (D1091). */
+async function atInstant<T>(atMs: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(atMs);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe("the presented token's authority bounds a Child Mission (@spec child-delegation#attenuation, #825, D353)", () => {
   /** The child-creation exchange as ap-agent, presenting `subjectToken` under `keys`. */
   async function createChild(
@@ -932,6 +943,45 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
       expect(narrowerBody.mission_error).toBeUndefined();
       expect(narrowerBody.access_token).toBeUndefined();
     }
+  });
+
+  it("a retry recovering a recorded child whose stored lifecycle cannot be read is refused 503 temporarily_unavailable with neither Mission member for a token that admits the child, and for a narrower token as an ended child is, never the 503; once readable, the retry recovers the child (@spec mission-base#gating, mission#issuance-gating, #2095, D1378)", async () => {
+    const { missionId, broad, narrow } = await tokens();
+    // The narrowed tokens are minted on the real clock; the creation and its
+    // retries run at a fixed instant, one second after the later of them.
+    const issuedAt = Math.max(decodeJwt(broad).iat as number, decodeJwt(narrow).iat as number);
+    await atInstant((issuedAt + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      const first = await createChild(broad, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+      const firstBody = (await first.json()) as { mission_id?: string };
+      expect(first.status, JSON.stringify(firstBody)).toBe(200);
+      const childId = firstBody.mission_id as string;
+      as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", childId);
+      try {
+        const admitted = await createChild(broad, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+        const admittedBody = (await admitted.json()) as RecoveryRefusal;
+        expect(admitted.status, JSON.stringify(admittedBody)).toBe(503);
+        expect(admittedBody.error).toBe("temporarily_unavailable");
+        expect(admittedBody.mission_error).toBeUndefined();
+        expect(admittedBody.mission_refusal).toBeUndefined();
+        expect(admittedBody.access_token).toBeUndefined();
+
+        const narrower = await createChild(narrow, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+        const narrowerBody = (await narrower.json()) as RecoveryRefusal;
+        expect(narrower.status, JSON.stringify(narrowerBody)).toBe(400);
+        expect(narrowerBody.error).toBe("invalid_request");
+        expect(narrowerBody.error_description).toBe("recorded child mission is not active");
+        expect(narrowerBody.mission_error).toBeUndefined();
+        expect(narrowerBody.mission_refusal).toBeUndefined();
+        expect(narrowerBody.access_token).toBeUndefined();
+      } finally {
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(childId);
+      }
+      const again = await createChild(broad, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+      const againBody = (await again.json()) as { mission_id?: string };
+      expect(again.status, JSON.stringify(againBody)).toBe(200);
+      expect(againBody.mission_id).toBe(childId);
+    });
   });
 
   it("a retry recovering a recorded child after its parent is revoked carries mission_error parent_terminated (@spec mission#issuance-gating, child-delegation#child-state, #1179)", async () => {
@@ -1388,7 +1438,7 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
     },
   ];
 
-  it("successor-rooted: a token narrowed from a Successor Mission's own access token preserves `predecessor`", async () => {
+  it("successor-rooted: a token narrowed from a Successor Mission's own access token, and a refresh of the successor's own grant lineage, preserve `predecessor`", async () => {
     const { missionId: predecessorId, baseAccessToken: predecessorAccessToken } = await issueBaseMission(
       FAR_EXP,
       readOnlyAuthority(),
@@ -1427,7 +1477,7 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
       grant_type: DEFERRED_GRANT_TYPE,
       deferral_code: ob.deferral_code as string,
     });
-    const pb = (await poll.json()) as { access_token?: string };
+    const pb = (await poll.json()) as { access_token?: string; refresh_token?: string };
     expect(poll.status, JSON.stringify(pb)).toBe(200);
     const successorAccessToken = pb.access_token as string;
     const successorClaims = decodeJwt(successorAccessToken) as {
@@ -1447,6 +1497,20 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
     const mission = payload.mission as { id?: string; predecessor?: string };
     expect(mission.id).toBe(successorId);
     expect(mission.predecessor).toBe(predecessorId);
+
+    // @spec expansion#completion-modes (#2095, owner ruling D1379): the poll
+    // started the successor's own grant lineage; a refresh of it names the
+    // successor and keeps `predecessor` too.
+    const refreshed = await refreshFamily(pb.refresh_token as string, codeDpop);
+    const refreshedBody = (await refreshed.json()) as { access_token?: string };
+    expect(refreshed.status, JSON.stringify(refreshedBody)).toBe(200);
+    const { payload: refreshedPayload } = await jwtVerify(refreshedBody.access_token as string, remoteJwks, {
+      issuer: ISSUER,
+      audience: RESOURCE,
+    });
+    const refreshedMission = refreshedPayload.mission as { id?: string; predecessor?: string };
+    expect(refreshedMission.id).toBe(successorId);
+    expect(refreshedMission.predecessor).toBe(predecessorId);
   });
 
   it("child-rooted: a token narrowed from a Child Mission's own access token preserves `parent`", async () => {
@@ -1710,12 +1774,13 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     },
   ];
 
-  /** A predecessor its own client expanded through a deferral, with the successor's access token. */
+  /** A predecessor its own client expanded through a deferral, with the successor's access and refresh tokens. */
   async function expanded(): Promise<{
     predecessorId: string;
     successorId: string;
     deferralCode: string;
     accessToken: string;
+    refreshToken: string;
   }> {
     const { missionId: predecessorId, baseAccessToken } = await issueBaseMission(FAR_EXP, readOnlyAuthority());
     const opened = await codeTokenRequest({
@@ -1742,12 +1807,18 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
       grant_type: DEFERRED_GRANT_TYPE,
       deferral_code: deferralCode,
     });
-    const polled = (await poll.json()) as { access_token: string; mission_id: string };
+    const polled = (await poll.json()) as { access_token: string; refresh_token: string; mission_id: string };
     expect(poll.status, JSON.stringify(polled)).toBe(200);
-    return { predecessorId, successorId: polled.mission_id, deferralCode, accessToken: polled.access_token };
+    return {
+      predecessorId,
+      successorId: polled.mission_id,
+      deferralCode,
+      accessToken: polled.access_token,
+      refreshToken: polled.refresh_token,
+    };
   }
 
-  it("revokes a successor whose committed deferral another client opened, refusing its kernel gate and a Token Exchange of its access token while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges", async () => {
+  it("revokes a successor whose committed deferral another client opened, refusing its kernel gate, a Token Exchange of its access token and a refresh of its grant lineage while that token still verifies offline until exp; the predecessor stays superseded and an own-client successor still exchanges and refreshes", async () => {
     const target = await expanded();
     const own = await expanded();
     // Seeded as the provenance a deployment before #1340 retains: another
@@ -1778,6 +1849,12 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     expect(exchangedBody.error).toBe("invalid_request");
     expect(exchangedBody.mission_error).toBe("revoked");
     expect(exchangedBody.access_token).toBeUndefined();
+    const refreshed = await refreshFamily(target.refreshToken, codeDpop);
+    const refreshedBody = (await refreshed.json()) as Refusal;
+    expect(refreshed.status, JSON.stringify(refreshedBody)).toBe(400);
+    expect(refreshedBody.error).toBe("invalid_grant");
+    expect(refreshedBody.mission_error).toBe("revoked");
+    expect(refreshedBody.access_token).toBeUndefined();
 
     // The disclosed residual: a token-only resource verifying offline still
     // accepts the issued access token, inside its declared lifetime.
@@ -1789,6 +1866,10 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     expect(as.kernel.get(target.predecessorId)?.termination).toMatchObject({ reason: "superseded", successor: target.successorId });
     expect(as.kernel.get(own.successorId)?.state).toBe("active");
     await narrowed(own.accessToken);
+    const ownRefreshed = await refreshFamily(own.refreshToken, codeDpop);
+    const ownRefreshedBody = (await ownRefreshed.json()) as { access_token?: string };
+    expect(ownRefreshed.status, JSON.stringify(ownRefreshedBody)).toBe(200);
+    expect((decodeJwt(ownRefreshedBody.access_token as string) as { mission: { id: string } }).mission.id).toBe(own.successorId);
     expect(revokeSuccessorsExpandedByAnotherClient(as.kernel, as.expansionDeferrals).revoked).toEqual([]);
   });
 });

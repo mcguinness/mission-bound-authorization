@@ -52,7 +52,7 @@ import {
   type JsonValue,
   ResourceContractDeclarations,
 } from "@mission/core";
-import { type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import { calculateJwkThumbprint, type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import type { RegisteredActivationPolicy } from "../src/kernel/activation-policy.js";
@@ -458,7 +458,19 @@ function expansionParams(
   };
 }
 
-type Completed = { access_token: string; mission_id: string; mission_expires_at?: string; error?: string };
+type Completed = { access_token: string; refresh_token?: string; mission_id: string; mission_expires_at?: string; error?: string };
+
+/** The AS's stored record of a refresh token it issued. */
+async function storedRefreshToken(
+  refreshToken: string,
+): Promise<{ grantId?: string; clientId?: string; jkt?: string } | undefined> {
+  return (await as.provider.RefreshToken.find(refreshToken)) as never;
+}
+
+/** A refresh of a Mission's grant lineage as `client`, under its DPoP key. */
+async function refreshLineage(refreshToken: string, client: Client = ap): Promise<Response> {
+  return tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }, client);
+}
 
 /** Expand and expect a synchronous drawdown: the 200 body. */
 async function drawdown(
@@ -981,10 +993,8 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(successor.drawdown_count).toBe(1);
     expect(activatingCommits(successor.id)).toHaveLength(1);
 
-    // @spec mission#grant-binding-related (#1590): the successor's internal grant is its own,
-    // distinct from the predecessor's, and each still resolves to its own Mission. These witness
-    // isolation of the AS's records, not a protocol lineage: the response carries only an access token.
-    expect((body as { refresh_token?: string }).refresh_token).toBeUndefined();
+    // @spec mission#grant-binding-related (#1590): the successor's grant is its own, distinct
+    // from the predecessor's, and each still resolves to its own Mission.
     const predGrant = predecessor.grant_id as string;
     const successorGrant = successor.grant_id as string;
     expect(predGrant).toBeTruthy();
@@ -994,6 +1004,23 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(as.kernel.findByGrant(predGrant)?.id).toBe(pred.missionId);
     expect(as.kernel.findByGrant(successorGrant)?.id).toBe(successor.id);
     expect(as.kernel.missionBoundGrants.resolve(successorGrant)?.missionId).toBe(successor.id);
+    // @spec progressive#in-ceiling-expansion, expansion#completion-modes, mission-base#token-response
+    // (#2095, owner ruling D1379): the synchronous completion starts the successor's own grant
+    // lineage, so it carries the lineage's first refresh token, stored under the successor's grant
+    // (never the predecessor's) and bound to the client's DPoP key; a refresh with it issues
+    // under the successor.
+    expect(typeof body.refresh_token).toBe("string");
+    const stored = await storedRefreshToken(body.refresh_token as string);
+    expect(stored?.grantId).toBe(successorGrant);
+    // The lineage's provider Grant lives until the successor's expires_at.
+    const successorEnd = Math.ceil(Date.parse(successor.expires_at) / 1000);
+    expect(((await as.provider.Grant.find(successorGrant)) as { exp?: number } | undefined)?.exp).toBe(successorEnd);
+    expect(stored?.clientId).toBe("ap-agent");
+    expect(stored?.jkt).toBe(await calculateJwkThumbprint(await exportJWK(ap.dpop.publicKey)));
+    const refreshed = await refreshLineage(body.refresh_token as string);
+    const rb = (await refreshed.json()) as { access_token?: string };
+    expect(refreshed.status, JSON.stringify(rb)).toBe(200);
+    expect(decodeJwt(rb.access_token as string).mission).toMatchObject({ id: successor.id, predecessor: pred.missionId });
   });
 
   it("keeps the predecessor's subject and authority_source on the successor", async () => {
@@ -1070,6 +1097,47 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(pred.missionId)?.state).toBe("terminated");
     expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+  });
+
+  it("a predecessor whose stored lifecycle becomes unreadable between adjudication and the commit is refused 503 temporarily_unavailable with neither Mission member and no reconciliation status, creating, superseding and reserving nothing; once readable, the same creation_request_id completes (@spec mission-base#gating, expansion#reconciliation, #2095, D1378)", async () => {
+    const pred = await issueMission(READ, ceilingOf());
+    // The approval fixture's session runs on the real clock; the drawdowns
+    // run at a fixed instant, one second after the predecessor's token.
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      const before = as.kernel.allMissions().length;
+      // The live-children check runs inside adjudication, after the predecessor was read active.
+      const find = as.kernel.findChildren.bind(as.kernel);
+      let corrupted = false;
+      const racing = vi.spyOn(as.kernel, "findChildren").mockImplementation((id) => {
+        const out = find(id);
+        if (id === pred.missionId && !corrupted) {
+          corrupted = true;
+          as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", id);
+        }
+        return out;
+      });
+      let res: Response;
+      try {
+        res = await tokenRequest(expansionParams(pred.accessToken, crid, READ_LIST));
+      } finally {
+        racing.mockRestore();
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(pred.missionId);
+      }
+      expect(corrupted).toBe(true);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, JSON.stringify(body)).toBe(503);
+      expect(body.error).toBe("temporarily_unavailable");
+      expect(res.headers.get("retry-after")).not.toBeNull();
+      for (const member of ["mission_error", "mission_refusal", "mission_expansion_status", "access_token"]) {
+        expect(body, member).not.toHaveProperty(member);
+      }
+      expect(as.kernel.allMissions().length).toBe(before);
+      expect(as.kernel.get(pred.missionId)?.termination).toBeUndefined();
+      expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+      const completed = await drawdown(pred.accessToken, crid, READ_LIST);
+      expect(as.kernel.get(completed.mission_id)?.predecessor).toBe(pred.missionId);
+    });
   });
 
   it("a containment committed after adjudication and before the activating commit fails the completion: the successor restores no contained capability", async () => {
@@ -1970,6 +2038,34 @@ describe("discharge restrictions of the chain (@spec progressive#in-ceiling-expa
 });
 
 describe("derivation limits through the drawdown (@spec progressive#in-ceiling-expansion, derivation-limits#effective-limit)", () => {
+  it("an exact retry returns the recorded access token with a fresh refresh token of the successor's lineage, stored under the successor's grant and not with the delivery, and counts neither; the refresh token refreshes the successor (@spec progressive#in-ceiling-expansion, #2095, D1379, N-Q11)", async () => {
+    const root = await issueMission(READ, ceilingOf());
+    // The approval fixture's session runs on the real clock; the drawdown and
+    // its retry run at a fixed instant, one second after the root's token.
+    await atInstant(((decodeJwt(root.accessToken).iat as number) + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      const first = await drawdown(root.accessToken, crid, READ_LIST);
+      const successorGrant = as.kernel.get(first.mission_id)?.grant_id as string;
+      const counted = as.kernel.get(first.mission_id)?.derivation_count as number;
+      const retry = await drawdown(root.accessToken, crid, READ_LIST);
+      expect(retry.mission_id).toBe(first.mission_id);
+      expect(retry.access_token).toBe(first.access_token);
+      expect(typeof retry.refresh_token).toBe("string");
+      expect(retry.refresh_token).not.toBe(first.refresh_token);
+      const stored = await storedRefreshToken(retry.refresh_token as string);
+      expect(stored?.grantId).toBe(successorGrant);
+      expect(stored?.jkt).toBe(await calculateJwkThumbprint(await exportJWK(ap.dpop.publicKey)));
+      expect(as.kernel.get(first.mission_id)?.derivation_count).toBe(counted);
+      const retained = JSON.stringify(as.creationIdempotency.find("ap-agent", crid));
+      expect(retained).not.toContain(first.refresh_token as string);
+      expect(retained).not.toContain(retry.refresh_token as string);
+      const refreshed = await refreshLineage(retry.refresh_token as string);
+      const rb = (await refreshed.json()) as { access_token?: string };
+      expect(refreshed.status, JSON.stringify(rb)).toBe(200);
+      expect((decodeJwt(rb.access_token as string) as { mission: { id: string } }).mission.id).toBe(first.mission_id);
+    });
+  });
+
   it("carries the derivation count forward under a limit a larger request cannot raise, and refuses at exhaustion creating nothing", async () => {
     // Limit 2; the authorization-code token is the first derivation.
     const root = await issueMission(READ, ceilingOf(), { intentExtra: { requested_derivation_limit: 2 } });

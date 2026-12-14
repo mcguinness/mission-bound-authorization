@@ -46,6 +46,7 @@ import {
   audienceCarriedEntries,
   gateErrorToMissionError,
   isGrantLive,
+  KNOWN_DEPENDENCY_FAILURES,
   lifecycleMissionError,
   markDelegationHandle,
   markDelegationMint,
@@ -187,9 +188,6 @@ export function activeMission(opts: AdapterOptions, record: MissionRecord): Miss
   }
   return active;
 }
-
-/** The dependency failures that are known state (provider.ts's set of the same name). */
-export const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
 
 /**
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378

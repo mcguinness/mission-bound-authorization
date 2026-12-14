@@ -38,6 +38,8 @@ import {
   lifecycleMissionError,
   MissionExchangeError,
   MissionGrantError,
+  missionGrantExp,
+  mintLineageRefreshToken,
   newResourceServer,
   noteReservedDerivation,
   resourceServerInfoFor,
@@ -57,10 +59,11 @@ export const MAX_DISPATCH_HANDOFF_LIFETIME_S = 300;
 export const DISPATCH_HANDOFF_PARAM = "mission_dispatch_handoff";
 
 /**
- * The parameters that select another exchange: combined with the handoff
- * selector they are refused (`invalid_request`), never routed to that
- * exchange. `request_refresh_token` selects async delegation; the rest are
- * Child Mission creation's (`actor_token` included: the handoff has no actor).
+ * The parameters that select or shape another exchange: combined with the
+ * handoff selector they are refused (`invalid_request`), never routed to that
+ * exchange. `request_refresh_token` asks for a refresh token, which no Token
+ * Exchange issues (@spec mission-base#exchange, #2095); the rest are Child
+ * Mission creation's (`actor_token` included: the handoff has no actor).
  */
 export const DISPATCH_HANDOFF_CONFLICTS = [
   "request_refresh_token",
@@ -371,13 +374,20 @@ function refuse(ctx: KoaContextWithOIDC, error: string, description: string): vo
 /**
  * @spec mission-template#dispatch-handoff: redemption. Client authentication
  * (private_key_jwt) has run, so `ctx.oidc.client` is the authenticated client.
- * Steps follow the Template profile's redemption rules. The token is issued to
- * the Agent under a provider Grant of its own, recorded in the Mission-bound
- * grant index (kind `dispatch-handoff`) WITHOUT moving the Mission's
- * `grant_id`, so the Dispatcher's token keeps resolving. The redemption is
- * one counted derivation (`reserveDerivation` here, keyed by the grant); the
+ * Steps follow the Template profile's redemption rules. The access token is
+ * issued to the Agent under a provider Grant of its own, recorded in the
+ * Mission-bound grant index (kind `dispatch-handoff`). The redemption is one
+ * counted derivation (`reserveDerivation` here, keyed by the grant); the
  * save-time hook then resolves the grant through the index and re-gates with
  * `gateActive` only, so nothing is counted twice.
+ *
+ * @spec mission-template#dispatch-handoff, mission-base#token-response
+ * (#2095, owner ruling D1379 (1), (2)): the redemption starts the instance's
+ * grant lineage, whose client is the Agent: the first redemption binds the
+ * instance's own Grant, over its issuable set, and every redemption returns
+ * a refresh token of that lineage, bound to the Agent's key. The handed-off
+ * authority bounds the access token; a refresh is bounded by the instance's
+ * Approved Authority.
  */
 export async function handleDispatchHandoffRedemption(
   opts: AdapterOptions,
@@ -491,8 +501,13 @@ export async function handleDispatchHandoffRedemption(
   let freshReservation = false;
   let jwt: string;
   let at: InstanceType<Provider["AccessToken"]>;
+  let refreshToken: string;
   try {
-    const agentGrant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
+    const agentGrant = new provider.Grant({
+      accountId: record.subject.sub,
+      clientId: record.client_id,
+      exp: missionGrantExp(record.expires_at),
+    } as never);
     for (const entry of authority) {
       (agentGrant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     }
@@ -520,10 +535,38 @@ export async function handleDispatchHandoffRedemption(
     at.jkt = jkt; // sender-constrained to the Agent's own key
     ctx.oidc.entity("AccessToken", at);
     jwt = await at.save();
+
+    // The instance's grant lineage, after the gated and counted access token
+    // is saved, so a refused redemption binds nothing. A first redemption
+    // binds the instance's own Grant, owned by the Agent (the instance's
+    // client) and holding its issuable set; a concurrent first redemption
+    // that loses the binding uses the winner's Grant and drops its own.
+    let lineageGrantId = kernel.get(record.id)?.grant_id ?? undefined;
+    if (!lineageGrantId) {
+      const lineage = new provider.Grant({
+        accountId: record.subject.sub,
+        clientId: record.client_id,
+        exp: missionGrantExp(record.expires_at),
+      } as never);
+      for (const entry of kernel.issuableAuthoritySet(record)) {
+        (lineage as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+      }
+      const saved = await lineage.save();
+      lineageGrantId = kernel.bindFirstGrant(record.id, saved);
+      if (lineageGrantId !== saved) await (lineage as unknown as { destroy: () => Promise<void> }).destroy();
+    }
+    refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+      record,
+      grantId: lineageGrantId,
+      jkt,
+      gty: CHILD_JWT_BEARER_GRANT_TYPE,
+      ...(at.scope ? { scope: at.scope } : {}),
+    });
   } catch (e) {
     // No token was issued: release the grant and drop the Agent's provider
     // Grant. A derivation already reserved stays pending under the grant's
-    // operation identity, so the retry mints against it.
+    // operation identity, so the retry mints against it. A lineage Grant this
+    // attempt bound stays bound, so the retry reuses it.
     kernel.dispatchHandoffs.release(grant.jti);
     await oidcGrant?.destroy();
     if (e instanceof SourceUnavailableError) {
@@ -549,8 +592,12 @@ export async function handleDispatchHandoffRedemption(
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
+    refresh_token: refreshToken,
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
+    // @spec mission-base#token-response: the committed record values.
+    mission_id: record.id,
+    mission_expires_at: record.expires_at,
   };
   ctx.set("cache-control", "no-store");
 }

@@ -666,9 +666,9 @@ describe("origin-principal mapping and local-ceiling intersection (@spec cross-o
 });
 
 describe("the minted token and derivation evidence (@spec cross-org-delegation#projection-exchange, #projection)", () => {
-  // @spec continuation#transport-async (#1157 review P2): the delegation-handle
-  // request's pre-routing conflict check leaves the Chain Presentation
-  // exchange, which takes audience itself, to its own route.
+  // @spec mission-base#exchange (#2095, D1378): `audience` selects among the
+  // access-token exchanges only, so the Chain Presentation exchange, which
+  // takes audience itself, keeps its own route.
   it("serves a Chain Presentation carrying audience, resource and the access-token requested_token_type", async () => {
     const { chain, leafKeys } = await buildChain();
     const res = await exchange({
