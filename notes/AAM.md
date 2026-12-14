@@ -60,14 +60,13 @@ in the test.
    `dispatch_prohibited_class`, even though the capability sits inside the
    consented ceiling; a Dispatch past the ceiling entirely is refused
    `out_of_template_ceiling`, a different reason for a different failure.
-3. Handoff, redemption and narrowing. The scheduler hands the dispatched
-   (read-only) instance to its selected Agent. The Agent redeems the handoff
-   grant under its own key for an access token and the first refresh token
-   of the instance's grant lineage, then narrows its access token by Token
-   Exchange to the payments resource: one access token, no refresh token,
-   expiring no later than the token it narrows. Across the disconnected run
-   the Agent refreshes the instance's lineage; each refresh is a counted
-   derivation, and every token expires no later than the Mission.
+3. Disconnected run. The scheduler hands the dispatched (read-only) instance
+   to its selected Agent. The Agent redeems the handoff grant under its own
+   key for an access token and the first refresh token of the instance's
+   grant lineage. A disconnected refresh of that lineage yields a fresh
+   access token and a rotated refresh token. The Agent narrows its access
+   token by Token Exchange to the payments resource: one access token, no
+   refresh token. Every token expires no later than the Mission.
 4. Per-action mediation. A tool call (`get_invoice`) is permitted through the
    PEP over the live PDP and recorded as Decision Evidence; `send_remittance_email`
    is denied `out_of_authority` on this same Mission, since it was never
