@@ -32,27 +32,19 @@
  *    containment applies, issuer-only members gated by explicit per-principal
  *    disclosure privilege) — NO `authorization_details`;
  *  - individual revocation (@spec mission#541 P1-2) is scoped to the
- *    grant/family that ACTUALLY minted the presented credential, never the
- *    Mission's own approval grant: an async-delegation family's tokens go
- *    inactive when THAT family is destroyed/invalidated, independent of the
- *    Mission (and any sibling family) staying active;
+ *    grant that ACTUALLY minted the presented credential;
  *  - Mission-bound refresh tokens introspect under the SAME composite rule.
  */
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { ApprovalSessionStore } from "../src/index.js";
 const FLOOR_SESSIONS = new ApprovalSessionStore();
 
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 
 import type { Server } from "node:http";
 import { DERIVATION_POLICY, DEV_SERVICE_TOKEN, pinnedToCurrentContract, TOPOLOGY } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { credentialProfileVectors } from "@mission/core/test-vectors";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  ACCESS_TOKEN_TOKEN_TYPE,
-  TOKEN_EXCHANGE_GRANT_TYPE,
-} from "../src/adapters/continuation-grant.js";
 import { resourcesForAudiences } from "../src/adapters/provider.js";
 import {
   buildAuthorizationServer,
@@ -97,7 +89,7 @@ interface FlowResult {
   missionId: string;
   jti: string;
   payload: Record<string, unknown>;
-  /** The DPoP key the flow's access token is bound to (#1157: its delegation handle keeps it). */
+  /** The DPoP key the flow's access token is bound to. */
   dpopKeys: { privateKey: CryptoKey; publicKey: CryptoKey };
 }
 
@@ -912,86 +904,6 @@ describe("active composite + projection matrix (@spec mission#composite-active)"
     const mission = res.body.mission as { status_list?: { idx: number; uri: string } };
     expect(mission.status_list).toBeDefined();
     expect(typeof mission.status_list?.idx).toBe("number");
-  });
-});
-
-describe("individual revocation is grant/family-scoped, never Mission-scoped (@spec mission#introspection — issue #541 P1-2)", () => {
-  it("destroying ONLY an async-delegation family leaves ITS tokens active:false while the Mission-grant token stays active", async () => {
-    // #1157: the family is opened through ap-agent's delegation handle, under
-    // the flow token's own key.
-    const actingDpop = flow5.dpopKeys;
-    const actingPub = await exportJWK(actingDpop.publicKey);
-    const dpopProof = async (extra: Record<string, unknown> = {}): Promise<string> =>
-      new SignJWT({ htu: `${ISSUER}/token`, htm: "POST", ...extra })
-        .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: actingPub })
-        .setIssuedAt()
-        .setJti(crypto.randomUUID())
-        .sign(actingDpop.privateKey);
-
-    const post = async (params: Record<string, string>, extra: Record<string, unknown> = {}): Promise<Response> =>
-      fetch(`${ISSUER}/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(extra) },
-        body: new URLSearchParams({
-          ...params,
-          client_assertion: await clientAssertion(),
-          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        }).toString(),
-      });
-    const withNonce = async (params: Record<string, string>): Promise<Response> => {
-      const first = await post(params);
-      const n = first.headers.get("dpop-nonce");
-      return first.status === 400 && n ? post(params, { nonce: n }) : first;
-    };
-    const handleRes = await withNonce(delegationHandleParams(flow5.at, "ap-agent"));
-    const handleBody = (await handleRes.json()) as { access_token: string };
-    expect(handleRes.status, JSON.stringify(handleBody)).toBe(200);
-    const send = async (extra: Record<string, unknown> = {}): Promise<Response> =>
-      fetch(`${ISSUER}/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(extra) },
-        body: new URLSearchParams({
-          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-          request_refresh_token: "true",
-          subject_token: handleBody.access_token,
-          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          resource: PAYMENTS,
-          creation_request_id: crypto.randomUUID(),
-          client_assertion: await clientAssertion(),
-          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        }).toString(),
-      });
-    let res = await send();
-    const nonce = res.headers.get("dpop-nonce");
-    if (res.status === 400 && nonce) res = await send({ nonce });
-    const exchangeBody = (await res.json()) as { access_token: string };
-    expect(res.status, JSON.stringify(exchangeBody)).toBe(200);
-    const familyAt = exchangeBody.access_token;
-
-    // Sanity: the fresh family access token introspects active BEFORE the
-    // family is touched, and the Mission's approval-grant token is (still)
-    // unaffected by this family's mere existence.
-    expect((await introspect(familyAt, { principal: RS_PAYMENTS })).body.active).toBe(true);
-    expect((await introspect(flow5.at, { principal: RS_PAYMENTS })).body.active).toBe(true);
-
-    // Recover the family's grantId from the delegation-family store the
-    // Mission was rooted in (a real production accessor, not a test hack).
-    const familyGrantId = as.delegationFamilyStore
-      .familiesForMission(flow5.missionId)
-      .find((gid) => as.delegationFamilyStore.resolve(gid) !== undefined);
-    expect(familyGrantId).toBeDefined();
-
-    // Destroy ONLY the family: the Mission itself is untouched and stays
-    // active (unlike Mission-level revocation, which destroys every grant
-    // rooted in it as a side effect).
-    as.delegationFamilyStore.invalidate(familyGrantId as string);
-    expect(as.kernel.get(flow5.missionId)?.state).toBe("active");
-
-    // The family's own access token is now bare inactive...
-    expect((await introspect(familyAt, { principal: RS_PAYMENTS })).body).toEqual({ active: false });
-    // ...but the Mission-grant access token is isolated from that family's
-    // destruction (isolation in BOTH directions).
-    expect((await introspect(flow5.at, { principal: RS_PAYMENTS })).body.active).toBe(true);
   });
 });
 

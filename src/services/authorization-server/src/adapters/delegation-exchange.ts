@@ -79,6 +79,14 @@ export const MAX_DELEGATION_CHAIN = 8;
  */
 export const EXPANSION_SELECTORS = ["mission_intent", "creation_request_id", "deferral_code", "predecessor"] as const;
 
+/**
+ * @spec mission#designation: parameters a designation request never carries:
+ * Expansion's selectors and inputs, an actor, and `resource` (a designation's
+ * target is the client its `audience` names). A designation request carrying
+ * one is refused, never routed.
+ */
+export const DESIGNATION_CONFLICTS = [...EXPANSION_SELECTORS, "actor_token", "resource"] as const;
+
 /** Render an accounted chain (oldest delegate first) as a nested `act`, newest outermost. */
 export function renderAct(chain: readonly AccountedActor[]): Record<string, unknown> | undefined {
   let act: Record<string, unknown> | undefined;
@@ -497,8 +505,9 @@ export async function handleDesignationExchange(
 /**
  * @spec mission#delegation: the delegated exchange. The designated client
  * presents the designation, authenticates, and proves its own key. The router
- * sends an access-token exchange here only where delegation is on and the
- * request carries no `audience` and none of the Expansion parameters.
+ * sends an access-token exchange here when its subject token verifies as a
+ * designation and the request selects no other operation (no Expansion
+ * parameter, no `audience` naming another client).
  */
 export async function handleDelegatedExchange(
   opts: AdapterOptions,
@@ -545,6 +554,11 @@ export async function handleDelegatedExchange(
   const resource = params.resource;
   if (typeof resource !== "string" || !resource) {
     txError(ctx, 400, "invalid_request", "resource (the delegated token's target) required: a designation's audience is a client");
+    return;
+  }
+  // @spec mission-base#exchange: `audience` and `resource` name one target.
+  if (params.audience !== undefined && params.audience !== resource) {
+    txError(ctx, 400, "invalid_target", "resource and audience name different targets");
     return;
   }
 

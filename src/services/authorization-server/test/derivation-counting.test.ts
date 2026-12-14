@@ -2,11 +2,10 @@
  * @spec mission#issuance-gating — Derivation Limits `#counted-operations`: "A
  * derivation that fails, including one refused for exceeding the bound, MUST
  * NOT be counted" (#914 ruling 1). These tests inject a failure AFTER a
- * derivation passed the cap check, on two paths with different counting
- * mechanics:
+ * derivation passed the cap check:
  *
- * - the async-delegation creating exchange counts inside the transaction that
- *   commits the family: a failure before that commit rolls the count back;
+ * - the narrowing exchange returns the count of a failure before its token
+ *   leaves;
  * - the provider access-token hook (`extraTokenClaims`, used by the code
  *   exchange, refresh, deferred, child redemption, dispatch and the expansion
  *   successor mint) commits the count BEFORE the token is signed and has no
@@ -22,7 +21,6 @@ import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { commitAtNextIssue } from "./release-fence.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -147,16 +145,6 @@ async function issueCode(intentOver: Json = {}): Promise<{ code: string; mission
 }
 
 /** PAR, approval and the code exchange: an active Mission's access and refresh token. */
-/**
- * The acting client's delegation handle for `base` (#1157, D358), the async
- * transport's subject_token, requested under the base token's own key.
- */
-async function handle(base: string, keys: Keys): Promise<string> {
-  const res = await token(delegationHandleParams(base, "ap-agent"), keys);
-  if (res.status !== 200) throw new Error(`delegation handle refused: ${res.status} ${JSON.stringify(res.body)}`);
-  return res.body.access_token as string;
-}
-
 async function issue(intentOver: Json = {}): Promise<{
   missionId: string;
   accessToken: string;
@@ -199,42 +187,6 @@ afterEach(() => {
 });
 
 describe("a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1)", () => {
-  it("async-delegation creating exchange: a failure after the cap check, inside the commit, rolls the count back", async () => {
-    const m = await issue();
-    expect(derivations(m.missionId)).toBe(1); // the code exchange
-    // #1157: the delegation handle is requested first, its own counted derivation.
-    const subject = await handle(m.accessToken, m.keys);
-    expect(derivations(m.missionId)).toBe(2);
-    // The exchange runs gateDerivation inside advanceReserved's transaction,
-    // which also commits the family-created transition. Fail that transaction
-    // after the gate has passed and counted.
-    const advance = as.creationIdempotency.advanceReserved.bind(as.creationIdempotency);
-    let gated = false;
-    vi.spyOn(as.creationIdempotency, "advanceReserved").mockImplementation((clientId, crid, delivery, accompany) =>
-      advance(clientId, crid, delivery, () => {
-        accompany?.();
-        gated = true;
-        throw new Error("injected: the family-created write fails after the gate");
-      }),
-    );
-    const acting = m.keys;
-    const res = await token(
-      {
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        request_refresh_token: "true",
-        subject_token: subject,
-        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        resource: RESOURCE,
-        creation_request_id: crypto.randomUUID(),
-      },
-      acting,
-    );
-    expect(gated).toBe(true); // the cap check passed and the count ran
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(res.body.access_token).toBeUndefined();
-    expect(derivations(m.missionId)).toBe(2); // rolled back with the transaction
-  });
-
   it("narrowing exchange: a failure after the cap check, before the token leaves, returns the count", async () => {
     const m = await issue();
     expect(derivations(m.missionId)).toBe(1); // the code exchange
@@ -291,24 +243,6 @@ describe("a derivation that fails after admission (@spec mission#issuance-gating
     // No token was delivered: the request observed the failure and settled
     // the count it spent.
     expect(derivations(missionId)).toBe(before);
-  });
-
-  it("the delegation handle exchange: a save that fails after the count, before the handle leaves, returns the count (#935, D772)", async () => {
-    const m = await issue();
-    const before = derivations(m.missionId);
-    const save = vi.spyOn(as.provider.AccessToken.prototype, "save").mockRejectedValueOnce(new Error("injected save failure"));
-    let res: { status: number; body: Record<string, unknown> };
-    try {
-      res = await token(delegationHandleParams(m.accessToken, "ap-agent"), m.keys);
-    } finally {
-      save.mockRestore();
-    }
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(res.body.access_token).toBeUndefined();
-    expect(derivations(m.missionId)).toBe(before);
-    // A handle that is delivered keeps its count.
-    await handle(m.accessToken, m.keys);
-    expect(derivations(m.missionId)).toBe((before ?? 0) + 1);
   });
 
   it("a failure that escapes the request after its response was prepared (the request-path drain throws) answers 500 and returns the count (#935, D772)", async () => {

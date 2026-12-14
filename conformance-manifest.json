@@ -5348,12 +5348,6 @@
     },
     {
      "file": "src/services/authorization-server/test/recovery-witness-as.test.ts",
-     "name": "the AS on a witnessed kernel store (@spec control-plane#rollback, #250 step 3) > runs the code exchange, a refresh, a delegation handle, an async family and its refresh with every write guarded: nothing escapes, and the witness and the store advance together",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/recovery-witness-as.test.ts",
      "name": "the AS on a witnessed kernel store (@spec control-plane#rollback, #250 step 3) > runs the code exchange, a refresh and a narrowing Token Exchange with every write guarded: nothing escapes, and the witness and the store advance together",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -5635,7 +5629,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/recovery-witness-as.test.ts",
-     "name": "the AS refuses control-plane mutation while its state is uncertain (@spec control-plane#partitions, #250 step 4) > an uncertain kernel refuses the agent's self Token Exchange for a delegation handle 503, though the same exchange succeeded before, and every lifecycle mutation, and nothing moves: the Mission's version and the store's marker stay where they were",
+     "name": "the AS refuses control-plane mutation while its state is uncertain (@spec control-plane#partitions, #250 step 4) > an uncertain kernel refuses the agent's narrowing Token Exchange 503, though the same exchange succeeded before, and every lifecycle mutation, and nothing moves: the Mission's version and the store's marker stay where they were",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -6046,12 +6040,6 @@
      "surface": "propagation"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > revoke Mission -> next refresh invalid_grant + the family is destroyed",
-     "level": "cross-component",
-     "surface": "propagation"
-    },
-    {
      "file": "src/services/authorization-server/test/control-plane-fanout.test.ts",
      "name": "serialized drains on one outbox instance > attempts one delivery for two overlapping drains and keeps the acknowledgement",
      "level": "concurrency",
@@ -6432,12 +6420,6 @@
     },
     {
      "file": "src/services/authorization-server/test/governed-client-omission.test.ts",
-     "name": "a Mission-governed client's token requests under its Mission-bound grant need no mission_intent (@spec mission#mission-governed, #1448, D585) > a self-exchange without mission_intent issues the delegation handle and opens a family narrowed to exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/governed-client-omission.test.ts",
      "name": "a Mission-governed client's token requests under its Mission-bound grant need no mission_intent (@spec mission#mission-governed, #1448, D585) > a self-exchange without mission_intent issues exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -6549,12 +6531,6 @@
     {
      "file": "src/services/authorization-server/test/governed-resource-gate.test.ts",
      "name": "a Mission-governed resource gets no token outside a Mission, on every grant type (@spec mission#authority-proposal, #1531) > the development mint route never mints for a governed resource, and mints an ordinary token where its audience is not governed",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/governed-resource-gate.test.ts",
-     "name": "a Mission-governed resource gets no token outside a Mission, on every grant type (@spec mission#authority-proposal, #1531) > token exchange: an ordinary access token presented as the async-delegation exchange's subject token for a governed resource is refused by the exchange's subject validation, and no token is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -13291,12 +13267,6 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > a Mission at its derivation limit refuses a new async-delegation exchange with invalid_request, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission at its derivation limit is refused invalid_request with mission_refusal derivations_exhausted, a limit and not a lifecycle refusal, counting nothing",
      "level": "endpoint",
@@ -13326,12 +13296,6 @@
    "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > a Mission at its derivation limit refuses a new async-delegation exchange with invalid_request, a limit and not a lifecycle refusal, opening no family (@spec derivation-limits, mission#issuance-gating, #1154)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission at its derivation limit is refused invalid_request with mission_refusal derivations_exhausted, a limit and not a lifecycle refusal, counting nothing",
      "level": "endpoint",
@@ -13350,7 +13314,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, D1371, #2095. Partial: the cited witnesses exercise Token Exchange only. The refresh path (refresh-precheck.test.ts, cited on derivation-limits.counting.failed-derivations-not-counted), the Template handoff exchange and redemption (template.handoff.exchange-counted, template.handoff.redemption-refusal-signal) and the Progressive drawdown (progressive.drawdown-derivation.exhaustion-refuses) are witnessed on their own rows; no witness covers every path. The async-delegation citation's title still says invalid_grant; that test and its citation are the continuation builder's (Ruling B)."
+   "notes": "D1376, D1371, #2095. Partial: the cited witnesses exercise Token Exchange only. The refresh path (refresh-precheck.test.ts, cited on derivation-limits.counting.failed-derivations-not-counted), the Template handoff exchange and redemption (template.handoff.exchange-counted, template.handoff.redemption-refusal-signal) and the Progressive drawdown (progressive.drawdown-derivation.exhaustion-refuses) are witnessed on their own rows; no witness covers every path."
   },
   {
    "id": "core.lifecycle.effective-active-before-reliance",
@@ -13411,12 +13375,6 @@
     },
     {
      "file": "src/services/authorization-server/test/derivation-counting.test.ts",
-     "name": "a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > async-delegation creating exchange: a failure after the cap check, inside the commit, rolls the count back",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/derivation-counting.test.ts",
      "name": "a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > narrowing exchange: a failure after the cap check, before the token leaves, returns the count",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -13430,12 +13388,6 @@
     {
      "file": "src/services/authorization-server/test/derivation-counting.test.ts",
      "name": "a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > the provider access-token hook: a code exchange that fails after the count, before the token leaves, returns the count (#935, D772)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/derivation-counting.test.ts",
-     "name": "a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > the delegation handle exchange: a save that fails after the count, before the handle leaves, returns the count (#935, D772)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14195,50 +14147,14 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: an async-delegation exchange with 0.9 s of Mission left is refused invalid_request with mission_error expired and saves no family refresh token (@spec mission#mission-bound-tokens, mission#issuance-gating)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
-     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a new exchange on a suspended Mission is refused invalid_request with mission_refusal suspended, opening no family and counting no derivation; a proof under another key gets none",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission after %s is refused invalid_request with its Mission member, no token and no count; a proof under another key is refused at possession first, with no member",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a new exchange on a revoked Mission is refused invalid_request with mission_error revoked, opening no family and counting no derivation; a proof under another key gets none",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a refusal at the family's counted derivation rolls the family back and carries the Mission member in the response and in its replay: mission_error revoked for a lifecycle refusal, mission_refusal derivations_exhausted for the cap",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's counted derivation refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > %s is refused invalid_request with its Mission member, no token, and no count",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission member on the async-delegation exchange's explicit lifecycle refusals (@spec mission#issuance-gating, #1179) > a retry of a completed family is refused invalid_request with mission_refusal once its Mission is suspended and mission_error once revoked, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14497,12 +14413,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh, the family refresh and a new exchange then refuse, issuing nothing",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
      "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
@@ -14514,7 +14424,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1182 (D378). #1503 finding 14 (D620): the obligation names a party the deployment's policy authorizes, not the Subject, the Approver or an administrator by role, so the former partial gap (Subject and Approver access to the surface not exercised) no longer describes an obligation; that no role alone authorizes revocation is core.revocation.no-role-entitlement. #1892 ruling 9 (D1026): re-quoted to the Mission Issuer's duty; the observation follows the text's \"independent of possession of any token\", replacing \"holding none of the Mission's tokens\", which a token-authenticated path also meets. The two witnesses prove different things. The revoke-only Lifecycle test carries every clause: a security tool registered with no grant at the token endpoint authenticates by private_key_jwt with its own key, presents no token, revokes by mission_id under its configured lifecycle authorization, and the refresh, the family refresh and a new exchange then refuse with nothing saved. The workload-principal test (step 8) authenticates by a service token at the development route: it witnesses an additional, token-authenticated revocation path, used by a party holding none of the Mission's tokens, and the refusals after it, not the token-independent means."
+   "notes": "#1182 (D378). #1503 finding 14 (D620): the obligation names a party the deployment's policy authorizes, not the Subject, the Approver or an administrator by role, so the former partial gap (Subject and Approver access to the surface not exercised) no longer describes an obligation; that no role alone authorizes revocation is core.revocation.no-role-entitlement. #1892 ruling 9 (D1026): re-quoted to the Mission Issuer's duty; the observation follows the text's \"independent of possession of any token\", replacing \"holding none of the Mission's tokens\", which a token-authenticated path also meets. The two witnesses prove different things. The revoke-only Lifecycle test carries every clause: a security tool registered with no grant at the token endpoint authenticates by private_key_jwt with its own key, presents no token, revokes by mission_id under its configured lifecycle authorization, and the refresh and a new narrowing exchange then refuse with nothing saved. The workload-principal test (step 8) authenticates by a service token at the development route: it witnesses an additional, token-authenticated revocation path, used by a party holding none of the Mission's tokens, and the refusals after it, not the token-independent means."
   },
   {
    "id": "core.revocation.authorized-revoker",
@@ -14635,19 +14545,7 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "child creation acting-agent authorization (@spec child-delegation#request-processing step 4, #1326) > the remediation revokes the children another client created before the check, refusing a retained grant and a refresh family opened from one; a child the parent's own client created keeps refreshing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "child creation acting-agent authorization (@spec child-delegation#request-processing step 4, #1326) > the remediation revokes the children another client created before the check, refusing a retained grant and a Token Exchange of a redeemed child's access token; a child the parent's own client created still exchanges",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate, Token Exchange and refresh family while its issued access token still verifies offline until exp; the predecessor stays superseded and an own-client successor keeps refreshing",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14812,20 +14710,8 @@
    "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: an async-delegation exchange with 0.9 s of Mission left is refused invalid_request with mission_error expired and saves no family refresh token (@spec mission#mission-bound-tokens, mission#issuance-gating)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: a family refresh token lives exactly until expires_at, and a family refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14836,20 +14722,8 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > revoke Mission -> a new async-delegation exchange is refused invalid_request, opening no family and counting no derivation (@spec mission#issuance-gating, #1154)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission after %s is refused invalid_request with its Mission member, no token and no count; a proof under another key is refused at possession first, with no member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > revoke Mission -> next refresh invalid_grant + the family is destroyed",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14945,20 +14819,8 @@
    "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > revoke Mission -> a new async-delegation exchange is refused invalid_request, opening no family and counting no derivation (@spec mission#issuance-gating, #1154)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission after %s is refused invalid_request with its Mission member, no token and no count; a proof under another key is refused at possession first, with no member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > revoke Mission -> next refresh invalid_grant + the family is destroyed",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -14983,12 +14845,6 @@
     {
      "file": "src/services/authorization-server/test/issuance-release-fence.test.ts",
      "name": "the release fence: a revocation committed after the save-time gate refuses at release (@spec mission#issuance-gating, #250) > refresh: a revocation committed after the gate and the signature is refused invalid_grant with mission_error revoked and no token member, where the same refresh without it delivers",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/issuance-release-fence.test.ts",
-     "name": "the release fence: a revocation committed after the save-time gate refuses at release (@spec mission#issuance-gating, #250) > Token Exchange: an async-delegation exchange whose Mission is revoked after the gate and the signature is refused invalid_request with mission_error revoked and no token member (D369), where the same exchange without it delivers",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -15105,30 +14961,6 @@
      "name": "the release fence at the transaction endpoint (@spec mission#issuance-gating, txn-authorization#challenge-redemption, #250) > a Mission revoked while the request-path drain runs, after the mint and the issuance record, is refused access_denied with no token member",
      "level": "endpoint",
      "surface": "transaction-authorization-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/issuance-release-fence.test.ts",
-     "name": "the release fence on the delegation paths (@spec mission#issuance-gating, #250) > delegation handle: a revocation committed after the save-time gate and the signature is refused invalid_request with mission_error revoked and no token member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/issuance-release-fence.test.ts",
-     "name": "the release fence on the delegation paths (@spec mission#issuance-gating, #250) > async family refresh: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/issuance-release-fence.test.ts",
-     "name": "the release fence on the delegation paths (@spec mission#issuance-gating, #250) > a stored result served again: an async-delegation exchange retried after its Mission's revocation was acknowledged is refused invalid_request with mission_error revoked and no token member, where the same retry before it replays the stored family (refused before the fence)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/issuance-release-fence.test.ts",
-     "name": "the release fence on the delegation paths (@spec mission#issuance-gating, #250) > a stored result served again: the stored family replayed to a retry is refused invalid_request with mission_error revoked and no token member when the Mission is revoked while the replay's request-path drain runs",
-     "level": "endpoint",
-     "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
@@ -17537,9 +17369,15 @@
      "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner rulings D1378 item 1 and D1379 items 1 and 3. Partial: the narrowing exchange's response is witnessed with no refresh token; the designation and delegated exchange responses are not asserted to carry none, and a refresh staying within its lineage is not witnessed here. Planned witness for the refused refresh-token-family request: N1, removal design 4.4."
+   "notes": "#2095, owner rulings D1378 item 1 and D1379 items 1 and 3. Partial: the narrowing exchange's response is witnessed with no refresh token; the designation and delegated exchange responses are not asserted to carry none, and a refresh staying within its lineage is not witnessed here. A Token Exchange requesting a refresh token family is refused before anything is issued (the request_refresh_token witness)."
   },
   {
    "id": "core.grant-binding.no-new-lineage-keeps-provenance",
@@ -17564,12 +17402,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a self-exchanged token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -17581,7 +17413,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 11 (D620). Proven by the mutants recorded on core.delegation.redemption-validates-backing-grant: dropping the handle's backing link fails the self-exchange witness, and settling a delegated token under a fresh grant fails the depth-2 witness. Re-quoted for the owner's D726 Q4 clarification (#1617): the provenance applies where the subject_token was issued under a grant lineage, and a credential issued under none, as on the Dispatch path, has none to validate."
+   "notes": "#1503 finding 11 (D620). Proven by the mutants recorded on core.delegation.redemption-validates-backing-grant: dropping the handle's backing link fails the self-exchange witness, and settling a delegated token under a fresh grant fails the depth-2 witness. Re-quoted for the owner's D726 Q4 clarification (#1617): the provenance applies where the subject_token was issued under a grant lineage, and a credential issued under none, as on the Dispatch path, has none to validate. #2095: the self-exchange witness is the narrowing exchange's copy; the handle mutant above ran on the exchange it replaces."
   },
   {
    "id": "core.grant-binding.cross-domain-credential-association",
@@ -17878,32 +17710,8 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > absolute-lifetime clamp: the initial access token exp never exceeds the Mission expires_at",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > issues a token that expires no later than the Mission: on a 60 s Mission, exp is at most floor(expires_at) and in the future",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > absolute-lifetime clamp: a family refresh's access token and rotated refresh token never exceed the Mission expires_at (@spec mission#mission-bound-tokens)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > absolute-lifetime: the refresh token cannot outlive the Mission (ttl.RefreshToken clamp)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: an async-delegation exchange with 0.9 s of Mission left is refused invalid_request with mission_error expired and saves no family refresh token (@spec mission#mission-bound-tokens, mission#issuance-gating)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17915,25 +17723,7 @@
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: a family refresh token lives exactly until expires_at, and a family refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > family lifetime policy: on a Mission longer than 14 days the family refresh token still lives exactly until expires_at (@spec mission#mission-bound-tokens)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > fractional-second boundary: a family refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -18037,12 +17827,6 @@
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a self-exchanged token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
@@ -18365,19 +18149,13 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation issuance (@spec async-delegation) > confinement: an absent authorization_details confines to the full active Authority Set (the derived set, not the raw proposal)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > an absent authorization_details issues the presented token's full authority, which for this single-resource Mission is the Mission's active Authority Set",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Witnessed on a refresh, an authorization code exchange and the async-delegation exchange, each comparing the response with the issued token's own claim. The other Token Exchange responses (designation and redemption, child creation, expansion, dispatch, deferred redemption) are not cited here. Proved by mutation: dropping a value from every token-endpoint response body fails the refresh and code witnesses, and dropping one from the async-delegation response alone fails its witness."
+   "notes": "Witnessed on a refresh, an authorization code exchange and the narrowing exchange, each comparing the response with the issued token's own claim. The other Token Exchange responses (designation and redemption, child creation, expansion, dispatch, deferred redemption) are not cited here. Proved by mutation: dropping a value from every token-endpoint response body fails the refresh and code witnesses, and dropping one from the async-delegation response alone fails its witness. The narrowing exchange's witness replaces the async-delegation one named in the mutation above (#2095 C3)."
   },
   {
    "id": "core.tokens.client-no-authority-beyond-grant",
@@ -18739,12 +18517,6 @@
     },
     {
      "file": "src/services/authorization-server/test/scope-projection.test.ts",
-     "name": "scope projection on derived tokens (@spec mission#scope-projection) > Token Exchange projects the family token's scope from its confined subset, keeps it on the family refresh, and refuses an unenforced constraint before creating a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/scope-projection.test.ts",
      "name": "scope projection on derived tokens (@spec mission#scope-projection) > Token Exchange projects the narrowed token's scope from its confined subset, and refuses an unenforced constraint before counting a derivation",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -18786,18 +18558,6 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the delegation-handle request (@spec continuation#transport-async, mission#self-exchange, #1157, D358) > mints a handle audienced to the requesting client, under the presented token's key, with its authority and no scope, as one counted derivation",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
@@ -18810,7 +18570,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Witnessed at the token endpoint on every Mission-bound mint path: initial issuance; refresh (re-projection against the current mapping, no-safe-value and removed-mapping refusals, narrower requested scope); the async-delegation Token Exchange and its family refresh; the cross-org Token Exchange; the deferred and child jwt-bearer mints (payments tokens, scope omitted); the template dispatch and the expansion successor's first token (scope projected from the derived, ceiling-bounded entry at the scope-only plain RS, a dispatch to an unmapped target refused invalid_target); and the delegation-handle request and the Dispatch Handoff redemption (delegation handles, scope omitted under step 4). An expansion recovery re-mint and an async-delegation resume reuse the witnessed mint functions. The JWT customizer refuses a Mission-bound token the projection did not decide (direct invocation, unit level), so a new mint path cannot skip the projection silently. Transaction tokens and attenuation roots carry no scope."
+   "notes": "Witnessed at the token endpoint on every Mission-bound mint path: initial issuance; refresh (re-projection against the current mapping, no-safe-value and removed-mapping refusals, narrower requested scope); the narrowing Token Exchange; the cross-org Token Exchange; the deferred and child jwt-bearer mints (payments tokens, scope omitted); the template dispatch and the expansion successor's first token (scope projected from the derived, ceiling-bounded entry at the scope-only plain RS, a dispatch to an unmapped target refused invalid_target); and the Dispatch Handoff redemption (scope omitted for an authorization_details audience). An expansion recovery re-mint reuses the witnessed mint functions. The JWT customizer refuses a Mission-bound token the projection did not decide (direct invocation, unit level), so a new mint path cannot skip the projection silently. Transaction tokens and attenuation roots carry no scope."
   },
   {
    "id": "core.scope-projection.ungrantable-requested-scope-refused",
@@ -20263,12 +20023,6 @@
     },
     {
      "file": "src/services/authorization-server/test/scope-projection.test.ts",
-     "name": "the projection capability gates scope projection (@spec mission#transformation-capabilities, resource-access#transformation-capabilities) > the async-delegation Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/scope-projection.test.ts",
      "name": "the projection capability gates scope projection (@spec mission#transformation-capabilities, resource-access#transformation-capabilities) > the narrowing Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -20304,7 +20058,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "D1025 declared narrowing and applied it at every narrowing site; this row stayed todo while delegation and projection were applied with no declaration. #1377 (D1037). Both declared and gated per entry type. Proved by mutation: removing the delegation gate from delegableEntries fails the three delegation witnesses, and so does resolving an omitted delegation as declared; removing the projection gate from projectScope fails the five projection witnesses and the per-type unit witness, and resolving an omitted projection as declared fails the endpoint ones; bypassing the declaration at one projectScope call site alone (the token endpoint's scope decision, the authorization decision, the async-delegation exchange, the cross-org chain exchange) fails that site's witness. The narrowing witnesses carry their D1025 proofs (row core.other-types.no-narrowing-original-audience). One configuration feeds both carriers, so the carrier-order rows stay todo (D845). #2019 (G5): a second type, deployment-defined and declaring no capability in any carrier, on the minimal configuration with that type added: a refresh requesting its entry narrowed is refused invalid_authorization_details before consumption, and a proposal narrower than the entry policy admits derives nothing. narrowingPermits (mission-core) permits no pair of a type other than mission_resource_access. Proved by mutation: the derivation site ignoring that type gate fails the derivation witness (the entry is rebuilt as mission_resource_access, which the approval floor's classification then refuses), and the token endpoint's subset check ignoring the declaration fails the refresh witness (the narrowed entry is issued). Delegation and projection are not exercised for the type there: Token Exchange is off, and its audience is authorization_details mode."
+   "notes": "D1025 declared narrowing and applied it at every narrowing site; this row stayed todo while delegation and projection were applied with no declaration. #1377 (D1037). Both declared and gated per entry type. Proved by mutation: removing the delegation gate from delegableEntries fails the three delegation witnesses, and so does resolving an omitted delegation as declared; removing the projection gate from projectScope fails the five projection witnesses and the per-type unit witness, and resolving an omitted projection as declared fails the endpoint ones; bypassing the declaration at one projectScope call site alone (the token endpoint's scope decision, the authorization decision, the async-delegation exchange, the cross-org chain exchange) fails that site's witness. The narrowing witnesses carry their D1025 proofs (row core.other-types.no-narrowing-original-audience). One configuration feeds both carriers, so the carrier-order rows stay todo (D845). #2019 (G5): a second type, deployment-defined and declaring no capability in any carrier, on the minimal configuration with that type added: a refresh requesting its entry narrowed is refused invalid_authorization_details before consumption, and a proposal narrower than the entry policy admits derives nothing. narrowingPermits (mission-core) permits no pair of a type other than mission_resource_access. Proved by mutation: the derivation site ignoring that type gate fails the derivation witness (the entry is rebuilt as mission_resource_access, which the approval floor's classification then refuses), and the token endpoint's subset check ignoring the declaration fails the refresh witness (the narrowed entry is issued). Delegation and projection are not exercised for the type there: Token Exchange is off, and its audience is authorization_details mode. #2095 C3 (owner rulings D1378, D1379): the narrowing exchange's scope-only witness replaces the async-delegation exchange's named in the mutation above."
   },
   {
    "id": "core.other-types.narrowing-governs-derivation",
@@ -21558,12 +21312,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > under an async family: each exchange counts exactly one derivation, and invalidating the family refuses both and inactivates the delegated token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > revoking the approval grant while the Mission stays active refuses both exchanges and inactivates the delegated token",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -21577,12 +21325,6 @@
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > a retried redemption is a new counted derivation, not an idempotent replay",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > RFC 7009 revocation of the family's refresh token refuses new designations and pending redemptions and inactivates the delegated token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -21611,7 +21353,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#869 (D449): proven by disabling the code it covers. Every clause is witnessed at a redemption: the source grant or family's validity (an async family is valid only while its row and its provider Grant both exist, so RFC 7009 revocation of its refresh token refuses; requiring the row alone fails that witness), the Mission's state, the designation's own expiry, the delegation policy (a delegate whose AS-asserted profile is withdrawn after the designation is refused; skipping the redemption's eligibility gate fails it), the Mission's current authority (a containment after the designation narrows the result, or refuses when nothing is left; skipping the projection through current authority fails it), and a separate count per redemption, none for a refusal (#869 acceptance review). #1275: the delegation-authorization policy is also witnessed changing between a designation and its redemption (the redemption is refused; skipping the gate at redemption, or caching the policy decision, fails that witness). #1503 finding 11 (D620): the backing-grant clause, including grant state kept through an exchange that established no new grant lineage, has its own row (core.delegation.redemption-validates-backing-grant)."
+   "notes": "#869 (D449): proven by disabling the code it covers. Every clause is witnessed at a redemption: the source grant's validity (revoking the approval grant while the Mission stays active refuses the redemption; the async-family witnesses left with that exchange, #2095 C3), the Mission's state, the designation's own expiry, the delegation policy (a delegate whose AS-asserted profile is withdrawn after the designation is refused; skipping the redemption's eligibility gate fails it), the Mission's current authority (a containment after the designation narrows the result, or refuses when nothing is left; skipping the projection through current authority fails it), and a separate count per redemption, none for a refusal (#869 acceptance review). #1275: the delegation-authorization policy is also witnessed changing between a designation and its redemption (the redemption is refused; skipping the gate at redemption, or caching the policy decision, fails that witness). #1503 finding 11 (D620): the backing-grant clause, including grant state kept through an exchange that established no new grant lineage, has its own row (core.delegation.redemption-validates-backing-grant)."
   },
   {
    "id": "core.delegation.redemption-validates-backing-grant",
@@ -21636,12 +21378,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a self-exchanged token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -21660,36 +21396,12 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > under an async family: each exchange counts exactly one derivation, and invalidating the family refuses both and inactivates the delegated token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > RFC 7009 revocation of the family's refresh token refuses new designations and pending redemptions and inactivates the delegated token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a handle minted at any depth of consecutive self-exchanges stays designatable, and still falls with the approval grant (#1601 review)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a token narrowed nine times stays designatable, and still falls with the approval grant (#1601 review)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11) > a backing chain that revisits a grant is corrupt state and fails closed (#1601 review)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 11 (D620). Each witness is proven by its own mutant. isGrantLive ignoring the backing grant, or the handle mint recording none, fails the self-exchange witness (200 instead of 400). The delegated exchange settling under a fresh Mission-bound grant instead of the designation's fails the depth-2 witness (200 instead of 400). Skipping the redemption's grant check fails all five cited tests. With the status and error assertions removed, the zero-count assertion alone fails under each mutant (the self-exchange witness counts 2 more, the depth-2 witness 1 more). On owner review of #1601 at 6f106618 (P2): isGrantLive stopped after eight backing hops while the issuer kept minting handles, so the ninth consecutive self-exchange minted a handle no designation could use. The walk now follows a chain of any depth (each link is a counted derivation) and fails closed only on a revisited grant; the depth witness fails on 6f106618, and removing the cycle guard leaves the cycle witness unable to complete."
+   "notes": "#1503 finding 11 (D620). Each witness is proven by its own mutant. isGrantLive ignoring the backing grant, or the handle mint recording none, fails the self-exchange witness (200 instead of 400). The delegated exchange settling under a fresh Mission-bound grant instead of the designation's fails the depth-2 witness (200 instead of 400). Skipping the redemption's grant check fails all five cited tests. With the status and error assertions removed, the zero-count assertion alone fails under each mutant (the self-exchange witness counts 2 more, the depth-2 witness 1 more). On owner review of #1601 at 6f106618 (P2): isGrantLive stopped after eight backing hops while the issuer kept minting handles, so the ninth consecutive self-exchange minted a handle no designation could use. The walk now follows a chain of any depth (each link is a counted derivation) and fails closed only on a revisited grant; the depth witness fails on 6f106618, and removing the cycle guard leaves the cycle witness unable to complete. #2095 C3 (owner rulings D1378, D1379): the family, handle-depth and cycle witnesses left with the delegation handle; the narrowed-token, nine-narrowings, depth-2 and approval-grant witnesses remain."
   },
   {
    "id": "core.delegation.authority-narrows-from-designation",
@@ -26144,12 +25856,6 @@
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
      "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > delegation-family grant: a family refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -54828,12 +54534,6 @@
    "coverage": "partial",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation terminal paths (@spec async-delegation) > absolute-lifetime clamp: the initial access token exp never exceeds the Mission expires_at",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > issues a token that expires no later than the Mission: on a 60 s Mission, exp is at most floor(expires_at) and in the future",
      "level": "endpoint",
@@ -64072,12 +63772,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64137,12 +63831,6 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64184,12 +63872,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64217,12 +63899,6 @@
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
@@ -64254,7 +63930,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > wrong audience: a grant whose aud is not this token endpoint is refused (apart from #1157's handle audience)",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > wrong audience: a grant whose aud is not this token endpoint is refused",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64277,7 +63953,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D361: the wrong-audience refusal at redemption is tested here, apart from #1157's delegation-handle audience check. Validation is the handoff grant's own (its typ, its verifier), distinct from the child grant's. Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
+   "notes": "D361: the wrong-audience refusal at redemption is tested here. Validation is the handoff grant's own (its typ, its verifier), distinct from the child grant's. Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
   },
   {
    "id": "template.handoff.redemption-one-client",
@@ -64479,14 +64155,8 @@
     "normative": "the redemption issues an access token that names the Agent as client_id, whose cnf.jkt is the Agent's own DPoP key and not the Dispatcher's, that carries the instance's mission claim, and whose authority is the grant's narrowed by the effective set at redemption, together with a refresh token of the instance's grant lineage bound to the same key; a grant none of whose authority survives is refused invalid_grant; a redemption without a DPoP proof is refused"
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
@@ -64506,7 +64176,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
+   "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 C3 (owner rulings D1378, D1379): partial: the access token's clauses are witnessed; the refresh token of the instance's grant lineage at redemption is the refresh part restored with C4e/C4f (D1379)."
   },
   {
    "id": "template.handoff.redemption-audience",
@@ -64550,12 +64220,6 @@
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
@@ -64630,12 +64294,6 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64667,9 +64325,22 @@
     "normative": "the Agent narrows its redeemed access token by Token Exchange as the instance's approved agent, while the Dispatcher's Token Exchange of its dispatched access token is refused as not the instance's approved agent"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.agent-continues, whose async delegation transport clause is gone. Planned witnesses: the moved removal-design tests #105 and #106."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher still cannot continue the instance itself: the narrowing exchange stays open only to the approved agent",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.agent-continues, whose async delegation transport clause is gone. Witnessed: the Agent narrows its redeemed access token under its own key for the instance, counted once; the Dispatcher's narrowing exchange of the instance's access token is refused invalid_request as not the approved agent, with neither member and nothing counted."
   },
   {
    "id": "template.handoff.empty-selector-omitted",
@@ -64793,12 +64464,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > obtains its handle through the ordinary handle exchange under the instance token's key, counted once, and opens and refreshes a family with it",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -64816,7 +64481,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1195 (D387, D390). The reference AS needed no code change: the handle exchange already requires the subject token's client_id and the Mission's recorded client_id to be the requesting client, which a self-dispatching Dispatcher satisfies and no other client does. Mutation proofs: disabling the token client_id check fails the selected-Agent witness on status (self-exchange rule 1 holds for that Agent) and the self-dispatched witness on its description (rule 1 is the second guard there); disabling both fails both on status."
+   "notes": "#1195 (D387, D390). The reference AS needed no code change: the narrowing exchange (the handle exchange before #2095) requires the subject token's client_id and the Mission's recorded client_id to be the requesting client, which a self-dispatching Dispatcher satisfies and no other client does. Mutation proofs: disabling the token client_id check fails the selected-Agent witness on status (self-exchange rule 1 holds for that Agent) and the self-dispatched witness on its description (rule 1 is the second guard there); disabling both fails both on status."
   },
   {
    "id": "template.handoff.self-dispatch-narrowing",
@@ -64836,9 +64501,22 @@
     "normative": "a Dispatcher that is its instance's selected Agent narrows the instance's access token by Token Exchange with no actor, proving that token's key, and receives a narrower access token for the instance and no refresh token; a proof under another key is refused, issuing nothing and counting nothing"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.self-dispatch-exchange, whose handle exchange is gone. Planned witness: the moved removal-design test #109."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > wrong key: a DPoP proof under any key but the instance token's is refused and counts nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.self-dispatch-exchange, whose handle exchange is gone. Witnessed: the self-dispatching Dispatcher, presenting no actor_token, narrows the instance's access token under that token's key, once with no authorization_details and once to a strict subset, each issued an access token for the instance bound to the same key with no refresh token and counted once; a proof under another key is refused invalid_request, issuing and counting nothing."
   },
   {
    "id": "template.handoff.self-dispatch-counted",
@@ -64862,19 +64540,13 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > obtains its handle through the ordinary handle exchange under the instance token's key, counted once, and opens and refreshes a family with it",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > inactive Mission: an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handle is issued or counted (D369)",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > inactive Mission: an instance %s is refused invalid_request with its mission_error or mission_refusal, and no narrowed token is issued or counted (D369)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64891,7 +64563,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1195 (D390): skipping the handoff skips neither the handle nor its count. Mutation proofs: removing the handle exchange's gateDerivation call fails the success witness on the count; disabling the exchange's explicit active check alone fails the revoked and completed cases on their description while the suspended case is still refused identically by the kernel's lineage gate inside gateDerivation (defense in depth); disabling that check and the lineage gate's state checks together fails all three cases on status."
+   "notes": "#1195 (D390): skipping the handoff skips no count: each narrowing exchange counts one derivation (#2095; the mutants below ran on the handle exchange it replaces). Mutation proofs: removing the handle exchange's gateDerivation call fails the success witness on the count; disabling the exchange's explicit active check alone fails the revoked and completed cases on their description while the suspended case is still refused identically by the kernel's lineage gate inside gateDerivation (defense in depth); disabling that check and the lineage gate's state checks together fails all three cases on status."
   },
   {
    "id": "template.handoff.grant-no-lineage",
@@ -64915,12 +64587,12 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
      "level": "endpoint",
-     "surface": "token-endpoint",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family"
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1589 (D726, Q1). Witnessed: the handoff exchange and the redemption each return no refresh token. Single use is not the witness, since an authorization code is also single use and starts a lineage. The clause that the replay-prevention state is not a lineage is definitional."
+   "notes": "#1589 (D726, Q1). Witnessed: the handoff exchange returns no refresh token. The lineage starting at the redemption is the refresh part restored with C4e/C4f (D1379). Single use is not the witness, since an authorization code is also single use and starts a lineage. The clause that the replay-prevention state is not a lineage is definitional."
   },
   {
    "id": "template.handoff.redemption-resolves-from-grant",
@@ -64942,12 +64614,6 @@
    "level": "endpoint",
    "coverage": "partial",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "level": "endpoint",
-     "surface": "token-endpoint",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family"
-    },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "level": "endpoint",
@@ -72096,9 +71762,16 @@
     "normative": "a Token Exchange carrying request_refresh_token, with any value, is refused invalid_request with neither mission_error nor mission_refusal, before anything is issued: no access or refresh token, no delegated grant or creation reservation, no derivation counted, and a creation_request_id naming a recorded operation replays nothing"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1378 item 1. Successor of the retired continuation.async-transport.handle-audience, handle-possession, handle-request, handle-key-and-authority and self-dispatch-handle, whose delegation-handle sentences the transport no longer has. Planned witness: N1, removal design 4.4."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1378 item 1. Successor of the retired continuation.async-transport.handle-audience, handle-possession, handle-request, handle-key-and-authority and self-dispatch-handle, whose delegation-handle sentences the transport no longer has. Witnessed: request_refresh_token valued true or false, over a Mission access token or a subject that is no token, with an audience in place of resource with and without requested_token_type, and with a fresh or a recorded creation_request_id, is refused invalid_request with neither member and no access or refresh token; no derivation is counted, no Mission-bound grant is recorded, the fresh creation_request_id leaves no reservation, and the recorded operation stays failed, not replayed."
   },
   {
    "id": "continuation.transports.reference-resolves-to-anchor",
@@ -72170,18 +71843,12 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh, the family refresh and a new exchange then refuse, issuing nothing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
      "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes and status.conformance.revoke-only-class. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a delegated family refresh token that worked before the Mission's revocation is refused invalid_grant, issuing and saving nothing. Not witnessed: a failed re-derivation on the async transport, and the cross-domain transport. Gated on the three Continuation transport capabilities. continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names."
+   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes and status.conformance.revoke-only-class. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a refresh token and a narrowing exchange that worked before the Mission's revocation are refused, issuing and saving nothing. Not witnessed: the cross-domain transport. Gated on the three Continuation transport capabilities. continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names."
   },
   {
    "id": "continuation.invariant.possession-not-evidence",
@@ -72227,18 +71894,12 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh, the family refresh and a new exchange then refuse, issuing nothing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
      "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes and status.conformance.revoke-only-class. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a delegated family refresh token that worked before the Mission's revocation is refused invalid_grant, issuing and saving nothing. Not witnessed: a failed re-derivation on the async transport, and the cross-domain transport. Issuer facet of the invariant; the relying-party facet is continuation.invariant.relying-party-no-artifact-decision. Gated on the three Continuation transport capabilities. continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names."
+   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes and status.conformance.revoke-only-class. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a refresh token and a narrowing exchange that worked before the Mission's revocation are refused, issuing and saving nothing. Not witnessed: the cross-domain transport. Issuer facet of the invariant; the relying-party facet is continuation.invariant.relying-party-no-artifact-decision. Gated on the three Continuation transport capabilities. continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names."
   },
   {
    "id": "continuation.invariant.derivation-at-issuance",
@@ -75529,12 +75190,6 @@
     },
     {
      "file": "src/services/authorization-server/test/scope-projection.test.ts",
-     "name": "the projection capability gates scope projection (@spec mission#transformation-capabilities, resource-access#transformation-capabilities) > the async-delegation Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/scope-projection.test.ts",
      "name": "the projection capability gates scope projection (@spec mission#transformation-capabilities, resource-access#transformation-capabilities) > the narrowing Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -75828,12 +75483,6 @@
     {
      "file": "src/services/authorization-server/test/scope-projection.test.ts",
      "name": "the projection capability gates scope projection (@spec mission#transformation-capabilities, resource-access#transformation-capabilities) > an explicitly requested scope is answered invalid_scope at the authorization decision, before any Mission exists, and at the token endpoint, while projection is omitted or false; declared, the same request is granted",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/scope-projection.test.ts",
-     "name": "the projection capability gates scope projection (@spec mission#transformation-capabilities, resource-access#transformation-capabilities) > the async-delegation Token Exchange to a scope-only target is refused invalid_target, counting no derivation, while projection is omitted or false, and projects once declared",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -77535,12 +77184,6 @@
     },
     {
      "file": "src/services/authorization-server/test/resource-contract-endpoint.test.ts",
-     "name": "the resource contract reference survives every issuance path exactly (@spec resource-access#resource-contract, #249) > an async-delegation Token Exchange carries it, whether it requests nothing narrower or restates it",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/resource-contract-endpoint.test.ts",
      "name": "the resource contract reference survives every issuance path exactly (@spec resource-access#resource-contract, #249) > a Token Exchange carries it, whether it requests nothing narrower or restates it",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -77588,7 +77231,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#249 implementation (D553, payments-runtime-profile-v13). Derivation, the code exchange, refresh, introspection and the async-delegation Token Exchange are witnessed; and, end to end (D1104), child creation through its redemption, the Dispatch handoff through its redemption, and the designation through its redemption carry the reference unchanged, while a child proposal or a handoff request restating the current reference on authority approved without one is refused. The Token Exchange refusal is held by two layers, subset step 4 and the projection's equality: disabling both fails the refusal tests, either alone does not. D1104: the child-creation refusal is held by two layers, the presented-token bound and the strict-subset proof, both deciding through subset step 4; disabling either alone does not fail its witness. Letting step 4 accept a reference the granting entry lacks (equality still required where it carries one) lets the proposal through both: the child is created and its child-bound grant issued, which fails the witness's refusal assertions and, with those removed, its no-child assertion alone. The handoff refusal is held by the presented and effective subset checks and the projection's equality with issued-whole: disabling all three together mints the requested reference and fails its witness, and any one alone does not. Proved by mutation, each alone: stripping the reference from the designation's or the delegated token's entries, inheriting no reference into a child, or stripping it from the handoff grant, each fails its preservation witness."
+   "notes": "#249 implementation (D553, payments-runtime-profile-v13). Derivation, the code exchange, refresh, introspection and the narrowing Token Exchange are witnessed; and, end to end (D1104), child creation through its redemption, the Dispatch handoff through its redemption, and the designation through its redemption carry the reference unchanged, while a child proposal or a handoff request restating the current reference on authority approved without one is refused. The Token Exchange refusal is held by two layers, subset step 4 and the projection's equality: disabling both fails the refusal tests, either alone does not. D1104: the child-creation refusal is held by two layers, the presented-token bound and the strict-subset proof, both deciding through subset step 4; disabling either alone does not fail its witness. Letting step 4 accept a reference the granting entry lacks (equality still required where it carries one) lets the proposal through both: the child is created and its child-bound grant issued, which fails the witness's refusal assertions and, with those removed, its no-child assertion alone. The handoff refusal is held by the presented and effective subset checks and the projection's equality with issued-whole: disabling all three together mints the requested reference and fails its witness, and any one alone does not. Proved by mutation, each alone: stripping the reference from the designation's or the delegated token's entries, inheriting no reference into a child, or stripping it from the handoff grant, each fails its preservation witness."
   },
   {
    "id": "resource-access.resource-contract.unconfigured-reference-refused",
@@ -77983,12 +77626,6 @@
     },
     {
      "file": "src/services/authorization-server/test/resource-contract-endpoint.test.ts",
-     "name": "the resource contract reference survives every issuance path exactly (@spec resource-access#resource-contract, #249) > an async-delegation Token Exchange carries it, whether it requests nothing narrower or restates it",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/resource-contract-endpoint.test.ts",
      "name": "the resource contract reference survives every issuance path exactly (@spec resource-access#resource-contract, #249) > a Token Exchange carries it, whether it requests nothing narrower or restates it",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -78030,7 +77667,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1751, D875. Child delegation derives under the policy ceiling, which carries no reference; inheritResourceContract carries the reference of the one parent entry that with it authorizes the whole child entry, never borrowing, combining or choosing, and the inherited reference is checked as a carried one (a retired version refuses the child). Proved by mutation, each alone: no inheritance, choosing among disagreeing covering entries, borrowing from any entry for the resource, replacing a proposed reference, and skipping the carried-reference check each fail a witness. D1104: the end-to-end paths are witnessed too, each proved by a mutation that strips the reference at the path's own carry point (the designation's and the delegated token's entries, the child's inheritance, the handoff grant, the carried replacement's authority), which fails its witness. Template Dispatch (#249 B.1, D875) is preservation-only: the instance carries the template ceiling's reference without the Dispatcher restating it, a Dispatcher reference the ceiling lacks is refused out_of_template_ceiling, and the instance's references are checked as carried ones. Proved by mutation: comparing the policy-derived half with references, failing the invariant instead of refusing, or skipping the carried check each fails a witness. Governed activation (#249 B.2, D875) preserves a pinned root ceiling's reference and refuses a proposal naming another; against an unpinned root the assembled entry is compared without its reference. Proved by mutation: comparing the policy-derived half with references, or an unpinned root exactly, fails a witness. A ceiling drawdown (#249 B.4, D875) is preservation-only: every wire drawdown check (the non-widening check, the encounter facts and the decision) decides on drawdownRequested's set, and the creation inherits onto the derivation before capability bindings are added, both carrying the consented ceiling's reference through inheritResourceContract, never one assembled afresh, and checking it as a carried one. Two endpoint witnesses draw down through /token: under unchanged configuration, and with the consented version superseded within its retention and no current version. Proved by mutation, each alone: inheriting after capability bindings are added fails both endpoint witnesses; deciding the non-widening check, or every wire check, on the assembled derivation fails the superseded one; and not inheriting in either place, or skipping the carried check, fails a witness. D1104: the endpoint suite's existing witnesses are cited here: a refreshed token and introspection carry the reference unchanged, the handle-based async-delegation Token Exchange carries it, and a Token Exchange removing or replacing it is refused invalid_authorization_details. Each was already cited on resource-access.subset.contract-preserved-exactly with its proof."
+   "notes": "#1751, D875. Child delegation derives under the policy ceiling, which carries no reference; inheritResourceContract carries the reference of the one parent entry that with it authorizes the whole child entry, never borrowing, combining or choosing, and the inherited reference is checked as a carried one (a retired version refuses the child). Proved by mutation, each alone: no inheritance, choosing among disagreeing covering entries, borrowing from any entry for the resource, replacing a proposed reference, and skipping the carried-reference check each fail a witness. D1104: the end-to-end paths are witnessed too, each proved by a mutation that strips the reference at the path's own carry point (the designation's and the delegated token's entries, the child's inheritance, the handoff grant, the carried replacement's authority), which fails its witness. Template Dispatch (#249 B.1, D875) is preservation-only: the instance carries the template ceiling's reference without the Dispatcher restating it, a Dispatcher reference the ceiling lacks is refused out_of_template_ceiling, and the instance's references are checked as carried ones. Proved by mutation: comparing the policy-derived half with references, failing the invariant instead of refusing, or skipping the carried check each fails a witness. Governed activation (#249 B.2, D875) preserves a pinned root ceiling's reference and refuses a proposal naming another; against an unpinned root the assembled entry is compared without its reference. Proved by mutation: comparing the policy-derived half with references, or an unpinned root exactly, fails a witness. A ceiling drawdown (#249 B.4, D875) is preservation-only: every wire drawdown check (the non-widening check, the encounter facts and the decision) decides on drawdownRequested's set, and the creation inherits onto the derivation before capability bindings are added, both carrying the consented ceiling's reference through inheritResourceContract, never one assembled afresh, and checking it as a carried one. Two endpoint witnesses draw down through /token: under unchanged configuration, and with the consented version superseded within its retention and no current version. Proved by mutation, each alone: inheriting after capability bindings are added fails both endpoint witnesses; deciding the non-widening check, or every wire check, on the assembled derivation fails the superseded one; and not inheriting in either place, or skipping the carried check, fails a witness. D1104: the endpoint suite's existing witnesses are cited here: a refreshed token and introspection carry the reference unchanged, the narrowing Token Exchange carries it, and a Token Exchange removing or replacing it is refused invalid_authorization_details. Each was already cited on resource-access.subset.contract-preserved-exactly with its proof."
   },
   {
    "id": "resource-access.resource-contract.no-reference-without-approval",
@@ -80117,19 +79754,13 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation issuance (@spec async-delegation) > confinement: a requested entry carrying locations is refused invalid_authorization_details, opening no family and counting no derivation",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > a requested entry carrying %s is refused invalid_authorization_details, with no token and no count; the same entry without it is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1258 item 4; refusal approved in the #1277 review (D454), shape ruled in D457; implemented by #1278. One presence check (refusedEntryMember in @mission/core) backs every boundary: the published schema carries \"locations\": false (its top level closed to the supported set by #1399), validateMissionResourceAccessSchema covers PAR, device submission and the other proposal intakes, and the deferred, handoff and async-delegation exchanges check requested entries before projecting them. Proved by disabling each guard in turn: the validator's check (the PAR and device tests fail), and the deferred, handoff and async-delegation checks (each test fails). The config loaders (ConfigError naming the entry and locations), direct derivation (invalid_authorization_details) and the template admin plane are witnessed in locations-refused.test.ts and template-dispatch-endpoint.test.ts and are not cited, since their errors or level differ from this row. A capability_sources entry is still admitted at PAR. The RAS's intake, a different surface from PAR, applies the same presence rule to a carried entry through isAuthorityEntry, since its trusted issuers are configurable (the #1283 review): a trusted issuer's signed grant whose entry carries locations is refused invalid_grant, the RFC 7523 grant-level error rather than invalid_authorization_details, minting no local token, so SaaS never receives it (mapping-entitlement.test.ts, and cross-domain.test.ts end to end). Proved by disabling the isAuthorityEntry check: both tests fail, and SaaS posts the journal entry. The helper-level witness (authority-subset.test.ts: isAuthorityEntry and both narrowToCeiling operands) and the RAS local ceiling's startup refusal are not cited; a grant without locations, or carrying capability_sources, still mints. Case fc-08 runs (refusal.locations)."
+   "notes": "#1258 item 4; refusal approved in the #1277 review (D454), shape ruled in D457; implemented by #1278. One presence check (refusedEntryMember in @mission/core) backs every boundary: the published schema carries \"locations\": false (its top level closed to the supported set by #1399), validateMissionResourceAccessSchema covers PAR, device submission and the other proposal intakes, and the deferred, handoff and narrowing exchanges check requested entries before projecting them. Proved by disabling each guard in turn: the validator's check (the PAR and device tests fail), and the deferred, handoff and async-delegation checks (each test fails). The config loaders (ConfigError naming the entry and locations), direct derivation (invalid_authorization_details) and the template admin plane are witnessed in locations-refused.test.ts and template-dispatch-endpoint.test.ts and are not cited, since their errors or level differ from this row. A capability_sources entry is still admitted at PAR. The RAS's intake, a different surface from PAR, applies the same presence rule to a carried entry through isAuthorityEntry, since its trusted issuers are configurable (the #1283 review): a trusted issuer's signed grant whose entry carries locations is refused invalid_grant, the RFC 7523 grant-level error rather than invalid_authorization_details, minting no local token, so SaaS never receives it (mapping-entitlement.test.ts, and cross-domain.test.ts end to end). Proved by disabling the isAuthorityEntry check: both tests fail, and SaaS posts the journal entry. The helper-level witness (authority-subset.test.ts: isAuthorityEntry and both narrowToCeiling operands) and the RAS local ceiling's startup refusal are not cited; a grant without locations, or carrying capability_sources, still mints. Case fc-08 runs (refusal.locations). #2095 C3 (owner rulings D1378, D1379): the narrowing exchange's witness replaces the async-delegation one named in the mutation above."
   },
   {
    "id": "resource-access.entry-validation.resource-absolute-uri-no-fragment",
@@ -80404,19 +80035,13 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation issuance (@spec async-delegation) > confinement: a requested entry whose delegate matcher carries an unrecognized member is refused invalid_authorization_details, opening no family and counting no derivation",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > a requested entry whose delegate matcher carries an unrecognized member is refused invalid_authorization_details, with no token and no count; a well-formed matcher is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1376 states the rule; #1373 (#1386, #1398) enforces it. Every clause is witnessed: neither member and another member are refused at PAR (entry-validation.test.ts) and by the intake validator and direct derivation (delegate-matcher-members.test.ts, which asserts invalid_authorization_details for both shapes in a proposal and a ceiling entry); no derived entry keeps the org reproduction's narrowed matcher; and the deferral, handoff and async-delegation exchanges refuse a requested entry carrying another member. The PAR witness here was proved by mutation, each alone: admitting an unknown member (expected 201 to be 400 for the org matcher) and admitting a matcher with neither member (expected 201 to be 400 for {}); the #1386 and #1398 witnesses were proved in those PRs. Not cited, since their error or surface differs from this row: the config loaders (a native configuration error naming the entry) and the template admin plane (invalid_request), and the allowed_child_actors cases, which are Child Delegation's list. No vector case: the reader's delegate-matcher and entry-validation executors run none for this rule yet."
+   "notes": "#1376 states the rule; #1373 (#1386, #1398) enforces it. Every clause is witnessed: neither member and another member are refused at PAR (entry-validation.test.ts) and by the intake validator and direct derivation (delegate-matcher-members.test.ts, which asserts invalid_authorization_details for both shapes in a proposal and a ceiling entry); no derived entry keeps the org reproduction's narrowed matcher; and the deferral, handoff and narrowing exchanges refuse a requested entry carrying another member. The PAR witness here was proved by mutation, each alone: admitting an unknown member (expected 201 to be 400 for the org matcher) and admitting a matcher with neither member (expected 201 to be 400 for {}); the #1386 and #1398 witnesses were proved in those PRs. Not cited, since their error or surface differs from this row: the config loaders (a native configuration error naming the entry) and the template admin plane (invalid_request), and the allowed_child_actors cases, which are Child Delegation's list. No vector case: the reader's delegate-matcher and entry-validation executors run none for this rule yet."
   },
   {
    "id": "resource-access.entry-validation.resource-contract-shape",
@@ -87996,7 +87621,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#825 PR 2c follow-up (D353), the child-grant counterpart of the OAuth binding's Self-Exchange rule 2. The presented tokens are real family access tokens of the parent Mission, bound to one acting key; the unreadable one is signed by a test-held AS token key, since the AS never mints a Mission token without authorization_details. Capability sources are bindings, not authority, so the comparison sets them aside (they are checked against the parent); a delegation right is authority, so a token that dropped it mints no child. Proved by disabling each check (the kernel bound, the evidence name, the adapter's pass-through, the recovery bound, the unreadable-authority guard): each is killed by the tests cited."
+   "notes": "#825 PR 2c follow-up (D353), the child-grant counterpart of the OAuth binding's Self-Exchange rule 2. The presented tokens are narrowed access tokens of the parent Mission (the narrowing exchange, #2095), bound to one acting key; the unreadable one is signed by a test-held AS token key, since the AS never mints a Mission token without authorization_details. Capability sources are bindings, not authority, so the comparison sets them aside (they are checked against the parent); a delegation right is authority, so a token that dropped it mints no child. Proved by disabling each check (the kernel bound, the evidence name, the adapter's pass-through, the recovery bound, the unreadable-authority guard): each is killed by the tests cited."
   },
   {
    "id": "child-delegation.attenuation.presented-token-authorizes-creation",
@@ -88088,7 +87713,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The creation fingerprint does not bind the presented token, so without this check a narrower token presenting the same request recovered the broader child (shown before the fix). Mirrors the async-delegation recovery bound (D353). Proved by disabling each check (the kernel bound, the evidence name, the adapter's pass-through, the recovery bound, the unreadable-authority guard): each is killed by the tests cited. #1192 review: recovery applies the token's children controls too, counting the recorded child once."
+   "notes": "The creation fingerprint does not bind the presented token, so without this check a narrower token presenting the same request recovered the broader child (shown before the fix). Proved by disabling each check (the kernel bound, the evidence name, the adapter's pass-through, the recovery bound, the unreadable-authority guard): each is killed by the tests cited. #1192 review: recovery applies the token's children controls too, counting the recorded child once."
   },
   {
    "id": "child-delegation.child-client-identity.code-not-child-grant",
@@ -88708,12 +88333,6 @@
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
      "name": "child creation acting-agent authorization (@spec child-delegation#request-processing step 4, #1326) > a retained child-creation operation another client recorded is refused before recovery, minting no fresh child grant",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "child creation acting-agent authorization (@spec child-delegation#request-processing step 4, #1326) > the remediation revokes the children another client created before the check, refusing a retained grant and a refresh family opened from one; a child the parent's own client created keeps refreshing",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -94333,20 +93952,8 @@
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "a no-actor exchange is open only to the Mission's approved agent (@spec mission#self-exchange rule 1, #1153 review, D353) > refuses invalid_request when the authenticated client is not the Mission Record's client_id, though the token names it",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "invalid or unacceptable subject tokens at the narrowing exchange (@spec mission-base#exchange, RFC 8693 Section 2.2.2, #2095) > is open only to the Mission's approved agent: a token naming a Mission whose record names another client is refused invalid_request",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher still cannot continue the instance itself: the async exchange stays open only to the approved agent",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -94357,7 +93964,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1153 review (D353). The AS issues one Mission access token to a client other than the Mission Record's client_id: a Dispatch returns the instance's token to the Dispatcher while the instance's approved agent is the selected Agent. The Dispatcher's exchange of that token is refused (the dispatch-handoff test); the selected Agent reaches the transport through the Template profile's Dispatch Handoff (#1158). The async-delegation test changes the Mission Record's client_id under a real token. #1892 ruling 1 (D1031): self-exchange is an OPTIONAL capability, so the row applies where core.self-exchange is claimed; the reference supports it wherever it registers the Token Exchange grant type."
+   "notes": "#1153 review (D353). The AS issues one Mission access token to a client other than the Mission Record's client_id: a Dispatch returns the instance's token to the Dispatcher while the instance's approved agent is the selected Agent. The Dispatcher's exchange of that token is refused (the dispatch-handoff test); the selected Agent reaches the transport through the Template profile's Dispatch Handoff (#1158). The narrowing-exchange test changes the Mission Record's client_id under a real token. #1892 ruling 1 (D1031): self-exchange is an OPTIONAL capability, so the row applies where core.self-exchange is claimed; the reference supports it wherever it registers the Token Exchange grant type."
   },
   {
    "id": "core.error-mapping.token-exchange-token-refusal",
@@ -94430,19 +94037,7 @@
     },
     {
      "file": "src/services/authorization-server/test/subject-credential-class.test.ts",
-     "name": "a subject_token is a Mission access token: the AS's access-token key and the at+jwt type (@spec #831 role binding) > the delegation handle > refuses a transaction token presented as the subject_token, as another credential class",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/subject-credential-class.test.ts",
      "name": "a subject_token is a Mission access token: the AS's access-token key and the at+jwt type (@spec #831 role binding) > the delegated exchange (a designation redeemed) > refuses a transaction token presented as the subject_token, as another credential class",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/subject-credential-class.test.ts",
-     "name": "a subject_token is a Mission access token: the AS's access-token key and the at+jwt type (@spec #831 role binding) > the async-delegation transport (a delegation handle) > refuses a transaction token presented as the subject_token, as another credential class",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -94520,12 +94115,6 @@
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "Dispatch Handoff: complete, fresh DPoP proofs on both legs (@spec RFC 9449 Section 4.3, #1163 review) > the exchange refuses an incomplete, stale or future-dated proof; a proof within the window succeeds",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: complete, fresh DPoP proofs on both legs (@spec RFC 9449 Section 4.3, #1163 review) > the delegation-handle request and the async exchange refuse an incomplete, stale or future-dated proof; within the window both succeed (#1157 review P1)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -94651,25 +94240,7 @@
     },
     {
      "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
-     "name": "a refresh request's authorization_details beyond the grant is refused before rotation (@spec mission#subset, mission#error-mapping, #1303) > an async-delegation family, which rotates on every refresh: a schema-invalid or excess request is refused saving nothing, and the same token still refreshes",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
-     "name": "a refresh request beyond the presented refresh grant or the Mission is refused, never trimmed (@spec mission#refresh-tokens, mission#error-mapping, #1503) > a family confined narrower than the Mission: an entry inside the Mission but outside the family's grant is refused invalid_authorization_details saving no refresh token, and the same token still refreshes",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
      "name": "a code exchange's authorization_details narrows the issued token (@spec mission#subset, mission#error-mapping, #1303) > an action outside the grant is refused invalid_authorization_details",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "containment refresh-path conformance (derivation MUST NOT carry a contained capability) > contain, then open a family naming the contained capability: refused invalid_authorization_details as exceeding the Mission authority, though the presented token carries it",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -94680,20 +94251,8 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "a requested family set the projection cannot issue whole is refused, never trimmed (@spec mission#subset, mission#error-mapping, #1513) > each vector is refused invalid_authorization_details, creating no family and counting nothing; the whole request still creates the family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > each vector the projection cannot issue whole is refused invalid_authorization_details, with no token and no count; the whole request is issued",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "a requested family set the projection cannot issue whole is refused, never trimmed (@spec mission#subset, mission#error-mapping, #1513) > an entry the projection drops is refused beside an overlapping entry that is issued; the recorded binding is issued",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -94710,7 +94269,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1303, #1503. Proved by mutation: projecting a request with neither the subset check nor the issued-whole check fails the excess, relaxation and narrower-family witnesses (removing the subset check alone is masked by the issued-whole check, which also refuses those requests); deciding it only after consumption fails the before-rotation witnesses; the raw grant rar as the ceiling fails the contained witness; the Mission's effective set as the ceiling, ignoring the presented grant, fails only the narrower-family witness; returning the ceiling from the code-exchange hook fails the code witnesses. The async-delegation exchange's Mission check is witnessed by a request its presented handle still carries after containment; disabling that check fails the witness. #1513: the async-delegation exchange also refuses a request its projection cannot issue whole, such as an entry naming a capability_sources binding the Mission does not record (beyond the grant under the Subset Rule), which it had opened as a narrower family; the check compares each requested entry with its own projection, so a sibling entry for the same action cannot cover a dropped one; disabling it fails the two #1513 witnesses alone, and comparing the whole set instead fails only the overlap witness, and the whole-issue refusal carries its own description, so the containment witness still catches the Mission check alone. #1720 item 3 (D859): the AROP deferral initiation answered an excess invalid_request; it answers invalid_authorization_details, apart from the not-active, ownership and authentication refusals, which keep their codes. Mutation-proved: answering the initiation's subset failure invalid_request fails the AROP witness; removing the initiation's subset check fails it, the request then pending. #1740 (D862) then answers the Mission's own client invalid_grant for a Mission that is not active; the ownership and authentication refusals keep their codes."
+   "notes": "#1303, #1503. Proved by mutation: projecting a request with neither the subset check nor the issued-whole check fails the excess, relaxation and narrower-family witnesses (removing the subset check alone is masked by the issued-whole check, which also refuses those requests); deciding it only after consumption fails the before-rotation witnesses; the raw grant rar as the ceiling fails the contained witness; the Mission's effective set as the ceiling, ignoring the presented grant, fails only the narrower-family witness; returning the ceiling from the code-exchange hook fails the code witnesses. The async-delegation exchange's Mission check is witnessed by a request its presented handle still carries after containment; disabling that check fails the witness. #1513: the async-delegation exchange also refuses a request its projection cannot issue whole, such as an entry naming a capability_sources binding the Mission does not record (beyond the grant under the Subset Rule), which it had opened as a narrower family; the check compares each requested entry with its own projection, so a sibling entry for the same action cannot cover a dropped one; disabling it fails the two #1513 witnesses alone, and comparing the whole set instead fails only the overlap witness, and the whole-issue refusal carries its own description, so the containment witness still catches the Mission check alone. #1720 item 3 (D859): the AROP deferral initiation answered an excess invalid_request; it answers invalid_authorization_details, apart from the not-active, ownership and authentication refusals, which keep their codes. Mutation-proved: answering the initiation's subset failure invalid_request fails the AROP witness; removing the initiation's subset check fails it, the request then pending. #1740 (D862) then answers the Mission's own client invalid_grant for a Mission that is not active; the ownership and authentication refusals keep their codes. #2095 C3 (owner rulings D1378, D1379): the async-delegation and family witnesses left with that exchange; the narrowing exchange's contained, issued-whole and overlap witnesses replace them, and the refresh and code witnesses remain."
   },
   {
    "id": "core.error-mapping.token-rar-undecidable",
@@ -94809,12 +94368,6 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation issuance (@spec async-delegation) > opens a family only for a target its entries are approved for: a token for one audience opens none for another audience of the Mission, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > issues none for another audience of the Mission: a token for one audience narrowed to another the Mission approves is refused invalid_target, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
      "level": "endpoint",
@@ -94845,7 +94398,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 7, D733 (owner rulings on #1604). Re-quoted to the refusal cases of Audience and Token Response. Proved by disabling the refusal of a token with no approved entry (the code, refresh and legacy-record witnesses issued tokens carrying nothing), by disabling the explicit-request refusal and the explicit-request detection (the refresh witness got another description), by removing the Deferred Mission admission check (the AROP witness opened a deferral), and by removing the async family's pre-reservation decision (the family witness was refused by the scope projection instead)."
+   "notes": "#1503 finding 7, D733 (owner rulings on #1604). Re-quoted to the refusal cases of Audience and Token Response. Proved by disabling the refusal of a token with no approved entry (the code, refresh and legacy-record witnesses issued tokens carrying nothing), by disabling the explicit-request refusal and the explicit-request detection (the refresh witness got another description), by removing the Deferred Mission admission check (the AROP witness opened a deferral), and by removing the async family's pre-reservation decision (the family witness was refused by the scope projection instead). #2095 C3 (owner rulings D1378, D1379): the narrowing exchange's witness replaces the async family's named in the mutation above."
   },
   {
    "id": "core.tokens.audience-specific-carriage",
@@ -94921,12 +94474,6 @@
     {
      "file": "src/services/authorization-server/test/original-approved-audience.test.ts",
      "name": "a child's redemption carries only the entries approved for its audience (@spec mission#token-response, #1503 finding 7, D733) > a Child Mission whose entries are approved for different audiences redeems a token for its first entry's audience without the entry approved only for the other",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation issuance (@spec async-delegation) > opens a family only for a target its entries are approved for: a token for one audience opens none for another audience of the Mission, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -95025,12 +94572,6 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation issuance (@spec async-delegation) > opens a family only for a target its entries are approved for: a token for one audience opens none for another audience of the Mission, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > issues none for another audience of the Mission: a token for one audience narrowed to another the Mission approves is refused invalid_target, counting no derivation (@spec mission#token-response, mission#error-mapping, #1503 finding 7, D733)",
      "level": "endpoint",
@@ -95043,7 +94584,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 7, D733 (owner rulings on #1604). Proved by disabling the empty-set refusal (the witnesses issued tokens carrying no entry), by bypassing the refresh pre-check (the rotating witness spent its refresh token), and by removing the family's pre-reservation decision."
+   "notes": "#1503 finding 7, D733 (owner rulings on #1604). Proved by disabling the empty-set refusal (the witnesses issued tokens carrying no entry), by bypassing the refresh pre-check (the rotating witness spent its refresh token), and by removing the family's pre-reservation decision. #2095 C3 (owner rulings D1378, D1379): the narrowing exchange's witness replaces the async family's named in the mutation above."
   },
   {
    "id": "core.tokens.requested-entry-refusal",
@@ -95466,25 +95007,19 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
-     "name": "a refresh request's authorization_details beyond the grant is refused before rotation (@spec mission#subset, mission#error-mapping, #1303) > an async-delegation family, which rotates on every refresh: a schema-invalid or excess request is refused saving nothing, and the same token still refreshes",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
-     "name": "a refresh request beyond the presented refresh grant or the Mission is refused, never trimmed (@spec mission#refresh-tokens, mission#error-mapping, #1503) > a family confined narrower than the Mission: an entry inside the Mission but outside the family's grant is refused invalid_authorization_details saving no refresh token, and the same token still refreshes",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/scope-projection.test.ts",
      "name": "refresh preserved on a projection refusal (@spec mission#scope-projection) > a refresh narrowing authorization_details projects the narrowed set: a scope only the dropped entry grants refuses invalid_scope before rotation, and the same token then refreshes (#1303)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
+     "name": "a refresh request's authorization_details beyond the grant is refused before rotation (@spec mission#subset, mission#error-mapping, #1303) > an action outside the grant is refused invalid_authorization_details, saving no refresh token, and the same token still refreshes",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1303, #1503. Proved by mutation: returning the grant's whole authority from the refresh hook fails the narrowing witnesses, and deciding the pre-rotation scope projection over the whole authority fails the scope witness; the Mission's effective set as the ceiling, ignoring the presented grant, fails the narrower-family witness. The refusal itself is rowed at core.refresh-tokens.rar-beyond-grant-or-authority-refused."
+   "notes": "#1303, #1503. Proved by mutation: returning the grant's whole authority from the refresh hook fails the narrowing witnesses, and deciding the pre-rotation scope projection over the whole authority fails the scope witness; the Mission's effective set as the ceiling, ignoring the presented grant, fails the narrower-family witness. The refusal itself is rowed at core.refresh-tokens.rar-beyond-grant-or-authority-refused. #2095 C3 (owner rulings D1378, D1379): the narrower-family witness left with the async-delegation exchange. A lineage refresh grant carries the Mission's Approved Authority, so a refresh beyond the grant is witnessed by the action-outside-the-grant test and beyond the current effective set by the contained test."
   },
   {
    "id": "core.refresh-tokens.rar-beyond-grant-or-authority-refused",
@@ -95511,12 +95046,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
-     "name": "a refresh request beyond the presented refresh grant or the Mission is refused, never trimmed (@spec mission#refresh-tokens, mission#error-mapping, #1503) > a family confined narrower than the Mission: an entry inside the Mission but outside the family's grant is refused invalid_authorization_details saving no refresh token, and the same token still refreshes",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
      "name": "a refresh request's authorization_details beyond the grant is refused before rotation (@spec mission#subset, mission#error-mapping, #1303) > an entry the effective set removed (contained) is refused; the remainder is still issued on request",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -95534,7 +95063,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 (D620 finding 6). The refresh-grant clause is witnessed by the narrower-family test: the family is an async-delegation Token Exchange confined to read under a Mission that also grants list, and the Mission's own refresh grant is issued list in the same test. The Mission clause is witnessed by the contained test, whose request the grant still carries. Proved by mutation: the Mission's effective set as the ceiling, ignoring the presented grant, fails only the narrower-family witness; the raw grant rar as the ceiling fails the contained witness; projecting with neither the subset check nor the issued-whole check fails the narrower-family, excess and relaxation witnesses."
+   "notes": "#1503 (D620 finding 6). A lineage refresh grant carries the Mission's Approved Authority (owner ruling D1379), so beyond the grant and beyond the Mission coincide: the refresh-grant clause is witnessed by the action-outside-the-grant test. The narrower-family test named below left with the async-delegation exchange (#2095 C3). The Mission clause is witnessed by the contained test, whose request the grant still carries. Proved by mutation: the Mission's effective set as the ceiling, ignoring the presented grant, fails only the narrower-family witness; the raw grant rar as the ceiling fails the contained witness; projecting with neither the subset check nor the issued-whole check fails the narrower-family, excess and relaxation witnesses."
   },
   {
    "id": "core.refresh-tokens.rar-never-issued-narrower",
@@ -95567,12 +95096,6 @@
     },
     {
      "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
-     "name": "a refresh request beyond the presented refresh grant or the Mission is refused, never trimmed (@spec mission#refresh-tokens, mission#error-mapping, #1503) > a family confined narrower than the Mission: an entry inside the Mission but outside the family's grant is refused invalid_authorization_details saving no refresh token, and the same token still refreshes",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/token-request-rar-narrowing.test.ts",
      "name": "a refresh request's authorization_details beyond the grant is refused before rotation (@spec mission#subset, mission#error-mapping, #1303) > an action outside the grant is refused invalid_authorization_details, saving no refresh token, and the same token still refreshes",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -95590,7 +95113,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 (D620 finding 6). Proved by mutation: comparing only the issued set's size to zero, instead of requiring every requested entry within it, fails the issued-whole witness on each of its two vectors alone (each was run as the only case); projecting with neither the subset check nor the issued-whole check fails the narrower-family, excess and relaxation witnesses, each issued a trimmed token. The same check serves the authorization code exchange, which shares the narrowing function; no code-exchange witness is cited. #1513 review: comparing the whole requested set with the whole issued set let a sibling entry for the same action cover a dropped one (an unrecorded binding, vendors: []), issuing the remainder; the per-entry check (issuedWhole, shared with family creation and the Dispatch Handoff) fails the overlap witness when it compares the whole set instead, and removing it fails the issued-whole and overlap witnesses."
+   "notes": "#1503 (D620 finding 6). Proved by mutation: comparing only the issued set's size to zero, instead of requiring every requested entry within it, fails the issued-whole witness on each of its two vectors alone (each was run as the only case); projecting with neither the subset check nor the issued-whole check fails the narrower-family, excess and relaxation witnesses, each issued a trimmed token. The same check serves the authorization code exchange, which shares the narrowing function; no code-exchange witness is cited. #1513 review: comparing the whole requested set with the whole issued set let a sibling entry for the same action cover a dropped one (an unrecorded binding, vendors: []), issuing the remainder; the per-entry check (issuedWhole, shared with family creation and the Dispatch Handoff) fails the overlap witness when it compares the whole set instead, and removing it fails the issued-whole and overlap witnesses. #2095 C3 (owner rulings D1378, D1379): the narrower-family witness left with the async-delegation exchange; the issued-whole, overlap, excess and relaxation witnesses remain."
   },
   {
    "id": "core.subset.widening-request-refused",
@@ -95738,12 +95261,6 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "async-delegation issuance (@spec async-delegation) > confinement: a requested entry carrying an unsupported member is refused invalid_authorization_details, opening no family and counting no derivation",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's requested set is validated and issued whole (@spec mission-base#subset, mission#subset, mission#error-mapping, #2095) > a requested entry carrying %s is refused invalid_authorization_details, with no token and no count; the same entry without it is issued",
      "level": "endpoint",
@@ -95804,7 +95321,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1399 (D538). One shared set (SUPPORTED_ENTRY_MEMBERS and unsupportedEntryMember in @mission/core, beside REFUSED_ENTRY_MEMBERS) backs every boundary that admits or rebuilds a mission_resource_access entry: the published schema (top level closed), the proposal validator and the requested-authority intakes (refusedMemberViolation), direct derivation, template consent, the config loaders, isAuthorityEntry (foreign grants), projection and isSubsetEntry. The ceiling side of an exchange that issues requested entries unprojected (the ICA continuation, the deferral initiation) rests on isSubsetEntry: a comparison involving an unsupported member is refused unless the two entries are byte-identical under the canonical form, which keeps the Subset Rule's equal-entry clause, since an identical candidate carries the member unchanged. The approved set is rebuilt member by member, so no intake produces that state; the ceiling witnesses write it into the stored record. The ICA witnesses and the stored-record helper are ported from a parallel build of #1399 (68d7d7b7). Proved by disabling each guard alone, each caught only by its own witnesses: the request-side validator branch (the PAR, device, refresh, deferral, handoff, async and ICA candidate tests fail; with it disabled the handoff and async exchanges are still refused by projection's drop, on the subset message, so those two catch it by the message), derivation's check (the three derivation tests), each projection guard (one test each), isAuthorityEntry (the RAS test and the mission-core helper tests), template consent, the config loader check, the closed schema, the capability_sources type check, and the isSubsetEntry guard (the ICA ceiling witness, the deferral initiation's ceiling witness and the helper test). The deferral initiation answers that ceiling case invalid_authorization_details (#1720 item 3, D859), so its witness is cited; re-proved after the remap: ignoring the reference side's unsupported member in isSubsetEntry fails it alone in dtr-endpoint.test.ts. Not cited, since their error or level differs from this row: the config loaders (a native configuration error naming the entry and the member) and the template admin plane (invalid_request), witnessed in unknown-entry-member.test.ts and template-dispatch-endpoint.test.ts. Positive controls: resource_match exact and capability_sources are still admitted and derived, and the same requests without the member are issued. Resource Access's entry-validation list names no top-level-member rule, so the row quotes the OAuth binding's Subset Rule posture. No vector case. #2019 review: with a deployment-defined type configured, derivation holds each ceiling and proposal entry to its own type's rules, so a mission_resource_access entry carrying tenant_id, in the ceiling or proposed, is still refused invalid_authorization_details beside a valid deployment-defined entry carrying that member. Proved by mutation: skipping the built-in member check for the ceiling's mission_resource_access entries fails it."
+   "notes": "#1399 (D538). One shared set (SUPPORTED_ENTRY_MEMBERS and unsupportedEntryMember in @mission/core, beside REFUSED_ENTRY_MEMBERS) backs every boundary that admits or rebuilds a mission_resource_access entry: the published schema (top level closed), the proposal validator and the requested-authority intakes (refusedMemberViolation), direct derivation, template consent, the config loaders, isAuthorityEntry (foreign grants), projection and isSubsetEntry. The ceiling side of an exchange that issues requested entries unprojected (the ICA continuation, the deferral initiation) rests on isSubsetEntry: a comparison involving an unsupported member is refused unless the two entries are byte-identical under the canonical form, which keeps the Subset Rule's equal-entry clause, since an identical candidate carries the member unchanged. The approved set is rebuilt member by member, so no intake produces that state; the ceiling witnesses write it into the stored record. The ICA witnesses and the stored-record helper are ported from a parallel build of #1399 (68d7d7b7). Proved by disabling each guard alone, each caught only by its own witnesses: the request-side validator branch (the PAR, device, refresh, deferral, handoff, async and ICA candidate tests fail; with it disabled the handoff and async exchanges are still refused by projection's drop, on the subset message, so those two catch it by the message), derivation's check (the three derivation tests), each projection guard (one test each), isAuthorityEntry (the RAS test and the mission-core helper tests), template consent, the config loader check, the closed schema, the capability_sources type check, and the isSubsetEntry guard (the ICA ceiling witness, the deferral initiation's ceiling witness and the helper test). The deferral initiation answers that ceiling case invalid_authorization_details (#1720 item 3, D859), so its witness is cited; re-proved after the remap: ignoring the reference side's unsupported member in isSubsetEntry fails it alone in dtr-endpoint.test.ts. Not cited, since their error or level differs from this row: the config loaders (a native configuration error naming the entry and the member) and the template admin plane (invalid_request), witnessed in unknown-entry-member.test.ts and template-dispatch-endpoint.test.ts. Positive controls: resource_match exact and capability_sources are still admitted and derived, and the same requests without the member are issued. Resource Access's entry-validation list names no top-level-member rule, so the row quotes the OAuth binding's Subset Rule posture. No vector case. #2019 review: with a deployment-defined type configured, derivation holds each ceiling and proposal entry to its own type's rules, so a mission_resource_access entry carrying tenant_id, in the ceiling or proposed, is still refused invalid_authorization_details beside a valid deployment-defined entry carrying that member. Proved by mutation: skipping the built-in member check for the ceiling's mission_resource_access entries fails it. #2095 C3 (owner rulings D1378, D1379): the narrowing exchange's witness replaces the async exchange's named in the mutation above."
   },
   {
    "id": "core.subset.action-family-refused",
@@ -95959,20 +95476,8 @@
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the presented token's own authority bounds the family (@spec mission#self-exchange rule 2, #825 PR 2c) > confines an absent request to the presented token's authority, never the Mission's",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > confines an absent request to the presented token's authority, never the Mission's",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the presented token's own authority bounds the family (@spec mission#self-exchange rule 2, #825 PR 2c) > refuses a request beyond the presented token's authority, though the Mission allows it",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -95983,38 +95488,8 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the presented token's own authority bounds the family (@spec mission#self-exchange rule 2, #825 PR 2c) > permits a request within the presented token's authority",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > permits a request within the presented token's authority",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "a retry recovers a recorded family only within the presented token (@spec mission#self-exchange rule 2, #1153 review, D353) > refuses a narrower token recovering a broader family completed, with authorization_details omitted",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "a retry recovers a recorded family only within the presented token (@spec mission#self-exchange rule 2, #1153 review, D353) > recovers a family completed with an equivalent replacement token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "a retry recovers a recorded family only within the presented token (@spec mission#self-exchange rule 2, #1153 review, D353) > refuses a narrower token recovering a broader family created before a crash, with authorization_details omitted",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "a retry recovers a recorded family only within the presented token (@spec mission#self-exchange rule 2, #1153 review, D353) > recovers a family created before a crash with an equivalent replacement token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -96031,7 +95506,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#825 PR 2c (D312); the recovery path was closed after the owner's review (D353). The presented token in the tests is a real down-scoped token, a family's own access token. The AS's one no-actor exchange is the async-delegation transport; it has no separate self-exchange endpoint. The unreadable-authority guard is covered directly through presentedTokenAuthority, since the AS never signs a Mission access token without authorization_details. The child-grant bound is child-delegation.attenuation.presented-token-bound (D353). #1892 ruling 1 (D1031): self-exchange is an OPTIONAL capability, so the row applies where core.self-exchange is claimed; the reference supports it wherever it registers the Token Exchange grant type."
+   "notes": "#825 PR 2c (D312); the recovery path was closed after the owner's review (D353). The presented token in the tests is a real down-scoped token, issued by a first narrowing exchange. The AS's one no-actor exchange is the narrowing exchange (#2095). The unreadable-authority guard is covered directly through presentedTokenAuthority, since the AS never signs a Mission access token without authorization_details. The child-grant bound is child-delegation.attenuation.presented-token-bound (D353). #1892 ruling 1 (D1031): self-exchange is an OPTIONAL capability, so the row applies where core.self-exchange is claimed; the reference supports it wherever it registers the Token Exchange grant type."
   },
   {
    "id": "core.self-exchange.unsupported-refusal",
@@ -101666,12 +101141,6 @@
      "file": "src/services/authorization-server/test/expansion-successor-remediation-restart.test.ts",
      "name": "successor remediation at build (@spec expansion#verification-order step 4, #1349) > revokes the active, suspended, committed-but-unreleased and late-denied successors another client's deferral created; leaves own-client, terminal, later and unrelated Missions; repeats with no further commit",
      "level": "cross-component",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "successor remediation (@spec expansion#verification-order step 4, #1349) > revokes a successor whose committed deferral another client opened, refusing its kernel gate, Token Exchange and refresh family while its issued access token still verifies offline until exp; the predecessor stays superseded and an own-client successor keeps refreshing",
-     "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
@@ -118685,8 +118154,22 @@
     "normative": "A request without `authorization_details` for an audience no entry of the bound applies to is refused with `invalid_target`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > an audience naming the requester's own client_id selects no operation: the narrowing exchange refuses it invalid_target, issuing and counting nothing; the same request naming no audience is issued, its authorization_details included",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the exchange selector (@spec mission#delegation) > with delegation on, an audience naming the requester itself selects no delegation: the narrowing exchange refuses a client audience invalid_target, issuing and counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095. A narrowing exchange naming no authorization_details, with an audience no entry of the bound applies to (the requester's own client_id), is refused invalid_target with no token and nothing counted, with requested_token_type given or omitted; with delegation enabled the same request selects no designation and is refused the same way."
   },
   {
    "id": "base.exchange.selection-refusal",
@@ -118718,9 +118201,15 @@
      "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > an operation this deployment recognizes but does not serve is refused invalid_request before anything is read or counted",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. Several operations: a designation subject with an Expansion parameter; a recognized operation not served: Expansion where only delegation is enabled. Each is refused invalid_request with no token, no Mission created and no derivation counted."
+   "notes": "#2095. Several operations: a designation subject with an Expansion parameter; a recognized operation not served: Expansion where only delegation is enabled. Each is refused invalid_request with no token, no Mission created and no derivation counted. A recognized operation not served, a refresh token family (request_refresh_token), is refused invalid_request before the subject token is read, issuing, recording and counting nothing."
   },
   {
    "id": "base.exchange.subject-key-proof",
@@ -118840,9 +118329,15 @@
      "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > an access-token subject with requested_token_type omitted is a narrowing exchange; one requesting another token type is refused invalid_request",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; the async-delegation transport's exchange returns a family refresh token."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The designation and delegated exchange responses are not asserted to carry none."
   },
   {
    "id": "base.exchange.check-order",

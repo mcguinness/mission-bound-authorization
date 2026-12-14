@@ -29,7 +29,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, IntentError, validateMissionIntent } from "../src/index.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 15321;
@@ -270,9 +269,7 @@ describe("the issuance gates consult the declared authority dependency beside th
     const refreshToken = redeemed.body.refresh_token as string;
     await observe([{ sub: "alice", status: "disabled" }, { sub: "bob" }, { sub: "dana" }]);
     expectDependencyRefusal(await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys), "disabled");
-    // A token exchange of the Mission's access token is refused the same way.
-    expectDependencyRefusal(await tokenRequest(delegationHandleParams(redeemed.body.access_token as string, "ap-agent"), keys), "exchange");
-    // So is the narrowing exchange of it (@spec mission-base#gating, #2095), with neither Mission member.
+    // So is the narrowing exchange of the Mission's access token (@spec mission-base#gating, #2095), with neither Mission member.
     const narrowing = {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: redeemed.body.access_token as string,

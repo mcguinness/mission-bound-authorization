@@ -259,7 +259,7 @@ afterAll(async () => {
 });
 
 describe("the issuance-only launcher refuses every excluded path (#873)", () => {
-  it("async-delegation token exchange (request_refresh_token) is refused unsupported_grant_type", async () => {
+  it("a token exchange requesting a refresh token (request_refresh_token) is refused unsupported_grant_type", async () => {
     const r = await token(
       asUrl,
       deployment.as,
@@ -607,16 +607,17 @@ describe("capability gates the launcher's wiring shadows, and the default assemb
     const caps = new Set<ProviderCapability>([...ISSUANCE_ONLY_CAPABILITIES, "child-delegation"]);
     const { as, issuer, close } = await boot(14666, { capabilities: caps });
     try {
+      // An Expansion request (mission_intent) selects the disabled expansion profile.
       const r = await token(issuer, as, {
         grant_type: TE,
-        request_refresh_token: "true",
         subject_token: "x.y.z",
         subject_token_type: AT_TYPE,
-        resource: PLAIN_RS_AUDIENCE,
+        requested_token_type: AT_TYPE,
+        mission_intent: "{}",
       });
       expect(r.status, JSON.stringify(r.body)).toBe(400);
       expect(r.body.error).toBe("invalid_request");
-      expect(r.body.error_description).toBe("this token exchange (async-delegation) is not enabled on this deployment");
+      expect(r.body.error_description).toBe("this token exchange (expansion) is not enabled on this deployment");
     } finally {
       await close();
     }

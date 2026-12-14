@@ -19,7 +19,6 @@ import { join } from "node:path";
 import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
 import { calculateJwkThumbprint, decodeProtectedHeader, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import {
   activateSigningKeyGeneration,
   ApprovalSessionStore,
@@ -544,15 +543,21 @@ async function validatesAsHint(as: As, idToken: string): Promise<boolean> {
 }
 
 /**
- * The refusal a delegation-handle exchange presenting `subjectToken` gets.
- * Its first check after the token type is the subject's signature under the
- * AS's accepted access-token generations (#831): a token under any other key
- * fails it ({@link WRONG_KEY}), and one under an accepted generation reaches
- * the next check, possession, which a fresh DPoP key fails
- * ({@link SIGNATURE_ACCEPTED}).
+ * The refusal a narrowing exchange (@spec mission-base#exchange, #2095)
+ * presenting `subjectToken` gets. Its first check after the token type is the
+ * subject's signature under the AS's accepted access-token generations
+ * (#831): a token under any other key fails it ({@link WRONG_KEY}), and one
+ * under an accepted generation reaches the next check, possession, which a
+ * fresh DPoP key fails ({@link SIGNATURE_ACCEPTED}).
  */
 async function exchangeRefusal(as: As, subjectToken: string): Promise<string> {
-  const answer = await tokenRequest(as, delegationHandleParams(subjectToken, "ap-agent"));
+  const answer = await tokenRequest(as, {
+    grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+    subject_token: subjectToken,
+    subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
+    requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+    resource: CANONICAL_RESOURCE,
+  });
   expect(answer.status, JSON.stringify(answer.body)).toBe(400);
   return answer.body.error_description as string;
 }

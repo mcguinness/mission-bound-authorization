@@ -27,7 +27,6 @@ import {
   type RecoveryWitnessRecord,
 } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const REDIRECT_URI = "http://localhost:9999/cb";
@@ -196,38 +195,6 @@ const marker = (t: Target): number =>
   (t.as.kernel.db.prepare("SELECT sequence FROM recovery_marker").get() as { sequence: number }).sequence;
 
 describe("the AS on a witnessed kernel store (@spec control-plane#rollback, #250 step 3)", () => {
-  it("runs the code exchange, a refresh, a delegation handle, an async family and its refresh with every write guarded: nothing escapes, and the witness and the store advance together", async () => {
-    const t = await start(14971);
-    const before = marker(t);
-    const m = await issue(t);
-    const refreshed = await token(t, { grant_type: "refresh_token", refresh_token: m.refreshToken }, m.keys);
-    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
-    const handle = await token(t, delegationHandleParams(m.accessToken, "ap-agent"), m.keys);
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
-    const family = await token(
-      t,
-      {
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        request_refresh_token: "true",
-        subject_token: handle.body.access_token as string,
-        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        resource: RESOURCE,
-        creation_request_id: crypto.randomUUID(),
-      },
-      m.keys,
-    );
-    expect(family.status, JSON.stringify(family.body)).toBe(200);
-    const familyRefresh = await token(t, { grant_type: "refresh_token", refresh_token: family.body.refresh_token as string }, m.keys);
-    expect(familyRefresh.status, JSON.stringify(familyRefresh.body)).toBe(200);
-    t.as.kernel.transition(m.missionId, "suspend");
-    t.as.kernel.transition(m.missionId, "resume");
-
-    expect(t.as.kernel.recoveryUncertainty()).toBeUndefined();
-    const witness = readRecoveryWitness(t.paths.witness) as RecoveryWitnessRecord;
-    expect(witness.intent).toBeNull();
-    expect(witness.committed).toBe(marker(t));
-    expect(witness.committed).toBeGreaterThan(before);
-  });
 
   it("runs the code exchange, a refresh and a narrowing Token Exchange with every write guarded: nothing escapes, and the witness and the store advance together", async () => {
     const t = await start(14978);
@@ -389,12 +356,19 @@ describe("the AS on a witnessed kernel store: review fixes (@spec control-plane#
  * is uncertain), the AS refuses rather than serving from what it last knew.
  */
 describe("the AS refuses control-plane mutation while its state is uncertain (@spec control-plane#partitions, #250 step 4)", () => {
-  it("an uncertain kernel refuses the agent's self Token Exchange for a delegation handle 503, though the same exchange succeeded before, and every lifecycle mutation, and nothing moves: the Mission's version and the store's marker stay where they were", async () => {
+  it("an uncertain kernel refuses the agent's narrowing Token Exchange 503, though the same exchange succeeded before, and every lifecycle mutation, and nothing moves: the Mission's version and the store's marker stay where they were", async () => {
     const t = await start(14976);
     const m = await issue(t);
-    // The control: the same exchange (the agent's own token, audienced to
-    // itself) succeeds while the kernel is certain.
-    const control = await token(t, delegationHandleParams(m.accessToken, "ap-agent"), m.keys);
+    // The control: the same narrowing exchange of the agent's own token
+    // (@spec mission-base#exchange, #2095) succeeds while the kernel is certain.
+    const narrowing = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: m.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource: RESOURCE,
+    };
+    const control = await token(t, narrowing, m.keys);
     expect(control.status, JSON.stringify(control.body)).toBe(200);
     expect(control.body.access_token).toBeDefined();
     const before = { version: t.as.kernel.get(m.missionId)?.version, marker: marker(t) };
@@ -404,7 +378,7 @@ describe("the AS refuses control-plane mutation while its state is uncertain (@s
     });
     expect(() => t.as.kernel.transition(m.missionId, "suspend")).toThrow(RecoveryUncertainError);
 
-    const exchanged = await token(t, delegationHandleParams(m.accessToken, "ap-agent"), m.keys);
+    const exchanged = await token(t, narrowing, m.keys);
     expect(exchanged.status).toBe(503);
     expect(exchanged.body.error).toBe("temporarily_unavailable");
     expect(exchanged.body.access_token).toBeUndefined();

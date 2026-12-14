@@ -134,8 +134,12 @@ import {
   DISPATCH_HANDOFF_PARAM,
   handleDispatchHandoffExchange,
 } from "./dispatch-handoff.js";
-import { DELEGATION_HANDLE_CONFLICTS, handleDelegationHandleExchange } from "./delegation-handle.js";
-import { EXPANSION_SELECTORS, handleDelegatedExchange, handleDesignationExchange } from "./delegation-exchange.js";
+import {
+  DESIGNATION_CONFLICTS,
+  EXPANSION_SELECTORS,
+  handleDelegatedExchange,
+  handleDesignationExchange,
+} from "./delegation-exchange.js";
 import { handleNarrowingExchange } from "./narrowing-exchange.js";
 import {
   childErrorCode,
@@ -436,12 +440,6 @@ export async function handleTokenExchangeGrant(
     }
   };
 
-  // @spec async-delegation — dispatch. `request_refresh_token` selects the
-  // async-delegation transport (a base mission access token in; a per-delegation
-  // grant with a rotated, sender-constrained refresh token out). Checked BEFORE the
-  // ICA param hard-checks below, so the ICA continuation path is byte-for-byte
-  // unchanged whenever the flag is absent. The familyStore lookup (NOT a gty string)
-  // is the discriminator on every subsequent hop.
   // @spec mission-template#dispatch-handoff (#1158, D361): the explicit
   // handoff selector, checked FIRST: a malformed value, or one combined with
   // another exchange's selector, is refused here and never falls through to
@@ -467,36 +465,31 @@ export async function handleTokenExchangeGrant(
     return;
   }
 
-  // @spec continuation#transport-async (#1157, review P2): `audience` selects
-  // the delegation-handle request; the async transport takes `resource`, never
-  // `audience`. A request that would route to either and combines `audience`
-  // with another exchange's parameter is refused here, before routing, so it
-  // is never served as that exchange (no family, no reservation, no derivation
-  // count). The Chain Presentation exchange, which takes `audience` itself,
-  // is not one of them.
-  const asyncSelected = params.request_refresh_token === "true" || params.request_refresh_token === true;
+  // @spec mission-base#exchange (#2095, D1378 ruling 1): `request_refresh_token`
+  // names an operation this AS recognizes and does not serve: an exchange
+  // issues no refresh token, so a Mission's over-time work continues on its own
+  // grant lineage. Refused, whatever its value, after the request-shape check
+  // and a DPoP proof sent with it, before the subject token is read, so
+  // nothing is recorded, replayed or counted.
+  if (params.request_refresh_token !== undefined) {
+    singleResource();
+    const proofJws = ctx.get("DPoP");
+    if (proofJws) {
+      const proof = await verifyTokenEndpointDpop(opts, proofJws);
+      if (!proof.ok) {
+        refuseTokenEndpointProof(ctx, proof);
+        return;
+      }
+    }
+    txError(ctx, 400, "invalid_request", "request_refresh_token is not supported: a token exchange issues no refresh token");
+    return;
+  }
   // @spec mission-base#exchange (#2095, D1378 ruling 1): an access-token
   // exchange, by `requested_token_type` access_token, or by an access-token
   // subject with `requested_token_type` omitted (RFC 8693 makes it OPTIONAL).
   const accessTokenExchange =
     params.requested_token_type === ACCESS_TOKEN_TOKEN_TYPE ||
     (params.requested_token_type === undefined && params.subject_token_type === ACCESS_TOKEN_TOKEN_TYPE);
-  const handleSelected = accessTokenExchange && params.subject_token_type !== CHAIN_TOKEN_TYPE;
-  if (params.audience !== undefined && (asyncSelected || handleSelected)) {
-    singleResource();
-    const conflict = DELEGATION_HANDLE_CONFLICTS.find((p) => params[p] !== undefined);
-    if (conflict) {
-      txError(ctx, 400, "invalid_request", `audience (a delegation-handle request) cannot be combined with ${conflict}`);
-      return;
-    }
-  }
-
-  if (asyncSelected) {
-    singleResource();
-    if (profileDisabled("async-delegation")) return;
-    await handleAsyncDelegationExchange(opts, provider, ctx);
-    return;
-  }
 
   // @spec expansion / child-delegation — the possession-fixed delegation exchanges
   // (#448 supersession). `requested_token_type` selects the operation and is
@@ -547,37 +540,45 @@ export async function handleTokenExchangeGrant(
   // subject token, never by the absence of parameters.
   if (accessTokenExchange) {
     singleResource();
-    // @spec continuation#transport-async (#1157, D358): `audience` selects the
-    // delegation-handle request (expansion never carries it); its conflicts
-    // were refused above, before routing.
-    if (params.audience !== undefined) {
-      // @spec mission#designation (#869, D449): where delegation is on, an
-      // `audience` naming a client other than the requester is a
-      // designation; the requester's own client_id stays the handle.
-      const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
-      if (params.audience !== client.clientId && capabilityEnabled(opts, "delegation")) {
-        await handleDesignationExchange(opts, provider, ctx);
-        return;
-      }
-      if (profileDisabled("async-delegation")) return;
-      await handleDelegationHandleExchange(opts, provider, ctx);
-      return;
-    }
     // @spec mission-base#exchange: Expansion is selected by one of its own
-    // parameters; the delegated exchange (mission#delegation, #869, D449) by
-    // a subject token that verifies as a designation (it carries `may_act`,
-    // which only a designation of this AS does). A request selecting both is
-    // refused before anything is read or counted. A request selecting neither
-    // is the narrowing exchange, served wherever the exchange grant is.
+    // parameters; a designation (mission#designation, #869, D449) by an
+    // `audience` naming a registered client other than the requester, where
+    // delegation is on; the delegated exchange (mission#delegation) by a
+    // subject token that verifies as a designation (it carries `may_act`,
+    // which only a designation of this AS does). A request selecting more
+    // than one is refused before anything is read or counted. A request
+    // selecting none is the narrowing exchange, served wherever the exchange
+    // grant is; its `audience`, the requester's own client_id included, names
+    // only its target.
+    const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
+    const audience = params.audience;
     const expansion = EXPANSION_SELECTORS.some((p) => params[p] !== undefined);
+    const designates =
+      typeof audience === "string" &&
+      audience !== client.clientId &&
+      capabilityEnabled(opts, "delegation") &&
+      (await provider.Client.find(audience)) !== undefined;
     const designation = await presentsDesignation(opts, params);
-    if (expansion && designation) {
+    if ([expansion, designates, designation].filter(Boolean).length > 1) {
       txError(ctx, 400, "invalid_request", "the request selects more than one operation");
       return;
     }
     if (expansion) {
       if (profileDisabled("expansion")) return;
+      if (audience !== undefined) {
+        txError(ctx, 400, "invalid_request", "an Expansion request names no audience");
+        return;
+      }
       await handleExpansionExchange(opts, provider, ctx);
+      return;
+    }
+    if (designates) {
+      const conflict = DESIGNATION_CONFLICTS.find((p) => params[p] !== undefined);
+      if (conflict) {
+        txError(ctx, 400, "invalid_request", `a designation request cannot be combined with ${conflict}`);
+        return;
+      }
+      await handleDesignationExchange(opts, provider, ctx);
       return;
     }
     if (designation) {
