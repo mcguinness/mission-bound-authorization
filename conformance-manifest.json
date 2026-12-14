@@ -119377,9 +119377,22 @@
     "normative": "A `mission_refused` refusal leaves the presented grant usable."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > each refresh of the child's lineage counts one derivation against the Child Mission; at its limit a refresh that would rotate the refresh token is refused mission_refused derivations_exhausted, counting nothing and keeping that refresh token, which refreshes once the limit allows (N-Q10)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > a refresh that would rotate the child's refresh token while the parent's suspension holds the child suspended is refused mission_refused suspended and keeps that refresh token, which refreshes once the parent resumes; once the parent ends, the refresh is refused with the cascade's parent_terminated (N-Q7)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition. Reference AS, at refresh of a Child Mission's lineage (#2095): a refresh refused mission_refused, for a Mission-wide condition (derivations_exhausted, N-Q10) and for a registered state (suspended, projected from the parent's suspension, N-Q7), carries no refresh token, and the same refresh token then refreshes and rotates once the condition clears: not consumed, rotated or revoked. Mutants killed: the refused refresh consumes the presented refresh token (outside the rotation staging), destroys it, or revokes its grant. Further candidate witnesses, not cited here: refresh-precheck.test.ts (a root lineage) and device-redemption.test.ts (a device code kept by a refusal)."
   },
   {
    "id": "base.gating.refresh-atomic-state-entry",
