@@ -249,6 +249,14 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
+  I-D.draft-mcguinness-oauth-mission-issuance-grant:
+    title: "Mission Issuance Grant for OAuth 2.0"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-issuance-grant.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission-resource-access:
     title: "Mission Resource Access Profile for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html
@@ -2547,9 +2555,7 @@ either:
 
 - the authorization code issued at approval and, where its
   redemption emits one, the refresh-token family that follows it; or
-- another profile-defined reusable grant, such as a refresh-token
-  family a Token Exchange establishes later for the same Mission
-  ({{grant-binding-related}}).
+- another reusable grant a profile defines ({{grant-binding-related}}).
 
 ### Establishing and Resolving a Binding {#grant-binding-resolution}
 
@@ -2586,11 +2592,10 @@ grant the client presents:
 
 It then applies the gating of {{issuance-gating}}.
 
-A Mission MAY carry zero or more grant bindings. Beyond any
-authorization-code lineage established at approval, a refresh-token
-family a Token Exchange establishes later (above) is a further
-binding, or the Mission's first where it has none, rooted in the
-Mission its own `subject_token` resolved to.
+A Mission MAY carry zero or more grant bindings. Where a profile
+creates a Mission through a reusable grant it defines (above) rather
+than an authorization code, that grant is the Mission's first
+binding.
 
 The AS MUST resolve a bound grant lineage to the same Mission on
 every derivation performed against it: the mapping is fixed for the
@@ -2625,10 +2630,11 @@ The grant binding relates to other mechanisms as follows:
   backing-grant state ({{delegated-exchange}}). A Token Exchange that
   creates another Mission, or that returns a grant for a Resource AS
   to consume, falls under the third or fourth item instead.
-- **Establishing a new binding.** A Token Exchange that establishes a
-  redeemable grant lineage, such as by issuing a refresh token,
-  creates a new grant binding, rooted in the Mission its
-  `subject_token` resolved to.
+- **Establishing a new binding.** Only a path that creates a Mission
+  establishes a grant lineage. A Token Exchange that issues a token
+  under the same Mission issues no refresh token
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+  Exchange").
 - **Creating another Mission.** Missions created from an existing
   Mission's authority are new Missions. Any grant binding or derived
   token they carry is their own under the same rules, not an extension
@@ -2641,9 +2647,9 @@ The grant binding relates to other mechanisms as follows:
   the local access token it mints there is a derived token: it
   identifies the one originating Mission (`mission.id`,
   `mission.issuer`) but is not backed by a persistent local lineage. A
-  Resource AS holds a destination-side grant binding only where it
-  separately establishes a redeemable grant lineage mapped to the
-  Mission, such as a refresh-token family.
+  Resource AS issues no refresh token under the Mission
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Redemption
+  and Issuance"), so it holds no destination-side grant binding.
 - **Runtime joins.** A decision-time runtime join, in which a policy
   decision point joins an ordinary OAuth credential to a Mission per
   request, is not a Mission grant binding: it does not make the joined
@@ -2788,6 +2794,26 @@ restore an entry removed by containment, discharge or local policy.
 A stale or unavailable check cannot establish that the work ended
 or authorize release. Preserve the underlying grant's validation
 order and errors.
+
+A deployment can require an authority outside the Mission to remain
+effective, such as the Subject's continuing delegation to the client,
+and have the AS evaluate it ({{I-D.draft-mcguinness-mission-runtime}},
+Section "Authority Dependencies"). The AS evaluates such a dependency
+only for an active Mission, as a condition of the presented grant
+rather than of the Mission. A refusal under it is because of neither
+the Mission nor the request, and is not a refusal by the Mission gate
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating"). The AS refuses with HTTP status code 503
+({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it
+cannot establish the dependency
+({{I-D.draft-mcguinness-oauth-mission-issuance-grant}} registers that
+error code for the token endpoint), and, on a derivation other than a
+Token Exchange, with `invalid_grant` when it knows the dependency is
+withdrawn or has observed an applicable invalidation. Either refusal
+carries neither `mission_error` nor `mission_refusal`, leaves the
+Mission unchanged, and does not consume, rotate or revoke the
+presented grant, including an authorization code at its first
+issuance.
 
 ### Mission Error Member {#mission-error-member}
 
@@ -3643,12 +3669,6 @@ and whether instance attribution is required.
   refuse the exchange if the required instance evidence or its
   association with the delegate and output key cannot be established.
   {{error-mapping}} gives the error codes for these refusals.
-- If the exchange issues a refresh token, and so establishes a
-  redeemable grant lineage ({{grant-binding-related}}), the
-  grant-continuity rules of
-  {{Section 5.1 of I-D.draft-mcguinness-oauth-client-instance-id}} apply
-  alongside {{grant-binding}}; instance continuity alone does not
-  authorize replacement of the recorded instance or key rebinding.
 - Consumers establish presenter attribution under Sections 7.3 and 7.5
   of {{I-D.draft-mcguinness-oauth-client-instance-id}}. A consumer
   requiring attribution rejects unestablished associations under
@@ -4540,6 +4560,7 @@ exchange rows of the third table.
 | Profile-defined operation that lets a client present a Mission Identifier alongside a credential ({{grant-binding-resolution}}): the identifier does not match the Mission the credential resolves to | `invalid_grant` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Token endpoint, terminal Mission | `invalid_grant`, or `invalid_request` on exchange, with `mission_error` after validation. A profile defining a distinct terminal polling response uses that response. |
 | Token endpoint, continuing refusal | `mission_refused` at refresh and `invalid_request` on ordinary exchange, with `mission_refusal`. See {{mission-error-member}} for first issuance. |
+| Token endpoint: an authority dependency the deployment requires does not hold ({{refusing-a-derivation}}) | HTTP 503 ({{Section 15.6.4 of RFC9110}}) with `temporarily_unavailable` when the AS cannot establish it; other than at Token Exchange, `invalid_grant` ({{Section 5.2 of RFC6749}}) when it is known withdrawn or invalidated. Neither carries `mission_error` or `mission_refusal`. Detail: safe `error_description` |
 | Token endpoint ({{subset}}, {{refresh-tokens}}): the requested RAR subset exceeds the Mission's granted authority, or, on refresh, the presented refresh grant | `invalid_authorization_details` ({{Section 6 of RFC9396}}). Detail: safe `error_description` |
 | Token endpoint ({{subset}}): the comparison cannot establish that a requested RAR entry is a subset (an unrecognized member, an incomparable value) | `invalid_authorization_details` ({{Section 6 of RFC9396}}). Detail: safe `error_description` |
 {: title="Failures not confined to one surface"}
@@ -6482,6 +6503,14 @@ resolve before interoperating.
 - Approval authentication: the published floor covers high-risk
   authority the Mission Intent carries, a cumulative consumption bound,
   as well as the derived Authority Set (#2032).
+- Grant lineage and dependencies: only a path that creates a Mission
+  establishes a grant lineage, and a Token Exchange under the same
+  Mission issues no refresh token, so the instance-context rule for an
+  exchange that issues one is removed. A refusal because a required
+  authority dependency does not hold is 503 `temporarily_unavailable`
+  when it cannot be established and, other than at Token Exchange,
+  `invalid_grant` when it is known withdrawn, with neither Mission
+  member, the grant kept and the Mission unchanged (#2095).
 {: spacing="compact"}
 
 **Examples**

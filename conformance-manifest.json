@@ -6401,7 +6401,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission-governed client's narrowing refresh (and, where supported, its self-exchange and designation exchange) carrying authorization_details without mission_intent is not refused for the missing Intent and issues the narrowed subset; a widening request is still refused under Issuance Gating and the subset rule",
-    "local": "witnessed for a narrowing refresh and code exchange, a self-exchange (the delegation handle, which takes no authorization_details, and the family it opens, which narrows to the requested authorization_details), a designation and a governed delegate's delegated exchange (neither takes authorization_details; each is issued within the presented authority); the checks shown still refusing are a widening refresh and family (invalid_authorization_details), the refresh grant's client binding and Issuance Gating (invalid_grant), and possession of the presented token's key at designation (invalid_request)"
+    "local": "witnessed for a narrowing refresh and code exchange, a self-exchange (the narrowing exchange, which narrows to the requested authorization_details), a designation and a governed delegate's delegated exchange (neither takes authorization_details; each is issued within the presented authority); the checks shown still refusing are a widening refresh and self-exchange (invalid_authorization_details), the refresh grant's client binding and Issuance Gating (invalid_grant), and possession of the presented token's key at designation (invalid_request)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -14376,6 +14376,84 @@
    "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
   },
   {
+   "id": "core.issuance-gating.dependency-refusal",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "refusing-a-derivation",
+   "text": "The AS refuses with HTTP status code 503 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it cannot establish the dependency ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}} registers that error code for the token endpoint), and, on a derivation other than a Token Exchange, with `invalid_grant` when it knows the dependency is withdrawn or has observed an applicable invalidation. Either refusal carries neither `mission_error` nor `mission_refusal`, leaves the Mission unchanged, and does not consume, rotate or revoke the presented grant, including an authorization code at its first issuance.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "runtime.authority-dependency"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "under an active Mission, a refusal because an authority dependency the deployment requires does not hold is HTTP 503 temporarily_unavailable when the dependency cannot be established, on every derivation, a Token Exchange included, and invalid_grant when it is known withdrawn or an applicable invalidation is observed, on a derivation other than a Token Exchange (a code or device code redemption, a refresh, a profile-defined grant's redemption); either carries neither mission_error nor mission_refusal, leaves the Mission's state, version and derivation count unchanged, and leaves the presented grant usable: an authorization code or device code unconsumed with its original expiry, a refresh token neither consumed nor rotated, a child-bound assertion still redeemable, a Token Exchange's subject token still exchangeable",
+    "local": "the reference evaluates the declared dependency in the kernel gate after the Mission's own state and its ancestors', so an ended or suspended Mission keeps its own refusal, and answers its refusal by kind on the authorization code, the device code, refresh and the child JWT-bearer redemption (dependencyRefusal in adapters/provider.ts) and on the designation, the delegated exchange and the narrowing exchange (exchangeGateRefusal in adapters/delegation-exchange.ts): withdrawn and invalidated are known state; stale, unavailable, unresolved, an overdue reconciliation or no kind named are 503"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a code redemption for a disabled Subject is refused invalid_grant with neither Mission member; the code stays unconsumed with its original expiry and the Mission unchanged, and once the Subject is enabled the same code redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a code redemption whose observation is stale, or whose source is unavailable past the observation's validity, is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the code stays unconsumed and the Mission unchanged, and a fresh observation redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a device code under a withdrawn delegation is refused invalid_grant with neither Mission member; the device code stays unconsumed with its original expiry and the Mission unchanged, and once the delegation is restored the next poll redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a device code whose source is unavailable past the observation's validity is refused 503 temporarily_unavailable with neither Mission member; the device code stays unconsumed, and a fresh observation redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency refusal at the token endpoint is answered by its kind, keeping the grant and the Mission (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a refresh whose observation is stale, or whose source is unavailable past the observation's validity, is refused 503 temporarily_unavailable with neither Mission member before the refresh token is spent; a fresh observation refreshes the same token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the child's JWT-bearer redemption answers a dependency refusal by its kind and keeps the child-bound grant (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a known withdrawal is refused invalid_grant with neither Mission member and the Child Mission unchanged; the same assertion redeems once the dependency holds again",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the child's JWT-bearer redemption answers a dependency refusal by its kind and keeps the child-bound grant (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a dependency the gate cannot establish is refused 503 temporarily_unavailable with Retry-After and neither Mission member, the Child Mission unchanged; the same assertion then redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "ruling 5 at the designation and the delegated exchange (@spec runtime#input-authority-dependency, mission-base#gating, #2095) > the %s refuses a %s dependency %i %s with neither Mission member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095) > a dependency the AS cannot establish (a stale observation through a source outage) is refused 503 temporarily_unavailable with neither Mission member, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, and the narrowing exchange's 503) and, for the child JWT-bearer redemption, the designation and the delegated exchange, through the kernel gate's injected answer. Partial: a refresh refused for a known withdrawal is not witnessed with neither Mission member and the Mission unchanged asserted; the Dispatch Handoff redemption is not witnessed; at a Token Exchange the Mission's version is not asserted unchanged. The code for a known withdrawal at a Token Exchange is not stated by this clause; the cited designation and delegated-exchange cases also show the reference's invalid_grant there."
+  },
+  {
    "id": "core.revocation.revoke-by-mission-id",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "revocation",
@@ -16564,7 +16642,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission-bound token response that neither first delivers a new Mission nor answers a delegated exchange carries mission_id and mission_expires_at",
-    "local": "the reference takes the SHOULD up on the designation response; its refresh responses (the provider stamp is gated on authorization_code and the device grant) and its no-actor self-exchange (the async-delegation handle) carry neither, a recorded SHOULD departure, not a failure"
+    "local": "the reference takes the SHOULD up on the designation response and on its no-actor self-exchange (the narrowing exchange); its refresh responses (the provider stamp is gated on authorization_code and the device grant) carry neither, a recorded SHOULD departure, not a failure"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -17337,7 +17415,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "one Mission can carry more than one bound grant lineage at once, for example an authorization-code lineage's refresh-token family and a second refresh-token family a continuation transport establishes later for the same Mission: both resolve to the same Mission id and issuer, and establishing or using the second family neither alters nor supersedes the first family's binding"
+    "normative": "a Mission can carry no grant binding, or one or more, each resolving to the same Mission id and issuer; establishing or using one binding neither alters nor supersedes another's"
    },
    "level": "cross-component",
    "coverage": "todo",
@@ -17360,7 +17438,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "repeated derivations against one grant lineage (a refresh, or a further Token-Exchange-created family rooted in it) always resolve to, and every issued token's `mission` claim always names, the same Mission id and issuer; no sequence of otherwise-valid requests against that lineage ever changes which Mission it resolves to. No profile-defined operation lets a client present an input naming a different Mission for an already-bound lineage, so a reassignment is an AS-internal storage fault (fail closed, audit), never a client-triggerable, wire-observable refusal"
+    "normative": "repeated derivations against one grant lineage (successive refreshes, and Token Exchanges of tokens issued under it) always resolve to, and every issued token's `mission` claim always names, the same Mission id and issuer; no sequence of otherwise-valid requests against that lineage ever changes which Mission it resolves to. No profile-defined operation lets a client present an input naming a different Mission for an already-bound lineage, so a reassignment is an AS-internal storage fault (fail closed, audit), never a client-triggerable, wire-observable refusal"
    },
    "level": "cross-component",
    "coverage": "todo",
@@ -17383,11 +17461,42 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an access-token-only Token Exchange derivation from a Mission-bound `subject_token` (delegation, {{delegation}}, or self-exchange down-scoping, {{self-exchange}}) creates no new grant binding; the issued token is a derived token whose `mission` claim identifies the one Mission its subject_token resolved to. Only a Token Exchange that establishes a redeemable grant lineage (a new refresh-token family, for example the continuation profile's delegation-family-creating exchange, {{I-D.draft-mcguinness-oauth-mission-continuation}}) creates a new grant binding, rooted in that same Mission"
+    "normative": "an access-token-only Token Exchange derivation from a Mission-bound `subject_token` (delegation, {{delegation}}, or self-exchange down-scoping, {{self-exchange}}) creates no new grant binding; the issued token is a derived token whose `mission` claim identifies the one Mission its subject_token resolved to."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": []
+  },
+  {
+   "id": "core.grant-binding.lineage-only-at-creation",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "grant-binding-related",
+   "text": "Only a path that creates a Mission establishes a grant lineage.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a grant lineage starts only at a creation path's first issuance (the redemption of a Mission's authorization code, or the first token response another creation path defines); a Token Exchange that issues a token under the same Mission (a self-exchange, a designation or a delegated exchange) returns no refresh token, and a refresh issues refresh tokens only within the presented token's lineage"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner rulings D1378 item 1 and D1379 items 1 and 3. Partial: the narrowing exchange's response is witnessed with no refresh token; the designation and delegated exchange responses are not asserted to carry none, and a refresh staying within its lineage is not witnessed here. Planned witness for the refused refresh-token-family request: N1, removal design 4.4."
   },
   {
    "id": "core.grant-binding.no-new-lineage-keeps-provenance",
@@ -17405,7 +17514,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a token issued by an access-token-only Token Exchange whose subject_token was issued under a grant lineage keeps that lineage: once that lineage is revoked, a designation derived from the issued token is no longer redeemable, whether the issued token is a self-exchanged token or a delegated token",
-    "local": "Observed through redemption, the one later derivation the OAuth binding names. The self-exchanged token is the reference's delegation handle, whose own provider Grant records the presented token's grant as its backing grant."
+    "local": "Observed through redemption, the one later derivation the OAuth binding names. The self-exchanged token is the reference's narrowing exchange token, minted under the presented token's own grant."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -17590,7 +17699,7 @@
    "surface": "authorization-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an authorization request carrying no mission_intent, whose reusable candidate grant (the session's grant for the client, or a finished interaction's consent grant) is bound to a Mission, is never answered under that grant: no authorization code results under it, no derivation is counted against its Mission, and the grant, its binding and the session's reference to it stay intact. A grant is bound whatever record makes it so (a Mission's own grant, a delegation family, terminal or not, or a bound-grant index entry whose Mission no longer resolves). The rule excludes only bound grants: an independently ordinary grant still answers, its code carrying no Mission binding, and derivations against the existing binding (refresh, Token Exchange) still resolve to and count against its Mission",
+    "normative": "an authorization request carrying no mission_intent, whose reusable candidate grant (the session's grant for the client, or a finished interaction's consent grant) is bound to a Mission, is never answered under that grant: no authorization code results under it, no derivation is counted against its Mission, and the grant, its binding and the session's reference to it stay intact. A grant is bound whatever record makes it so (a Mission's own grant, or a bound-grant index entry whose Mission no longer resolves). The rule excludes only bound grants: an independently ordinary grant still answers, its code carrying no Mission binding, and derivations against the existing binding (refresh, Token Exchange) still resolve to and count against its Mission",
     "local": "oidc-provider's loadExistingGrant is loadReusableGrant (adapters/interaction-policy.ts): the provider default's candidate is classified by kernel.findByGrant, the delegation-family store's wasEverFamily and the bound-grant index, and a request carrying mission_intent keeps the default selection. With no eligible grant the reference AS refuses access_denied interactively (its only interaction is the Mission approval, whose render and decision finish an ordinary request's interaction refused) and consent_required under prompt=none (oidc-provider's consent checks); its descriptions name no Mission. Neither code is a protocol requirement: an AS may serve ordinary consent instead"
    },
    "level": "endpoint",
@@ -17665,7 +17774,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "no derived credential's exp exceeds the Mission's expires_at",
-    "local": "every credential the issuer derives under a Mission, driven per path against a Mission (or Child, successor or dispatched instance) ending inside the credential's configured lifetime: the code exchange's access token, refresh token, authorization code and ID Token; non-rotating and rotating refresh (access token and rotated refresh token); the async-delegation initial access token, family refresh token (which lives exactly until expires_at, with no 1 s floor, and is refused at the fractional-second boundary on both the exchange and the family refresh), family refresh access token and rotated family refresh token; the AROP deferred access token; the child-bound assertion and child access token; the dispatched instance access token; the expansion successor access token; the ID-JAG continuation grant; and the transaction token. A Mission past expires_at, or with under one second left, is refused rather than minted: invalid_grant mission_expired at the token endpoint (invalid_request, still with mission_error, on a Token Exchange; #1154), and access_denied at the authorization endpoint's resume, where the authorization code is minted. Not driven here, because this AS does not derive them from its own Mission: the cross-org audience-local token (bounded by the presented chain's leaf exp, whose nesting the chain verifier enforces; the cross-org companion governs that transitive bound), attenuation roots (clamped to expires_at in kernel/attenuation.ts but not reachable from an AS endpoint) and holder-signed attenuation children"
+    "local": "every credential the issuer derives under a Mission, driven per path against a Mission (or Child, successor or dispatched instance) ending inside the credential's configured lifetime: the code exchange's access token, refresh token, authorization code and ID Token; non-rotating and rotating refresh (access token and rotated refresh token); the narrowing exchange's access token; the AROP deferred access token; the child-bound assertion and child access token; the dispatched instance access token; the expansion successor access token; the ID-JAG continuation grant; and the transaction token. A Mission past expires_at, or with under one second left, is refused rather than minted: invalid_grant mission_expired at the token endpoint (invalid_request, still with mission_error, on a Token Exchange; #1154), and access_denied at the authorization endpoint's resume, where the authorization code is minted. Not driven here, because this AS does not derive them from its own Mission: the cross-org audience-local token (bounded by the presented chain's leaf exp, whose nesting the chain verifier enforces; the cross-org companion governs that transitive bound), attenuation roots (clamped to expires_at in kernel/attenuation.ts but not reachable from an AS endpoint) and holder-signed attenuation children"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -18031,7 +18140,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a refresh of a confidential client's Mission-bound refresh token is refused when it carries no client authentication, and refused when the authenticated client is not the client the token was issued to (the errors of Section 5.2 of RFC 6749: invalid_client and invalid_grant); the issuing client's authenticated refresh succeeds",
-    "local": "the cited test proves, for a refresh token issued to ap-agent (private_key_jwt): a refresh carrying only client_id, with no client authentication, is refused 401 invalid_client; a refresh authenticated as governed-agent with a DPoP proof for the same key is refused 400 invalid_grant, so the refusal comes from the client binding rather than a key mismatch; and the issuing client's authenticated refresh of the same token then succeeds. It exercises the async-delegation family refresh lineage only (a token also bound to the DPoP key); the code-flow refresh lineage, bound by client authentication alone, is not exercised. No mutation proof exists, because the authentication and client-mismatch checks are the provider library's (oidc-provider 9.10.0), outside src/"
+    "local": "the cited test proves, for a refresh token issued to ap-agent (private_key_jwt): a refresh carrying only client_id, with no client authentication, is refused 401 invalid_client; a refresh authenticated as governed-agent with a DPoP proof for the same key is refused 400 invalid_grant, so the refusal comes from the client binding rather than a key mismatch; and the issuing client's authenticated refresh of the same token then succeeds. It exercises the Mission's grant-lineage refresh token from the code exchange, rotated on use. No mutation proof exists, because the authentication and client-mismatch checks are the provider library's (oidc-provider 9.10.0), outside src/"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -19983,7 +20092,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "the AS applies none of narrowing, delegation and projection to an entry of a type for which it has not declared that capability: with narrowing undeclared, a request that would narrow an entry is refused or the entry is carried unchanged; with delegation undeclared, no entry of the type is delegated, and an exchange left with no entry is refused; with projection undeclared, no entry of the type supplies a projected scope value, so a scope-only target is refused when no other applicable carried entry supplies a safe projection, and an explicitly requested value is answered invalid_scope when no applicable carried entry can safely supply it",
-    "local": "the reference declares all three for mission_resource_access (narrowing as a qualified domain, delegation and projection true) in its metadata entry and its deployment documentation, from one configuration, and applies each per entry type: narrowing at every narrowing site (D1025); delegation in delegableEntries, on the designation, the delegated redemption, the ID-JAG continuation and the cross-domain grant to a delegate; projection in projectScope, on the code exchange, refresh, the authorization decision, the async-delegation Token Exchange and the cross-org chain exchange (D1037). Each witness runs the capability omitted and declared false beside a declared control."
+    "local": "the reference declares all three for mission_resource_access (narrowing as a qualified domain, delegation and projection true) in its metadata entry and its deployment documentation, from one configuration, and applies each per entry type: narrowing at every narrowing site (D1025); delegation in delegableEntries, on the designation, the delegated redemption, the ID-JAG continuation and the cross-domain grant to a delegate; projection in projectScope, on the code exchange, refresh, the authorization decision, the narrowing Token Exchange and the cross-org chain exchange (D1037). Each witness runs the capability omitted and declared false beside a declared control."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -21338,7 +21447,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "each redemption re-checks the validity of the credential the designation was derived from and of all applicable grant state backing it, the Mission's state, the delegation policy and the Mission's current authority, and is counted as a derivation; a revoked source grant or family, or a Mission that is not active, refuses a redemption even after an earlier redemption of the same designation succeeded"
+    "normative": "each redemption re-checks the validity of the credential the designation was derived from and of all applicable grant state backing it, the Mission's state, the delegation policy and the Mission's current authority, and is counted as a derivation; a revoked source grant, or a Mission that is not active, refuses a redemption even after an earlier redemption of the same designation succeeded"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -21415,8 +21524,8 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "while the Mission stays active, a redemption is refused, issuing no token and counting no derivation, once grant state backing the credential the designation was derived from is revoked: the approval grant the credential was issued under, a delegation family it was issued under (invalidated, or its refresh token revoked under RFC 7009), including where that credential was itself issued by an exchange that established no new grant lineage and so keeps its subject_token's grant (a self-exchanged token, or a delegated token designated again at depth 2); the Mission's active state does not substitute for that grant state",
-    "local": "The reference resolves a credential's grant from its issuance record. A delegated exchange and a designation settle under the presented credential's recorded grant, so a delegated token designated again keeps the approval grant. The self-exchange (the delegation handle) rides a provider Grant of its own, so that grant records the presented token's grant as its backing grant (mission-bound-grant-store), and isGrantLive follows the link. A backing grant past its own lifetime fails the same Grant.find check as a revoked one, but no test drives grant expiry: every reference grant outlives the designations derived under it."
+    "normative": "while the Mission stays active, a redemption is refused, issuing no token and counting no derivation, once grant state backing the credential the designation was derived from is revoked: the approval grant the credential was issued under, including where that credential was itself issued by an exchange that established no new grant lineage and so keeps its subject_token's grant (a narrowed token, or a delegated token designated again at depth 2); the Mission's active state does not substitute for that grant state",
+    "local": "The reference resolves a credential's grant from its issuance record. A delegated exchange, a designation and the narrowing exchange settle under the presented credential's recorded grant, so a narrowed token and a delegated token designated again keep the approval grant. A backing grant past its own lifetime fails the same Grant.find check as a revoked one, but no test drives grant expiry: every reference grant outlives the designations derived under it."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -93911,28 +94020,6 @@
    "notes": "#1566. Keyword-free obligation of the instance-context composition. Optional capability; not claimed by the reference deployment, which has no instance-context provider switch. Positive and negative implementation coverage remains to be added. Quoted through \"by itself\": instance evidence is insufficient for these checks, not irrelevant to them."
   },
   {
-   "id": "core.instance-context.refresh-grant-continuity",
-   "spec": "draft-mcguinness-oauth-mission.md",
-   "anchor": "delegated-instance-context",
-   "text": "If the exchange issues a refresh token, and so establishes a redeemable grant lineage ({{grant-binding-related}}), the grant-continuity rules of {{Section 5.1 of I-D.draft-mcguinness-oauth-client-instance-id}} apply alongside {{grant-binding}}; instance continuity alone does not authorize replacement of the recorded instance or key rebinding.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "core.instance-context"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "a refresh of a delegated grant issued under this composition is refused unless it satisfies both the instance grant-continuity rules and the grant binding; instance continuity alone neither replaces the recorded instance nor rebinds the key"
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1566. Keyword-free obligation of the instance-context composition. Optional capability; not claimed by the reference deployment, which has no instance-context provider switch. Positive and negative implementation coverage remains to be added. Re-quoted for the editorial pointer naming when the exchange issues a refresh token (#1871, D1005)."
-  },
-  {
    "id": "core.instance-context.consumer-attribution",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "delegated-instance-context",
@@ -94015,7 +94102,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "the async-delegation exchange, a no-actor exchange, refuses invalid_request when the authenticated client is not the Mission Record's client_id, even when the presented token names that client"
+    "normative": "a no-actor exchange (the narrowing exchange) refuses invalid_request when the authenticated client is not the Mission Record's client_id, even when the presented token names that client"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -94301,7 +94388,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a refresh, authorization code exchange or async-delegation Token Exchange whose authorization_details names more than the presented grant carries under the Mission's current effective authority (an action outside it, a relaxed constraint, or a contained entry) is refused invalid_authorization_details and issues no token; on refresh this includes an entry inside the Mission but outside a refresh-token family whose grant is narrower than the Mission; an AROP deferral initiation whose requested entries exceed the active Mission's effective authority (an action outside it, a larger max_amount) is refused invalid_authorization_details likewise, opening no deferral",
+    "normative": "a refresh, authorization code exchange or Token Exchange whose authorization_details names more than the presented grant carries under the Mission's current effective authority (an action outside it, a relaxed constraint, or a contained entry) is refused invalid_authorization_details and issues no token; an AROP deferral initiation whose requested entries exceed the active Mission's effective authority (an action outside it, a larger max_amount) is refused invalid_authorization_details likewise, opening no deferral",
     "local": "on a refresh the reference refuses before consuming the presented refresh token, so a rotating lineage survives the refusal; the binding states that preservation only for a scope-projection refusal"
    },
    "level": "endpoint",
@@ -94535,7 +94622,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a token issued for an audience, and its token response, carry no entry whose original approved audience excludes that audience, absent a declared narrowing capability for the entry's type",
-    "local": "the reference declares no narrowing capability, so the rule applies to every entry; each mint path limits its computed entries with one function (audienceCarriedEntries) before it builds the token, so the token, its response and its issuance record carry the same set; a save-time check refuses any token that still carries another. Witnessed on every mint path that can meet an entry approved for another audience: the code exchange, the refresh, the device redemption, the Deferred Mission Approval, template dispatch, Expansion completion, the delegated Token Exchange (an Expansion successor holding an entry approved before the requested audience was mapped), the child JWT-bearer redemption (a Child Mission whose entries are approved for different audiences), and the async delegation family (refused before any side effect). Each path's own filter is told apart from the save-time check: without it the token is refused rather than issued narrowed."
+    "local": "the reference declares no narrowing capability, so the rule applies to every entry; each mint path limits its computed entries with one function (audienceCarriedEntries) before it builds the token, so the token, its response and its issuance record carry the same set; a save-time check refuses any token that still carries another. Witnessed on every mint path that can meet an entry approved for another audience: the code exchange, the refresh, the device redemption, the Deferred Mission Approval, template dispatch, Expansion completion, the delegated Token Exchange (an Expansion successor holding an entry approved before the requested audience was mapped), the child JWT-bearer redemption (a Child Mission whose entries are approved for different audiences), and the narrowing exchange (refused before any count). Each path's own filter is told apart from the save-time check: without it the token is refused rather than issued narrowed."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -94659,7 +94746,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a token request whose audience is the original approved audience of none of the entries the token would carry is refused invalid_target and issues no token",
-    "local": "witnessed on a code exchange, a refresh (including a rotating refresh token, decided before consumption), a record that retains no association, an async-delegation family (decided before the reservation, the family grant and the derivation count), and an entry outside the audience's segment"
+    "local": "witnessed on a code exchange, a refresh (including a rotating refresh token, decided before consumption), a record that retains no association, the narrowing exchange (decided before the derivation count), and an entry outside the audience's segment"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -95106,7 +95193,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a refresh naming authorization_details is issued exactly the requested entries, within what the presented refresh grant carries under the Mission's current effective authority, in the access token and the token response, and the token's scope projection follows the narrowed set; the refresh grant is unchanged, so a later refresh may request its whole authority; a refresh naming more than the refresh grant or the Mission carries is refused, so a refresh-token family narrower than the Mission does not obtain the Mission's wider authority"
+    "normative": "a refresh naming authorization_details is issued exactly the requested entries, within what the presented refresh grant carries under the Mission's current effective authority, in the access token and the token response, and the token's scope projection follows the narrowed set; the refresh grant is unchanged, so a later refresh may request its whole authority; a refresh naming more than the refresh grant or the Mission carries is refused"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -95161,7 +95248,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a refresh whose authorization_details names an entry beyond the presented refresh grant (an entry inside the Mission but outside a refresh-token family confined narrower than the Mission) or beyond the Mission's authority as its current effective set narrows it (a contained entry the grant still carries, an action outside both, a relaxed constraint) is refused invalid_authorization_details and issues no token",
+    "normative": "a refresh whose authorization_details names an entry beyond the presented refresh grant or beyond the Mission's authority as its current effective set narrows it (a contained entry the grant still carries, an action outside both, a relaxed constraint) is refused invalid_authorization_details and issues no token",
     "local": "the reference refuses before consuming the presented refresh token, so a rotating lineage survives the refusal and the same token still refreshes"
    },
    "level": "endpoint",
@@ -95354,7 +95441,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "an entry carrying a top-level member the comparison cannot decide is refused, never admitted and then rebuilt without the member",
-    "local": "the reference AS decides by presence against one supported set for mission_resource_access (the type's own members and capability_sources): PAR and device submission refuse invalid_authorization_details before any request_uri, device_code or Mission; refresh narrowing refuses before rotation, saving no refresh token; the deferral initiation, dispatch handoff and async-delegation exchanges refuse before any deferral, grant, family or derivation count; the ICA continuation exchange refuses before any hop or derivation; direct derivation refuses over both the ceiling and the proposal; projection drops the pairing, issuing no fragment; the subset relation refuses any comparison involving one except a byte-identical pair, so an approved entry carrying one is never compared as if it were absent; and the RAS refuses a signed grant whose entry carries one with invalid_grant, minting no local token"
+    "local": "the reference AS decides by presence against one supported set for mission_resource_access (the type's own members and capability_sources): PAR and device submission refuse invalid_authorization_details before any request_uri, device_code or Mission; refresh narrowing refuses before rotation, saving no refresh token; the deferral initiation, dispatch handoff and narrowing exchanges refuse before any deferral, grant or derivation count; the ICA continuation exchange refuses before any hop or derivation; direct derivation refuses over both the ceiling and the proposal; projection drops the pairing, issuing no fragment; the subset relation refuses any comparison involving one except a byte-identical pair, so an approved entry carrying one is never compared as if it were absent; and the RAS refuses a signed grant whose entry carries one with invalid_grant, minting no local token"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -95611,7 +95698,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a no-actor exchange of the agent's own token (the async-delegation transport) issues a family no broader than the presented token: an absent request confines to the token's authority as the effective set narrows it, a request beyond the token is refused invalid_authorization_details though the Mission allows it, a request within it is issued, and a retry recovers a recorded family (completed, or created before a crash) only within the token it presents; a token whose authority cannot be read is refused"
+    "normative": "a no-actor exchange of the agent's own token issues a token no broader than the presented token: an absent request issues the token's entries for the audience as the effective set narrows them, a request beyond the token is refused invalid_authorization_details though the Mission allows it, a request within it is issued; a token whose authority cannot be read is refused"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -118210,6 +118297,27 @@
    "tests": []
   },
   {
+   "id": "base.lineage.outside-refresh-refused",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lineage",
+   "text": "The authorization server refuses a refresh token that resolves to a Mission but does not belong to its grant lineage with `invalid_grant` and neither `mission_error` nor `mission_refusal` ({{gating}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A refresh presenting a refresh token that resolves to a Mission but is outside that Mission's grant lineage is refused `invalid_grant` with neither `mission_error` nor `mission_refusal`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "witness: N2, removal design 4.4 (a refresh token under a grant the Mission-bound grant index records as a delegation family is refused invalid_grant with neither Mission member, nothing rotated or counted, also after the Mission record is purged). #2095, owner ruling D1378 item 1."
+  },
+  {
    "id": "base.mission-claim.jwt-exp",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "mission-claim",
@@ -118443,7 +118551,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A Token Exchange response under a Mission carries no refresh token."
+    "normative": "A Token Exchange that issues a token under the same Mission carries no refresh token in its response."
    },
    "level": "endpoint",
    "coverage": "partial",
