@@ -809,9 +809,11 @@ the instance, sender-constrained to the Dispatcher's key:
 : REQUIRED. The access token's lifetime in seconds.
 
 `refresh_token`:
-: Present only when the Dispatcher is the selected Agent
-  ({{dispatcher-as-agent}}): the first refresh token of the instance's
-  grant lineage.
+: REQUIRED when the Dispatcher is the selected Agent
+  ({{dispatcher-as-agent}}), and absent otherwise. A refresh token of
+  the instance's grant lineage: its first on the Dispatch that creates
+  the instance, and a fresh one on a recovered delivery
+  ({{dispatch-idempotency}}).
 
 `mission_id`:
 : REQUIRED. The dispatched Mission's identifier.
@@ -1923,7 +1925,8 @@ IANA action. Following the restraint of the sibling profiles:
   instance, and the first redemption, the first token response to the
   Agent that carries a refresh token, starts the instance's grant
   lineage; a Dispatcher that is the selected Agent receives the first
-  refresh token in the Dispatch response. A
+  refresh token in the Dispatch response, where `refresh_token` is
+  REQUIRED for it and absent for any other Dispatcher. A
   later redemption or a recovered delivery issues another refresh token
   of the lineage and replaces none. A refresh is bounded by the
   instance's Approved Authority, the handed-off authority bounding
