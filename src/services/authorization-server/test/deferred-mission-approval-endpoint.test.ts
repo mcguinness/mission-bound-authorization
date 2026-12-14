@@ -755,16 +755,22 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
       const gate = vi.spyOn(as.kernel, "gateDerivation").mockImplementation(() => {
         throw new GateError("authority_dependency", `authority dependency ${failure}`, failure);
       });
+      const rtSave = vi.spyOn(as.provider.RefreshToken.prototype as unknown as { save(): Promise<string> }, "save");
       let r: Awaited<ReturnType<typeof resolve>>;
       let gateCalls: number;
+      let refreshTokensSaved: number;
       try {
         r = await resolve(deferralCode, keys);
       } finally {
         gateCalls = gate.mock.calls.length;
+        refreshTokensSaved = rtSave.mock.calls.length;
         gate.mockRestore();
+        rtSave.mockRestore();
       }
-      // The refusal is the save-time gate's, reached once.
+      // The refusal is the save-time gate's, reached once, and mints no refresh token.
       expect(gateCalls).toBe(1);
+      expect(refreshTokensSaved).toBe(0);
+      expect(r.body).not.toHaveProperty("refresh_token");
       expect(r.status, JSON.stringify(r.body)).toBe(status);
       expect(r.body.error).toBe(error);
       if (status === 503) expect(r.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
@@ -777,6 +783,7 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
       const delivered = await resolve(deferralCode, keys);
       expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
       expect((decodeJwt(delivered.body.access_token as string).mission as { id?: string }).id).toBe(done.mission.id);
+      expect(typeof delivered.body.refresh_token).toBe("string");
     },
   );
 });
