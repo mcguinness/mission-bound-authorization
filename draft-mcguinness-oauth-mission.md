@@ -2550,12 +2550,15 @@ Mission. The AS alone establishes a binding and resolves it from the
 grant itself; a client never supplies or negotiates one, and no
 client input determines its Mission.
 
-A grant lineage is state the AS can resolve again on a later request,
-either:
+A grant lineage is state the AS can resolve again on a later request:
+the Mission's refresh tokens to its client
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
+Lineage"). It starts at that client's first token response under the
+Mission, either:
 
-- the authorization code issued at approval and, where its
-  redemption emits one, the refresh-token family that follows it; or
-- another reusable grant a profile defines
+- the redemption of the authorization code issued at approval; or
+- the response a creation path defines, such as the redemption of
+  another reusable grant a profile defines
   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
   Creation Paths").
 
@@ -2632,9 +2635,8 @@ The grant binding relates to other mechanisms as follows:
   backing-grant state ({{delegated-exchange}}). A Token Exchange that
   creates another Mission, or that returns a grant for a Resource AS
   to consume, falls under the third or fourth item instead.
-- **Establishing a new binding.** Only a path that creates a Mission
-  establishes a grant lineage, at creation or at its first token
-  response to the Mission's client that carries a refresh token
+- **Establishing a new binding.** Only a creation path starts a grant
+  lineage, at its first token response to the Mission's client
   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
   Creation Paths"). A Token Exchange that issues a token under the
   same Mission issues no refresh token
@@ -6508,10 +6510,10 @@ resolve before interoperating.
 - Approval authentication: the published floor covers high-risk
   authority the Mission Intent carries, a cumulative consumption bound,
   as well as the derived Authority Set (#2032).
-- Grant lineage and dependencies: only a path that creates a Mission
-  establishes a grant lineage, at creation or at its first token
-  response to the Mission's client that carries a refresh token, and
-  a Token Exchange under the same Mission issues no refresh token, so
+- Grant lineage and dependencies: a grant lineage is the Mission's
+  refresh tokens to its client, and only a creation path starts one,
+  at its first token response to the Mission's client; a Token
+  Exchange under the same Mission issues no refresh token, so
   the instance-context rule for an exchange that issues one is
   removed. A refusal because a required
   authority dependency does not hold is 503 `temporarily_unavailable`
