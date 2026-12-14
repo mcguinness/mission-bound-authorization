@@ -50,6 +50,12 @@ import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } fr
 import { commitAtNextIssue, expectFenceRefusal } from "./release-fence.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
+/** The controlled clock every component here reads, installed before any import runs (D1091). */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
 const PORT = 14185;
 const ISSUER = `http://localhost:${PORT}`;
 const REDIRECT_URI = "http://localhost:9999/cb";
@@ -131,6 +137,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   server?.close();
+  controlledClock.restore();
 });
 
 let rootSeq = 0;
