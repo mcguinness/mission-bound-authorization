@@ -17899,6 +17899,18 @@
      "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > an authorization resumed after expires_at redirects access_denied, never invalid_grant, and creates no Mission",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ]
   },
@@ -21872,6 +21884,18 @@
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
      "name": "lifetimes are absolute across the request (@spec mission#designation, #1279 review) > a designation whose source expires while the exchange awaits its checks is refused invalid_request, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation of a presented token with under one second left, under a live Mission, is refused invalid_request with no Mission member, counting nothing; with a second and a half left it designates until that token's expiry",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
