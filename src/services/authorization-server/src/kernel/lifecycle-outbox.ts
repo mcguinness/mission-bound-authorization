@@ -16,13 +16,13 @@
  *    `signal_outbox` INSERT with `UNIQUE(event_id, audience)`; that insert IS
  *    the durable acceptance, and a redelivery of the same event is a no-op.
  *  - Unacknowledged projections. The Status List republisher rebuilds from the
- *    authoritative record set. (The continuation and delegation-family tables
- *    are not subscribers: the kernel writes them in its committing
- *    transactions, so no publication, replayed or not, maintains them.)
+ *    authoritative record set. (The continuation tables are not subscribers:
+ *    the kernel writes them in its committing transactions, so no
+ *    publication, replayed or not, maintains them.)
  *  Both classes ride {@link LifecycleOutbox.publishPending}, which is
  *  synchronous, so nothing launches a floating promise from a commit chain.
  *  - Durable retryable. A subscriber whose effect reaches outside this process
- *    (the provider revocation of per-delegation family grants) registers with
+ *    (the destruction of a scheduled termination's grant) registers with
  *    {@link LifecycleOutbox.register} and gets one `lifecycle_deliveries` row
  *    per event, carrying attempts and a next-retry time. Those rows are drained
  *    by the promise-returning {@link LifecycleOutbox.drain}, invoked from boot

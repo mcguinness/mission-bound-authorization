@@ -829,7 +829,6 @@ import {
 } from "./continuation-grant.js";
 import type { ContinuationIssuer } from "../kernel/continuation-assertion.js";
 import type { ContinuationStore } from "../kernel/continuation-store.js";
-import type { DelegationFamilyStore } from "../kernel/delegation-family-store.js";
 import { RETIRED_DELEGATION_KINDS } from "../kernel/mission-bound-grant-store.js";
 import {
   assertTemplateBody,
@@ -1296,15 +1295,6 @@ export interface AdapterOptions {
    * (registered unconditionally) refuses with invalid_request.
    */
   continuationStore?: ContinuationStore;
-  /**
-   * @spec async-delegation — the per-delegation FAMILY store (grant_id ->
-   * mission_id). Recorded when the async-delegation continuation transport issues a
-   * per-delegation grant; consulted by extraTokenClaims (family fallback), by
-   * rotateRefreshToken (mandatory family rotation), and by ttl.RefreshToken
-   * (absolute-lifetime clamp to Mission expiry). When unset every family branch is
-   * a no-op, so no existing refresh/token path changes.
-   */
-  familyStore?: DelegationFamilyStore;
   /** Trusted Continuation Assertion Issuers of ICAs (iss + jwks + the RAS audiences each attests for). */
   continuationAssertionIssuers?: ContinuationIssuer[];
   /**
@@ -1380,7 +1370,7 @@ export interface AdapterOptions {
   issuerEvidence?: IssuerEvidenceStore;
   /**
    * @spec expansion#creation-idempotency — the durable creation-idempotency
-   * store (child creation + expansion + async-delegation). Lives over the KERNEL database so the
+   * store (child creation + expansion). Lives over the KERNEL database so the
    * reservation commits atomically with Mission creation. Defaulted by
    * buildProvider when unset (instances over the same kernel share the table).
    */
@@ -1678,9 +1668,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // re-projects the grant's rar through {@link projectRarThroughMission} once
   // a Mission resolves; it is never skipped on an absent containment record
   // (that record's absence means the mechanism narrows nothing, not that the
-  // projection itself is skipped). The Mission resolves from the grant like
-  // the async path does: a Mission approval grant via kernel.findByGrant,
-  // else a per-delegation family grant via the family store. A grant
+  // projection itself is skipped). The Mission resolves from the grant: a
+  // Mission approval grant via kernel.findByGrant, else through the durable
+  // bound-grant index. A grant
   // belonging to no Mission has no narrowing mechanism to apply and passes
   // through UNCHANGED; a Mission with nothing currently narrowed reaches the
   // same unchanged result THROUGH the primitive (a computed no-op, not a
@@ -1704,17 +1694,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
     if (!Array.isArray(rar) || !grant?.jti) return rar;
     let record = kernel.findByGrant(grant.jti);
     if (!record) {
-      const fam = opts.familyStore?.resolve(grant.jti);
-      record = fam ? kernel.get(fam.missionId) : undefined;
-    }
-    if (!record) {
       // @spec issuance-grant#effective-set-projection (#617 review 3) — the
       // durable index, consulted as the LAST resolution step and then as the
       // discriminator. Index MISS: this grant was never Mission-bound, so its
       // rar carries no Mission narrowing and passes through (an ordinary OAuth
       // grant). Index HIT and the indexed Mission resolves: project through it
       // (this also covers a grant the Mission's own `grant_id` column has
-      // moved on from, and a family row invalidated on a terminal Mission).
+      // moved on from, and a Dispatch handoff or delivery grant).
       // Index HIT and no Mission: the state integration this profile requires
       // cannot be performed, so it fails CLOSED. Returning the grant's
       // issuance-time rar here (the prior behavior) reissued a Mission-bound
@@ -1730,16 +1716,18 @@ export function buildProvider(opts: AdapterOptions): Provider {
 
   /**
    * @spec issuance-grant#effective-set-projection (#617 review 3) — resolve a
-   * grant the ordinary lookups (kernel.findByGrant, then the delegation-family
-   * store) could not place, through the durable Mission-bound grant index.
+   * grant the ordinary lookup (kernel.findByGrant) could not place, through
+   * the durable Mission-bound grant index.
    *
    * Returns the indexed Mission where it resolves: the grant IS Mission-bound
    * and its Mission is live, which happens when the Mission's own `grant_id`
-   * column has since moved to another grant, or when a family row was
-   * invalidated on a terminal lifecycle commit. Both must be GATED and
-   * PROJECTED, never passed through. THROWS `invalid_grant` where the index
-   * knows the grant is Mission-bound and no Mission record resolves at all:
-   * the state gate cannot be evaluated, so the profile fails closed. Returns
+   * column has since moved to another grant, and for a Dispatch handoff or
+   * delivery grant. Each must be GATED and PROJECTED, never passed through.
+   * THROWS `invalid_grant` where the index knows the grant is Mission-bound
+   * and no Mission record resolves at all: the state gate cannot be
+   * evaluated, so the profile fails closed. It THROWS `invalid_grant` too for
+   * a grant of a retired delegation kind (#2095, D1378 (1)), whatever its
+   * Mission's state: that grant belongs to no live grant lineage. Returns
    * undefined only for an index MISS, the one case a token-plane hook may pass
    * through unchanged (an ordinary OAuth grant this AS never bound).
    *
@@ -1771,18 +1759,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
 
   /**
    * @spec mission#grant-binding-resolution (#1259): whether this AS ever bound
-   * `grantId` to a Mission, by any of its four records: a Mission's own grant,
-   * the delegation-family store (a terminal family included), the durable
-   * bound-grant index (an entry whose Mission no longer resolves included),
-   * and the held approval grants (#1863: a decision whose Mission commits at
-   * code issuance, pending, refused or failed).
+   * `grantId` to a Mission, by any of its three records: a Mission's own
+   * grant, the durable bound-grant index (an entry whose Mission no longer
+   * resolves included, and an entry of a retired delegation kind), and the
+   * held approval grants (#1863: a decision whose Mission commits at code
+   * issuance, pending, refused or failed).
    * Liveness plays no part, so a known binding never passes as an ordinary
    * grant, and nothing here throws.
    */
   function knownMissionBound(grantId: string): boolean {
     return (
       kernel.findByGrant(grantId) !== undefined ||
-      opts.familyStore?.wasEverFamily(grantId) === true ||
       kernel.missionBoundGrants.resolve(grantId) !== undefined ||
       kernel.missionBoundGrants.heldApproval(grantId) !== undefined
     );
@@ -1833,10 +1820,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
    *
    * - `counted: true` — the Mission's own approval grant (`kernel.findByGrant`):
    *   each derivation counts against its `derivation_limit`;
-   * - `counted: false` — a delegation-family grant, or another durable-index hit
-   *   that is not an approval grant: live state only, never counted (a
-   *   family's single count was spent at the exchange that created it,
-   *   @spec async-delegation).
+   * - `counted: false` — a durable-index hit that is neither an approval nor a
+   *   delivery grant (a Dispatch handoff grant, whose single count was spent
+   *   at its redemption): live state only, never counted.
    *
    * An approval grant the index resolves (its Mission's `grant_id` no longer
    * names it) still counts (#916): a Mission's binding never moves
@@ -1845,18 +1831,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * (`dispatch-delivery`, #2095) counts as an approval grant does, so the
    * Dispatch and each re-minted delivery are one derivation at save.
    *
-   * Undefined for a grant that was never Mission-bound, or a family whose
-   * Mission no longer resolves. An index hit with no Mission refuses
-   * (`missionForBoundGrant`).
+   * Undefined for a grant that was never Mission-bound. An index hit with no
+   * Mission, or of a retired delegation kind, refuses (`missionForBoundGrant`).
    */
   function missionGateTarget(grantId: string): { record: MissionRecord; counted: boolean } | undefined {
     const record = kernel.findByGrant(grantId);
     if (record) return { record, counted: true };
-    const fam = opts.familyStore?.resolve(grantId);
-    if (fam) {
-      const famRecord = kernel.get(fam.missionId);
-      return famRecord ? { record: famRecord, counted: false } : undefined;
-    }
     const indexed = missionForBoundGrant(grantId);
     if (!indexed) return undefined;
     const kind = kernel.missionBoundGrants.resolve(grantId)?.kind;
@@ -1951,16 +1931,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
   /**
    * @spec mission#mission-bound-tokens — the Mission whose `expires_at` bounds
    * a credential saved under `grantId`, resolved the way issuance resolves it:
-   * the Mission's own grant, then the delegation-family store, then the durable
-   * bound-grant index (which refuses an index hit whose Mission is gone).
+   * the Mission's own grant, then the durable bound-grant index (which refuses
+   * an index hit whose Mission is gone, or of a retired delegation kind).
    * Undefined for a grant that was never Mission-bound.
    */
   function missionForGrant(grantId: string | undefined): MissionRecord | undefined {
     if (!grantId) return undefined;
     const record = kernel.findByGrant(grantId);
     if (record) return record;
-    const fam = opts.familyStore?.resolve(grantId);
-    if (fam) return kernel.get(fam.missionId);
     return missionForBoundGrant(grantId);
   }
 
@@ -2088,11 +2066,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
    */
   const probeAuthoritySource = (grantId?: string): void => {
     if (!grantId) return;
-    let record = kernel.findByGrant(grantId);
-    if (!record) {
-      const fam = opts.familyStore?.resolve(grantId);
-      record = fam ? kernel.get(fam.missionId) : undefined;
-    }
+    const record = kernel.findByGrant(grantId);
     if (!record) return;
     try {
       authoritySource.effectiveAuthoritySet(record);
@@ -2147,7 +2121,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   ): void {
     if (delegationHandles.has(token)) {
       // @spec mission#scope-projection step 4: a delegation handle's consumer
-      // is this AS's own async-delegation exchange, which reads
+      // is this AS's own delegation exchange, which reads
       // `authorization_details`: no `scope` is emitted (#1157).
       token.scope = undefined;
       projectedTokens.add(token);
@@ -2305,7 +2279,6 @@ export function buildProvider(opts: AdapterOptions): Provider {
     if (!rt?.grantId || !grant) return;
     const bound =
       kernel.findByGrant(rt.grantId) !== undefined ||
-      opts.familyStore?.resolve(rt.grantId) !== undefined ||
       kernel.missionBoundGrants.resolve(rt.grantId) !== undefined;
     if (!bound) return; // an ordinary OAuth grant: no projection applies
     const resource =
@@ -2993,46 +2966,35 @@ export function buildProvider(opts: AdapterOptions): Provider {
         );
       }
       if (!target.counted) {
-        // @spec async-delegation — per-delegation family fallback. The grant is NOT
-        // a Mission approval grant (findByGrant missed), so it may be a
-        // per-delegation family grant. resolve() returns undefined for an unknown OR
-        // a terminal family; on a hit, re-gate ACTIVE state WITHOUT consuming a
-        // derivation (gateActive, not gateDerivation) — the SINGLE family count was
-        // spent once at issuance (handleAsyncDelegationExchange step 4). A terminal
-        // family never reaches here in practice: its grant is destroyed on the
-        // terminal lifecycle commit, so refresh fails structurally first. The
-        // gateActive map (GateError -> InvalidGrant) is identical to the branch below.
         // @spec issuance-grant#effective-set-projection (#617 review 3) — the
         // durable index as the LAST resolution step, then the discriminator.
         // `{}` is an access token with NO `mission` claim: for an ordinary
         // OAuth grant that is correct (index miss), for a Mission-bound grant
         // it silently strips the binding at exactly the moment the state gate
-        // could not be evaluated. So an index hit whose Mission resolves is
-        // GATED here (a family row invalidated on a terminal Mission, or a
-        // Mission whose own `grant_id` column has moved on), and an index hit
-        // with no Mission at all refuses (missionForBoundGrant throws).
-        const famRecord = target.record;
-        projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], famRecord);
+        // could not be evaluated. So an uncounted index hit whose Mission
+        // resolves (a Dispatch handoff grant) is GATED here, and an index hit
+        // with no Mission, or of a retired delegation kind, refuses
+        // (missionForBoundGrant throws).
+        const boundRecord = target.record;
+        projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], boundRecord);
         try {
-          // gateActive, never gateDerivation: the SINGLE count of a family (or
-          // of the Mission's original issuance) was spent once at issuance
-          // (handleAsyncDelegationExchange step 4), so re-gating here checks
-          // live state without recounting.
+          // gateActive, never gateDerivation: the grant's single count was
+          // spent once where it was minted (the Dispatch handoff's
+          // redemption), so re-gating here checks live state without
+          // recounting.
           missionGate(target, "issue");
           // @spec child-delegation#parent-member + expansion#predecessor-member —
-          // the family fallback mirrors the gateDerivation dispatch below: a
-          // family rooted at a Child or Successor Mission's own access token
-          // (async-delegation `subject_token`) still projects that Mission's
-          // lineage member on every token the family issues, initial mint and
-          // refresh alike, not just the base claim (#651).
-          const claim = famRecord.parent
-            ? childMissionClaim(kernel, famRecord)
-            : famRecord.predecessor
-              ? successorMissionClaim(kernel, famRecord)
-              : kernel.missionClaim(famRecord);
+          // as the gateDerivation dispatch below: a Child or Successor
+          // Mission's token still carries that Mission's lineage member, not
+          // just the base claim (#651).
+          const claim = boundRecord.parent
+            ? childMissionClaim(kernel, boundRecord)
+            : boundRecord.predecessor
+              ? successorMissionClaim(kernel, boundRecord)
+              : kernel.missionClaim(boundRecord);
           return { mission: claim };
         } catch (e) {
-          throw missionGateRefusal(e, famRecord.id, _ctx);
+          throw missionGateRefusal(e, boundRecord.id, _ctx);
         }
       }
       const record = target.record;
@@ -3071,12 +3033,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
         throw missionGateRefusal(e, record.id, _ctx);
       }
     },
-    // @spec async-delegation — MANDATORY family rotation. A per-delegation family
-    // refresh token is rotated on EVERY refresh so a consumed-RT replay trips
-    // oidc-provider's reuse detection, whose revoke is scoped to the RT's grantId —
-    // it wipes ONLY this per-delegation grant, never the Mission approval grant. For
-    // any other grant this defers to the oidc-provider default behaviour (inlined
-    // below, because supplying this option replaces the default entirely).
+    // The refresh pre-checks, decided before oidc-provider consumes or rotates
+    // anything; the rotation decision itself is the oidc-provider default
+    // (inlined below, because supplying this option replaces the default
+    // entirely).
     rotateRefreshToken(ctx) {
       const rt = (ctx.oidc.entities as {
         RefreshToken?: {
@@ -3095,8 +3055,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (bound && RETIRED_DELEGATION_KINDS.has(bound.kind)) {
         throw new errors.InvalidGrant("the refresh token belongs to no Mission grant lineage");
       }
-      // Resolve the local approval or delegation family's authority
-      // source before attempting any rotation.
+      // Resolve the local approval grant's authority source before attempting
+      // any rotation.
       probeAuthoritySource(rt?.grantId);
       // @spec mission#subset, mission#error-mapping (#1303) — a requested
       // authorization_details is validated and decided before consumption.
@@ -3112,7 +3072,6 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // would issue for. getResourceServerInfo applies the same rule only
       // after the refresh token is consumed.
       refuseGovernedOutsideMission(refreshAudiences(ctx, rt as { resource?: unknown } | undefined), rt?.grantId);
-      if (rt?.grantId && opts.familyStore?.resolve(rt.grantId)) return true;
       // Default: lib/helpers/defaults.js rotateRefreshToken (oidc-provider 9.10.0,
       // L528-546) — cap rotation at 1 year, rotate non-sender-constrained public
       // clients, else rotate once past 70% of lifetime.
@@ -3196,18 +3155,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ?.entities?.AccessToken;
         return clampToMission(60 * 60, at?.grantId, mintSurface(ctx), ctx);
       },
-      // @spec async-delegation — absolute-lifetime clamp. A per-delegation family
-      // refresh token lives exactly until its Mission's expires_at (no
-      // configured cap), through the same clamp and refusal as every other
-      // credential: no 1 s floor, so under one second left it is refused.
-      // Any other refresh token is oidc-provider's 14 days, clamped.
+      // oidc-provider's 14 days, clamped to the Mission's `expires_at` through
+      // the same clamp and refusal as every other credential.
       RefreshToken: function RefreshTokenTTL(_ctx, token) {
         const grantId = (token as { grantId?: string }).grantId;
-        const fam = grantId ? opts.familyStore?.resolve(grantId) : undefined;
-        // Uncapped only when the family's Mission resolves, so the clamp always
-        // bounds it; otherwise the ordinary 14-day value applies.
-        const familyBound = fam !== undefined && kernel.get(fam.missionId) !== undefined;
-        return clampToMission(familyBound ? Number.POSITIVE_INFINITY : 14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx);
+        return clampToMission(14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx);
       },
       // The interaction's lifetime bounds every decision on it, so the kernel
       // prunes approval reservations past it (#1922): one value for both.
@@ -3285,9 +3237,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // once it has destroyed a Grant: on the token route when it detects a
   // replayed code or a presented replaced refresh token, and on the
   // revocation route when the client revokes a refresh token (RFC 7009).
-  // Only the Mission's own approval grant ends it: a delegation family's
-  // grant is that family's alone, so the grant resolves by `grant_id` and
-  // never as the save-time gate resolves a family grant. A Mission already
+  // Only the Mission's own approval grant ends it, so the grant resolves by
+  // `grant_id` (`kernel.findByGrant`), never through the bound-grant index
+  // the save-time gate also reads. A Mission already
   // terminated keeps its recorded reason. The replay refusal stays the
   // provider's own `invalid_grant`, which carries no Mission member. Logout
   // (end_session) revokes only a session's grants that do not persist
@@ -3680,9 +3632,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // kept as the agent's claim, never identity.
         "encountered_resource",
         "resource_declaration_digest",
-        // @spec async-delegation — the async-delegation discriminator. Declared here
-        // or the token endpoint strips it (the file documents `resource` was
-        // empirically stripped for this custom grant); a test asserts its survival.
+        // @spec mission-base#exchange (#2095, D1378 ruling 1): declared so the
+        // token exchange can refuse it `invalid_request` (an exchange issues no
+        // refresh token); undeclared, the token endpoint would strip it and the
+        // request would pass as if it had not been sent.
         "request_refresh_token",
         // @spec expansion / child-delegation — the possession-fixed delegation
         // exchanges read these; each MUST be declared here or stripGrantIrrelevantParams
@@ -3880,7 +3833,7 @@ export const SCOPE_DECIDED_AT_SAVE = "";
  * @spec continuation#transport-async (#1157, D358): the delegation handles
  * this AS mints (the handle exchange and the Dispatch Handoff redemption): an
  * access token audienced to the acting client itself, which presents it back
- * to this AS's async-delegation exchange. That exchange consumes the handle's
+ * to this AS's delegation exchange. That exchange consumes the handle's
  * `authorization_details`, so the scope projection omits `scope` for it (core
  * scope-projection step 4) instead of seeking a resource mapping for a client
  * audience. Only AS code marks a token; nothing a client sends can.
@@ -6508,8 +6461,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           ctx.body = inactive;
           return;
         }
-        const fam = opts.familyStore?.resolve(rt.grantId);
-        const record = kernel.findByGrant(rt.grantId) ?? (fam ? kernel.get(fam.missionId) : undefined);
+        const record = kernel.findByGrant(rt.grantId);
         if (!record) {
           ctx.body = inactive;
           return;
@@ -6537,12 +6489,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
         // Individual revocation (@spec mission#introspection — issue #541
-        // P1-2): the grant/family that issued THIS refresh token. Unlike the
+        // P1-2): the grant that issued THIS refresh token. Unlike the
         // stateless access-token branch below, a refresh token is a STORED
         // object, so `rt.grantId` is already the token's own actual minting
-        // grant (no issuance-index lookup needed) — but liveness itself must
-        // still be family-aware: an invalidated (not merely destroyed)
-        // delegation family leaves the underlying oidc-provider Grant intact.
+        // grant (no issuance-index lookup needed), and its liveness is
+        // isGrantLive's answer.
         if (!(await isGrantLive(opts, provider, rt.grantId))) {
           ctx.body = inactive;
           return;
@@ -6683,11 +6634,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
         // Individual revocation (@spec mission#introspection — issue #541
-        // P1-2): resolve the grant/family that ACTUALLY minted THIS token
-        // via the issuance index — never `record.grant_id` (the Mission's
-        // own approval grant), which stays live independent of a
-        // per-delegation family sharing the Mission. Destroying or
-        // invalidating that family must not leave its already-issued tokens
+        // P1-2): resolve the grant that ACTUALLY minted THIS token via the
+        // issuance index — never `record.grant_id` (the Mission's own
+        // approval grant), which stays live independent of another grant
+        // minting under the same Mission (a Dispatch handoff or delivery
+        // grant). Destroying that grant, or its being of a retired
+        // delegation kind, must not leave its already-issued tokens
         // introspecting active. A token this AS has no issuance record for
         // was already answered as NOT VERIFIED above (the stateless-JWT
         // forgery/rogue-mint surface this index closes).
@@ -6748,8 +6700,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           dpopProofReplay: opts.dpopProofReplay as DpopProofReplay,
           // @spec txn-authorization#challenge-redemption — the SAME liveness
           // path introspection answers from: the issuance index resolves the
-          // grant/family that actually minted this credential, and that
-          // family's fate is what makes it live or not.
+          // grant that actually minted this credential, and that grant's
+          // fate is what makes it live or not.
           subjectTokenLive: async (jti: string) => {
             const issuance = opts.tokenIssuanceStore?.resolve(opts.issuer, jti);
             return !!issuance && (await isGrantLive(opts, provider, issuance.grantId));
@@ -7577,10 +7529,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         meta.identity_continuation_supported = true;
         meta.identity_chaining_requested_token_types_supported = [ID_JAG_TOKEN_TYPE];
       }
-      // @spec async-delegation#discovery: this AS runs the async-delegation
-      // continuation transport (RFC 8693 token exchange with request_refresh_token
-      // -> a per-delegation grant with a rotated, sender-constrained refresh token).
-      if (enabled("async-delegation")) meta.delegated_refresh_token_profile_supported = true;
       // @spec device-authorization#discovery (#1202): this AS accepts a Mission
       // Intent at its device authorization endpoint. Generic device-grant
       // metadata (device_authorization_endpoint) never implies it.

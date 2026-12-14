@@ -2,12 +2,14 @@
  * @spec mission-base#gating, mission-base#lifecycle, mission#introspection
  * (#2095, owner ruling D1378 (1), design-removal 3.1): grants the retired
  * async delegation family and its delegation handle bound to a Mission. No
- * path writes either kind any more, but a durable store can still hold one.
- * A refresh token under such a grant belongs to no Mission's grant lineage:
- * it is refused `invalid_grant` with neither Mission member before any
- * rotation, any check of the request's authority and any gate (N2). An access
- * token under one is not live: introspection answers inactive, an exchange
- * refuses it as a subject, and nothing saves under its grant (N3).
+ * path writes either kind any more; both stay readable kinds of the bound-grant
+ * index, so each test binds one directly. A refresh token under such a grant
+ * belongs to no Mission's grant lineage: it is refused `invalid_grant` with
+ * neither Mission member before any rotation, any check of the request's
+ * authority and any gate (N2). An access token under one is not live:
+ * introspection answers inactive, and the narrowing exchange and a
+ * designation refuse it as a subject, saving nothing (N3). Discovery
+ * advertises no async delegation profile (N13).
  *
  * The file runs on a controlled clock (D1091) and never moves it.
  */
@@ -15,6 +17,7 @@ import type { Server } from "node:http";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ALL_PROVIDER_CAPABILITIES } from "../src/adapters/capabilities.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import type { MissionBoundGrantKind } from "../src/kernel/mission-bound-grant-store.js";
@@ -32,6 +35,8 @@ const ISSUER = `http://localhost:${PORT}`;
 const TOKEN_ENDPOINT = `${ISSUER}/token`;
 const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE;
+/** The client config/delegation.json lists as designable. */
+const DESIGNEE = "subagent-invoice-extractor";
 const VERIFIER = "retired-delegation-grants-verifier-0123456789-0123456789";
 const SESSIONS = new ApprovalSessionStore();
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
@@ -53,6 +58,8 @@ beforeAll(async () => {
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
     actorProfiles: aiAgents("subagent-other"),
+    // The full provider, plus the opt-in designation (N3).
+    capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "delegation"]),
   });
   server = as.provider.listen(PORT);
   await new Promise<void>((r) => server.once("listening", () => r()));
@@ -326,41 +333,61 @@ describe("a refresh token under a grant the retired async delegation family boun
   });
 });
 
-describe("an access token under a grant the retired async delegation family or its delegation handle bound is not live (@spec mission#introspection, mission-base#exchange, mission-base#gating, #2095, D1378)", () => {
+describe("an access token under a grant the retired async delegation family or its delegation handle bound is not live (@spec mission#introspection, mission-base#exchange, mission#designation, mission-base#gating, #2095, D1378)", () => {
   it.each(RETIRED)(
-    "%s: introspection answers inactive where it answered active, the narrowing exchange refuses it as a subject invalid_request with neither Mission member, and no token saves under its grant (N3)",
+    "%s: introspection answers inactive where it answered active, and the narrowing exchange and a designation, which served it under a live kind, refuse it as a subject invalid_request with neither Mission member, saving and counting nothing (N3)",
     async (kind) => {
       const { missionId, keys } = await issueMission(`Pay Acme invoices (a retired ${kind})`, MISSION_EXP);
       const lineage = await seedLineage(missionId, "dispatch-handoff", keys);
       const minted = await tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: lineage.refreshToken });
       expect(minted.status, JSON.stringify(minted.body)).toBe(200);
       const accessToken = minted.body.access_token as string;
-      expect(await introspect(accessToken)).toMatchObject({ active: true });
-
-      rebind(lineage.grantId, kind);
-      expect(await introspect(accessToken)).toEqual({ active: false });
-      const before = countOf(missionId);
-      const narrowed = await savedDuring(() =>
+      const narrow = () =>
         tokenAs(AGENT, keys, {
           grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
           subject_token: accessToken,
           subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
           resource: RESOURCE,
-        }),
-      );
-      expect(narrowed.result.status, JSON.stringify(narrowed.result.body)).toBe(400);
-      expect(narrowed.result.body.error).toBe("invalid_request");
-      expect(narrowed.result.body).not.toHaveProperty("mission_error");
-      expect(narrowed.result.body).not.toHaveProperty("mission_refusal");
-      expect(narrowed.result.body).not.toHaveProperty("access_token");
-      expect(narrowed.accessTokens).toBe(0);
-      expect(countOf(missionId)).toBe(before);
+        });
+      const designate = () =>
+        tokenAs(AGENT, keys, {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: accessToken,
+          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          audience: DESIGNEE,
+        });
 
-      // The save-time gate: an access token saved under the grant is refused.
-      const record = as.kernel.get(missionId) as NonNullable<ReturnType<typeof as.kernel.get>>;
-      const direct = new as.provider.AccessToken({ accountId: record.subject.sub, clientId: AGENT, grantId: lineage.grantId } as never);
-      await expect(direct.save()).rejects.toMatchObject({ error: "invalid_grant" });
+      // Under a live kind the token is live: introspection answers active,
+      // and the narrowing exchange and a designation serve it.
+      expect(await introspect(accessToken)).toMatchObject({ active: true });
+      const narrowed = await narrow();
+      expect(narrowed.status, String(narrowed.body.error_description)).toBe(200);
+      const designated = await designate();
+      expect(designated.status, String(designated.body.error_description)).toBe(200);
+      expect(decodeJwt(designated.body.access_token as string).may_act).toMatchObject({ sub: DESIGNEE });
+
+      rebind(lineage.grantId, kind);
+      expect(await introspect(accessToken)).toEqual({ active: false });
+      const before = countOf(missionId);
+      for (const [label, request] of [["narrowing", narrow], ["designation", designate]] as const) {
+        const refused = await savedDuring(request);
+        expect(refused.result.status, `${label}: ${JSON.stringify(refused.result.body)}`).toBe(400);
+        expect(refused.result.body.error, label).toBe("invalid_request");
+        expect(refused.result.body, label).not.toHaveProperty("mission_error");
+        expect(refused.result.body, label).not.toHaveProperty("mission_refusal");
+        expect(refused.result.body, label).not.toHaveProperty("access_token");
+        expect([refused.refreshTokens, refused.accessTokens], label).toEqual([0, 0]);
+      }
       expect(countOf(missionId)).toBe(before);
     },
   );
+});
+
+describe("discovery advertises no async delegation profile (@spec mission#discovery, #2095, D1378)", () => {
+  it("the metadata carries no delegated_refresh_token_profile_supported, while identity_continuation_supported stays (N13)", async () => {
+    const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
+    expect(meta).not.toHaveProperty("delegated_refresh_token_profile_supported");
+    expect(meta.identity_continuation_supported).toBe(true);
+  });
 });

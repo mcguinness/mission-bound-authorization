@@ -1,10 +1,9 @@
 /**
- * @spec expansion#creation-idempotency (owner), child-delegation#creation-request-id,
- * continuation#transport-async
+ * @spec expansion#creation-idempotency (owner), child-delegation#creation-request-id
  *
  * The durable creation-idempotency store: `creation_request_id` identifies ONE
- * creation operation (child creation / expansion / async-delegation family
- * establishment) across all completion modes. The Mission Issuer durably binds the authenticated client, the
+ * creation operation (child creation / expansion / Dispatch) across all
+ * completion modes. The Mission Issuer durably binds the authenticated client, the
  * identifier, the semantic operation FINGERPRINT, and the resulting Mission or
  * continuation, ATOMICALLY with the creation decision; repetition recovers that
  * operation and never repeats Mission creation or its creation-side effects
@@ -28,12 +27,6 @@
  *    delivery resumes).
  *  - Deferred expansion reserves at initiation (delivery = the deferral handle)
  *    and completes atomically with successor creation at redemption.
- *  - Async-delegation interposes a FAMILY-CREATED stage, encoded as `reserved`
- *    with the family identity recorded in `delivery_json`
- *    ({@link advanceReserved}): reserved (no side effects yet) ->
- *    family-created (family exists, the single derivation counted, atomically)
- *    -> completed with the delivered response ({@link completeDelivered}). A
- *    retry finding family-created RESUMES delivery of the recorded family.
  *
  * Retention (two tiers): the delivery ARTIFACT (the child grant / access token)
  * expires on its own short lifetime; the idempotency TOMBSTONE (this row)
@@ -101,9 +94,10 @@ export function isValidCreationRequestId(v: unknown): v is string {
   return typeof v === "string" && CREATION_REQUEST_ID_RE.test(v);
 }
 
-/** The Mission-creating token exchanges, the delegation-family-creating
- *  async-delegation exchange, and the template Dispatch grant (domain
- *  separation member `op`). */
+/** The Mission-creating token exchanges and the template Dispatch grant
+ *  (domain separation member `op`). `async-delegation` names the retired
+ *  async delegation exchange (#2095, D1378): a stored operation of it still
+ *  reads, and nothing records a new one. */
 export type CreationOp = "child-creation" | "expansion" | "async-delegation" | "dispatch";
 
 /**
@@ -155,36 +149,6 @@ export interface MissionCreationFingerprintInput {
 }
 
 /**
- * @spec continuation#transport-async — the async-delegation exchange's
- * fingerprint (same anchor idiom, same `typ`). Members:
- *  - `op`: `async-delegation`.
- *  - `iss` / `client`: as the expansion profile defines them.
- *  - `source`: the RESOLVED base Mission identifier (from subject_token
- *    resolution) — never the raw subject_token.
- *  - `cnf`: the acting client's verified confirmation, which is the delegation
- *    handle's own key: the exchange proves possession of it (#1157).
- *  - `proposal`: the parsed `authorization_details` array naming the requested
- *    confined subset, when present.
- *  - `resource`: the target the family is audienced to.
- *  - `request_refresh_token`: the parameter selecting this exchange.
- *  - `scope` (@spec mission#scope-projection): the requested `scope`,
- *    normalized as its value set, sorted and space-separated, empty when
- *    absent. It changes the outcome (projection, narrowing, `invalid_scope`),
- *    so a retry naming a different set is a different request.
- */
-export interface AsyncDelegationFingerprintInput {
-  op: "async-delegation";
-  iss: string;
-  client: string;
-  source: string;
-  cnf: { jkt: string };
-  proposal?: AuthorityEntry[];
-  resource: string;
-  request_refresh_token: true;
-  scope: string;
-}
-
-/**
  * @spec mission-template#dispatch — the Dispatch grant's fingerprint (same
  * anchor idiom, same `typ`), adopting the expansion profile's apparatus under
  * its own `op`. Members:
@@ -208,16 +172,7 @@ export interface DispatchFingerprintInput {
   evidence?: IntentSubmissionEvidenceEntry[];
 }
 
-/** A `scope` parameter as its normalized value set: deduplicated, sorted, space-separated. */
-export function normalizedScope(value: unknown): string {
-  if (typeof value !== "string") return "";
-  return [...new Set(value.split(" ").filter(Boolean))].sort().join(" ");
-}
-
-export type CreationFingerprintInput =
-  | MissionCreationFingerprintInput
-  | AsyncDelegationFingerprintInput
-  | DispatchFingerprintInput;
+export type CreationFingerprintInput = MissionCreationFingerprintInput | DispatchFingerprintInput;
 
 export function creationFingerprint(input: CreationFingerprintInput): string {
   if (input.op === "dispatch") {
@@ -230,20 +185,6 @@ export function creationFingerprint(input: CreationFingerprintInput): string {
       intent: input.intent,
       ...(input.proposal ? { proposal: input.proposal } : {}),
       ...(input.evidence ? { evidence: input.evidence } : {}),
-    };
-    return computeAnchor(MISSION_CREATION_FINGERPRINT_TYP, input.iss, value as unknown as JsonValue);
-  }
-  if (input.op === "async-delegation") {
-    const value = {
-      op: input.op,
-      iss: input.iss,
-      client: input.client,
-      source: input.source,
-      cnf: input.cnf,
-      ...(input.proposal ? { proposal: input.proposal } : {}),
-      resource: input.resource,
-      request_refresh_token: true,
-      scope: input.scope,
     };
     return computeAnchor(MISSION_CREATION_FINGERPRINT_TYP, input.iss, value as unknown as JsonValue);
   }
@@ -486,30 +427,6 @@ export class CreationIdempotencyStore {
   }
 
   /**
-   * @spec continuation#transport-async — advance a `reserved` operation to
-   * FAMILY-CREATED: record the created family's identity (`delivery`) on the
-   * reservation, atomically with the caller's creation-side accounting
-   * (`accompany`, e.g. the single gateDerivation, runs inside the same
-   * kernel-db transaction; its throw rolls the whole transition back and the
-   * reservation stays plain `reserved`).
-   */
-  advanceReserved(
-    clientId: string,
-    creationRequestId: string,
-    delivery: Record<string, unknown>,
-    accompany?: () => void,
-  ): void {
-    withTransaction(this.db, () => {
-      accompany?.();
-      this.db
-        .prepare(
-          "UPDATE creation_idempotency SET delivery_json = ? WHERE client_id = ? AND creation_request_id = ? AND state = 'reserved'",
-        )
-        .run(JSON.stringify(delivery), clientId, creationRequestId);
-    });
-  }
-
-  /**
    * Mark a `reserved` operation FAILED in place (a definitive refusal after
    * the reservation was acquired, e.g. a derivation-gate rejection), replayed
    * verbatim on a matching retry.
@@ -520,24 +437,6 @@ export class CreationIdempotencyStore {
         "UPDATE creation_idempotency SET state = 'failed', failure_json = ?, completed_at = ? WHERE client_id = ? AND creation_request_id = ? AND state = 'reserved'",
       )
       .run(JSON.stringify(failure), this.now().getTime(), clientId, creationRequestId);
-  }
-
-  /**
-   * @spec continuation#transport-async — mark an operation COMPLETED with its
-   * delivered response (the stable outcome + the delivery artifact in one
-   * UPDATE). Used at delivery time, after the family-created stage.
-   */
-  completeDelivered(
-    clientId: string,
-    creationRequestId: string,
-    missionId: string,
-    delivery: Record<string, unknown>,
-  ): void {
-    this.db
-      .prepare(
-        "UPDATE creation_idempotency SET state = 'completed', mission_id = ?, delivery_json = ?, completed_at = ? WHERE client_id = ? AND creation_request_id = ?",
-      )
-      .run(missionId, JSON.stringify(delivery), this.now().getTime(), clientId, creationRequestId);
   }
 
   /**

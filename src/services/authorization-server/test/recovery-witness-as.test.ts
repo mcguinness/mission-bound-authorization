@@ -412,7 +412,6 @@ const KERNEL_TABLE_INVENTORY = [
   "continuation_anchors",
   "continuation_handles",
   "creation_idempotency",
-  "delegation_families",
   "derivation_reservations",
   "direct_approval_inputs",
   "direct_approval_rules",

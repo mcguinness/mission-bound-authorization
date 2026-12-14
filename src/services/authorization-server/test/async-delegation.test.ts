@@ -1482,14 +1482,6 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
   });
 });
 
-describe("async-delegation discovery (@spec async-delegation#discovery)", () => {
-  it("advertises delegated_refresh_token_profile_supported (alongside identity_continuation_supported)", async () => {
-    const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
-    expect(meta.delegated_refresh_token_profile_supported).toBe(true);
-    expect(meta.identity_continuation_supported).toBe(true);
-  });
-});
-
 describe("an Expansion successor restores a contained capability from a Mission access token (#914 ruling 3; #1377 review of #1891)", () => {
   const actionsOf = (details: unknown): string[] =>
     ((details ?? []) as Array<{ actions: string[] }>).flatMap((e) => e.actions);

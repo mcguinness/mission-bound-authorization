@@ -423,21 +423,6 @@ describe("a request carrying no mission_intent never reuses a Mission-bound gran
     await expectRefusedWithoutEffect(async () => authorizeThrough(await push(undefined), earlier.jar), { error: "access_denied" }, earlier);
   });
 
-  it("a delegation-family grant is excluded, its family terminal and the bound-grant index silent: the family record alone suffices", async () => {
-    const earlier = await afterFirstApproval();
-    const family = await plainGrant();
-    as.delegationFamilyStore.record({ grantId: family, missionId: earlier.firstMission });
-    as.delegationFamilyStore.invalidate(family);
-    expect(as.delegationFamilyStore.resolve(family)).toBeUndefined();
-    expect(as.kernel.missionBoundGrants.resolve(family)).toBeUndefined();
-    await holdInSession(earlier.jar, family);
-    await expectRefusedWithoutEffect(async () => authorizeThrough(await push(undefined), earlier.jar), { error: "access_denied" }, {
-      ...earlier,
-      grantId: family,
-    });
-    expect(await sessionGrant(earlier.jar)).toBe(family);
-  });
-
   it("a grant the bound-grant index lists whose Mission no longer resolves is excluded and refused cleanly, never a server error", async () => {
     const earlier = await afterFirstApproval();
     const orphan = await plainGrant();
