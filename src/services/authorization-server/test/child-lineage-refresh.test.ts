@@ -9,9 +9,9 @@
  * refresh is a derivation under the Child Mission and answers to the
  * ancestors' state, and the lineage ends with the Child Mission.
  *
- * The file runs on a controlled clock (D1091). The last describe moves it
- * forward past 70% of a refresh token's life, so its fixtures are made
- * before it moves.
+ * The file runs on a controlled clock (D1091). The last describe makes its
+ * fixtures, then moves the clock past 70% of their refresh tokens' life, so
+ * a refresh that answers there rotates the token it presents.
  */
 import type { Server } from "node:http";
 import { intentHash, type JsonValue } from "@mission/core";
@@ -323,63 +323,6 @@ describe("the Child Mission's JWT-bearer redemption starts the child's own grant
     expect(stolen.body.error).toBe("invalid_grant");
   });
 
-  it("each refresh of the child's lineage counts one derivation against the Child Mission; at its limit a refresh is refused mission_refused derivations_exhausted, counting nothing and keeping the refresh token, which refreshes once the limit allows (N-Q10)", async () => {
-    const parent = await issueParent("Pay Acme invoices (the child's refreshes count)");
-    const child = await createChild(parent, "Extract Acme invoices (counted refreshes)");
-    const r = await redeemed(child);
-    const parentCount = countOf(parent.missionId);
-    const start = countOf(child.missionId);
-    for (const n of [1, 2]) {
-      const refreshed = await refreshChild(r.refreshToken);
-      expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
-      expect(countOf(child.missionId)).toBe(start + n);
-    }
-    expect(countOf(parent.missionId)).toBe(parentCount);
-
-    const atLimit = countOf(child.missionId);
-    as.kernel.db.prepare("UPDATE missions SET derivation_limit = ? WHERE id = ?").run(atLimit, child.missionId);
-    const exhausted = await refreshChild(r.refreshToken);
-    expect(exhausted.status, JSON.stringify(exhausted.body)).toBe(400);
-    expect(exhausted.body.error).toBe("mission_refused");
-    expect(exhausted.body.mission_refusal).toBe("derivations_exhausted");
-    expect(exhausted.body).not.toHaveProperty("access_token");
-    expect(countOf(child.missionId)).toBe(atLimit);
-
-    as.kernel.db.prepare("UPDATE missions SET derivation_limit = ? WHERE id = ?").run(atLimit + 1, child.missionId);
-    const again = await refreshChild(r.refreshToken);
-    expect(again.status, JSON.stringify(again.body)).toBe(200);
-    expect(countOf(child.missionId)).toBe(atLimit + 1);
-  });
-
-  it("a refresh while the parent's suspension holds the child suspended is refused mission_refused suspended and keeps the refresh token, which refreshes once the parent resumes; once the parent ends, the refresh is refused with the cascade's parent_terminated (N-Q7)", async () => {
-    const parent = await issueParent("Pay Acme invoices (the parent pauses, then ends)");
-    const child = await createChild(parent, "Extract Acme invoices (under a paused parent)");
-    const r = await redeemed(child);
-
-    as.kernel.transition(parent.missionId, "suspend");
-    const paused = await refreshChild(r.refreshToken);
-    expect(paused.status, JSON.stringify(paused.body)).toBe(400);
-    expect(paused.body.error).toBe("mission_refused");
-    // The parent's suspension projects onto the child as its own state.
-    expect(paused.body.mission_refusal).toBe("suspended");
-    expect(paused.body).not.toHaveProperty("mission_error");
-    expect(paused.body).not.toHaveProperty("access_token");
-    expect(as.kernel.get(child.missionId)?.state).toBe("suspended");
-
-    as.kernel.transition(parent.missionId, "resume");
-    expect(as.kernel.get(child.missionId)?.state).toBe("active");
-    const resumed = await refreshChild(r.refreshToken);
-    expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
-
-    as.kernel.transition(parent.missionId, "revoke");
-    const ended = await refreshChild(r.refreshToken);
-    expect(ended.status, JSON.stringify(ended.body)).toBe(400);
-    expect(ended.body.error).toBe("invalid_grant");
-    expect(ended.body.mission_error).toBe("parent_terminated");
-    expect(ended.body).not.toHaveProperty("access_token");
-    expect(as.kernel.observedRecord(child.missionId)?.termination?.reason).toBe("parent_terminated");
-  });
-
   it("the remediation revokes the children another client created before the check: a remediated child's lineage refresh and its retained grant are refused, while a child the parent's own client created keeps refreshing (#81 whole)", async () => {
     const parent = await issueParent("Pay Acme invoices (children of another client are remediated)");
     const own = await createChild(parent, "Extract Acme invoices (the parent's own client's child)");
@@ -398,8 +341,11 @@ describe("the Child Mission's JWT-bearer redemption starts the child's own grant
       setClient(AGENT);
     }
     const unauthorizedLineage = await redeemed(redeemedChild);
+    // Before the remediation, that child's lineage refreshes.
+    const beforeCheck = await refreshChild(unauthorizedLineage.refreshToken);
+    expect(beforeCheck.status, JSON.stringify(beforeCheck.body)).toBe(200);
 
-    const revoked = revokeChildrenCreatedByAnotherClient(as.kernel, as.creationIdempotency);
+    const revoked =revokeChildrenCreatedByAnotherClient(as.kernel, as.creationIdempotency);
     expect(revoked).toEqual(expect.arrayContaining([redeemedChild.missionId, heldChild.missionId]));
     expect(revoked).not.toContain(own.missionId);
     await as.kernel.drainLifecycleOutbox();
@@ -422,23 +368,33 @@ describe("the Child Mission's JWT-bearer redemption starts the child's own grant
   });
 });
 
-// Last in the file: it moves the controlled clock forward, and its fixtures
-// are made before it does.
+// Last in the file: its setup moves the controlled clock forward.
 describe("the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379)", () => {
-  let single: { child: Child; refreshToken: string };
-  let wiped: { parent: Parent; child: Child; refreshToken: string };
+  type Lineage = { parent: Parent; child: Child; refreshToken: string };
+  let single: Lineage;
+  let wiped: Lineage;
+  let capped: Lineage;
+  let paused: Lineage;
 
+  /** A parent, its Child Mission and the refresh token of the child's first redemption. */
+  async function lineage(parentGoal: string, childGoal: string): Promise<Lineage> {
+    const parent = await issueParent(parentGoal);
+    const child = await createChild(parent, childGoal);
+    return { parent, child, refreshToken: (await redeemed(child)).refreshToken };
+  }
+
+  // Every fixture is made first; then the clock moves past 70% of the
+  // fixtures' refresh-token life, so each refresh that answers here rotates
+  // the token it presents, and a refusal that consumed it would leave it dead.
   beforeAll(async () => {
-    const p1 = await issueParent("Pay Acme invoices (the child's lineage rotates)");
-    const c1 = await createChild(p1, "Extract Acme invoices (one resource, rotated)");
-    single = { child: c1, refreshToken: (await redeemed(c1)).refreshToken };
-    const p2 = await issueParent("Pay Acme invoices (the child's lineage is replayed)");
-    const c2 = await createChild(p2, "Extract Acme invoices (replayed after rotation)");
-    wiped = { parent: p2, child: c2, refreshToken: (await redeemed(c2)).refreshToken };
+    single = await lineage("Pay Acme invoices (the child's lineage rotates)", "Extract Acme invoices (one resource, rotated)");
+    wiped = await lineage("Pay Acme invoices (the child's lineage is replayed)", "Extract Acme invoices (replayed after rotation)");
+    capped = await lineage("Pay Acme invoices (the child's refreshes count)", "Extract Acme invoices (counted refreshes)");
+    paused = await lineage("Pay Acme invoices (the parent pauses, then ends)", "Extract Acme invoices (under a paused parent)");
+    controlledClock.advance(PAST_SEVENTY_PERCENT_MS);
   });
 
   it("a Child Mission naming one resource: past 70% of its refresh token's life, a lineage refresh naming no resource gets an access token for that resource and a rotated refresh token, which refreshes in turn (#31 re-home)", async () => {
-    controlledClock.advance(PAST_SEVENTY_PERCENT_MS);
     const refreshed = await refreshChild(single.refreshToken);
     expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
     expect(decodeJwt(refreshed.body.access_token as string).aud).toBe(RESOURCE);
@@ -451,7 +407,6 @@ describe("the child's lineage over time: rotation and reuse (@spec child-delegat
   });
 
   it("a replaced refresh token of the child's rotated lineage presented again revokes that lineage: the Child Mission ends revoked, while the parent's lineage refreshes and the parent creates another child (N-Q8, the #52 analogue)", async () => {
-    // The clock already stands past 70% of this refresh token's life.
     const rotatedOnce = await refreshChild(wiped.refreshToken);
     expect(rotatedOnce.status, JSON.stringify(rotatedOnce.body)).toBe(200);
     const current = rotatedOnce.body.refresh_token as string;
@@ -479,5 +434,64 @@ describe("the child's lineage over time: rotation and reuse (@spec child-delegat
       "Extract Acme invoices (created after the wipe)",
     );
     expect(as.kernel.get(another.missionId)?.state).toBe("active");
+  });
+
+  it("each refresh of the child's lineage counts one derivation against the Child Mission; at its limit a refresh that would rotate the refresh token is refused mission_refused derivations_exhausted, counting nothing and keeping that refresh token, which refreshes once the limit allows (N-Q10)", async () => {
+    const { parent, child } = capped;
+    const parentCount = countOf(parent.missionId);
+    const atLimit = countOf(child.missionId);
+    as.kernel.db.prepare("UPDATE missions SET derivation_limit = ? WHERE id = ?").run(atLimit, child.missionId);
+    const exhausted = await refreshChild(capped.refreshToken);
+    expect(exhausted.status, JSON.stringify(exhausted.body)).toBe(400);
+    expect(exhausted.body.error).toBe("mission_refused");
+    expect(exhausted.body.mission_refusal).toBe("derivations_exhausted");
+    expect(exhausted.body).not.toHaveProperty("access_token");
+    expect(exhausted.body).not.toHaveProperty("refresh_token");
+    expect(countOf(child.missionId)).toBe(atLimit);
+
+    // The refused refresh consumed nothing: the same token refreshes and
+    // rotates, and each refresh counts one derivation against the child alone.
+    as.kernel.db.prepare("UPDATE missions SET derivation_limit = ? WHERE id = ?").run(atLimit + 2, child.missionId);
+    const again = await refreshChild(capped.refreshToken);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    const rotated = again.body.refresh_token as string;
+    expect(typeof rotated).toBe("string");
+    expect(rotated).not.toBe(capped.refreshToken);
+    expect(countOf(child.missionId)).toBe(atLimit + 1);
+    const next = await refreshChild(rotated);
+    expect(next.status, JSON.stringify(next.body)).toBe(200);
+    expect(countOf(child.missionId)).toBe(atLimit + 2);
+    expect(countOf(parent.missionId)).toBe(parentCount);
+    expect(as.kernel.get(child.missionId)?.state).toBe("active");
+  });
+
+  it("a refresh that would rotate the child's refresh token while the parent's suspension holds the child suspended is refused mission_refused suspended and keeps that refresh token, which refreshes once the parent resumes; once the parent ends, the refresh is refused with the cascade's parent_terminated (N-Q7)", async () => {
+    const { parent, child } = paused;
+    as.kernel.transition(parent.missionId, "suspend");
+    const refused = await refreshChild(paused.refreshToken);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("mission_refused");
+    // The parent's suspension projects onto the child as its own state.
+    expect(refused.body.mission_refusal).toBe("suspended");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("access_token");
+    expect(refused.body).not.toHaveProperty("refresh_token");
+    expect(as.kernel.get(child.missionId)?.state).toBe("suspended");
+
+    // The refused refresh consumed nothing: the same token refreshes and rotates.
+    as.kernel.transition(parent.missionId, "resume");
+    expect(as.kernel.get(child.missionId)?.state).toBe("active");
+    const resumed = await refreshChild(paused.refreshToken);
+    expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
+    const current = resumed.body.refresh_token as string;
+    expect(current).not.toBe(paused.refreshToken);
+
+    as.kernel.transition(parent.missionId, "revoke");
+    const ended = await refreshChild(current);
+    expect(ended.status, JSON.stringify(ended.body)).toBe(400);
+    expect(ended.body.error).toBe("invalid_grant");
+    expect(ended.body.mission_error).toBe("parent_terminated");
+    expect(ended.body).not.toHaveProperty("access_token");
+    expect(as.kernel.observedRecord(child.missionId)?.termination?.reason).toBe("parent_terminated");
   });
 });
