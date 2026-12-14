@@ -310,9 +310,12 @@ as a backchannel or device authorization flow, a deferred approval, or
 the activation of a standing approval. Such a path:
 
 - creates the Mission atomically with the grant that starts its
-  lineage ({{lineage}}). Where the client already holds a code
-  for a pending request, approval binds that code to the grant.
-  Before approval the code conveys no authority;
+  lineage ({{lineage}}), or, where it creates the Mission for a client
+  that obtains it later, starts the lineage at the first token
+  response to that client that carries a refresh token, issuing no
+  refresh token under the Mission before then. Where the client
+  already holds a code for a pending request, approval binds that code
+  to the grant. Before approval the code conveys no authority;
 - carries the client's requested lifetime, as `mission_expires_in` or
   an equivalent the path defines, and the requested authority, as
   `authorization_details`, by reference to a standing approval that
@@ -451,8 +454,9 @@ Mission's authority for the Mission's whole lifetime.
 
 ## Mission Grant Lineage {#lineage}
 
-The grant that created a Mission, and every refresh token issued from
-it, belong to that Mission and to no other.
+The grant that starts a Mission's lineage ({{creation-paths}}), and
+every refresh token issued from it, belong to that Mission and to no
+other.
 Each Mission has its own lineage: creating a Mission replaces no
 refresh token the client already holds, for this or any other Mission
 or grant.
@@ -827,7 +831,8 @@ replaying request is refused with `invalid_grant` and neither
 ended keeps its reason. At the first issuance on
 another creation path, it validates the grant as that path requires.
 At refresh, it authenticates the client, confirms that the
-refresh token belongs to a lineage issued to that client,
+refresh token belongs to the Mission's grant lineage ({{lineage}})
+and was issued to that client,
 including any sender constraint the token carries,
 and, where refresh tokens rotate, that the token has not been
 replaced, treating the presentation of a replaced one as reuse. It
@@ -1661,6 +1666,9 @@ HTTP/1.1 204 No Content
   hook for derived authority, and extension points bounded by limits
   no extension crosses, with registries for states, termination and
   refusal reasons, and members.
+- A creation path that creates a Mission for a client that obtains it
+  later starts the Mission's grant lineage at the first token response
+  to that client that carries a refresh token.
 - A refresh token that resolves to a Mission but does not belong to
   its grant lineage is refused `invalid_grant` with neither Mission
   member.
