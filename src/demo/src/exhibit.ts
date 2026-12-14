@@ -364,7 +364,7 @@ function act(stack: DemoStack, numeral: string, title: string, oneLine: string) 
 // ===========================================================================
 
 /** A far-future ceiling expiry, well above the per-instance clamp so the clamp
- *  (and the refresh-family lifetime bound) is observable but never expires mid-run.
+ *  (and the lineage refresh token's lifetime bound) is observable but never expires mid-run.
  *  A deliberate fixed date (#1976, D1159): the three AAM Intents below expire here. */
 const AAM_FAR_FUTURE = "2099-01-01T00:00:00Z";
 const AAM_TAINT_EVENT_ID = "aam-exhibit-taint-1";
@@ -475,8 +475,9 @@ function aamLegend() {
  * stack as the sections above (do not spin a second stack): consent once
  * (Template), dispatch the low-consequence slice at machine speed
  * (mission-dispatch grant, with every remittance-bearing attempt refused
- * dispatch_prohibited_class), run disconnected (async-delegation refresh
- * family), mediate per action (PEP + EgressGate), take the human path for the
+ * dispatch_prohibited_class), hand the instance to its Agent, which redeems
+ * the handoff (starting the instance's grant lineage) and narrows its token,
+ * mediate per action (PEP + EgressGate), take the human path for the
  * external-commitment capability (an ordinary approval), ratchet it down on a
  * signed protected event (Containment), restore only in a fresh human
  * approval, and read the joined task-run graph back from the Activity Log.
@@ -681,11 +682,11 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     ok: overBody.mission_denial_reason === "out_of_template_ceiling",
   });
 
-  // ---- 15. Disconnected run (AAM Agent Identity Broker: Dispatch Handoff + async-delegation) ----
-  step(15, "Disconnected run: AAM Agent Identity Broker → the Dispatch Handoff, then the async-delegation refresh family");
+  // ---- 15. Handoff and narrowing (AAM Agent Identity Broker: Dispatch Handoff + Token Exchange) ----
+  step(15, "Handoff and narrowing: AAM Agent Identity Broker → the Dispatch Handoff, the Agent's redemption, then narrowing by Token Exchange");
   goal(
-    "The scheduler hands the dispatched instance to its selected Agent, which exchanges its own token for a rotating refresh-token family so a disconnected reconciler can run.",
-    "the Agent's token is bound to its own key; each issued access token is clamped to the mission expiry, and the refresh token rotates on every use.",
+    "The scheduler hands the dispatched instance to its selected Agent, which redeems the handoff under its own key and narrows its token to the payments resource.",
+    "the redemption starts the instance's grant lineage for the Agent; the narrowed token is one access token and no refresh token, for the same Mission, bound to the Agent's key, expiring no later than the Mission.",
   );
   const missionExp = Math.floor(Date.parse(dispatchedRecord.expires_at) / 1000);
   hop("Scheduler (ap-agent)", "AS", "POST /token (RFC 8693, mission_dispatch_handoff=true)", "HTTP");
@@ -728,82 +729,69 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     { grant_type: JWT_BEARER_GRANT_TYPE, assertion: handBody.access_token },
     AGENT_CLIENT_ID,
   );
-  const redBody = redRes.body as { access_token?: string };
-  httpRes(redRes.status, { ...redBody, ...(redBody.access_token ? { access_token: truncTok(redBody.access_token) } : {}) });
+  const redBody = redRes.body as { access_token?: string; refresh_token?: string };
+  httpRes(redRes.status, {
+    ...redBody,
+    ...(redBody.access_token ? { access_token: truncTok(redBody.access_token) } : {}),
+    ...(redBody.refresh_token ? { refresh_token: `${String(redBody.refresh_token).slice(0, 12)}...` } : {}),
+  });
   if (redRes.status !== 200 || !redBody.access_token) {
     throw new Error(`dispatch handoff redemption failed: ${redRes.status} ${JSON.stringify(redBody)}`);
   }
+  note(
+    `the Agent's own access token for ${String(decodeClaims(redBody.access_token).aud)}, bound to its key` +
+      (redBody.refresh_token ? `, with the first refresh token of the instance's grant lineage: the Agent is the instance's client.` : "."),
+  );
 
-  hop(`Agent (${AGENT_CLIENT_ID})`, "AS", "POST /token (RFC 8693 request_refresh_token)", "HTTP");
+  // @spec mission-base#exchange: the Agent narrows its own token to the
+  // resource. One access token and no refresh token, never outliving the
+  // token it narrows or the Mission.
+  hop(`Agent (${AGENT_CLIENT_ID})`, "AS", "POST /token (RFC 8693: narrow to the resource)", "HTTP");
   httpReq("POST", `${asUrl}/token`, {
-    headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof>" },
+    headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof under the Agent's own key>" },
     body: {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: "<the Agent's delegation handle, audienced to the Agent>",
+      subject_token: "<the Agent's access token>",
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: CANONICAL_RESOURCE,
-      creation_request_id: "<client-generated idempotency id>",
+      client_assertion: "<private_key_jwt>",
     },
   });
-  const exchRes = await tokenGrantRequest(
+  const narRes = await tokenGrantRequest(
     asUrl,
     as.childClientJwk,
     agentDpop,
     {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
       subject_token: redBody.access_token,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: CANONICAL_RESOURCE,
-      creation_request_id: crypto.randomUUID(),
     },
     AGENT_CLIENT_ID,
   );
-  const exchBody = exchRes.body as { access_token?: string; token_type?: string; refresh_token?: string };
-  httpRes(exchRes.status, {
-    ...exchBody,
-    ...(exchBody.access_token ? { access_token: truncTok(exchBody.access_token) } : {}),
-    ...(exchBody.refresh_token ? { refresh_token: `${String(exchBody.refresh_token).slice(0, 12)}...` } : {}),
-  });
-  if (exchRes.status !== 200 || !exchBody.refresh_token || !exchBody.access_token) {
-    throw new Error(`async-delegation exchange failed: ${exchRes.status} ${JSON.stringify(exchBody)}`);
-  }
-  const familyRefreshToken = exchBody.refresh_token;
-  const exchExp = decodeClaims(exchBody.access_token).exp as number;
-  note(
-    `a rotated, sender-constrained refresh-token FAMILY, whose issued access token never outlives the Mission: ` +
-      `token exp ${exchExp} ${exchExp <= missionExp ? "<=" : ">"} mission expiry ${missionExp} (absolute-lifetime clamp).`,
-  );
-
-  hop("Reconciler (offline, disconnected)", "AS", "POST /token (grant_type=refresh_token)", "HTTP");
-  httpReq("POST", `${asUrl}/token`, {
-    headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof>" },
-    body: { grant_type: "refresh_token", refresh_token: "<family refresh token>" },
-  });
-  const refRes = await tokenGrantRequest(
-    asUrl,
-    as.childClientJwk,
-    agentDpop,
-    { grant_type: "refresh_token", refresh_token: familyRefreshToken },
-    AGENT_CLIENT_ID,
-  );
-  const refBody = refRes.body as { access_token?: string; token_type?: string; refresh_token?: string };
-  httpRes(refRes.status, {
-    ...refBody,
-    ...(refBody.access_token ? { access_token: truncTok(refBody.access_token) } : {}),
-    ...(refBody.refresh_token ? { refresh_token: `${String(refBody.refresh_token).slice(0, 12)}...` } : {}),
-  });
-  const refreshedMissionId = refBody.access_token ? (decodeClaims(refBody.access_token).mission as { id?: string })?.id : undefined;
-  const refreshOk =
-    refRes.status === 200 &&
-    refreshedMissionId === dispatchedMissionId &&
-    refBody.refresh_token !== familyRefreshToken &&
-    exchExp <= missionExp;
+  const narBody = narRes.body as { access_token?: string; token_type?: string; refresh_token?: string };
+  httpRes(narRes.status, { ...narBody, ...(narBody.access_token ? { access_token: truncTok(narBody.access_token) } : {}) });
+  const narrowed = narBody.access_token ? decodeClaims(narBody.access_token) : undefined;
+  const agentJkt = await calculateJwkThumbprint(await exportJWK(agentDpop.publicKey));
+  const narrowedMissionId = (narrowed?.mission as { id?: string } | undefined)?.id;
+  const narrowedExp = narrowed?.exp as number | undefined;
+  const narrowOk =
+    narRes.status === 200 &&
+    narBody.refresh_token === undefined &&
+    narrowed?.aud === CANONICAL_RESOURCE &&
+    (narrowed?.cnf as { jkt?: string } | undefined)?.jkt === agentJkt &&
+    narrowedMissionId === dispatchedMissionId &&
+    typeof narrowedExp === "number" &&
+    narrowedExp <= missionExp;
   outcome({
     decision: "PERMIT",
-    observed: `fresh access token for mission ${refreshedMissionId} (unchanged); refresh token rotated; issued exp ${exchExp} <= mission expiry ${missionExp}`,
-    ok: refreshOk,
+    observed:
+      `one access token for mission ${narrowedMissionId} at ${String(narrowed?.aud)}, bound to the Agent's key, ` +
+      `${narBody.refresh_token === undefined ? "no refresh token" : "a refresh token (unexpected)"}; ` +
+      `exp ${narrowedExp} ${typeof narrowedExp === "number" && narrowedExp <= missionExp ? "<=" : ">"} mission expiry ${missionExp}`,
+    ok: narrowOk,
   });
 
   // ---- 16. Per-action mediation (AAM Mediation Layer: PEP + EgressGate) ------
@@ -1092,7 +1080,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
 
   aamLegend();
   console.log(
-    `\n${C.green}${C.bold}AAM section complete.${C.reset} ${C.dim}Consent-once Template, low-consequence machine-speed dispatch, disconnected run, per-action mediation, the human path for remittance, protected-event containment, fresh-task restore, and the Activity Log, all on the same live stack.${C.reset}`,
+    `\n${C.green}${C.bold}AAM section complete.${C.reset} ${C.dim}Consent-once Template, low-consequence machine-speed dispatch, handoff and narrowing, per-action mediation, the human path for remittance, protected-event containment, fresh-task restore, and the Activity Log, all on the same live stack.${C.reset}`,
   );
 }
 
