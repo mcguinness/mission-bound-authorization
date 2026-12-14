@@ -17445,7 +17445,7 @@
    "id": "core.grant-binding.multiple-bindings-per-mission",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "grant-binding",
-   "text": "A Mission MAY carry zero or more grant bindings.",
+   "text": "A Mission MAY carry zero or more grant bindings",
    "role": "AS",
    "strength": "MAY",
    "applicability": {
@@ -17458,11 +17458,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a Mission can carry no grant binding, or one or more, each resolving to the same Mission id and issuer; establishing or using one binding neither alters nor supersedes another's"
+    "normative": "a Mission can carry no grant binding, or one or more, each resolving to the same Mission id and issuer; establishing or using one binding neither alters nor supersedes another's, and the redemption of each starts or extends the Mission's one grant lineage"
    },
    "level": "cross-component",
    "coverage": "todo",
-   "tests": []
+   "tests": [],
+   "notes": "#2095 (cold read of the D1380 wording): re-quoted."
   },
   {
    "id": "core.grant-binding.lineage-resolves-stable-mission",
@@ -17514,7 +17515,7 @@
    "id": "core.grant-binding.lineage-only-at-creation",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "grant-binding-related",
-   "text": "Only a creation path starts a grant lineage, at its first token response to the Mission's client",
+   "text": "Only a path that creates a Mission starts a grant lineage, at its first token response to the Mission's client",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -17551,7 +17552,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner rulings D1378 item 1 and D1379 items 1 and 3. Partial: the narrowing exchange's response is witnessed with no refresh token; the designation and delegated exchange responses are not asserted to carry none, and a refresh staying within its lineage is not witnessed here. A Token Exchange requesting a refresh token family is refused before anything is issued (the request_refresh_token witness). The Dispatch Handoff (#2095 C4f, D1379): the moved #105 asserts the handoff exchange, a Token Exchange under the instance, returns no refresh token and binds no lineage, and that the instance's lineage starts at the grant's redemption, the first token response the Template creation path defines. #2095 (cold-read finding 5, coordinator reading for owner decision): re-quoted for the lineage that starts at the Mission's client's first refresh-token response; coverage unchanged. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client."
+   "notes": "#2095, owner rulings D1378 item 1 and D1379 items 1 and 3. Partial: the narrowing exchange's response is witnessed with no refresh token; the designation and delegated exchange responses are not asserted to carry none, and a refresh staying within its lineage is not witnessed here. A Token Exchange requesting a refresh token family is refused before anything is issued (the request_refresh_token witness). The Dispatch Handoff (#2095 C4f, D1379): the moved #105 asserts the handoff exchange, a Token Exchange under the instance, returns no refresh token and binds no lineage, and that the instance's lineage starts at the grant's redemption, the first token response the Template creation path defines. #2095 (cold-read finding 5, resolved by owner ruling D1380): re-quoted for the lineage that starts at the Mission's client's first refresh-token response; coverage unchanged. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. The subject covers the code path again."
   },
   {
    "id": "core.grant-binding.no-new-lineage-keeps-provenance",
@@ -64900,7 +64901,7 @@
    "id": "template.handoff.redemption-starts-lineage",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "The first redemption is the first token response under the instance to its client, the Agent, so it starts the instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections \"Mission Grant Lineage\" and \"Other Creation Paths\"); a later redemption issues another refresh token of the same lineage, which replaces none.",
+   "text": "Unless the Dispatcher is the selected Agent ({{dispatcher-as-agent}}), the first redemption is the first token response under the instance to its client, the Agent, so it starts the instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections \"Mission Grant Lineage\" and \"Other Creation Paths\"); any other redemption issues another refresh token of the same lineage, which replaces none.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64914,7 +64915,7 @@
     "normative": "the first redemption under an instance returns a refresh token issued to the Agent whose refresh yields tokens for the instance, and the Agent's revocation of it ends the instance; a later redemption returns another refresh token of that same lineage, never a second lineage; the earlier refresh token still refreshes"
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
@@ -64935,7 +64936,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1379 item 1: successor of the retired template.handoff.first-binding-at-family and template.handoff.redemption-no-binding. Witnessed: the moved #105 (the first redemption's refresh token is issued to the Agent under the instance's lineage Grant, and its refresh yields an access token for the instance); N-Q1 (the Agent's RFC 7009 revocation of it at the advertised endpoint ends the instance revoked, and the refresh token then refreshes nothing); N-Q4 (a later redemption returns another refresh token stored under the same lineage Grant, the instance's grant_id unchanged, and both refresh the instance). Mutation proofs (#2095 C4f, design-q2 4.1): a refresh token under the per-redemption Grant with no lineage bound (design D1) fails N-Q1 on the instance staying active and #105 and N-Q4 on the lineage; a later redemption minting under a second, unbound Grant fails N-Q4 on the stored grant; no refresh token fails all three. #2095 (cold-read findings 1 and 5): re-quoted; the cited later-redemption test refreshes both tokens. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client."
+   "notes": "#2095, owner ruling D1379 item 1: successor of the retired template.handoff.first-binding-at-family and template.handoff.redemption-no-binding. Witnessed: the moved #105 (the first redemption's refresh token is issued to the Agent under the instance's lineage Grant, and its refresh yields an access token for the instance); N-Q1 (the Agent's RFC 7009 revocation of it at the advertised endpoint ends the instance revoked, and the refresh token then refreshes nothing); N-Q4 (a later redemption returns another refresh token stored under the same lineage Grant, the instance's grant_id unchanged, and both refresh the instance). Mutation proofs (#2095 C4f, design-q2 4.1): a refresh token under the per-redemption Grant with no lineage bound (design D1) fails N-Q1 on the instance staying active and #105 and N-Q4 on the lineage; a later redemption minting under a second, unbound Grant fails N-Q4 on the stored grant; no refresh token fails all three. #2095 (cold-read findings 1 and 5): re-quoted; the cited later-redemption test refreshes both tokens. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. Partial: a handoff redeemed after a self-dispatch, whose lineage the Dispatch response started, is not witnessed to add a token to that lineage."
   },
   {
    "id": "template.handoff.lineage-bound",
@@ -72054,7 +72055,7 @@
    "id": "continuation.async-transport.mission-family-refused",
    "spec": "draft-mcguinness-oauth-mission-continuation.md",
    "anchor": "transport-async",
-   "text": "A Mission Issuer MUST refuse a Token Exchange of a Mission-bound token that carries that document's `request_refresh_token` parameter with `invalid_request` and neither `mission_error` nor `mission_refusal`, before it issues anything.",
+   "text": "A Mission Issuer MUST refuse with `invalid_request`, and with neither `mission_error` nor `mission_refusal`, a Token Exchange request whose subject token is Mission-bound and that carries `request_refresh_token` ({{I-D.draft-zhu-oauth-async-delegation}}), before it issues anything.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -72080,7 +72081,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1378 item 1. Successor of the retired continuation.async-transport.handle-audience, handle-possession, handle-request, handle-key-and-authority and self-dispatch-handle, whose delegation-handle sentences the transport no longer has. Witnessed: request_refresh_token valued true or false, over a Mission access token or a subject that is no token, with an audience in place of resource with and without requested_token_type, and with a fresh or a recorded creation_request_id, is refused invalid_request with neither member and no access or refresh token; no derivation is counted, no Mission-bound grant is recorded, the fresh creation_request_id leaves no reservation, and the recorded operation stays failed, not replayed. #2095 (cold-read finding 4): the conformance clause binds every conforming issuer to this refusal, so the row is gated on the two transport capabilities. #2095: the MUST is scoped to a Mission-bound subject_token; the reference refuses request_refresh_token on every exchange it routes, before reading the subject, which is stricter, and the cases over a subject that is no token witness that local choice."
+   "notes": "#2095, owner ruling D1378 item 1. Successor of the retired continuation.async-transport.handle-audience, handle-possession, handle-request, handle-key-and-authority and self-dispatch-handle, whose delegation-handle sentences the transport no longer has. Witnessed: request_refresh_token valued true or false, over a Mission access token or a subject that is no token, with an audience in place of resource with and without requested_token_type, and with a fresh or a recorded creation_request_id, is refused invalid_request with neither member and no access or refresh token; no derivation is counted, no Mission-bound grant is recorded, the fresh creation_request_id leaves no reservation, and the recorded operation stays failed, not replayed. #2095 (cold-read finding 4): the conformance clause binds every conforming issuer to this refusal, so the row is gated on the two transport capabilities. #2095: the MUST is scoped to a Mission-bound subject_token; the reference refuses request_refresh_token on every exchange it routes, before reading the subject, which is stricter, and the cases over a subject that is no token witness that local choice. #2095 (cold read of the D1380 wording): re-quoted."
   },
   {
    "id": "continuation.transports.reference-resolves-to-anchor",
@@ -87269,7 +87270,7 @@
    "id": "child-delegation.child-state.unreadable-ancestor-transient",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "child-state",
-   "text": "An ancestor whose state the Mission Issuer cannot read establishes no termination. Where no readable state ends the descendant or refuses the derivation, a derivation under the descendant is refused with HTTP 503 and `temporarily_unavailable` ({{I-D.draft-mcguinness-oauth-mission}}, Section \"Refusing a Derivation\"), with neither `mission_error` nor `mission_refusal`, and the presented grant is not consumed, rotated or revoked.",
+   "text": "An ancestor whose state the Mission Issuer cannot read establishes no termination. Where no readable state ends the descendant or refuses the derivation, a derivation under the descendant is refused with HTTP 503 and `temporarily_unavailable`, as the OAuth binding refuses a dependency it cannot establish ({{I-D.draft-mcguinness-oauth-mission}}, Section \"Refusing a Derivation\"), with neither `mission_error` nor `mission_refusal`, and the presented grant is not consumed, rotated or revoked.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -87304,7 +87305,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing)."
+   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing). #2095 (cold read of the D1380 wording): re-quoted."
   },
   {
    "id": "child-delegation.denial-reasons.parent-not-active-code",
@@ -118206,7 +118207,7 @@
    "id": "base.approval.duplicate-delivery-no-second",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "approval",
-   "text": "MUST NOT create a second Mission or yield a second grant whose redemption starts a Mission grant lineage",
+   "text": "MUST NOT create a second Mission or yield a second grant.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -118216,7 +118217,7 @@
    "surface": "authorization-endpoint",
    "assertion": "replay",
    "observation": {
-    "normative": "A repeated delivery of one approval decision creates no second Mission and yields no second grant whose redemption would start a Mission grant lineage."
+    "normative": "A repeated delivery of one approval decision creates no second Mission and yields no second grant."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -118228,7 +118229,7 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. A second code for the same Mission is a second grant."
   },
   {
    "id": "base.decision.disclosed-description",
@@ -118520,10 +118521,10 @@
    "notes": "#2095 (owner ruling D1380 item 1). Candidate witnesses, not yet mapped: the per-path lineage tests (Template #105 and N-Q4, child-lineage-refresh.test.ts N-Q9, N-Q11), each of which refreshes under the Mission that issued the token."
   },
   {
-   "id": "base.lineage.several-unreplaced-usable",
+   "id": "base.lineage.several-tokens-revoke-none",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lineage",
-   "text": "A lineage can hold several refresh tokens; each that has not been replaced by rotation is usable",
+   "text": "A lineage can hold several refresh tokens, each rotating on its own; issuing one revokes none",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -118533,12 +118534,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "where a lineage holds several refresh tokens, issuing one does not revoke or replace another, and each not replaced by its own rotation still refreshes"
+    "normative": "issuing a refresh token of a lineage revokes no other token of it, and each of its refresh tokens rotates on its own"
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2095 (owner ruling D1380 item 2: a recovery or later redemption adds a refresh token and revokes none). Candidate witnesses, not yet mapped: the Template later-redemption test N-Q4 (both refresh tokens refresh the instance) and N-Q11 (an earlier token refreshes after a recovery is not asserted there). The refusal of a replaced token is base.gating.refresh-unreplaced."
+   "notes": "#2095 (owner ruling D1380 item 2: a recovery or later redemption adds a refresh token and revokes none). Candidate witnesses, not yet mapped: the Template later-redemption test N-Q4 (both refresh tokens refresh the instance) and N-Q11 (an earlier token refreshing after a recovery is not asserted there). The refusal of a token rotation replaced is base.gating.refresh-unreplaced."
   },
   {
    "role": "AS",
@@ -119718,7 +119719,8 @@
    },
    "level": "endpoint",
    "coverage": "todo",
-   "tests": []
+   "tests": [],
+   "notes": "#2095: which issuances are under a Mission (one that starts or derives from its grant lineage, a creation path's issuance, one derived from an exchange of a Mission-bound token, or one an issuer relationship names) is definitional and has no row of its own (coordinator choice, not part of owner ruling D1380)."
   },
   {
    "id": "base.governed.invalid-target",
@@ -122306,7 +122308,7 @@
    "id": "approval-ceremony.errors.no-mission",
    "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
    "anchor": "errors",
-   "text": "No refused approval creates a Mission or a grant whose redemption starts its lineage.",
+   "text": "No refused approval creates a Mission or a grant for one.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -122316,12 +122318,12 @@
    "surface": "authorization-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "After any refusal in the approval refusals table, no Mission exists and no code or grant whose redemption would start a lineage is issued."
+    "normative": "After any refusal in the approval refusals table, no Mission exists and no code or other grant for one is issued."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client."
+   "notes": "Requires an independent witness for this layer. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
   },
   {
    "id": "approval-ceremony.metadata.flag",
@@ -122670,7 +122672,7 @@
    "id": "commitments.approval-event.idempotency",
    "spec": "draft-mcguinness-oauth-mission-commitments.md",
    "anchor": "approval-event",
-   "text": "It is the approval's idempotency key: the authorization server recognizes a retried or duplicate delivery of one approval decision, such as a replayed callback or a double-submitted consent form, by it, and answers as its base requires, with the outcome of the first decision and never a second Mission or a second grant whose redemption starts its lineage ({{I-D.draft-mcguinness-oauth-mission-base}}).",
+   "text": "It is the approval's idempotency key: the authorization server recognizes a retried or duplicate delivery of one approval decision, such as a replayed callback or a double-submitted consent form, by it, and answers as its base requires, with the outcome of the first decision and never a second Mission or a second grant ({{I-D.draft-mcguinness-oauth-mission-base}}).",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -122685,7 +122687,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer. The independent fixture repeats one decision and gets the first outcome, but it recognizes the repeat by request_uri, which this document forbids, so it does not witness recognition by approval_event_id. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client."
+   "notes": "Requires an independent witness for this layer. The independent fixture repeats one decision and gets the first outcome, but it recognizes the repeat by request_uri, which this document forbids, so it does not witness recognition by approval_event_id. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
   },
   {
    "id": "commitments.approval-event.allocate-self",
