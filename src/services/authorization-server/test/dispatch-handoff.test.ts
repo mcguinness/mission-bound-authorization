@@ -514,7 +514,17 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
     // The handoff grant establishes no grant lineage: the instance still has none.
     expect(as.kernel.get(instance.missionId)?.grant_id ?? undefined).toBeUndefined();
 
-    const r = await redeem(hb.access_token);
+    const indexed = vi.spyOn(as.kernel.missionBoundGrants, "record");
+    let r: Response;
+    let accessGrantId: string | undefined;
+    try {
+      r = await redeem(hb.access_token);
+      accessGrantId = indexed.mock.calls
+        .map(([entry]) => entry)
+        .find((entry) => entry.kind === "dispatch-handoff" && entry.missionId === instance.missionId)?.grantId;
+    } finally {
+      indexed.mockRestore();
+    }
     const rb = (await r.json()) as {
       access_token: string;
       token_type?: string;
@@ -560,6 +570,14 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
     expect(stored?.clientId).toBe(AGENT_ID);
     expect(stored?.jkt).toBe(agentJkt);
     expect(stored?.resource).toBe(RESOURCE);
+    // @spec mission#mission-bound-tokens (D1379 (4)): the lineage's Grant and
+    // the access token's own Grant both live until the instance's expires_at.
+    const grantEnd = Math.ceil(Date.parse(after?.expires_at as string) / 1000);
+    expect(typeof accessGrantId).toBe("string");
+    expect(accessGrantId).not.toBe(lineage);
+    for (const id of [lineage, accessGrantId as string]) {
+      expect(((await as.provider.Grant.find(id)) as { exp?: number } | undefined)?.exp).toBe(grantEnd);
+    }
 
     // The Agent refreshes the lineage under its own key: an access token for
     // the instance, counted once more.
