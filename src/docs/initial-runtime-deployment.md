@@ -137,9 +137,9 @@ asserts each refusal and the absence of the metadata it would advertise:
 | `oidc` | `openid` at PAR: `invalid_scope`; userinfo and RP-initiated logout: 404; no `userinfo_endpoint` or `end_session_endpoint` |
 | `token-revocation` | RFC 7009 revocation: 404; no `revocation_endpoint` |
 
-The four token-exchange profiles share one gate: with none enabled the
-exchange grant is not registered, so enabling any one of them changes all
-four refusals. `status` and `discharge` share the signing-algorithm metadata
+The token-exchange profiles (`TOKEN_EXCHANGE_CAPABILITIES`) share one gate:
+with none enabled the exchange grant is not registered, so enabling any one
+of them changes every shared-gate refusal above. `status` and `discharge` share the signing-algorithm metadata
 member, and each keeps its own refused surface. The dev route also needs dev
 ordinary issuance, which is off, so the reported set and the dev-route test
 above witness `dev-token` as well.

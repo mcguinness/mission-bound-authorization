@@ -554,8 +554,9 @@ the store.
      the same grant through `kernel.bindGrant`, which is compare-and-set:
      idempotent for the grant a Mission holds, refused for any other, so a
      binding never moves. The other minting paths (child redemption,
-     template dispatch, and the continuation and drawdown mint) bind a
-     Mission's first grant through `kernel.bindFirstGrant`: a concurrent
+     template dispatch, the Dispatch Handoff redemption, and the
+     continuation and drawdown mint) bind a Mission's first grant through
+     `kernel.bindFirstGrant`: a concurrent
      loser mints under the winner's grant rather than moving the binding.
   5. For an Intent-only request, `details.save()` of the marked
      `authorization_details` (§7).
@@ -660,8 +661,10 @@ the store.
   copies the code's `grantId` (`lib/helpers/grant_common.js`).
 - **Resolution.** `kernel.findByGrant`, then the grant index through
   `missionForBoundGrant`, which refuses `invalid_grant` when the index names
-  a grant whose Mission no longer resolves, and when the grant is a held
-  approval grant no Mission binds. `knownMissionBound` counts
+  a grant whose Mission no longer resolves, when it names a grant of the
+  retired async delegation family or handle (`RETIRED_DELEGATION_KINDS`,
+  #2095, D1378), and when the grant is a held approval grant no Mission
+  binds. `knownMissionBound` counts
   held approval grants, so consent reuse never answers a request without
   `mission_intent` with one. `MissionBoundGrantStore.record` keeps the first
   Mission for a grant id (`ON CONFLICT DO NOTHING`). An approval grant the
@@ -838,8 +841,11 @@ the store.
 - **Refresh hook.** oidc-provider's `refresh_token` grant checks the
   token's client, expiry and sender constraint, any requested `scope`, and
   the grant (`lib/actions/grants/refresh_token.js` L55-118). It then awaits
-  `rotateRefreshToken` (L133-135), where `probeAuthoritySource`,
-  `preCheckRefreshProjection` and `preCheckRefreshMissionState` run. When
+  `rotateRefreshToken` (L133-135). There a refresh token whose grant a
+  retired delegation kind bound is refused first, `invalid_grant` with
+  neither Mission member, before any rotation, check or gate; then
+  `probeAuthoritySource`, `preCheckRefreshProjection` and
+  `preCheckRefreshMissionState` run. When
   rotation applies, it consumes the
   presented token (L137) and saves the rotated one (L168). Then
   `rarForRefreshTokenResponse` re-projects the grant's `rar` through the
@@ -899,6 +905,7 @@ the store.
   restart test (§4.5).
 - **Tests (HTTP):**
   - `M1 tracer slice > suspend gates refresh with mission_refused suspended; resume restores issuance` (`tracer.test.ts`)
+  - `a refresh token under a grant the retired async delegation family bound belongs to no Mission grant lineage (@spec mission-base#gating, mission-base#lifecycle, #2095, D1378) > is refused invalid_grant with neither Mission member before any rotation, check of the request's authority or gate, whatever the Mission's state (active, suspended, revoked, purged), saving and counting nothing, while the same seeding under a live kind refreshes (N2)` (`retired-delegation-grants.test.ts`)
   - `M1 tracer slice > revocation destroys the grant: refresh fails and introspection reports the state` (`tracer.test.ts`)
   - `revocation with a scope-only Resource Server (@spec mission#scope-projection) > after the Mission is revoked, refresh refuses invalid_grant, introspection returns active false, and the plain RS in introspection mode denies the next call` (`scope-projection.test.ts`). It revokes through `kernel.transition`, not the lifecycle route, so the gate alone refuses.
   - `refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse` (`refresh-precheck.test.ts`)
