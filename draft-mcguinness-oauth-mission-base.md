@@ -868,9 +868,10 @@ assigns by default, and refuses the whole request with `invalid_target`
 ({{Section 2 of RFC8707}}) when any of them is Mission-governed and the
 issuance is not under a Mission, before it consumes or rotates a refresh
 token. An issuance is under a Mission when it derives from the Mission's
-grant lineage, from an exchange of a Mission-bound token, or from a
-token or grant an issuer relationship names ({{other-issuers}}). A token
-for the Mission Record endpoint ({{management}}) is not a token for a
+grant lineage, is a creation path's issuance for the Mission
+({{creation-paths}}), derives from an exchange of a Mission-bound
+token, or derives from a token or grant an issuer relationship names
+({{other-issuers}}). A token for the Mission Record endpoint ({{management}}) is not a token for a
 Mission-governed resource. Authentication, syntax, and grant-validation
 failures keep their own errors and precedence.
 
