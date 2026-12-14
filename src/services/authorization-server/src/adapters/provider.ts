@@ -830,6 +830,7 @@ import {
 import type { ContinuationIssuer } from "../kernel/continuation-assertion.js";
 import type { ContinuationStore } from "../kernel/continuation-store.js";
 import type { DelegationFamilyStore } from "../kernel/delegation-family-store.js";
+import { RETIRED_DELEGATION_KINDS } from "../kernel/mission-bound-grant-store.js";
 import {
   assertTemplateBody,
   createTemplate,
@@ -1754,6 +1755,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
         throw new errors.InvalidGrant("the grant's Mission approval has not committed");
       }
       return undefined;
+    }
+    // @spec mission-base#gating (#2095, D1378 (1)): a grant the retired
+    // async delegation family or its handle bound belongs to no live grant
+    // lineage, so nothing issues under it, whatever its Mission's state.
+    if (RETIRED_DELEGATION_KINDS.has(bound.kind)) {
+      throw new errors.InvalidGrant("the grant belongs to no live Mission grant lineage");
     }
     const record = kernel.get(bound.missionId);
     if (!record) {
@@ -3079,6 +3086,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ttlPercentagePassed(): number;
         };
       }).RefreshToken;
+      // @spec mission-base#gating (#2095, D1378 (1)): a refresh token of the
+      // retired async delegation family belongs to no Mission's grant
+      // lineage. It is refused `invalid_grant` with neither Mission member
+      // before any rotation, any check of the request's authority and any
+      // gate.
+      const bound = rt?.grantId ? kernel.missionBoundGrants.resolve(rt.grantId) : undefined;
+      if (bound && RETIRED_DELEGATION_KINDS.has(bound.kind)) {
+        throw new errors.InvalidGrant("the refresh token belongs to no Mission grant lineage");
+      }
       // Resolve the local approval or delegation family's authority
       // source before attempting any rotation.
       probeAuthoritySource(rt?.grantId);
@@ -4456,44 +4472,21 @@ async function handleChildJwtBearerGrant(
 }
 
 /**
- * @spec mission#introspection (issue #541 P1-2) — liveness of the grant/family
- * that ACTUALLY minted a credential (never `record.grant_id`, the Mission's
- * own approval grant, which stays live independent of any per-delegation
- * family sharing the Mission). `wasEverFamily` disambiguates a recognized-but-
- * now-terminal family (liveness IS the family store's own terminal flag,
- * regardless of the underlying oidc-provider Grant's existence — an
- * `invalidate()` call never touches the Grant store) from an ordinary
- * approval-grant id (liveness is the oidc-provider Grant's own existence).
+ * @spec mission#introspection (issue #541 P1-2) — liveness of the grant that
+ * ACTUALLY minted a credential (never `record.grant_id` by default): the
+ * oidc-provider Grant's own existence. RFC 7009 revocation of a lineage's
+ * refresh token destroys its Grant, so every credential minted under it is
+ * no longer live.
  *
- * A family is live only while BOTH hold (#1279 review): its row is live, and
- * its oidc-provider Grant still exists. RFC 7009 revocation of the family's
- * refresh token destroys that Grant but leaves the row, so the row alone
- * would keep the family's tokens, and the delegations derived from them,
- * active after revocation.
- *
- * @spec mission#grant-binding-related, mission#delegated-exchange (#1503
- * finding 11, D620): a grant with a recorded backing grant (a delegation
- * handle's, minted by an exchange that establishes no new grant lineage) is
- * live only while its backing grant is live too. A grant records its backing
- * grant once, at its own mint, from a grant that already exists, so the chain
- * is acyclic; one that revisits a grant is corrupt state and fails closed.
- * Every link is a self-exchange the Mission counts as a derivation, so the
- * Mission's derivation accounting bounds the chain the issuer mints, and a
- * handle minted at any depth stays usable (#1601 review).
+ * @spec mission-base#gating (#2095, D1378 (1)): a grant the retired async
+ * delegation family or its delegation handle bound is never live, whether or
+ * not its Grant still exists: introspection answers inactive, and an
+ * exchange refuses its tokens as subjects.
  */
 export async function isGrantLive(opts: AdapterOptions, provider: Provider, grantId: string): Promise<boolean> {
-  const seen = new Set<string>();
-  for (let current: string | undefined = grantId; current !== undefined; ) {
-    if (seen.has(current)) return false;
-    seen.add(current);
-    const grantExists = !!(await provider.Grant.find(current).catch(() => undefined));
-    const live = opts.familyStore?.wasEverFamily(current)
-      ? opts.familyStore.resolve(current) !== undefined && grantExists
-      : grantExists;
-    if (!live) return false;
-    current = opts.kernel.missionBoundGrants.resolve(current)?.backingGrantId;
-  }
-  return true;
+  const bound = opts.kernel.missionBoundGrants.resolve(grantId);
+  if (bound && RETIRED_DELEGATION_KINDS.has(bound.kind)) return false;
+  return !!(await provider.Grant.find(grantId).catch(() => undefined));
 }
 
 /**

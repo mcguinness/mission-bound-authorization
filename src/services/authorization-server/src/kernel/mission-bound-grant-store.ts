@@ -68,6 +68,15 @@ export type MissionBoundGrantKind =
   | "delegation-handle"
   | "dispatch-delivery";
 
+/**
+ * @spec mission-base#gating, mission-base#lifecycle (#2095, owner ruling
+ * D1378 (1)): the kinds the retired async delegation family and its
+ * delegation handle wrote. No path writes either kind any more; a durable
+ * store can still hold one, so every reader treats its grant as belonging to
+ * no live grant lineage and fails it closed.
+ */
+export const RETIRED_DELEGATION_KINDS: ReadonlySet<MissionBoundGrantKind> = new Set(["delegation-family", "delegation-handle"]);
+
 export interface MissionBoundGrant {
   missionId: string;
   kind: MissionBoundGrantKind;
