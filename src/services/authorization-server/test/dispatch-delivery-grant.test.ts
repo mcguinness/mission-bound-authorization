@@ -293,3 +293,27 @@ describe("a Dispatcher that is the selected Agent starts the instance's grant li
     }
   });
 });
+
+describe("each grant a Dispatch makes lives as long as the instance (@spec mission#mission-bound-tokens, mission-template#grant-type, #2095, D1379)", () => {
+  /** The stored provider Grant `grantId`, read whatever its expiry. */
+  const grantExp = async (grantId: string): Promise<number | undefined> =>
+    ((await as.provider.Grant.find(grantId, { ignoreExpiration: true } as never)) as unknown as { exp?: number } | undefined)?.exp;
+  /** The first whole second at or after the instance's `expires_at`. */
+  const instanceEnd = (missionId: string): number => Math.ceil(Date.parse(as.kernel.get(missionId)?.expires_at as string) / 1000);
+
+  it("a Dispatcher's delivery grant and a self-dispatched instance's lineage grant each end at the instance's expires_at, not at the provider's 14-day Grant default", async () => {
+    const delivered = await dispatch(await newTemplate(AGENT), `delivery-evt-${seq++}`);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    const deliveredMission = delivered.body.mission_id as string;
+    const deliveryGrant = issuedUnder(delivered.body.access_token as string) as string;
+    expect(as.kernel.missionBoundGrants.resolve(deliveryGrant)?.kind).toBe("dispatch-delivery");
+    expect(await grantExp(deliveryGrant)).toBe(instanceEnd(deliveredMission));
+
+    const selfDispatched = await dispatch(await newTemplate(DISPATCHER), `delivery-evt-${seq++}`);
+    expect(selfDispatched.status, JSON.stringify(selfDispatched.body)).toBe(200);
+    const selfMission = selfDispatched.body.mission_id as string;
+    const lineage = as.kernel.get(selfMission)?.grant_id as string;
+    expect(issuedUnder(selfDispatched.body.access_token as string)).toBe(lineage);
+    expect(await grantExp(lineage)).toBe(instanceEnd(selfMission));
+  });
+});
