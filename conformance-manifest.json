@@ -63068,7 +63068,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1, Dispatch idempotency). Added beyond the round's mint list because the sentence states a present-tense obligation. Reference AS: N-Q6 asserts a lost-response retry of a self-dispatch returns a refresh token other than the first, stored under the instance's lineage grant, and that the recorded delivery holds neither refresh token. Mutant killed: the recovered delivery carries no fresh refresh token."
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1, Dispatch idempotency). Added beyond the round's mint list because the sentence states a present-tense obligation. Reference AS: N-Q6 asserts a lost-response retry of a self-dispatch returns a refresh token other than the first, stored under the instance's lineage grant, and that the recorded delivery holds neither refresh token. Mutants killed: the recovered delivery carries no fresh refresh token; the delivery stores the first refresh token and the retry replays it; the delivery stores the first refresh token while the retry mints a fresh one."
   },
   {
    "id": "template.dispatch.fingerprint-mismatch-refusal",
