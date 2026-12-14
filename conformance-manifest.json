@@ -14462,9 +14462,15 @@
      "name": "the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095) > a dependency the AS cannot establish (a stale observation through a source outage) is refused 503 temporarily_unavailable with neither Mission member, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dependency-refusal-kinds.test.ts",
+     "name": "a dependency that fails at a Token Exchange's save-time gate, after the exchange's own, is answered by its kind (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378) > a narrowing exchange whose observation goes stale between its own gate and the save-time gate is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the counted derivation is returned, the Mission is unchanged, and a fresh observation narrows the same token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, and the narrowing exchange's 503) and, for the child JWT-bearer redemption, the designation and the delegated exchange, through the kernel gate's injected answer. Partial: a refresh refused for a known withdrawal is not witnessed with neither Mission member and the Mission unchanged asserted; the Dispatch Handoff redemption is not witnessed; at a Token Exchange the Mission's version is not asserted unchanged. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095); the cited designation and delegated-exchange cases still assert the reference's earlier invalid_grant there, so that clause is unwitnessed until they change."
+   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, and the narrowing exchange's 503) and, for the child JWT-bearer redemption, the designation and the delegated exchange, through the kernel gate's injected answer. Partial: a refresh refused for a known withdrawal is not witnessed with neither Mission member and the Mission unchanged asserted; the Dispatch Handoff redemption is not witnessed; at a Token Exchange the Mission's version is not asserted unchanged. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095); the cited designation and delegated-exchange cases still assert the reference's earlier invalid_grant there, so that clause is unwitnessed until they change. The 503 leg at a Token Exchange's save-time gate (a dependency observation that goes stale after the exchange's own gate) is witnessed by dependency-refusal-kinds.test.ts; no window lets a known kind land there."
   },
   {
    "id": "core.revocation.revoke-by-mission-id",
