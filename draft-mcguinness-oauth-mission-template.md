@@ -1215,13 +1215,17 @@ whose `requested_token_type` is
 `urn:ietf:params:oauth:token-type:jwt`, and which carries
 `mission_dispatch_handoff` with the value `true`, the parameter that
 selects this operation. It MAY carry `authorization_details`
-({{RFC9396}}) naming a narrower subset. It presents a DPoP proof
-({{RFC9449}}) under the key the subject token is bound to.
+({{RFC9396}}) naming a narrower subset, which narrows the access token
+issued at redemption ({{handoff-redemption}}); a refresh is bounded by
+the instance's Approved Authority
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The Subset
+Rule"). It presents a DPoP proof ({{RFC9449}}) under the key the
+subject token is bound to.
 
 The Mission Issuer MUST refuse with `invalid_request` a
 `mission_dispatch_handoff` with any value other than `true`, and one
-combined with a parameter that selects another exchange, such as a
-Child Mission creation parameter
+combined with `request_refresh_token` or with a parameter that selects
+another exchange, such as a Child Mission creation parameter
 ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); it never
 treats such a request as another exchange. A `mission_dispatch_handoff`
 sent without a value is treated as omitted ({{Section 3.2 of RFC6749}}),
@@ -1926,11 +1930,12 @@ IANA action. Following the restraint of the sibling profiles:
   Agent that carries a refresh token, starts the instance's grant
   lineage; a Dispatcher that is the selected Agent receives the first
   refresh token in the Dispatch response, where `refresh_token` is
-  REQUIRED for it and absent for any other Dispatcher. A
-  later redemption or a recovered delivery issues another refresh token
-  of the lineage and replaces none. A refresh is bounded by the
+  REQUIRED for it and absent for any other Dispatcher. A later
+  redemption or a recovered delivery issues another refresh token of
+  the lineage and replaces none. A refresh is bounded by the
   instance's Approved Authority, the handed-off authority bounding
-  only the token issued at redemption. The Agent narrows its tokens by
+  only the token issued at redemption, and the handoff exchange
+  refuses `request_refresh_token`. The Agent narrows its tokens by
   Token Exchange; the delegation handle and the async delegation family
   that continued a dispatched instance are removed.
 
