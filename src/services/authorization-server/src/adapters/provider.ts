@@ -386,11 +386,13 @@ export function missionGrantExp(expiresAt: string): number {
  * for a creation path whose token response starts that lineage. Its
  * authority is the lineage grant's, the Mission's issuable set, so a refresh
  * is bounded by the Approved Authority (D1379 (2)); its `resource` is every
- * resource of that set, a string for one and an array for several; it is
- * bound to the request's DPoP key `jkt`; and its lifetime is
- * `ttl.RefreshToken`, clamped to the Mission. Saving it counts nothing: only
- * an access token's save is gated and counted. It is an ordinary lineage
- * refresh token, so refresh, rotation, reuse detection and RFC 7009 apply.
+ * resource of that set, a string for one and an array for several; its
+ * `scope` is {@link lineageScope}; it is bound to the request's DPoP key
+ * `jkt`; and its lifetime is `ttl.RefreshToken`, clamped to the Mission.
+ * Saving it counts nothing: only an access token's save is gated and
+ * counted. It is an ordinary lineage refresh token, so refresh, rotation,
+ * reuse detection and RFC 7009 apply. `scope` is the scope of the access
+ * token the same response issued.
  */
 export async function mintLineageRefreshToken(
   opts: AdapterOptions,
@@ -402,6 +404,7 @@ export async function mintLineageRefreshToken(
   const resources = [
     ...new Set(rar.map((entry) => (entry as { resource?: unknown }).resource).filter((r): r is string => typeof r === "string")),
   ];
+  const scope = lineageScope(opts, ctx, d.record, rar, resources, d.scope);
   const RefreshTokenCtor = (provider as unknown as {
     RefreshToken: new (props: Record<string, unknown>) => { jkt?: string; save(): Promise<string> };
   }).RefreshToken;
@@ -413,10 +416,50 @@ export async function mintLineageRefreshToken(
     rar,
     ...(resources.length === 1 ? { resource: resources[0] } : resources.length > 1 ? { resource: resources } : {}),
     rotations: 0,
-    ...(d.scope ? { scope: d.scope } : {}),
+    ...(scope ? { scope } : {}),
   });
   rt.jkt = d.jkt;
   return rt.save();
+}
+
+/**
+ * @spec mission#scope-projection, mission-base#token-response (#2095,
+ * design-q2 L6): the scope a lineage's refresh token records. A request that
+ * names resource scope values is granted the scope the access token was
+ * issued (`issued`), and the refresh token records it, as a code's refresh
+ * token records the values its authorization request named. A request that
+ * names none is granted the lineage's whole authority, so the refresh token
+ * records every value that authority projects to, each resource projected on
+ * its own: a refresh naming any resource of the lineage, a scope-only one
+ * included, then inherits a scope that resource can grant.
+ */
+function lineageScope(
+  opts: AdapterOptions,
+  ctx: KoaContextWithOIDC,
+  record: MissionRecord,
+  rar: readonly unknown[],
+  resources: readonly string[],
+  issued: string | undefined,
+): string | undefined {
+  const params = (ctx.oidc.params ?? {}) as Record<string, unknown>;
+  if (splitScope(params.scope).resource.length) return issued;
+  const values = new Set<string>();
+  for (const resource of resources) {
+    let entries: AuthorityEntry[];
+    try {
+      entries = audienceCarriedEntries(record, [resource], rar);
+    } catch {
+      continue;
+    }
+    const outcome = projectScope({
+      mapping: opts.scopeProjection,
+      audiences: [resource],
+      entries,
+      projectionDeclared: (type) => opts.kernel.projectionDeclared(type),
+    });
+    if (outcome.outcome === "emit") for (const value of outcome.values) values.add(value);
+  }
+  return values.size ? [...values].sort().join(" ") : undefined;
 }
 
 /**
@@ -2180,7 +2223,22 @@ export function buildProvider(opts: AdapterOptions): Provider {
     if (outcome.outcome === "refuse") throw scopeProjectionError(outcome);
     const emitted = outcome.outcome === "emit" ? outcome.values : [];
     const granted = [...request.oidcGranted, ...emitted];
-    if (request.inherited.length && !granted.length) {
+    // @spec mission#scope-projection (#2095, design-q2 L6): a lineage's
+    // refresh token records the values every resource of its authority
+    // projects to (lineageScope), so a refresh naming one resource inherits
+    // values another resource holds. Those are not this token's to grant or
+    // report, so the refusal counts only an inherited value the current
+    // mapping maps at no other resource of the refresh token's own
+    // `resource`.
+    const elsewhere = new Set(
+      request.refreshResources
+        .filter((resource) => !audiences.includes(resource))
+        .flatMap((resource) => {
+          const mapped = opts.scopeProjection?.audiences[resource];
+          return mapped && "scopes" in mapped ? Object.keys(mapped.scopes) : [];
+        }),
+    );
+    if (request.inherited.some((value) => !elsewhere.has(value)) && !granted.length) {
       throw scopeProjectionError({
         outcome: "refuse",
         error: "invalid_scope",
@@ -2209,6 +2267,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     oidcGrantable: boolean;
     /** The granted scope a refresh omitting `scope` inherits (empty otherwise). */
     inherited: string[];
+    /** A refresh's refresh token `resource` (empty otherwise). */
+    refreshResources: string[];
   } {
     const oidc = (ctx as { oidc?: { params?: Record<string, unknown>; entities?: Record<string, unknown> } })
       .oidc;
@@ -2216,7 +2276,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     const entities = (oidc?.entities ?? {}) as {
       AuthorizationCode?: { scope?: string };
       DeviceCode?: { scope?: string };
-      RefreshToken?: { scope?: string };
+      RefreshToken?: { scope?: string; resource?: unknown };
       Grant?: { getOIDCScope(): string };
     };
     const grantType = params.grant_type;
@@ -2253,6 +2313,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
       oidcGranted: oidcGrantable ? oidcValues.filter((v) => held.has(v)) : [],
       oidcGrantable,
       inherited,
+      refreshResources:
+        grantType === "refresh_token"
+          ? [entities.RefreshToken?.resource]
+              .flat()
+              .filter((resource): resource is string => typeof resource === "string")
+          : [],
     };
   }
 

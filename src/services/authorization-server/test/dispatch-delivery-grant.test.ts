@@ -318,3 +318,104 @@ describe("each grant a Dispatch makes lives as long as the instance (@spec missi
     expect(await grantExp(lineage)).toBe(instanceEnd(selfMission));
   });
 });
+
+describe("a lineage refresh token records the scope its authority projects to, so a refresh naming each resource of the lineage is issued (@spec mission#scope-projection, mission-template#dispatcher-as-agent, mission-base#token-response, #2095, design-q2 L6)", () => {
+  /** The scope-only reports resource (config/scope-projection.json). */
+  const REPORTS = "http://localhost:4410/api";
+  const payments = { type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"], constraints: { vendors: ["acme"] } };
+  const reports = (actions: string[]) => ({ type: "mission_resource_access", resource: REPORTS, actions });
+
+  /** A self-dispatched instance approved for `entries`, payments and reports in that order, its Dispatch carrying `extra`. */
+  async function selfDispatched(entries: Record<string, unknown>[], extra: Record<string, string> = {}): Promise<{ missionId: string; body: Body }> {
+    const template = demoReconciliationTemplate(ISSUER);
+    template.recipients = { ...template.recipients, agents: [DISPATCHER] };
+    const created = await fetch(`${ISSUER}/templates`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      body: JSON.stringify({ ...template, ceiling: [payments, reports(["reports:report.read", "reports:report.write"])], approval_event_id: `delivery-tmpl-${seq++}` }),
+    });
+    const { template_id } = (await created.json()) as { template_id: string };
+    const res = await tokenAs(DISPATCHER, dispatcherKeys, {
+      grant_type: MISSION_DISPATCH_GRANT_TYPE,
+      template_id,
+      mission_intent: JSON.stringify({
+        intent: { goal: "reconcile Acme invoices against the quarterly reports", target_resources: [RESOURCE, REPORTS], expires_at: INTENT_EXP },
+      }),
+      authorization_details: JSON.stringify(entries),
+      dispatch_event_id: `delivery-evt-${seq++}`,
+      ...extra,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return { missionId: res.body.mission_id as string, body: res.body };
+  }
+
+  const refresh = (refreshToken: string, params: Record<string, string>) =>
+    tokenAs(DISPATCHER, dispatcherKeys, { grant_type: "refresh_token", refresh_token: refreshToken, ...params });
+  const stored = async (refreshToken: string) =>
+    (await as.provider.RefreshToken.find(refreshToken)) as { scope?: string; resource?: unknown; exp?: number } | undefined;
+
+  /** A refresh naming each resource of the lineage is issued that resource's token; returns the refresh token to present next. */
+  async function refreshesEachResource(missionId: string, refreshToken: string, label: string): Promise<string> {
+    let presented = refreshToken;
+    for (const [resource, scope] of [[REPORTS, undefined], [REPORTS, "reports.read"], [RESOURCE, undefined]] as const) {
+      const res = await refresh(presented, { resource, ...(scope ? { scope } : {}) });
+      const step = `${label}: ${resource}${scope ? ` scope=${scope}` : ""}`;
+      expect(res.status, `${step}: ${JSON.stringify(res.body)}`).toBe(200);
+      const token = decodeJwt(res.body.access_token as string);
+      expect(token.aud, step).toBe(resource);
+      expect((token.mission as { id?: string }).id, step).toBe(missionId);
+      expect(new Set((token.authorization_details as { resource?: string }[]).map((e) => e.resource)), step).toEqual(new Set([resource]));
+      if (resource === REPORTS) {
+        expect(token.scope, step).toBe("reports.read");
+        expect(res.body.scope, step).toBe("reports.read");
+      } else {
+        expect(token.scope, step).toBeUndefined();
+        expect(res.body, step).not.toHaveProperty("scope");
+      }
+      if (typeof res.body.refresh_token === "string") presented = res.body.refresh_token;
+    }
+    return presented;
+  }
+
+  it.each([
+    ["payments first", () => [payments, reports(["reports:report.read"])]],
+    ["reports first", () => [reports(["reports:report.read"]), payments]],
+  ] as const)(
+    "%s: the Dispatch's refresh token records both resources and reports.read, and a refresh naming the scope-only reports resource, with or without scope, and one naming the payments resource are each issued, before and after the refresh token rotates",
+    async (label, entries) => {
+      const { missionId, body } = await selfDispatched(entries());
+      const first = body.refresh_token as string;
+      const record = await stored(first);
+      expect(new Set([record?.resource].flat())).toEqual(new Set([RESOURCE, REPORTS]));
+      expect(record?.scope).toBe("reports.read");
+      await refreshesEachResource(missionId, first, label);
+
+      // Past 70% of the refresh token's life, a refresh rotates it; the rotated token keeps the record.
+      const exp = record?.exp as number;
+      controlledClock.advance(Math.ceil((exp - nowS()) * 0.75) * 1000);
+      expect(as.kernel.applyExpiry(as.kernel.get(missionId) as never).state).toBe("active");
+      const rotating = await refresh(first, { resource: RESOURCE });
+      expect(rotating.status, JSON.stringify(rotating.body)).toBe(200);
+      const rotated = rotating.body.refresh_token as string;
+      expect(typeof rotated).toBe("string");
+      expect(rotated).not.toBe(first);
+      expect((await stored(rotated))?.scope).toBe("reports.read");
+      await refreshesEachResource(missionId, rotated, `${label}, rotated`);
+    },
+  );
+
+  it("a Dispatch naming a narrower scope is granted it, and its refresh token records that scope, not the lineage's whole projection: a refresh asking for a value the Dispatch did not request is refused invalid_scope", async () => {
+    const { missionId, body } = await selfDispatched([reports(["reports:report.read", "reports:report.write"]), payments], { scope: "reports.read" });
+    expect(body.scope).toBe("reports.read");
+    const refreshToken = body.refresh_token as string;
+    expect((await stored(refreshToken))?.scope).toBe("reports.read");
+    const wider = await refresh(refreshToken, { resource: REPORTS, scope: "reports.write" });
+    expect(wider.status, JSON.stringify(wider.body)).toBe(400);
+    expect(wider.body.error).toBe("invalid_scope");
+    expect(wider.body).not.toHaveProperty("access_token");
+    const inherited = await refresh(refreshToken, { resource: REPORTS });
+    expect(inherited.status, JSON.stringify(inherited.body)).toBe(200);
+    expect(decodeJwt(inherited.body.access_token as string).scope).toBe("reports.read");
+    expect((decodeJwt(inherited.body.access_token as string).mission as { id?: string }).id).toBe(missionId);
+  });
+});
