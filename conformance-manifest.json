@@ -64908,9 +64908,15 @@
      "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > after a narrower handoff, the redeemed token carries only the handed-off authority, while a refresh of the lineage is issued the instance's whole Approved Authority, asked for or not, and is refused beyond it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > on an instance approved for two resources, one of them the scope-only reports resource, the redeemed lineage's refresh token records the scope the instance's authority projects to, and a refresh naming each resource is issued that resource's token: reports with its scope, payments with its entries alone (N-Q3, design-q2 L6)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1379 item 2 (H1). Witnessed by N-Q2: after a handoff narrowed to one action, the redeemed access token and response carry that action alone; a refresh of the lineage asking for nothing, and one asking for the instance's whole set, are each issued the instance's whole Approved Authority; a refresh naming an action outside it is refused invalid_authorization_details, counting nothing. Mutation proofs (#2095 C4f, design-q2 4.1): a lineage Grant holding the handed-off subset (H2) fails N-Q2 on the whole-set refresh."
+   "notes": "#2095, owner ruling D1379 item 2 (H1). Witnessed by N-Q2: after a handoff narrowed to one action, the redeemed access token and response carry that action alone; a refresh of the lineage asking for nothing, and one asking for the instance's whole set, are each issued the instance's whole Approved Authority; a refresh naming an action outside it is refused invalid_authorization_details, counting nothing. Mutation proofs (#2095 C4f, design-q2 4.1): a lineage Grant holding the handed-off subset (H2) fails N-Q2 on the whole-set refresh. N-Q3 (design-q2 L6): on an instance approved for payments and the scope-only reports resource, the redeemed token is for payments alone, the lineage's refresh token records reports.read, and a refresh naming each resource is issued that resource's token, reports with its scope, each counting one derivation. Proved by mutation: mintLineageRefreshToken recording no scope fails N-Q3 at the stored scope, and with that assertion set aside, the refresh naming reports is refused invalid_target."
   },
   {
    "id": "template.prohibited-classes.dispatch-never-instantiates",
