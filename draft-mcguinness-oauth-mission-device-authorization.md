@@ -109,8 +109,8 @@ exact submission and the requesting client. The user enters the user
 code on a second device, authenticates, and decides over the derived
 authority at a direct approval event. The client's device access
 token request then returns the Mission-bound tokens with the
-Mission's identifier and effective expiry, and the accepted device
-grant roots the Mission's grant lineage.
+Mission's identifier and effective expiry, and that response starts
+the Mission's grant lineage.
 
 This document changes nothing on the authorization-code path and
 defines no endpoint, grant type, or request parameter. It is
@@ -138,7 +138,7 @@ codes. It uses three seams the OAuth binding defines
 - relocation of the approval event relative to code issuance (Section
   "Extensibility"), which Mission Deferred Approval
   {{I-D.draft-mcguinness-oauth-mission-approval}} also uses; and
-- a profile-defined reusable grant as the root of a grant lineage
+- a profile-defined reusable grant whose redemption starts a grant lineage
   (Section "Binding the Mission to the Grant").
 
 # Conventions and Terminology {#conventions}
@@ -405,10 +405,10 @@ poll, a presentation of a code that a refusal left unconsumed, and a
 request concurrent with one not yet answered are not.
 
 At the creation commit the AS binds the Mission to the session's
-device grant: the accepted `device_code` is the root of the Mission's
-grant lineage, a profile-defined reusable grant in the OAuth binding's
-sense, and the refresh-token family its redemption emits inherits
-that binding atomically with its issuance. Issuance gating applies to
+device grant: the accepted `device_code` is a profile-defined reusable
+grant in the OAuth binding's sense, its redemption starts the
+Mission's grant lineage, and the lineage's first refresh token
+inherits that binding atomically with its issuance. Issuance gating applies to
 the first redemption as to any later derivation. The OAuth binding's
 token rules apply unchanged ({{I-D.draft-mcguinness-oauth-mission}},
 Section "Mission-Bound Token Issuance"); they require a public client's
@@ -633,4 +633,4 @@ A further request presenting the same `device_code` receives
   rendering; session outcomes, with redemption only of an unexpired,
   unconsumed `device_code` under issuance gating; one-time issuance
   with required `mission_id` and `mission_expires_at`; and the device
-  grant as the root of the Mission's grant lineage.
+  grant's redemption as the start of the Mission's grant lineage.

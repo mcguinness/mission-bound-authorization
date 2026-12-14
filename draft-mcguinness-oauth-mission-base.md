@@ -867,8 +867,8 @@ type. It checks every audience the token would carry, including one it
 assigns by default, and refuses the whole request with `invalid_target`
 ({{Section 2 of RFC8707}}) when any of them is Mission-governed and the
 issuance is not under a Mission, before it consumes or rotates a refresh
-token. An issuance is under a Mission when it derives from the Mission's
-grant lineage, is a creation path's issuance for the Mission
+token. An issuance is under a Mission when it starts or derives from the
+Mission's grant lineage, is a creation path's issuance for the Mission
 ({{creation-paths}}), derives from an exchange of a Mission-bound
 token, or derives from a token or grant an issuer relationship names
 ({{other-issuers}}). A token for the Mission Record endpoint

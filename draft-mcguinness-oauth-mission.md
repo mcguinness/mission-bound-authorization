@@ -2580,10 +2580,10 @@ approval of its own. This rule governs grant selection for a new
 authorization request. It neither prohibits ordinary consent nor
 changes how a derivation resolves an existing binding.
 
-The code itself carries no refresh-token family; only a successful
-redemption produces one. A refresh-token family so produced inherits
-the code's binding atomically with its issuance, extending the same
-Mission grant binding rather than starting a second one.
+The code itself is not part of the lineage; only a successful
+redemption issues the lineage's first refresh token. That token
+inherits the code's binding atomically with its issuance, extending
+the same Mission grant binding rather than starting a second one.
 
 At each subsequent derivation the AS resolves the Mission from the
 grant the client presents:
@@ -4066,8 +4066,8 @@ advertised, schema-valid type ({{discovery}}), narrowed same-type
 ({{subset}}, {{other-types}}) like any other request. The AS issues
 only what both the presented refresh grant ({{Section 6 of RFC9396}})
 and the Authority Set contain, and refuses a request beyond either
-({{refresh-tokens}}), so a refresh-token family narrower than the
-Mission does not obtain the Mission's wider authority.
+({{refresh-tokens}}), so a refresh token narrower than the Mission
+does not obtain the Mission's wider authority.
 
 For entries outside the Authority Set, more authority requires a new
 approval, proposed as for a new Mission ({{authority-proposal}}). A
@@ -4812,8 +4812,8 @@ This document's extension points are:
   {{issuance-gating}} ({{grant-binding-resolution}}). Neither a
   returned access token nor a per-request runtime join is a grant
   lineage ({{grant-binding}}). Without such a profile, the AS
-  resolves a Mission only from the authorization-code lineage and a
-  Mission-bound `subject_token`.
+  resolves a Mission only from an authorization code, the grant
+  lineage its redemption starts, and a Mission-bound `subject_token`.
 
 This document defines no capability-negotiation mechanism or
 profile-version field; an extension declares its own identifiers and,

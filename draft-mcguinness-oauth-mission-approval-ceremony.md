@@ -478,8 +478,8 @@ A creation path that delivers the approval outcome by polling, or that
 activates a standing approval, reports these refusals through its own
 response, using the path's mapping where its protocol requires a
 particular error.
-No refused approval creates a Mission or a grant that starts its
-lineage.
+No refused approval creates a Mission or a grant whose redemption
+starts its lineage.
 
 # Authorization Server Metadata {#metadata}
 
