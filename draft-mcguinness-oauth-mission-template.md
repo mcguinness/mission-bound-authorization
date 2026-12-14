@@ -1987,11 +1987,9 @@ IANA action. Following the restraint of the sibling profiles:
   instance, counted once and apart from its redemption, as Derivation
   Limits' Token Exchange rule counts it (#1648, D764).
 - The Dispatch Handoff states its effect on grant bindings: the handoff
-  grant establishes no grant lineage, its redemption resolves the
-  instance from the grant's authenticated `mission` claim and issues a
-  derived token without creating or extending a binding, and the
-  delegation-family exchange creates the instance's first binding
-  (#1589, D726).
+  grant is not part of the instance's grant lineage, and its
+  redemption resolves the instance from the grant's authenticated
+  `mission` claim (#1589, D726).
 
 - Dispatch and Conformance: a dispatched instance's
   `activation_actor` has the Mission Issuer's identifier as `iss` and,
@@ -2009,14 +2007,13 @@ IANA action. Following the restraint of the sibling profiles:
   Terminology, which defines Instance and Dispatch Handoff (#1176).
 
 - A Dispatcher that is itself the selected Agent skips the Dispatch
-  Handoff and obtains its delegation handle through the continuation
-  profile's handle exchange, a counted derivation (#1195).
+  Handoff (#1195).
 
 - The Dispatch Handoff conveys a dispatched instance to its selected
   Agent: the Dispatcher exchanges the instance's token
   (`mission_dispatch_handoff`) for a single-use grant naming the Agent,
-  which the Agent redeems for its own delegation handle (#1158). Its
-  redemption is a further derivation.
+  which the Agent redeems (#1158). Its redemption is a further
+  derivation.
 
 - A dispatched instance's accountable principal is its
   `approval_basis.consent_principal`. The template keeps its own
