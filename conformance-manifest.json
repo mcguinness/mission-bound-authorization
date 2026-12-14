@@ -62712,7 +62712,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a repeated dispatch_event_id whose most recently recorded delivery is still valid and still authorized returns that same token, saving no token and leaving derivation_count unchanged; after expiry, or after containment narrowed the instance, the retry mints one replacement for the same instance, counted once and never as a second Dispatch, and a further retry recovers that replacement; a retry against an ended instance is refused invalid_grant with its mission_error, and against a suspended instance mission_refused with mission_refusal suspended and no mission_error, counting nothing; concurrent requests under one dispatch_event_id recover one delivery, counted once",
+    "normative": "a repeated dispatch_event_id whose most recently recorded delivery is still valid and still authorized returns that same access token, saving no access token and leaving derivation_count unchanged (a Dispatcher that is the selected Agent also receives a fresh refresh token of the instance's grant lineage); after expiry, or after containment narrowed the instance, the retry mints one replacement for the same instance, counted once and never as a second Dispatch, and a further retry recovers that replacement; a retry against an ended instance is refused invalid_grant with its mission_error, and against a suspended instance mission_refused with mission_refusal suspended and no mission_error, counting nothing; concurrent requests under one dispatch_event_id recover one delivery, counted once",
     "local": "Not solved by this row: serialization is per process (serializeDispatch), so concurrent retries across processes are not covered (multi-process claiming is #641); and the derivation is counted at token save while the delivery is recorded after it, so a crash in that window leaves no delivery to recover and the next retry mints and counts again, the ambiguous-delivery gap #250's authoritative issuance commit and #935 own."
    },
    "level": "endpoint",
@@ -62785,6 +62785,28 @@
     }
    ],
    "notes": "#2095 (D1371): the base leaves the code of a non-ending refusal at a re-presentable grant to the creation path; Template names mission_refused at a Dispatch retry. The it.each cases (suspended, revoked; revoked is the witnessed ended reason, and every termination reason takes the same refusal branch) assert the code and the presence and absence of each member, no token and an unchanged count. The test title still says invalid_grant for both states (stale title, coordinator renames). Not proved by mutation in this round."
+  },
+  {
+   "id": "template.dispatch.recovered-delivery-refresh-token",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "dispatch-idempotency",
+   "text": "A recovered delivery to a Dispatcher that is the selected Agent carries a fresh refresh token of the instance's grant lineage; the Mission Issuer stores none.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a Dispatch retry recovered for a Dispatcher that is the instance's selected Agent returns a newly issued refresh token of the instance's grant lineage, never the one an earlier delivery returned"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1, Dispatch idempotency). Added beyond the round's mint list because the sentence states a present-tense obligation. Planned witness: N-Q6."
   },
   {
    "id": "template.dispatch.fingerprint-mismatch-refusal",
@@ -63532,7 +63554,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Dispatch's creation increments the derivation_count of the instance it creates by exactly one, and a repeated dispatch_event_id never creates another instance or repeats creation accounting; a retry returning the delivered token, valid and still authorized, counts nothing; a retry minting a replacement delivery, after expiry or narrowing, counts once; concurrent retries recover one replacement",
-    "local": "the reference counts the creation at the Dispatch's token save; a replay answers from the recorded delivery and saves no token; a replacement is an ordinary counted save that repeats no creation accounting. Not solved by this row: serialization is per process (serializeDispatch), so concurrent retries across processes are not covered (multi-process claiming is #641); and the derivation is counted at token save while the delivery is recorded after it, so a crash in that window leaves no delivery to recover and the next retry mints and counts again, the ambiguous-delivery gap #250's authoritative issuance commit and #935 own."
+    "local": "the reference counts the creation at the Dispatch's token save; a replay answers from the recorded delivery and saves no access token; a replacement is an ordinary counted save that repeats no creation accounting. Not solved by this row: serialization is per process (serializeDispatch), so concurrent retries across processes are not covered (multi-process claiming is #641); and the derivation is counted at token save while the delivery is recorded after it, so a crash in that window leaves no delivery to recover and the next retry mints and counts again, the ambiguous-delivery gap #250's authoritative issuance commit and #935 own."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -63575,6 +63597,28 @@
     }
    ],
    "notes": "#1647, D764; re-quoted for #1661 (D793), which separates creation from delivery; promoted on the owner's go (D801). Witnesses: the creation count, the replay (counts nothing), the expiry and narrowing replacements (each counts once, and a further retry recovers the replacement), concurrent retries (one replacement) and concurrent first Dispatches (one instance). Mutation, fresh on main after #1679: counting an approval-bound grant as uncounted fails the creation and both replacement counts; disabling the replay or the delivery record fails the replay and further-retry witnesses; removing the expiry guard fails the expiry witness; removing the serialization fails both concurrency witnesses."
+  },
+  {
+   "id": "template.dispatch.self-dispatch-refresh-token",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "grant-type",
+   "text": "Present only when the Dispatcher is the selected Agent ({{dispatcher-as-agent}}): the first refresh token of the instance's grant lineage.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a Dispatch whose Dispatcher is the instance's selected Agent returns a refresh_token of the instance's grant lineage, whose refresh yields tokens for the instance; a Dispatch whose selected Agent is another client returns no refresh_token"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1). Planned witnesses: the moved removal-design test #109 and N-Q6."
   },
   {
    "id": "template.handoff.selector-refusal",
@@ -64154,7 +64198,7 @@
    "id": "template.handoff.redemption-issue",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "issue the Agent a token for the instance, bound to the key of its DPoP proof, whose authority is the grant's narrowed by the instance's current Effective Authority Set",
+   "text": "issue the Agent an access token for the instance whose authority is the grant's narrowed by the instance's current Effective Authority Set, and a refresh token of the instance's grant lineage, both bound to the key of its DPoP proof",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -64165,7 +64209,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the redeemed token names the Agent as client_id, its cnf.jkt is the Agent's own DPoP key and not the Dispatcher's, it carries the instance's mission claim, and its authority is the grant's narrowed by the effective set at redemption; a grant none of whose authority survives is refused invalid_grant; a redemption without a DPoP proof is refused"
+    "normative": "the redemption issues an access token that names the Agent as client_id, whose cnf.jkt is the Agent's own DPoP key and not the Dispatcher's, that carries the instance's mission claim, and whose authority is the grant's narrowed by the effective set at redemption, together with a refresh token of the instance's grant lineage bound to the same key; a grant none of whose authority survives is refused invalid_grant; a redemption without a DPoP proof is refused"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64192,10 +64236,10 @@
    "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
   },
   {
-   "id": "template.handoff.delegation-handle",
+   "id": "template.handoff.redemption-audience",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "its audience identifies the Agent and it is sender-constrained to the Agent's key",
+   "text": "The access token issued at redemption has an audience the Mission Issuer assigns from the handed-off authority, carries the entries approved for that audience, and is sender-constrained to the Agent's key.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64206,19 +64250,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the token issued at redemption is sender-constrained to the Agent's key and its audience identifies the Agent"
+    "normative": "the access token a redemption issues is audienced to a resource the Mission Issuer assigns from the handed-off authority, carries only the handed-off entries, narrowed by the effective set, that apply to that audience, and its cnf.jkt is the Agent's DPoP key"
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "#1157 completes it: the redeemed token's aud is the Agent's client_id (the cited test asserts it) and it is sender-constrained to the Agent's key; disabling the Agent audience fails the cited test."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.delegation-handle, whose client audience is replaced. Planned witnesses: the moved removal-design test #105 (its aud assertion) and N15, removal design 4.4."
   },
   {
    "id": "template.handoff.redemption-counted",
@@ -64235,7 +64272,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a redemption increments the instance's derivation_count by exactly one, apart from the handoff exchange's own, a replayed or concurrently losing redemption counts nothing, a refused handoff request counts nothing, and the Dispatcher's grant stays the instance's own; a retry after an issuance failure counts nothing more, the derivation being reserved under the grant's own jti"
+    "normative": "a redemption increments the instance's derivation_count by exactly one, apart from the handoff exchange's own, a replayed or concurrently losing redemption counts nothing, and a refused handoff request counts nothing; a retry after an issuance failure counts nothing more, the derivation being reserved under the grant's own jti"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64328,10 +64365,10 @@
    "notes": "#1648, D764: count the successful exchange once, separately from redemption, against the instance; no exemption to keep the old behavior. D1371: an exhausted limit is a continuing Token Exchange refusal, invalid_request with mission_refusal. Mutation: removing the reservation fails the count, limit, happy-path and fence witnesses; counting before the refusal checks fails the refusal witness. The cited limit witness's title still says invalid_grant with mission_error (stale title, coordinator renames); its assertions are invalid_request with mission_refusal derivations_exhausted, and its code mapping is not re-proved by mutation here."
   },
   {
-   "id": "template.handoff.agent-continues",
+   "id": "template.handoff.agent-approved-agent",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "the Agent continues the instance as its approved agent on the continuation profile's async delegation transport",
+   "text": "The Agent uses it as the instance's approved agent.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64342,31 +64379,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the Agent's redeemed token opens an async delegation family and the Agent refreshes it; the Dispatcher's own exchange of the dispatched token stays refused as not the approved agent; a retried family creation recovers with an equivalent handed-off token and is refused with a narrower one"
+    "normative": "the Agent narrows its redeemed access token by Token Exchange as the instance's approved agent, while the Dispatcher's Token Exchange of its dispatched access token is refused as not the instance's approved agent"
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher still cannot continue the instance itself: the async exchange stays open only to the approved agent",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: recovery stays within the handed-off token (#1153 rule 2, D353) > a retried family creation recovers with an equivalent token and is refused with a narrower one",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "D357 acceptance bar item 4 and the recovery half of item 5, with #1153's self-exchange rules 1 and 2 in force. The shipped subagent-invoice-extractor registration (token exchange per D361, and refresh_token for the family's refresh) is the Agent. AAM step 3 (aam-nightly-reconciliation.test.ts) runs the same path against the live stack in CI's impl-ci; it is skipped without OpenFGA."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.agent-continues, whose async delegation transport clause is gone. Planned witnesses: the moved removal-design tests #105 and #106."
   },
   {
    "id": "template.handoff.empty-selector-omitted",
@@ -64485,7 +64503,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "an instance dispatched from a template whose Dispatcher is its selected Agent records that client as its client_id, and the Dispatch's token carries that client_id and the Dispatcher's key; that client obtains its handle and opens a family with no handoff; another client presenting that instance's token, or the selected Agent of an instance it did not dispatch presenting the Dispatcher's token, is refused even with the token's key, with no handle and no count",
+    "normative": "an instance dispatched from a template whose Dispatcher is its selected Agent records that client as its client_id, and the Dispatch's token carries that client_id and the Dispatcher's key; that client narrows the instance's access token by Token Exchange with no handoff; another client presenting that instance's token, or the selected Agent of an instance it did not dispatch presenting the Dispatcher's token, is refused even with the token's key, issuing nothing and counting nothing",
     "local": "the reference AS answers invalid_request (RFC 8693 Section 2.2.2, #1178, D415), with error and error_description only"
    },
    "level": "endpoint",
@@ -64513,49 +64531,32 @@
    "notes": "#1195 (D387, D390). The reference AS needed no code change: the handle exchange already requires the subject token's client_id and the Mission's recorded client_id to be the requesting client, which a self-dispatching Dispatcher satisfies and no other client does. Mutation proofs: disabling the token client_id check fails the selected-Agent witness on status (self-exchange rule 1 holds for that Agent) and the self-dispatched witness on its description (rule 1 is the second guard there); disabling both fails both on status."
   },
   {
-   "id": "template.handoff.self-dispatch-exchange",
+   "id": "template.handoff.self-dispatch-narrowing",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "It obtains its delegation handle through the continuation profile's handle exchange ({{I-D.draft-mcguinness-oauth-mission-continuation}}): a no-actor self-exchange that presents the instance's access token, proves possession of that token's key, and names its own `client_id` as `audience`.",
+   "text": "It narrows the instance's access token by Token Exchange as the instance's approved agent",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "all_of": [
-     "template.dispatch",
-     "continuation.async-transport"
-    ]
+    "kind": "capability",
+    "capability": "template.dispatch"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the self-dispatching Dispatcher's Token Exchange presenting the instance's access token, with no actor, a DPoP proof under that token's key and audience equal to its own client_id, yields a handle whose aud is that client_id, whose cnf is the instance token's key, and whose authority is the instance's, which opens and refreshes an async delegation family; a proof under another key is refused with no handle and no count",
-    "local": "the reference AS answers invalid_request (RFC 8693 Section 2.2.2, #1178, D415), with error and error_description only"
+    "normative": "a Dispatcher that is its instance's selected Agent narrows the instance's access token by Token Exchange with no actor, proving that token's key, and receives a narrower access token for the instance and no refresh token; a proof under another key is refused, issuing nothing and counting nothing"
    },
    "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > obtains its handle through the ordinary handle exchange under the instance token's key, counted once, and opens and refreshes a family with it",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > wrong key: a DPoP proof under any key but the instance token's is refused and counts nothing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "#1195 (D387, D390). Mutation proof: disabling the subject token possession check (verifySubjectPossession's cnf comparison) fails the wrong-key witness on status."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.self-dispatch-exchange, whose handle exchange is gone. Planned witness: the moved removal-design test #109."
   },
   {
    "id": "template.handoff.self-dispatch-counted",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "That exchange is a derivation from the instance, gated and counted as the issuance profile requires.",
+   "text": "each exchange is a derivation from the instance, gated and counted as the issuance profile requires",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64569,7 +64570,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the self-dispatching Dispatcher's handle exchange increments the instance's derivation_count by exactly one, the family it opens by one more, and the family's refresh by none; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error, and a revoked or completed instance invalid_request with its mission_error, issuing no handle and counting nothing (the base's Token Exchange gating, D369, D1371); a refused wrong-client or wrong-key request counts nothing"
+    "normative": "each Token Exchange by which the self-dispatching Dispatcher narrows the instance's access token increments the instance's derivation_count by exactly one; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error, and a revoked or completed instance invalid_request with its mission_error, issuing nothing and counting nothing (the base's Token Exchange gating, D369, D1371); a refused wrong-client or wrong-key request counts nothing"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64616,7 +64617,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "neither the handoff exchange nor its redemption returns a refresh token or other reusable grant"
+    "normative": "the handoff exchange returns no refresh token or other reusable grant; the instance's grant lineage starts at the grant's redemption, not at the handoff exchange"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -64666,10 +64667,10 @@
    "notes": "#1589 (D726, Q3). Witnessed: the issued token's `mission.id` is the grant's instance, and a grant naming a non-instance Mission is refused (asserted through its error_description). Not witnessed: that resolution precedes steps 2 to 5."
   },
   {
-   "id": "template.handoff.redemption-no-binding",
+   "id": "template.handoff.redemption-starts-lineage",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "It issues a derived token for the instance, and creates or extends no grant binding; it needs none.",
+   "text": "The first redemption starts the instance's grant lineage, whose client is the Agent ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Token Response\"); a later redemption issues another refresh token of the same lineage.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64680,51 +64681,34 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a redemption returns the instance's delegation handle and no refresh token, for an instance that holds no grant binding"
+    "normative": "the first redemption under an instance returns a refresh token issued to the Agent whose refresh yields tokens for the instance, and the Agent's revocation of it ends the instance; a later redemption returns another refresh token of that same lineage, never a second lineage"
    },
    "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "level": "endpoint",
-     "surface": "token-endpoint",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family"
-    }
-   ],
-   "notes": "#1589 (D726, Q2). Witnessed: the redemption's response carries no refresh token and its token names the instance. Not witnessed: that the instance holds no binding before the redemption, because the Dispatch response is not checked for a refresh token. The reference's internal grant for the instance is unchanged by the redemption, but an internal record is not a protocol lineage (D709)."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1379 item 1: successor of the retired template.handoff.first-binding-at-family and template.handoff.redemption-no-binding. Planned witnesses: the moved removal-design test #105, N-Q1 and N-Q4 (design-q2 4.1)."
   },
   {
-   "id": "template.handoff.first-binding-at-family",
+   "id": "template.handoff.lineage-bound",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "That family is the instance's first grant binding: on this Dispatch path the instance carries none until it exists.",
+   "text": "The handed-off authority bounds the access token issued at redemption; a refresh is bounded by the instance's Approved Authority",
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "all_of": [
-     "template.dispatch",
-     "continuation.async-transport"
-    ]
+    "kind": "capability",
+    "capability": "template.dispatch"
    },
    "profiles": [],
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the delegation-family exchange returns the instance's first refresh token, and refreshing it yields tokens for the instance; nothing before it returns a refresh token"
+    "normative": "the access token a redemption issues carries no authority beyond the handoff grant's; a refresh of the instance's lineage can be issued any authority within the instance's Approved Authority, including entries the handoff narrowed away, and is refused beyond it"
    },
    "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "level": "endpoint",
-     "surface": "token-endpoint",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then opens and refreshes a family"
-    }
-   ],
-   "notes": "#1589 (D726, Q4). Witnessed: the handoff exchange and the redemption return no refresh token, and the family exchange returns one whose refresh names the instance. Not witnessed: that the Dispatch response itself returns no refresh token."
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, owner ruling D1379 item 2 (H1). Planned witness: N-Q2 (design-q2 4.1)."
   },
   {
    "id": "template.prohibited-classes.dispatch-never-instantiates",

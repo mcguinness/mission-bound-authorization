@@ -110,6 +110,7 @@ normative:
     date: 2026
 
 informative:
+  RFC8707:
   I-D.draft-mcguinness-oauth-mission-progressive:
     title: "Mission Progressive Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-progressive.html
@@ -366,13 +367,14 @@ that later sections continue.
    passes the grant to the Agent ({{dispatch-handoff}}) over a channel
    this document does not define, such as a job queue.
 4. **Redemption.** The Agent redeems the handoff grant, authenticating
-   as itself and proving its own key, and receives its delegation
-   handle for the instance ({{handoff-redemption}}).
-5. **Work.** The Agent presents the handle in the continuation
-   profile's async delegation exchange
-   ({{I-D.draft-mcguinness-oauth-mission-continuation}}), receiving
-   access tokens for the instance's resources and a refresh-token
-   family, and calls resource servers with those tokens.
+   as itself and proving its own key, and receives an access token for
+   the instance and the first refresh token of the instance's grant
+   lineage ({{handoff-redemption}}).
+5. **Work.** The Agent calls resource servers with the access token and
+   refreshes the lineage for later access tokens, naming each resource
+   it needs ({{RFC8707}}); it narrows an access token by Token Exchange
+   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+   Exchange") where a call needs less authority.
 6. **End.** The instance ends at its own clamped `expires_at` or on
    revocation, like any Mission. The template stops dispatching when
    it is revoked or expires ({{template-lifecycle}}), and pauses once
@@ -390,11 +392,11 @@ Approver   Dispatcher        Mission Issuer          Agent    Resource
    |            |<-- handoff grant -|                  |          |
    |            |------- handoff grant --------------->|          |
    |            |                   |<-(4) redeem -----|          |
-   |            |                   |--- handle ------>|          |
-   |            |                   |<-(5) async ------|          |
-   |            |                   |    delegation    |          |
+   |            |                   |--- access and -->|          |
+   |            |                   |    refresh token |          |
+   |            |                   |                  |-(5) call>|
+   |            |                   |<-- refresh ------|          |
    |            |                   |--- tokens ------>|          |
-   |            |                   |                  |-- call ->|
 ~~~
 
 ## How an agent uses a template {#agent-view}
@@ -412,10 +414,11 @@ An Agent obtains an instance in one of two ways:
   the instance off, and the Agent redeems the handoff grant (steps 3
   and 4 above).
 - **As its own Dispatcher.** An Agent that is both an allowed
-  Dispatcher and the instance's selected Agent dispatches, already
-  holds the instance's access token bound to its own key, and obtains
-  its delegation handle through the continuation profile's handle
-  exchange instead of a handoff ({{dispatcher-as-agent}}).
+  Dispatcher and the instance's selected Agent dispatches and is the
+  instance's client: the Dispatch response carries the instance's
+  access token, bound to its own key, and the first refresh token of
+  the instance's grant lineage, so it needs no handoff
+  ({{dispatcher-as-agent}}).
 
 Either way, the instance's authority is at most the Template Ceiling,
 narrowed by the run's dispatch intent and any proposal, and never
@@ -805,6 +808,11 @@ the instance, sender-constrained to the Dispatcher's key:
 `expires_in`:
 : REQUIRED. The access token's lifetime in seconds.
 
+`refresh_token`:
+: Present only when the Dispatcher is the selected Agent
+  ({{dispatcher-as-agent}}): the first refresh token of the instance's
+  grant lineage.
+
 `mission_id`:
 : REQUIRED. The dispatched Mission's identifier.
 
@@ -1128,8 +1136,10 @@ profile's recovery defines for an expired delivery credential
 Is Delivery"). Recording a replacement makes it the delivery that
 subsequent retries recover. Concurrent retries recover the same
 replacement delivery: the Mission Issuer mints one and returns it to
-each. Tombstone retention follows the expansion profile's
-rule, against the deployment's published retry horizon
+each. A recovered delivery to a Dispatcher that is the selected Agent
+carries a fresh refresh token of the instance's grant lineage; the
+Mission Issuer stores none. Tombstone retention follows the expansion
+profile's rule, against the deployment's published retry horizon
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Tombstone
 Retention"). This makes retry safe at machine speed and keeps
 `max_active` and `dispatch_rate` accounting exact.
@@ -1188,8 +1198,8 @@ A dispatched instance's approved agent is its selected Agent
 access token to the Dispatcher, sender-constrained to the Dispatcher's
 key ({{grant-type}}). The Dispatch Handoff conveys the instance to its
 Agent: the Dispatcher exchanges that token for a handoff grant naming
-the Agent as its only redeemer, and the Agent redeems the grant for a
-token of its own. The handoff uses the token endpoint and existing
+the Agent as its only redeemer, and the Agent redeems the grant for
+tokens of its own. The handoff uses the token endpoint and existing
 grant types; it adds one token request parameter.
 
 ## Handoff request {#handoff-request}
@@ -1206,8 +1216,8 @@ selects this operation. It MAY carry `authorization_details`
 
 The Mission Issuer MUST refuse with `invalid_request` a
 `mission_dispatch_handoff` with any value other than `true`, and one
-combined with a parameter that selects another exchange, such as
-`request_refresh_token` or a Child Mission creation parameter
+combined with a parameter that selects another exchange, such as a
+Child Mission creation parameter
 ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); it never
 treats such a request as another exchange. A `mission_dispatch_handoff`
 sent without a value is treated as omitted ({{Section 3.2 of RFC6749}}),
@@ -1332,9 +1342,10 @@ proof under its own key. The Mission Issuer MUST:
    for as long as it would otherwise be accepted, clock skew included,
    refusing any further presentation with `invalid_grant`, while a
    redemption that issues no token leaves the grant unconsumed; and
-5. issue the Agent a token for the instance, bound to the key of its
-   DPoP proof, whose authority is the grant's narrowed by the
-   instance's current Effective Authority Set.
+5. issue the Agent an access token for the instance whose authority is
+   the grant's narrowed by the instance's current Effective Authority
+   Set, and a refresh token of the instance's grant lineage, both bound
+   to the key of its DPoP proof.
 
 The Mission Issuer resolves the instance from the authenticated
 `mission` claim of the grant that step 1 verifies, and applies steps 2
@@ -1348,15 +1359,19 @@ exhausted derivation limit, is refused with `mission_refused` and
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
 Gating").
 
-The token issued at redemption is the Agent's delegation handle: its
-audience identifies the Agent and it is sender-constrained to the
-Agent's key, so the Agent continues the instance as its approved agent
-on the continuation profile's async delegation transport
-({{I-D.draft-mcguinness-oauth-mission-continuation}}). The redemption
-is a derivation from the instance, gated and counted as the issuance
-profile requires ({{I-D.draft-mcguinness-oauth-mission}}). It issues a
-derived token for the instance, and creates or extends no grant
-binding; it needs none.
+The access token issued at redemption has an audience the Mission
+Issuer assigns from the handed-off authority, carries the entries
+approved for that audience, and is sender-constrained to the Agent's
+key. The Agent uses it as the instance's approved agent. The
+redemption is a derivation from the instance, gated and counted as the
+issuance profile requires ({{I-D.draft-mcguinness-oauth-mission}}).
+The first redemption starts the instance's grant lineage, whose client
+is the Agent ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Token Response"); a later redemption issues another refresh token of
+the same lineage. The handed-off authority bounds the access token
+issued at redemption; a refresh is bounded by the instance's Approved
+Authority ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The
+Subset Rule").
 
 In the scenario, `s6BhdRkqt3` redeems the grant under its own DPoP
 key. Its client authentication is omitted:
@@ -1371,12 +1386,34 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&
 assertion=eyJ0eXAiOiJtaXNzaW9uLWRpc3BhdGNoLWhhbmRvZmYrand0Iiwi...
 ~~~
 
-The response's `access_token` is the Agent's delegation handle. An
-excerpt of its claims, other members omitted:
+The response starts the instance's grant lineage:
 
 ~~~ json
 {
-  "aud": "s6BhdRkqt3",
+  "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
+  "token_type": "DPoP",
+  "expires_in": 300,
+  "refresh_token": "rt_q7Zt2hW9mK4xN8pB3vR6yL1c",
+  "mission_id": "msn_lDL9bWUSlLGl_dxI_WL_nwrTZPlm0RtA",
+  "mission_expires_at": "2026-11-04T10:00:07Z",
+  "authorization_details": [
+    { "type": "mission_resource_access",
+      "resource": "https://erp.example.com",
+      "actions": ["invoices.read"] },
+    { "type": "mission_resource_access",
+      "resource": "https://erp.example.com",
+      "actions": ["journal-entries.write"],
+      "constraints": {
+        "max_amount": { "amount": "500.00", "currency": "USD" } } }
+  ]
+}
+~~~
+
+An excerpt of the access token's claims, other members omitted:
+
+~~~ json
+{
+  "aud": "https://erp.example.com",
   "client_id": "s6BhdRkqt3",
   "cnf": { "jkt": "hCXQ4ox8s33bY6PtWhuLMbn89LsBt8tpwnjKP0IS-yI" },
   "mission": {
@@ -1386,43 +1423,21 @@ excerpt of its claims, other members omitted:
 }
 ~~~
 
-The Agent then presents the handle as the `subject_token` of the
-continuation profile's async delegation exchange
-({{I-D.draft-mcguinness-oauth-mission-continuation}}), proving the
-same key:
-
-~~~ http
-POST /token HTTP/1.1
-Host: as.example.com
-Content-Type: application/x-www-form-urlencoded
-DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
-
-grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&
-subject_token=<the%20delegation%20handle>&
-subject_token_type=
-  urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token&
-resource=https%3A%2F%2Ferp.example.com&
-request_refresh_token=true&
-creation_request_id=7cdd0cf2-01ac-5239-b300-70ec9a30c1bc
-~~~
-
-The response carries an access token for `https://erp.example.com`
-and the first refresh token of a family that ends no later than the
-instance's `expires_at`. The Agent calls the ERP with those tokens and
-refreshes within the family, as for any Mission. That family is the
-instance's first grant binding: on this Dispatch path the instance
-carries none until it exists.
+The Agent calls the ERP with the access token and refreshes the
+instance's grant lineage for later ones, as for any Mission. On this
+Dispatch path the instance carries no grant lineage until the first
+redemption.
 
 ## When the Dispatcher is the Agent {#dispatcher-as-agent}
 
 A Dispatcher that is itself the selected Agent (the same authenticated
 client) already holds the instance's access token, bound to its own
-key, and skips the handoff. It obtains its delegation handle through
-the continuation profile's handle exchange
-({{I-D.draft-mcguinness-oauth-mission-continuation}}): a no-actor
-self-exchange that presents the instance's access token, proves
-possession of that token's key, and names its own `client_id` as
-`audience`. That exchange is a derivation from the instance, gated and
+key, and skips the handoff. It is the instance's client: the Dispatch
+response starts the instance's grant lineage and carries its first
+refresh token ({{grant-type}}). It narrows the instance's access token
+by Token Exchange as the instance's approved agent
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+Exchange"); each exchange is a derivation from the instance, gated and
 counted as the issuance profile requires.
 
 # Prohibited Classes {#prohibited-classes}
@@ -1623,11 +1638,7 @@ creation and then steps out of the way.
   exactly as any Mission's can.
 - **Continuable.** A dispatched Mission's work continues under the
   continuation profile's transports
-  ({{I-D.draft-mcguinness-oauth-mission-continuation}}). Async
-  delegation is the natural scheduled-dispatch path: a scheduled run
-  dispatches an instance, hands it to its selected Agent
-  ({{dispatch-handoff}}), and the Agent carries it forward on that
-  transport.
+  ({{I-D.draft-mcguinness-oauth-mission-continuation}}).
 - **Expandable, but not by the template.** A dispatched Mission MAY be
   expanded through a human-approved expansion
   ({{I-D.draft-mcguinness-oauth-mission-expansion}}). Such an expansion
@@ -1900,6 +1911,16 @@ IANA action. Following the restraint of the sibling profiles:
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- The Dispatch Handoff redemption issues an access token for the
+  instance and starts the instance's grant lineage with its refresh
+  token, whose client is the Agent; a Dispatcher that is the selected
+  Agent receives that refresh token in the Dispatch response and on a
+  recovered delivery. A refresh is bounded by the instance's Approved
+  Authority, the handed-off authority bounding only the token issued
+  at redemption. The Agent narrows its tokens by Token Exchange; the
+  delegation handle and the async delegation family that continued a
+  dispatched instance are removed.
 
 - A Dispatch retry, the handoff exchange and the handoff redemption
   signal an ended instance with `mission_error` and a refusal that
