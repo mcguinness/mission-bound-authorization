@@ -17399,9 +17399,15 @@
      "name": "a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner rulings D1378 item 1 and D1379 items 1 and 3. Partial: the narrowing exchange's response is witnessed with no refresh token; the designation and delegated exchange responses are not asserted to carry none, and a refresh staying within its lineage is not witnessed here. A Token Exchange requesting a refresh token family is refused before anything is issued (the request_refresh_token witness)."
+   "notes": "#2095, owner rulings D1378 item 1 and D1379 items 1 and 3. Partial: the narrowing exchange's response is witnessed with no refresh token; the designation and delegated exchange responses are not asserted to carry none, and a refresh staying within its lineage is not witnessed here. A Token Exchange requesting a refresh token family is refused before anything is issued (the request_refresh_token witness). The Dispatch Handoff (#2095 C4f, D1379): the moved #105 asserts the handoff exchange, a Token Exchange under the instance, returns no refresh token and binds no lineage, and that the instance's lineage starts at the grant's redemption, the first token response the Template creation path defines."
   },
   {
    "id": "core.grant-binding.no-new-lineage-keeps-provenance",
@@ -18595,7 +18601,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63615,9 +63621,15 @@
      "name": "a Dispatcher that is not the selected Agent receives the instance's token under a delivery grant of its own (@spec mission-template#grant-type, mission-template#dispatch, #2095, D1379) > the Dispatch delivers under the Dispatcher's own delivery grant, counted once, binding no grant to the instance and carrying no refresh token; once the instance's lineage is bound to its Agent, a retry after the delivered token expired re-mints under that same delivery grant, counted once as a delivery, and the re-minted token introspects active for the Dispatcher (N-Q5)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once, and refreshes the instance's grant lineage with the Dispatch response's refresh token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1). Reference AS: N-Q6 asserts the self-dispatched instance's Dispatch response carries a refresh token stored under the instance's lineage grant and the Dispatcher's key, whose refresh yields tokens for the instance; N-Q5 asserts a Dispatch whose selected Agent is another client carries none. Mutants killed: no refresh token on a self-dispatch (N-Q6), a refresh token on a non-self Dispatch (N-Q5)."
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1). Reference AS: N-Q6 asserts the self-dispatched instance's Dispatch response carries a refresh token stored under the instance's lineage grant and the Dispatcher's key, whose refresh yields tokens for the instance; N-Q5 asserts a Dispatch whose selected Agent is another client carries none. Mutants killed: no refresh token on a self-dispatch (N-Q6), a refresh token on a non-self Dispatch (N-Q5). The moved #109 (dispatch-handoff.test.ts) refreshes the self-dispatched instance's lineage with the Dispatch response's refresh token under the Dispatcher's key, counted once; omitting the refresh token from the self-dispatch response fails it."
   },
   {
    "id": "template.handoff.selector-refusal",
@@ -63828,7 +63840,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63887,7 +63899,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63928,7 +63940,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -63957,7 +63969,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -64211,11 +64223,11 @@
     "normative": "the redemption issues an access token that names the Agent as client_id, whose cnf.jkt is the Agent's own DPoP key and not the Dispatcher's, that carries the instance's mission claim, and whose authority is the grant's narrowed by the effective set at redemption, together with a refresh token of the instance's grant lineage bound to the same key; a grant none of whose authority survives is refused invalid_grant; a redemption without a DPoP proof is refused"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64232,7 +64244,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 C3 (owner rulings D1378, D1379): partial: the access token's clauses are witnessed; the refresh token of the instance's grant lineage at redemption is the refresh part restored with C4e/C4f (D1379)."
+   "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (owner rulings D1378, D1379): the moved #105 asserts the redemption's refresh token is stored under the instance's lineage Grant, issued to the Agent and bound to the Agent's DPoP key, beside the access token's clauses. Mutation proofs (#2095 C4f, design-q2 4.1): no refresh token on the redemption fails #105; a refresh token under the per-redemption access-token Grant with no lineage bound fails #105 on the instance's grant_id."
   },
   {
    "id": "template.handoff.redemption-audience",
@@ -64256,7 +64268,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64303,7 +64315,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64332,7 +64344,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The Agent's token is minted under a provider Grant of its own, recorded in the Mission-bound grant index (kind dispatch-handoff) without moving the instance's grant_id; the redemption counts once (reserveDerivation, keyed by the grant's jti, @spec control-plane#serialization) and the save-time hook re-gates active state only. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1648 (D764): the zero-count claim about the handoff exchange was wrong and is removed; the exchange's count is template.handoff.exchange-counted."
+   "notes": "The Agent's access token is minted under a provider Grant of its own, recorded in the Mission-bound grant index (kind dispatch-handoff); the first redemption also binds the instance's lineage Grant, and the lineage's refresh token counts nothing (#2095, D1379); the redemption counts once (reserveDerivation, keyed by the grant's jti, @spec control-plane#serialization) and the save-time hook re-gates active state only. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1648 (D764): the zero-count claim about the handoff exchange was wrong and is removed; the exchange's count is template.handoff.exchange-counted."
   },
   {
    "id": "template.handoff.exchange-counted",
@@ -64375,7 +64387,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64410,7 +64422,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64545,7 +64557,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once, and refreshes the instance's grant lineage with the Dispatch response's refresh token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64586,7 +64598,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once, and refreshes the instance's grant lineage with the Dispatch response's refresh token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64621,7 +64633,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once",
+     "name": "self-dispatch: a Dispatcher that is its instance's selected Agent skips the handoff (@spec mission-template#dispatch-handoff, continuation#transport-async, #1195, D387, D390) > narrows the instance token itself under its own key, counted once, and refreshes the instance's grant lineage with the Dispatch response's refresh token",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64664,16 +64676,16 @@
     "normative": "the handoff exchange returns no refresh token or other reusable grant; the instance's grant lineage starts at the grant's redemption, not at the handoff exchange"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1589 (D726, Q1). Witnessed: the handoff exchange returns no refresh token. The lineage starting at the redemption is the refresh part restored with C4e/C4f (D1379). Single use is not the witness, since an authorization code is also single use and starts a lineage. The clause that the replay-prevention state is not a lineage is definitional."
+   "notes": "#1589 (D726, Q1). #2095 (D1379): the moved #105 asserts the handoff exchange returns no refresh token, the instance holds no grant after the Dispatch or after the exchange, and its lineage Grant exists after the redemption, whose refresh token is stored under it. Single use is not the witness, since an authorization code is also single use and starts a lineage. The clause that the replay-prevention state is not a lineage is definitional. Mutation proofs (#2095 C4f, design-q2 4.1): a refresh token under the per-redemption Grant with no lineage bound fails #105 at the lineage assertion."
   },
   {
    "id": "template.handoff.redemption-resolves-from-grant",
@@ -64699,7 +64711,7 @@
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "level": "endpoint",
      "surface": "token-endpoint",
-     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token"
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token"
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
@@ -64728,9 +64740,28 @@
     "normative": "the first redemption under an instance returns a refresh token issued to the Agent whose refresh yields tokens for the instance, and the Agent's revocation of it ends the instance; a later redemption returns another refresh token of that same lineage, never a second lineage"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1379 item 1: successor of the retired template.handoff.first-binding-at-family and template.handoff.redemption-no-binding. Planned witnesses: the moved removal-design test #105, N-Q1 and N-Q4 (design-q2 4.1)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > the Agent's RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint ends the instance revoked; the refresh token then refreshes nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a later redemption issues another refresh token of the same lineage, never a second lineage, and both refresh the instance",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1379 item 1: successor of the retired template.handoff.first-binding-at-family and template.handoff.redemption-no-binding. Witnessed: the moved #105 (the first redemption's refresh token is issued to the Agent under the instance's lineage Grant, and its refresh yields an access token for the instance); N-Q1 (the Agent's RFC 7009 revocation of it at the advertised endpoint ends the instance revoked, and the refresh token then refreshes nothing); N-Q4 (a later redemption returns another refresh token stored under the same lineage Grant, the instance's grant_id unchanged, and both refresh the instance). Mutation proofs (#2095 C4f, design-q2 4.1): a refresh token under the per-redemption Grant with no lineage bound (design D1) fails N-Q1 on the instance staying active and #105 and N-Q4 on the lineage; a later redemption minting under a second, unbound Grant fails N-Q4 on the stored grant; no refresh token fails all three."
   },
   {
    "id": "template.handoff.lineage-bound",
@@ -64750,9 +64781,16 @@
     "normative": "the access token a redemption issues carries no authority beyond the handoff grant's; a refresh of the instance's lineage can be issued any authority within the instance's Approved Authority, including entries the handoff narrowed away, and is refused beyond it"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1379 item 2 (H1). Planned witness: N-Q2 (design-q2 4.1)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > after a narrower handoff, the redeemed token carries only the handed-off authority, while a refresh of the lineage is issued the instance's whole Approved Authority, asked for or not, and is refused beyond it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1379 item 2 (H1). Witnessed by N-Q2: after a handoff narrowed to one action, the redeemed access token and response carry that action alone; a refresh of the lineage asking for nothing, and one asking for the instance's whole set, are each issued the instance's whole Approved Authority; a refresh naming an action outside it is refused invalid_authorization_details, counting nothing. Mutation proofs (#2095 C4f, design-q2 4.1): a lineage Grant holding the handed-off subset (H2) fails N-Q2 on the whole-set refresh."
   },
   {
    "id": "template.prohibited-classes.dispatch-never-instantiates",
@@ -118067,9 +118105,15 @@
      "name": "a Dispatcher that is the selected Agent starts the instance's grant lineage at the Dispatch (@spec mission-template#dispatcher-as-agent, mission-template#dispatch, mission-base#token-response, #2095, D1379) > the Dispatch response carries the first refresh token of the instance's lineage, under the instance's grant and the Dispatcher's key, which refreshes; a lost-response retry returns the delivered access token with a fresh refresh token of the same lineage, saving no access token, storing no refresh token with the delivery and counting nothing (N-Q6)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted. The reference AS on the child's JWT-bearer redemption, the response that starts the Child Mission's lineage (#2095, D1379): every redemption that answers carries a refresh token of the child's lineage, `mission_id` and `mission_expires_at`. Mutants killed: no refresh token, a refresh token on the first redemption only, no Mission members. The reference AS on a Template Dispatch whose Dispatcher is the selected Agent, the response that starts the instance's lineage (N-Q6): it carries a refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no `mission_expires_at`. Partial: the Template Dispatch Handoff redemption and the Expansion successor's resolving poll are not witnessed."
+   "notes": "Independent HTTP fixture, #2095: asserts the refresh token and `mission_id`; `mission_expires_at` is not asserted. The reference AS on the child's JWT-bearer redemption, the response that starts the Child Mission's lineage (#2095, D1379): every redemption that answers carries a refresh token of the child's lineage, `mission_id` and `mission_expires_at`. Mutants killed: no refresh token, a refresh token on the first redemption only, no Mission members. The reference AS on a Template Dispatch whose Dispatcher is the selected Agent, the response that starts the instance's lineage (N-Q6): it carries a refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no `mission_expires_at`. The reference AS on the Template Dispatch Handoff redemption, the response that starts the instance's lineage when the selected Agent is another client (#2095 C4f, D1379): the moved #105 asserts its refresh token of the instance's lineage, `mission_id` and `mission_expires_at`; mutants killed: no refresh token, no Mission members. Partial: the Expansion successor's resolving poll is not witnessed."
   },
   {
    "id": "base.token-response.other-responses",
@@ -119301,9 +119345,15 @@
      "name": "Mission grants survive an OIDC logout: logout revokes no Mission lineage (@spec mission-base#gating, mission-base#lifecycle, #2095, D1379) > after logout from the Mission's client alone, the Mission's refresh token still refreshes and the Mission stays active with its recorded state; the client's RFC 7009 revocation of that refresh token still ends the Mission revoked",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > the Agent's RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint ends the instance revoked; the refresh token then refreshes nothing",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant."
+   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed)."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
