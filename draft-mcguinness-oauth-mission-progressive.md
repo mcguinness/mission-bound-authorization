@@ -727,17 +727,17 @@ the review cadence ({{ceiling-review}}) nor the cumulative drawdown
 count ({{audit-linkage}}).
 
 A drawdown request that passes every policy-adjudication guard of
-{{in-ceiling-expansion}} completes synchronously in the
-token-exchange response ({{I-D.draft-mcguinness-oauth-mission-expansion}},
-Section "The Expansion Request"), which returns the successor's
-access token. The successor is still created through the full
-approval-event machinery of the expansion profile, under the
-`ceiling_drawdown` basis ({{ceiling-drawdown-basis}}); only the
-interactive prompt is skipped. The Mission Issuer MUST commit the
-successor's activation, the predecessor's supersession, and the
-creation reservation, applying the expansion profile's activation
-checks in that same atomic step, before it delivers the response. A
-lost response is recovered through `creation_request_id`
+{{in-ceiling-expansion}} completes synchronously in the token-exchange
+response ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "The
+Expansion Request"), which returns the successor's access token and the
+first refresh token of its grant lineage. The successor is still created
+through the full approval-event machinery of the expansion profile,
+under the `ceiling_drawdown` basis ({{ceiling-drawdown-basis}}); only
+the interactive prompt is skipped. The Mission Issuer MUST commit the
+successor's activation, the predecessor's supersession, and the creation
+reservation, applying the expansion profile's activation checks in that
+same atomic step, before it delivers the response. A lost response is
+recovered through `creation_request_id`
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Creation
 Idempotency").
 
@@ -774,8 +774,8 @@ policy-adjudicated drawdown, the ceiling consent is 75 minutes old
 against a 30-day review cadence, and the policy snapshot matches its
 `digest` and authorizes the widening. The drawdown policy therefore
 adjudicates the request. The following is an example of the response,
-which carries the successor's access token and its granted
-`authorization_details`:
+which carries the successor's access token, the first refresh token of
+its grant lineage, and its granted `authorization_details`:
 
 ~~~ json
 {
@@ -784,6 +784,7 @@ which carries the successor's access token and its granted
     "urn:ietf:params:oauth:token-type:access_token",
   "token_type": "DPoP",
   "expires_in": 300,
+  "refresh_token": "rt_3tH8kZ5wN1pV6cQ9mX2d",
   "mission_id": "msn_uG1kkHwXSlzUs4OKztGGk5FOmBnkpTOb",
   "mission_expires_at": "2026-12-31T23:59:59Z",
   "authorization_details": [
@@ -989,7 +990,9 @@ derivations:
   nothing.
 - An exact creation retry MUST return the recorded result without
   repeating its accounting; returning the existing access token adds
-  no derivation. A fresh delivery token minted on recovery is ordinary
+  no derivation, and neither does the fresh refresh token of the
+  successor's grant lineage that the retry carries. A fresh delivery
+  token minted on recovery is ordinary
   issuance ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section
   "Recovery Is Delivery"), counted against and gated by the
   successor's `derivation_limit`.
@@ -1397,6 +1400,10 @@ Denial Reasons Registry"):
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- A drawdown response starts the successor's grant lineage and carries
+  its first refresh token; an exact retry carries a fresh one, which
+  adds no derivation.
 
 - A drawdown past the successor's `derivation_limit` is refused with
   `invalid_request` and `mission_refusal` `derivations_exhausted`, the

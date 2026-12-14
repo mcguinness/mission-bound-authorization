@@ -67162,7 +67162,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A drawdown that passes every policy-adjudication guard is answered in the token-exchange response with the successor's access token; by the time the response is delivered the successor is active, the predecessor is superseded, and the creation reservation is committed, and a retry with the same creation_request_id recovers that successor rather than creating another. A drawdown that falls back to a fresh human approval completes deferred or interactively instead.",
+    "normative": "A drawdown that passes every policy-adjudication guard is answered in the token-exchange response with the successor's access token and the first refresh token of its grant lineage; by the time the response is delivered the successor is active, the predecessor is superseded, and the creation reservation is committed, and a retry with the same creation_request_id recovers that successor rather than creating another. A drawdown that falls back to a fresh human approval completes deferred or interactively instead.",
     "local": "The reservation, the successor's insert (source ceiling against the committed root, effective expiry, retained policy snapshot), the carried derivation check and the predecessor's supersession run in one kernel transaction before the token is minted. Witnessed: the successor active, the predecessor superseded and the reservation completed when the response arrives; a failure after the commit recovered by the retry without a second creation; a derivation exhaustion and a narrowed source refused inside the step creating nothing; a fallback completing deferred. A predecessor terminated between adjudication and the commit is refused at the commit with invalid_request and mission_expansion_status predecessor_state_changed, and a containment committed after adjudication fails the completion with authority_restricted_since_approval (Expansion reconciliation checks 1 and 3); neither creates, supersedes or reserves anything."
    },
    "level": "endpoint",
@@ -67516,6 +67516,28 @@
     }
    ],
    "notes": "#1079 (D296) specification slice. Gated on progressive.drawdown-derivation-limits: a deployment that runs Progressive ceiling drawdown and also adopts Mission Derivation Limits. Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). #1079 (D296) owns what remains open."
+  },
+  {
+   "id": "progressive.drawdown-derivation.exact-retry-refresh-token-uncounted",
+   "spec": "draft-mcguinness-oauth-mission-progressive.md",
+   "anchor": "in-ceiling-expansion",
+   "text": "returning the existing access token adds no derivation, and neither does the fresh refresh token of the successor's grant lineage that the retry carries",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "progressive.drawdown-derivation-limits"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "an exact creation retry of a drawdown that returns the existing access token carries a fresh refresh token of the successor's grant lineage, and the successor's derivation count is unchanged by the retry"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1379. Witness: N-Q11, Q2 design 4.3, on the drawdown's exact retry (the retry carries a fresh refresh token and leaves derivation_count unchanged)."
   },
   {
    "id": "progressive.drawdown-derivation.recovery-token-gated",
@@ -87006,6 +87028,47 @@
    ]
   },
   {
+   "id": "child-delegation.child-state.unreadable-ancestor-transient",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "child-state",
+   "text": "An ancestor whose state the Mission Issuer cannot read establishes no termination: the descendant is refused as transient, not ended.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a derivation under a Child Mission, at any depth, while an ancestor's state cannot be read is refused with neither mission_error nor mission_refusal, and the refusal is retryable: the descendant records no termination and keeps its stored state, and the same request, once the ancestor's state reads again, is decided on that state",
+    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination or expiry still comes first."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "a descendant of an ancestor whose stored lifecycle cannot be read reads as unreadable and is never ended by it (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > a child and a grandchild observe as unreadable, never parent_terminated, and neither applyExpiry, the gates nor a cascade writes or emits anything for them",
+     "level": "unit",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "the child's JWT-bearer redemption under a parent whose stored lifecycle cannot be read (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > is refused 503 temporarily_unavailable with Retry-After and neither Mission member, the Child Mission's stored lifecycle and count unchanged; once the parent reads again the same assertion redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "the child's JWT-bearer redemption under a parent whose stored lifecycle cannot be read (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > once the parent reads again as terminated, the same assertion is refused invalid_grant with mission_error parent_terminated and the child is recorded parent_terminated",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone."
+  },
+  {
    "id": "child-delegation.denial-reasons.parent-not-active-code",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "denial-reasons",
@@ -88328,7 +88391,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a client not authorized for the parent is refused before the creation_request_id lookup, even when it holds the parent token and its key: no child, reservation or child grant is created",
-    "local": "the reference AS authorizes only the parent's own client_id (an actor_token is carried, never used to authorize another client, #433) and answers invalid_request with no Mission state. The check precedes the lookup, so another client's retained completed operation is refused rather than recovered. A child another client created before the check could still derive credentials: its grant redeems, and a refresh family opened from it outlives the grant. So building the AS revokes every non-terminal child whose retained creation operation names a client other than its parent's (revokeChildrenCreatedByAnotherClient), and issuance gating then refuses the grant and every credential derived from it. The child record names no creating client, so a child whose creation operation was purged before the fix cannot be identified (#1326). Partial: the actor_token arm is not exercised."
+    "local": "the reference AS authorizes only the parent's own client_id (an actor_token is carried, never used to authorize another client, #433) and answers invalid_request with no Mission state. The check precedes the lookup, so another client's retained completed operation is refused rather than recovered. A child another client created before the check could still derive credentials: its grant redeems, and the grant lineage its redemption starts outlives the grant. So building the AS revokes every non-terminal child whose retained creation operation names a client other than its parent's (revokeChildrenCreatedByAnotherClient), and issuance gating then refuses the grant and every credential derived from it. The child record names no creating client, so a child whose creation operation was purged before the fix cannot be identified (#1326). Partial: the actor_token arm is not exercised."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -89489,6 +89552,27 @@
     }
    ],
    "notes": "#1557 cold readers' follow-up; #1590 (D709). Witnessed: the Child Mission has no bound record after the parent's exchange, and after the child actor's redemption its record is its own, distinct from the parent's, with the parent's still resolving to the parent and the token identifying the child. The witnesses assert isolation of the AS's internal grant records, which support issuance and lookup and are not a protocol grant lineage (D709). Not witnessed: a protocol lineage (the redemption issues no refresh token) and deferred or interactive creation (the reference implements only synchronous creation). Mutation: binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails each witness at its grant-differs assertion; the other 170 tests in the three files pass."
+  },
+  {
+   "id": "child-delegation.grant-type.first-redemption-refresh-token",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "grant-type",
+   "text": "The first token response to the child on redemption includes a refresh token, `mission_intent_hash` and `mission_subject`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "the first token response to the child actor's redemption of its child-bound JWT grant carries a refresh token of the Child Mission's grant lineage, mission_intent_hash and mission_subject"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1379 item 1. Witness: N-Q9, Q2 design 4.2 (provider builder, in progress), with the moved #61."
   },
   {
    "id": "child-delegation.carryover.expansion-disclosure",
@@ -101219,7 +101303,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a client not authorized for the predecessor is refused before the creation_request_id lookup, even when it holds the predecessor's token and its key: no deferral or reservation is opened, and no successor is created or predecessor superseded",
-    "local": "the reference AS authorizes only the predecessor's own client_id (an actor_token is carried, never used to authorize another client, #433) and answers invalid_request with no Mission state. Deferrals persist and the deferred poll runs no initiation check, so the poll also refuses a deferral whose recorded client is not the predecessor's client, answered as an unknown code (invalid_grant) before the key check and before redeem (#1357), decided from the recorded predecessor and not the subject_token; the predecessor's own poll still completes without one (#1326). A successor that another client's poll created before that check existed carries the predecessor's client, and its committed deferral is retained, so building the AS revokes each one the deferral consistently identifies (exactly one Mission carrying the deferral's predecessor and approval event, named by the predecessor's supersession, carrying its client, and no own-client deferral claiming that event), a suspended, committed but unreleased, or late-denied one included (the deferral's completion marker, not its state, selects it). The predecessor stays superseded, a completed or expired successor keeps its termination, a revoked successor's child cascades, a successor its own client approved is untouched, a later boot commits nothing, and the family-grant revocation of a successor the expiry clock terminated is attempted before the AS is returned even when nothing is revoked. The revoked successor's Token Exchange and refresh family are refused and its derivation gate throws, while an access token already issued for it still verifies offline until exp. A committed deferral from another client whose linkage is incomplete or contradicted is reported on the build result, not acted on (#1349): its predecessor or successor names another issuer than this kernel's, its predecessor is missing, it records no approval event, no successor carries that event, the predecessor's supersession names another Mission, the successor lacks the predecessor's client, or an own-client deferral claims the same event; each is reported before the expiry clock runs, neither revoked nor expired (#1392). A Progressive ceiling-drawdown successor opens no deferral, but its basis records the requesting client as activation_actor while its client_id is the predecessor's, so building the AS also revokes each non-terminal drawdown successor whose activation actor names an issuer and a client, whose actor, successor and predecessor all name this kernel's issuer, whose actor names a client other than its own, which carries its predecessor's client, and which the predecessor's supersession names, a suspended one included; own-client, terminal and later own-client successors are left alone and a repeated boot commits nothing. A drawdown whose actor names no client, whose actor or successor names another issuer (including two foreign issuers that agree), whose predecessor is another issuer's or missing, which lacks its predecessor's client, or which the predecessor's supersession does not name is reported before the expiry clock runs, neither revoked nor expired (#1372). Partial: the actor_token arm, authorizing a delegated acting agent through actor_token, is not implemented, so it is not exercised."
+    "local": "the reference AS authorizes only the predecessor's own client_id (an actor_token is carried, never used to authorize another client, #433) and answers invalid_request with no Mission state. Deferrals persist and the deferred poll runs no initiation check, so the poll also refuses a deferral whose recorded client is not the predecessor's client, answered as an unknown code (invalid_grant) before the key check and before redeem (#1357), decided from the recorded predecessor and not the subject_token; the predecessor's own poll still completes without one (#1326). A successor that another client's poll created before that check existed carries the predecessor's client, and its committed deferral is retained, so building the AS revokes each one the deferral consistently identifies (exactly one Mission carrying the deferral's predecessor and approval event, named by the predecessor's supersession, carrying its client, and no own-client deferral claiming that event), a suspended, committed but unreleased, or late-denied one included (the deferral's completion marker, not its state, selects it). The predecessor stays superseded, a completed or expired successor keeps its termination, a revoked successor's child cascades, a successor its own client approved is untouched, and a later boot commits nothing. The revoked successor's Token Exchange and refresh are refused and its derivation gate throws, while an access token already issued for it still verifies offline until exp. A committed deferral from another client whose linkage is incomplete or contradicted is reported on the build result, not acted on (#1349): its predecessor or successor names another issuer than this kernel's, its predecessor is missing, it records no approval event, no successor carries that event, the predecessor's supersession names another Mission, the successor lacks the predecessor's client, or an own-client deferral claims the same event; each is reported before the expiry clock runs, neither revoked nor expired (#1392). A Progressive ceiling-drawdown successor opens no deferral, but its basis records the requesting client as activation_actor while its client_id is the predecessor's, so building the AS also revokes each non-terminal drawdown successor whose activation actor names an issuer and a client, whose actor, successor and predecessor all name this kernel's issuer, whose actor names a client other than its own, which carries its predecessor's client, and which the predecessor's supersession names, a suspended one included; own-client, terminal and later own-client successors are left alone and a repeated boot commits nothing. A drawdown whose actor names no client, whose actor or successor names another issuer (including two foreign issuers that agree), whose predecessor is another issuer's or missing, which lacks its predecessor's client, or which the predecessor's supersession does not name is reported before the expiry clock runs, neither revoked nor expired (#1372). Partial: the actor_token arm, authorizing a delegated acting agent through actor_token, is not implemented, so it is not exercised."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -101519,7 +101603,7 @@
    "id": "expansion.completion.successor-grant-binding-own",
    "spec": "draft-mcguinness-oauth-mission-expansion.md",
    "anchor": "completion-modes",
-   "text": "Whatever the mode, any grant binding the successor carries is its own, never an extension of the predecessor's: in an interactive completion, the authorization code the client redeems and any refresh-token family that redemption emits; otherwise, a refresh-token family the completing response emits, if any. A deferred completion or synchronous drawdown that returns only an access token establishes no grant binding",
+   "text": "Whatever the mode, the successor's grant lineage is its own, never an extension of the predecessor's: in an interactive completion it starts at the client's redemption of the authorization code; otherwise at the completing response, which carries the lineage's first refresh token",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -101534,7 +101618,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "any grant lineage a successor carries is its own: the authorization code an interactive completion redeems and any refresh-token family it emits, or a refresh-token family a deferred or drawdown response emits; a deferred completion or synchronous drawdown returning only an access token establishes no grant binding, while an interactive completion's authorization code is a binding whether or not its redemption emits a refresh token, and no completion extends the predecessor's grant"
+    "normative": "a successor's grant lineage is its own: an interactive completion starts it at the client's redemption of the authorization code, and any other completion (the resolving deferred poll or a synchronous drawdown) carries the lineage's first refresh token in the completing response; a refresh with that token issues under the successor, and no completion extends the predecessor's lineage"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -101965,6 +102049,32 @@
     }
    ],
    "notes": "#1177."
+  },
+  {
+   "id": "expansion.creation-recovery.fresh-refresh-token",
+   "spec": "draft-mcguinness-oauth-mission-expansion.md",
+   "anchor": "creation-recovery",
+   "text": "A recovered delivery also carries a fresh refresh token of the successor's grant lineage; the Mission Issuer stores none.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "expansion.interactive-completion",
+     "progressive.ceiling-drawdown"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a retry that recovers the delivery of a completed expansion carries a refresh token of the successor's grant lineage that no earlier response delivered, and a refresh with it issues under the successor; the Mission Issuer replays no stored refresh token"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1379. Witness: N-Q11, Q2 design 4.3 (a recovered poll returns a fresh refresh token of the successor's lineage and counts as the recovery rules say)."
   },
   {
    "id": "expansion.request.client-possession-proof",

@@ -49,14 +49,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-continuation:
-    title: "Mission Continuation for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-template:
     title: "Mission Template for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-template.html
@@ -224,7 +216,7 @@ names are capitalized as {{AAM}} presents them.
 
 | AAM component | Mission realization | Governing documents |
 | --- | --- | --- |
-| Agent Identity Broker | Approval-gated Mission issuance, on two paths: machine-speed Dispatch of a clipped, low-consequence instance from a consented Template, or an ordinary human-approved Mission (`direct` approval basis) for everything a Dispatch is prohibited from conferring | {{I-D.draft-mcguinness-oauth-mission}}, {{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, {{I-D.draft-mcguinness-oauth-mission-template}}, {{I-D.draft-mcguinness-oauth-mission-continuation}} |
+| Agent Identity Broker | Approval-gated Mission issuance, on two paths: machine-speed Dispatch of a clipped, low-consequence instance from a consented Template, or an ordinary human-approved Mission (`direct` approval basis) for everything a Dispatch is prohibited from conferring | {{I-D.draft-mcguinness-oauth-mission}}, {{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, {{I-D.draft-mcguinness-oauth-mission-template}} |
 | Task-Scoped Access Engine | A stateless Policy Decision Point evaluating a per-check view of the Mission (the Authority Set plus the containment delta) | {{I-D.draft-mcguinness-mission-authzen}}, {{I-D.draft-mcguinness-mission-runtime}} |
 | Mediation Layer | The mediated harness (the tool channel plus the resource-server Policy Enforcement Point) for tool calls, and an egress gate for the otherwise-unmediated network path | {{I-D.draft-mcguinness-mission-harness}}, {{I-D.draft-mcguinness-mission-runtime}} |
 | Trust Ratchet | Mission Containment: an authenticated protected event narrows the effective Authority Set deterministically, and restoration requires a fresh approval | {{I-D.draft-mcguinness-oauth-mission-containment}} |
@@ -243,11 +235,7 @@ round trip with no human in the loop; a prohibited class
 (irreversible, external-commitment, privileged-administration,
 external-communication, or cross-domain capability) is never
 dispatched, and instead requires an ordinary Mission approval, a
-fresh human decision recorded as a `direct` approval basis. Both
-kinds of Mission ride the same continuation transports across a
-disconnected run ({{I-D.draft-mcguinness-oauth-mission-continuation}}):
-a rotated, sender-constrained refresh-token family whose absolute
-lifetime is clamped to the Mission expiry.
+fresh human decision recorded as a `direct` approval basis.
 
 The credential is task-scoped and sender-constrained in exactly
 AAM's sense; the split adds the property that the machine-speed path
@@ -336,9 +324,10 @@ human-gated. The run, in Mission vocabulary:
    capability is refused as a prohibited class; a Dispatch past the
    ceiling entirely is refused as out of ceiling, a different reason
    for a different failure.
-3. Disconnected run. The dispatched Mission's access token is
-   exchanged for a rotated, sender-constrained refresh-token family
-   whose absolute lifetime is clamped to the Mission expiry.
+3. Handoff. The dispatched Mission is handed to its selected Agent,
+   which redeems the handoff, receiving an access token and the first
+   refresh token of the instance's grant lineage, and narrows tokens by
+   Token Exchange.
 4. Per-action mediation. A read tool call is permitted through the
    Policy Enforcement Point over the live Policy Decision Point and
    recorded as decision evidence; a send on the same Mission is
@@ -484,6 +473,11 @@ This document has no IANA actions.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- The reference scenario's third step is the Dispatch Handoff: the
+  selected Agent's redemption starts the instance's grant lineage, and
+  the Agent narrows tokens by Token Exchange. Mission Continuation
+  leaves the Agent Identity Broker's governing documents.
 
 - The Grant Review Loop is realized for the family's standing consent:
   the Template's `review_cadence` and Progressive's ceiling review
