@@ -124,7 +124,6 @@ import {
   EXPANSION_SELECTORS,
   handleDelegatedExchange,
   handleDesignationExchange,
-  KNOWN_DEPENDENCY_FAILURES,
   knownDependencyFailure,
   readableLifecycle,
 } from "./delegation-exchange.js";
@@ -136,6 +135,7 @@ import {
   refusalMembers,
   intentErrorToOidc,
   InvalidAuthorizationDetails,
+  KNOWN_DEPENDENCY_FAILURES,
   lifecycleMissionError,
   MissionExchangeError,
   MissionGrantError,
@@ -301,6 +301,23 @@ export function refuseContinuationGate(
  * termination reason survives. Callers reach this only after client
  * authentication and possession, for a Mission the caller may learn about.
  */
+/**
+ * The Mission's current lifecycle, its expiry applied, for a caller its state
+ * is not disclosed to. @spec mission-base#gating (#2095): a stored lifecycle
+ * the AS cannot read is `undefined` here, never the 503 of
+ * {@link readableLifecycle}, so the caller refuses it as it refuses an ending.
+ */
+function undisclosedLifecycle(kernel: AdapterOptions["kernel"], record: MissionRecord): MissionRecord | undefined {
+  let observed: MissionRecord;
+  try {
+    observed = kernel.applyExpiry(record);
+  } catch (e) {
+    if (e instanceof MissionStateUnavailableError) return undefined;
+    throw e;
+  }
+  return unreadableLifecycle(observed) ? undefined : observed;
+}
+
 function refuseInactiveMission(ctx: KoaContextWithOIDC, observed: MissionRecord, description: string): void {
   txError(ctx, 400, "invalid_request", description);
   const missionError = lifecycleMissionError(observed);
@@ -2027,31 +2044,33 @@ async function recoverChildCreation(
     txError(ctx, 400, "invalid_grant", "recorded child mission not found");
     return;
   }
-  const observed = readableLifecycle(opts.kernel, child);
-  if (observed.state !== "active") {
-    // @spec mission#issuance-gating (#1179): the lifecycle refusal stays first,
-    // but the child's state is disclosed only to the parent's own client, and
-    // only when the presented token's authority, actor and depth admit the
-    // recorded child. The fingerprint does not bind the token, so a narrower
-    // token from the same client and key reaches this check. The fan-out count
-    // is not a disclosure test: it counts live siblings, which no longer
-    // describe a terminal child.
-    const parentRecord = child.parent ? opts.kernel.get(child.parent.id) : undefined;
-    const parentClient = isMissionClient(ctx, parentRecord);
-    if (
-      !parentClient ||
-      presentedTokenChildRefusal(
-        opts.kernel,
-        child.authority_set,
-        child.client_id,
-        child.parent?.depth ?? 1,
-        presentedAuthority,
-        parentRecord,
-      )
-    ) {
-      txError(ctx, 400, "invalid_request", "recorded child mission is not active");
-    } else {
+  // @spec mission#issuance-gating (#1179): the lifecycle refusal stays first,
+  // but the child's state is disclosed only to the parent's own client, and
+  // only when the presented token's authority, actor and depth admit the
+  // recorded child. The fingerprint does not bind the token, so a narrower
+  // token from the same client and key reaches this check. The fan-out count
+  // is not a disclosure test: it counts live siblings, which no longer
+  // describe a terminal child. @spec mission-base#gating (#2095): disclosure
+  // is decided before the lifecycle is read, so a presenter it is not
+  // disclosed to learns no more of a stored lifecycle the AS cannot read than
+  // of an ending: the same refusal, never the 503.
+  const parentRecord = child.parent ? opts.kernel.get(child.parent.id) : undefined;
+  const disclosed =
+    isMissionClient(ctx, parentRecord) &&
+    !presentedTokenChildRefusal(
+      opts.kernel,
+      child.authority_set,
+      child.client_id,
+      child.parent?.depth ?? 1,
+      presentedAuthority,
+      parentRecord,
+    );
+  const observed = disclosed ? readableLifecycle(opts.kernel, child) : undisclosedLifecycle(opts.kernel, child);
+  if (observed?.state !== "active") {
+    if (observed && disclosed) {
       refuseInactiveMission(ctx, observed, `recorded child mission is ${observed.state}`);
+    } else {
+      txError(ctx, 400, "invalid_request", "recorded child mission is not active");
     }
     return;
   }

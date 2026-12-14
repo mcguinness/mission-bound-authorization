@@ -589,6 +589,17 @@ afterAll(() => {
   asServer?.close();
 });
 
+/** Run `request` with Date fixed at `atMs` (D1091). */
+async function atInstant<T>(atMs: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(atMs);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe("the presented token's authority bounds a Child Mission (@spec child-delegation#attenuation, #825, D353)", () => {
   /** The child-creation exchange as ap-agent, presenting `subjectToken` under `keys`. */
   async function createChild(
@@ -932,6 +943,45 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
       expect(narrowerBody.mission_error).toBeUndefined();
       expect(narrowerBody.access_token).toBeUndefined();
     }
+  });
+
+  it("a retry recovering a recorded child whose stored lifecycle cannot be read is refused 503 temporarily_unavailable with neither Mission member for a token that admits the child, and for a narrower token as an ended child is, never the 503; once readable, the retry recovers the child (@spec mission-base#gating, mission#issuance-gating, #2095, D1378)", async () => {
+    const { missionId, broad, narrow } = await tokens();
+    // The narrowed tokens are minted on the real clock; the creation and its
+    // retries run at a fixed instant, one second after the later of them.
+    const issuedAt = Math.max(decodeJwt(broad).iat as number, decodeJwt(narrow).iat as number);
+    await atInstant((issuedAt + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      const first = await createChild(broad, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+      const firstBody = (await first.json()) as { mission_id?: string };
+      expect(first.status, JSON.stringify(firstBody)).toBe(200);
+      const childId = firstBody.mission_id as string;
+      as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", childId);
+      try {
+        const admitted = await createChild(broad, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+        const admittedBody = (await admitted.json()) as RecoveryRefusal;
+        expect(admitted.status, JSON.stringify(admittedBody)).toBe(503);
+        expect(admittedBody.error).toBe("temporarily_unavailable");
+        expect(admittedBody.mission_error).toBeUndefined();
+        expect(admittedBody.mission_refusal).toBeUndefined();
+        expect(admittedBody.access_token).toBeUndefined();
+
+        const narrower = await createChild(narrow, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+        const narrowerBody = (await narrower.json()) as RecoveryRefusal;
+        expect(narrower.status, JSON.stringify(narrowerBody)).toBe(400);
+        expect(narrowerBody.error).toBe("invalid_request");
+        expect(narrowerBody.error_description).toBe("recorded child mission is not active");
+        expect(narrowerBody.mission_error).toBeUndefined();
+        expect(narrowerBody.mission_refusal).toBeUndefined();
+        expect(narrowerBody.access_token).toBeUndefined();
+      } finally {
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(childId);
+      }
+      const again = await createChild(broad, missionId, { authorizationDetails: fullAuthority(), creationRequestId: crid });
+      const againBody = (await again.json()) as { mission_id?: string };
+      expect(again.status, JSON.stringify(againBody)).toBe(200);
+      expect(againBody.mission_id).toBe(childId);
+    });
   });
 
   it("a retry recovering a recorded child after its parent is revoked carries mission_error parent_terminated (@spec mission#issuance-gating, child-delegation#child-state, #1179)", async () => {

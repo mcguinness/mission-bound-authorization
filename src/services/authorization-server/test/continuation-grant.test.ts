@@ -1386,6 +1386,36 @@ describe("the continuation exchange on state the AS cannot establish (@spec miss
       });
     },
   );
+
+  it.each([
+    ["withdrawn", 400, "invalid_request"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency at the counted derivation gate, after the continuation gate admitted the hop, is refused %i %s with neither Mission member, counting nothing; the same hop then continues",
+    async (failure, status, error) => {
+      await atFixedInstant(async () => {
+        const { missionId, handle } = newLineage(`apev-dependency-counted-${crypto.randomUUID()}`);
+        const before = as.kernel.get(missionId)?.derivation_count;
+        const counted = vi.spyOn(as.kernel, "reserveDerivation").mockImplementationOnce(() => {
+          throw new GateError("authority_dependency", `injected: the dependency is ${failure}`, failure);
+        });
+        try {
+          const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+          const body = (await res.json()) as Record<string, unknown>;
+          expect(counted).toHaveBeenCalled();
+          expect(res.status, JSON.stringify(body)).toBe(status);
+          expect(body.error).toBe(error);
+          expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+          for (const member of ["mission_error", "mission_refusal", "access_token"]) expect(body, member).not.toHaveProperty(member);
+        } finally {
+          counted.mockRestore();
+        }
+        expect(as.kernel.get(missionId)?.derivation_count).toBe(before);
+        expect(as.kernel.get(missionId)?.state).toBe("active");
+        expect((await tokenExchange({ subjectToken: await mintICA(handle) })).status).toBe(200);
+      });
+    },
+  );
 });
 
 describe("the release fence on the continuation exchange (@spec mission#issuance-gating, id-continuation-assertion, #250)", () => {

@@ -1538,6 +1538,30 @@ describe("expansion acting-agent authorization (@spec expansion#verification-ord
     expect(typeof ownBody.deferral_code).toBe("string");
   });
 
+  it("an unrelated client holding the predecessor's token and key is refused at step 4 before the predecessor's lifecycle is read: a stored lifecycle that cannot be read gives it invalid_request with neither Mission member, never the 503, while the predecessor's own client is answered 503 (@spec expansion#verification-order step 4, mission-base#gating, #2095, D1378)", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", pred.missionId);
+      try {
+        const res = await requestAs(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey, dpopKeys, initiation(pred.accessToken, "Unrelated client widening", crid));
+        const body = (await res.json()) as Refusal;
+        expect(res.status, JSON.stringify(body)).toBe(400);
+        expect(body.error).toBe("invalid_request");
+        expect(body.error_description).toContain("not authorized to request expansion");
+        expect(body.mission_error).toBeUndefined();
+        expect(body.mission_refusal).toBeUndefined();
+        expect(as.creationIdempotency.find(CARRY_ACTOR, crid)).toBeUndefined();
+        const own = await tokenRequest(initiation(pred.accessToken, "Own client widening", crypto.randomUUID()));
+        const ownBody = (await own.json()) as Refusal;
+        expect(own.status, JSON.stringify(ownBody)).toBe(503);
+        expect(ownBody.error).toBe("temporarily_unavailable");
+      } finally {
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(pred.missionId);
+      }
+    });
+  });
+
   it("a retained deferral another client opened is refused invalid_grant at the poll before redeem, creating no successor and leaving the predecessor active; the predecessor's own deferral still completes on a poll that carries no subject_token", async () => {
     const pred = await issuePredecessor(["payments:invoice.read"]);
     // Seeded as a deferral an unrelated client opened before the initiation
@@ -2026,6 +2050,52 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     const oldBody = (await oldLookup.json()) as { error?: string };
     expect(oldLookup.status, JSON.stringify(oldBody)).toBe(400);
     expect(oldBody.error).toBe("invalid_request");
+  });
+
+  it("a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_grant as before, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378)", async () => {
+    const pred = await predecessorWithChild();
+    // The approval fixture's session runs on the real clock; the expansion
+    // and the retrievals run at a fixed instant, one second after the
+    // predecessor's token.
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      const opened = await expandViaExchange(pred.accessToken, "Widen to add remittance again", [
+        "payments:invoice.read",
+        "payments:remittance.send",
+      ]);
+      const openedBody = (await opened.json()) as { deferral_code: string };
+      approveDeferral(openedBody.deferral_code);
+      const done = await pollExpansion(openedBody.deferral_code);
+      const completion = (await done.json()) as { carryover_replacements: Array<{ mission_id: string }> };
+      expect(done.status, JSON.stringify(completion)).toBe(200);
+      const replacementId = completion.carryover_replacements[0]?.mission_id as string;
+      const retrieval = {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        requested_token_type: JWT_TOKEN_TYPE,
+        carryover_replacement: replacementId,
+      };
+      as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", replacementId);
+      try {
+        const own = await requestAs(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey, carryDpop, retrieval);
+        const ownBody = (await own.json()) as Record<string, unknown>;
+        expect(own.status, JSON.stringify(ownBody)).toBe(503);
+        expect(ownBody.error).toBe("temporarily_unavailable");
+        expect(own.headers.get("retry-after")).not.toBeNull();
+        for (const member of ["mission_error", "mission_refusal", "access_token", "mission_id"]) {
+          expect(ownBody, member).not.toHaveProperty(member);
+        }
+        const other = await tokenRequest(retrieval);
+        const otherBody = (await other.json()) as { error?: string; error_description?: string };
+        expect(other.status, JSON.stringify(otherBody)).toBe(400);
+        expect(otherBody.error).toBe("invalid_grant");
+        expect(otherBody.error_description).toContain("child actor");
+      } finally {
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(replacementId);
+      }
+      const again = await requestAs(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey, carryDpop, retrieval);
+      const againBody = (await again.json()) as { mission_id?: string };
+      expect(again.status, JSON.stringify(againBody)).toBe(200);
+      expect(againBody.mission_id).toBe(replacementId);
+    });
   });
 
   it("retrieval of a replacement that is no longer active is refused invalid_request with its mission_error, minting nothing; another authenticated client gets none (@spec mission#issuance-gating, #1179)", async () => {
@@ -2635,6 +2705,41 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
       expect(refreshed.status, JSON.stringify(refreshed)).toBe(200);
       expect(decodeJwt(refreshed.access_token as string).mission).toMatchObject({ id: successorId, predecessor: pred.missionId });
       expect(as.kernel.get(successorId)?.derivation_count).toBe(successorCount + 1);
+    });
+  });
+
+  it("the recovery of a completed operation whose successor's stored lifecycle cannot be read is refused 503 temporarily_unavailable to the successor's own client with neither Mission member and no token; a successor recorded under another client is refused invalid_grant before its lifecycle is read, never the 503; once restored, the recovery delivers (@spec mission-base#gating, expansion#creation-recovery, #2095, D1378)", async () => {
+    const { pred, creationRequestId, code } = await openDeferral();
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      approveDeferral(code);
+      const completed = await read(await pollExpansion(code));
+      expect(completed.status, JSON.stringify(completed)).toBe(200);
+      const successorId = completed.mission_id as string;
+      const corrupt = as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?");
+      try {
+        corrupt.run("{not json", successorId);
+        const own = await initiate(pred.accessToken, creationRequestId, "deferred");
+        expect(own.status, JSON.stringify(own)).toBe(503);
+        expect(own.error).toBe("temporarily_unavailable");
+        for (const member of ["mission_error", "mission_refusal", "access_token", "refresh_token"]) {
+          expect(own, member).not.toHaveProperty(member);
+        }
+        as.kernel.db.prepare("UPDATE missions SET client_id = ? WHERE id = ?").run(CARRY_ACTOR, successorId);
+        const other = await initiate(pred.accessToken, creationRequestId, "deferred");
+        expect(other.status, JSON.stringify(other)).toBe(400);
+        expect(other.error).toBe("invalid_grant");
+        expect(other.error_description).toBe("acting client is not the mission client");
+        for (const member of ["mission_error", "mission_refusal", "access_token", "refresh_token"]) {
+          expect(other, member).not.toHaveProperty(member);
+        }
+      } finally {
+        as.kernel.db
+          .prepare("UPDATE missions SET state = 'active', termination_json = NULL, client_id = 'ap-agent' WHERE id = ?")
+          .run(successorId);
+      }
+      const recovered = await initiate(pred.accessToken, creationRequestId, "deferred");
+      expect(recovered.status, JSON.stringify(recovered)).toBe(200);
+      expect(recovered.access_token).toBe(completed.access_token);
     });
   });
 

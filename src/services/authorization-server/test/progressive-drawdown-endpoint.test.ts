@@ -1099,6 +1099,47 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
   });
 
+  it("a predecessor whose stored lifecycle becomes unreadable between adjudication and the commit is refused 503 temporarily_unavailable with neither Mission member and no reconciliation status, creating, superseding and reserving nothing; once readable, the same creation_request_id completes (@spec mission-base#gating, expansion#reconciliation, #2095, D1378)", async () => {
+    const pred = await issueMission(READ, ceilingOf());
+    // The approval fixture's session runs on the real clock; the drawdowns
+    // run at a fixed instant, one second after the predecessor's token.
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      const before = as.kernel.allMissions().length;
+      // The live-children check runs inside adjudication, after the predecessor was read active.
+      const find = as.kernel.findChildren.bind(as.kernel);
+      let corrupted = false;
+      const racing = vi.spyOn(as.kernel, "findChildren").mockImplementation((id) => {
+        const out = find(id);
+        if (id === pred.missionId && !corrupted) {
+          corrupted = true;
+          as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", id);
+        }
+        return out;
+      });
+      let res: Response;
+      try {
+        res = await tokenRequest(expansionParams(pred.accessToken, crid, READ_LIST));
+      } finally {
+        racing.mockRestore();
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(pred.missionId);
+      }
+      expect(corrupted).toBe(true);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, JSON.stringify(body)).toBe(503);
+      expect(body.error).toBe("temporarily_unavailable");
+      expect(res.headers.get("retry-after")).not.toBeNull();
+      for (const member of ["mission_error", "mission_refusal", "mission_expansion_status", "access_token"]) {
+        expect(body, member).not.toHaveProperty(member);
+      }
+      expect(as.kernel.allMissions().length).toBe(before);
+      expect(as.kernel.get(pred.missionId)?.termination).toBeUndefined();
+      expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+      const completed = await drawdown(pred.accessToken, crid, READ_LIST);
+      expect(as.kernel.get(completed.mission_id)?.predecessor).toBe(pred.missionId);
+    });
+  });
+
   it("a containment committed after adjudication and before the activating commit fails the completion: the successor restores no contained capability", async () => {
     const pred = await issueMission(READ, ceilingOf());
     const crid = crypto.randomUUID();
