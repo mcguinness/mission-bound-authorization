@@ -845,10 +845,10 @@ then refuses with `mission_error` a refresh under a Mission that has
 ended; then checks the token's own expiry and revocation, refusing a
 token that fails them with `invalid_grant`; and only then refuses with
 `mission_refused` a refresh under a Mission that has not ended. So a
-refresh token of an ended Mission that has not been replaced and that
-the authorization server still recognizes, including one it revoked
-when the Mission ended, is refused with `mission_error`; a replaced
-one is refused as replay, with neither member. At refresh,
+refresh token whose Mission has ended is refused with `mission_error`
+when it has not been replaced and the authorization server still
+recognizes it, including one it revoked when the Mission ended; a
+replaced one is refused as replay, with neither member. At refresh,
 `mission_refused` is returned only for
 a token that remains usable. At Token Exchange it follows the order of
 {{exchange}}. It returns `mission_error`, `mission_refused`, or
