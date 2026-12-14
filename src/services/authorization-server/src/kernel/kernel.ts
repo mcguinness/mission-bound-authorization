@@ -654,8 +654,9 @@ export class GateError extends Error {
       // @spec runtime#input-authority-dependency (#830, D798): a declared
       // authority dependency the Mission relies on is not established. It
       // carries no `mission_error`. `failure` names the kind (#2095, D1378):
-      // known state (`withdrawn`, `invalidated`) refuses `invalid_grant`, and
-      // state the gate cannot establish refuses 503 at the token endpoint.
+      // known state (`withdrawn`, `invalidated`) refuses `invalid_grant`, or
+      // `invalid_request` at a Token Exchange, and state the gate cannot
+      // establish refuses 503 at the token endpoint.
       | "authority_dependency",
     message: string,
     /** @spec runtime#input-authority-dependency: the dependency failure kind, on an `authority_dependency` refusal. */

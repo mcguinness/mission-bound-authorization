@@ -2,7 +2,8 @@
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
  * ruling 5): the token endpoint answers a declared authority dependency's
  * refusal by its kind, through the real issuance gate. Known state (a
- * withdrawn delegation, a disabled Subject) is refused `invalid_grant`; state
+ * withdrawn delegation, a disabled Subject) is refused `invalid_grant`, or
+ * `invalid_request` at a Token Exchange; state
  * the gate cannot establish (a stale observation, an unavailable source) is
  * refused 503 `temporarily_unavailable`. Neither carries a Mission member,
  * neither changes the Mission, and each keeps the presented grant: an
@@ -487,6 +488,55 @@ describe("a dependency that fails at a Token Exchange's save-time gate, after th
     expect(lifecycleOf(missionId)).toEqual(lifecycle);
 
     await observe(SHIPPED);
+    const narrowed = await narrow(accessToken, keys);
+    expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
+    expect(narrowed.body.mission_id).toBe(missionId);
+  });
+
+  // Known state reaches a Token Exchange's save-time gate when a source read
+  // completes after the exchange's own gate: on the exchanges that await work
+  // between the two (a drawdown, a deferred poll). The narrowing exchange
+  // awaits nothing there, so the test places the read: it is real, on its
+  // own resolver, and the AS's resolver answers with it from the moment the
+  // exchange's own gate has admitted the request.
+  it("a narrowing exchange whose delegation is observed withdrawn between its own gate and the save-time gate is refused invalid_request with neither Mission member, as the Token Exchange refuses known state; the counted derivation is returned, the Mission is unchanged, and once the delegation is held again the same token narrows", async () => {
+    await observe(SHIPPED);
+    const withdrawn = new AuthorityDependencyResolver({
+      issuer: ISSUER,
+      read: async () => [{ sub: "alice", withdrawn_delegations: ["ap-agent"] }, { sub: "bob" }, { sub: "dana" }],
+      parse: (raw) => parseIdentityState(raw),
+      now: dependencyNow,
+    });
+    expect(await withdrawn.refresh()).toBe(true);
+    const { missionId, code } = await approvedCode("Read the reports (delegation withdrawn as the exchange saves)");
+    const keys = await newKeys();
+    const redeemed = await redeem(code, keys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const accessToken = redeemed.body.access_token as string;
+    const lifecycle = lifecycleOf(missionId);
+
+    const gateDerivation = as.kernel.gateDerivation.bind(as.kernel);
+    const view = vi.spyOn(resolver, "view");
+    const exchangeGate = vi.spyOn(as.kernel, "gateDerivation").mockImplementationOnce((id: string) => {
+      const admitted = gateDerivation(id);
+      view.mockImplementation((principal) => withdrawn.view(principal));
+      return admitted;
+    });
+    let refused: TokenResponse;
+    let exchangeGateCalls: number;
+    try {
+      refused = await narrow(accessToken, keys);
+    } finally {
+      exchangeGateCalls = exchangeGate.mock.calls.length;
+      exchangeGate.mockRestore();
+      view.mockRestore();
+    }
+    // The exchange's own gate admitted the request once; the refusal is the save-time gate's.
+    expect(exchangeGateCalls).toBe(1);
+    expectBare(refused, 400, "invalid_request", "withdrawn at save");
+    expect(evidence.entries().at(-1)).toMatchObject({ enforcer: "as", failure: "withdrawn", mission: { id: missionId } });
+    expect(lifecycleOf(missionId)).toEqual(lifecycle);
+
     const narrowed = await narrow(accessToken, keys);
     expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
     expect(narrowed.body.mission_id).toBe(missionId);

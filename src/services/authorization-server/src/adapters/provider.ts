@@ -528,10 +528,11 @@ const knownDependencyRefusals = new WeakSet<object>();
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095,
  * D1378 ruling 5): the token endpoint's refusal of a declared authority
  * dependency on the grants it classifies. Known state refuses
- * `invalid_grant`, and state the gate cannot establish refuses 503
- * `temporarily_unavailable`; neither carries a Mission member, and neither
- * changes the Mission. At a first code redemption both leave the code
- * usable. Undefined for any other refusal or grant.
+ * `invalid_grant`, or `invalid_request` at a Token Exchange (RFC 8693
+ * Section 2.2.2: the subject token is not acceptable), and state the gate
+ * cannot establish refuses 503 `temporarily_unavailable`; none carries a
+ * Mission member, and none changes the Mission. At a first code redemption
+ * both leave the code usable. Undefined for any other refusal or grant.
  */
 function dependencyRefusal(e: unknown, ctx: unknown): Error | undefined {
   if (!(e instanceof GateError) || e.reason !== "authority_dependency") return undefined;
@@ -539,7 +540,7 @@ function dependencyRefusal(e: unknown, ctx: unknown): Error | undefined {
   if (!DEPENDENCY_CLASSIFIED_GRANTS.has(grant)) return undefined;
   if (e.failure === undefined || !KNOWN_DEPENDENCY_FAILURES.has(e.failure)) return sourceUnavailableError(e.message);
   if (isCodeRedemption(ctx)) knownDependencyRefusals.add(ctx as object);
-  return new MissionGrantError(e.message);
+  return isTokenExchangeRequest(ctx) ? new MissionExchangeError(e.message) : new MissionGrantError(e.message);
 }
 
 /** @spec mission-base#gating (#2095): the error codes of a refusal because of what the request asks for. */
@@ -1862,7 +1863,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * refusal on a Token Exchange, otherwise `invalid_grant`, with
    * `mission_error` where a value applies. `ctx` is the token request, the
    * refresh pre-check's included; a dependency refusal on a grant
-   * {@link dependencyRefusal} classifies is answered by its kind.
+   * {@link dependencyRefusal} classifies is answered by its kind (a known
+   * kind `invalid_grant`, or `invalid_request` at a Token Exchange).
    */
   function missionGateRefusal(e: unknown, missionId: string, ctx?: unknown, observed?: MissionRecord): unknown {
     // @spec status#mission-lifecycle-endpoint ("Operations") (#1659, D771): a
