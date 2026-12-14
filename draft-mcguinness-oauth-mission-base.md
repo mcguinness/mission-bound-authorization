@@ -308,13 +308,14 @@ A specification can define another path that creates a Mission, such
 as a backchannel or device authorization flow, a deferred approval, or
 the activation of a standing approval. Such a path:
 
-- creates the Mission atomically with the grant that starts its
-  lineage ({{lineage}}), or, where it creates the Mission for a client
-  that obtains it later, starts the lineage at the first token
-  response to that client that carries a refresh token, issuing no
-  refresh token under the Mission before then. Where the client
-  already holds a code for a pending request, approval binds that code
-  to the grant. Before approval the code conveys no authority;
+- creates the Mission atomically with the grant or token response it
+  delivers, and starts the Mission's lineage at its first token
+  response to the Mission's client ({{lineage}}), which can follow
+  creation when the Mission's client is not the party that requested
+  it; it issues no refresh token under the Mission before then. Where
+  the requesting client already holds a code for a pending request,
+  approval binds that code to the grant. Before approval the code
+  conveys no authority;
 - carries the client's requested lifetime, as `mission_expires_in` or
   an equivalent the path defines, and the requested authority, as
   `authorization_details`, by reference to a standing approval that
