@@ -233,7 +233,7 @@ async function savedDuring<T>(fn: () => Promise<T>): Promise<{ result: T; refres
 /**
  * A provider grant of `missionId`'s authority for `ap-agent`, bound in the
  * Mission-bound grant index as `kind`, with a refresh token under it bound to
- * `keys`: the state a durable store holds for a lineage of that kind.
+ * `keys`: a lineage of that kind.
  */
 async function seedLineage(missionId: string, kind: MissionBoundGrantKind, keys: DpopKeys): Promise<{ grantId: string; refreshToken: string }> {
   const record = as.kernel.get(missionId) as NonNullable<ReturnType<typeof as.kernel.get>>;
@@ -241,6 +241,12 @@ async function seedLineage(missionId: string, kind: MissionBoundGrantKind, keys:
   for (const entry of record.authority_set) (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
   const grantId = await grant.save();
   as.kernel.missionBoundGrants.record({ grantId, missionId, kind });
+  return { grantId, refreshToken: await saveRefreshToken(missionId, grantId, keys) };
+}
+
+/** Save a refresh token of `missionId`'s authority under `grantId`, bound to `keys`. */
+async function saveRefreshToken(missionId: string, grantId: string, keys: DpopKeys): Promise<string> {
+  const record = as.kernel.get(missionId) as NonNullable<ReturnType<typeof as.kernel.get>>;
   const rt = new as.provider.RefreshToken({
     accountId: record.subject.sub,
     client: await as.provider.Client.find(AGENT),
@@ -250,10 +256,10 @@ async function seedLineage(missionId: string, kind: MissionBoundGrantKind, keys:
     resource: RESOURCE,
   } as never);
   (rt as unknown as { jkt: string }).jkt = await calculateJwkThumbprint(keys.jwk);
-  return { grantId, refreshToken: await rt.save() };
+  return rt.save();
 }
 
-/** Rewrite the index row of `grantId` to `kind`, as a store written before the removal holds it. */
+/** Rewrite the index row of `grantId` to `kind`: no path writes a retired kind. */
 const rebind = (grantId: string, kind: MissionBoundGrantKind): void => {
   as.kernel.missionBoundGrants.db.prepare("UPDATE mission_bound_grants SET kind = ? WHERE grant_id = ?").run(kind, grantId);
   expect(as.kernel.missionBoundGrants.resolve(grantId)?.kind).toBe(kind);
@@ -286,8 +292,7 @@ describe("a refresh token under a grant the retired async delegation family boun
   it("is refused invalid_grant with neither Mission member before any rotation, check of the request's authority or gate, whatever the Mission's state (active, suspended, revoked, purged), saving and counting nothing, while the same seeding under a live kind refreshes (N2)", async () => {
     const { missionId, keys } = await issueMission("Pay Acme invoices (a retired family)", MISSION_EXP);
     // Nothing saves under a retired kind, so the lineage is seeded under a
-    // live one and its index row rewritten, as a store from before the
-    // removal holds it.
+    // live one and its index row rewritten to the retired kind.
     const family = await seedLineage(missionId, "dispatch-handoff", keys);
     rebind(family.grantId, "delegation-family");
     const live = await seedLineage(missionId, "dispatch-handoff", keys);
@@ -309,6 +314,9 @@ describe("a refresh token under a grant the retired async delegation family boun
     });
     expectLineageRefusal(unsupported.result, "unsupported authorization_details");
     expect(countOf(missionId)).toBe(before);
+    // Nor does a refresh token save under the grant, where the seeding under
+    // a live kind saved one: its lifetime refuses it.
+    await expect(saveRefreshToken(missionId, family.grantId, keys)).rejects.toMatchObject({ error: "invalid_grant" });
 
     // Refused before the gate: not mission_refused under a suspension.
     as.kernel.transition(missionId, "suspend");
