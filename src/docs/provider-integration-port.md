@@ -1223,7 +1223,7 @@ Each unsupported recovery refuses rather than serves. No test restarts the
 AS as a new process. The restart tests witness the kernel side:
 `restart recovery on the declared file-backed store > recovers the unpublished commit, the version high-water and the tombstone across a restart`
 (`control-plane-fanout.test.ts`) at the kernel, and
-`continuation and delegation-family projections across a restart (#250) > keeps anchors, handles and families across a restart, roots nothing again at boot, and keeps a terminated lineage terminal`
+`continuation projections across a restart (#250) > keeps anchors and handles across a restart, roots nothing again at boot, and keeps a terminated lineage terminal`
 (`continuation-durability.test.ts`), which rebuilds the AS in the same
 process on a file-backed kernel. oidc-provider's memory adapter is
 process-global, so an in-process rebuild still holds the earlier provider
