@@ -4790,13 +4790,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
   /**
    * @spec derivation-limits#approval-rendering (#2040): what the deferral
    * page's per-child disclosure reads beside the review: whether the
-   * deployment implements Derivation Limits, the activation policies it
-   * holds, and whether it supports the async delegation transport.
+   * deployment implements Derivation Limits, and the activation policies it
+   * holds.
    */
   const deferralChildGrantInputs = () => ({
     derivationLimits: enabled("derivation-limits"),
     held: (ref: ActivationPolicyRef) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-    asyncDelegation: opts.familyStore !== undefined,
   });
 
   /** @spec mission-template#template-consent: template proposals and their decisions. */
@@ -4811,7 +4810,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     const { capabilityResolver } = kernel.authoritySourceOptions();
     return templateConsentDisclosure(proposal, opts.dispatchPolicies, {
       issuer: opts.issuer,
-      asyncDelegation: opts.familyStore !== undefined,
       derivationLimits: enabled("derivation-limits"),
       ...(capabilityResolver ? { capabilityResolver } : {}),
       ...(standingPaymentOn ? { standingPayment: true } : {}),
@@ -5350,7 +5348,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         deploymentCeiling: kernel.resolveDerivationLimit(undefined),
         authority,
         held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-        asyncDelegation: opts.familyStore !== undefined,
         progressive: opts.progressive !== undefined,
         ...(ceilingOffer ? { ceiling: ceilingOffer.authority_ceiling } : {}),
       });
@@ -6836,9 +6833,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             // #2018: rendered only where the deployment implements Derivation Limits.
             ...(enabled("derivation-limits")
               ? {
-                  derivation_limit: standingConsentLines(maximum, "dispatched instance", {
-                    asyncDelegation: opts.familyStore !== undefined,
-                  }),
+                  derivation_limit: standingConsentLines(maximum, "dispatched instance"),
                 }
               : {}),
             // @spec derivation-limits#approval-rendering (#2040): each delegable
@@ -6848,7 +6843,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
                 ...(enabled("derivation-limits") ? {} : { derivationLimits: false }),
                 figures: template.ceiling_child_derivation_maxima ?? [],
                 held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-                asyncDelegation: opts.familyStore !== undefined,
               });
               return grants.length ? { child_grants: grants.map(({ label, lines }) => ({ label, lines })) } : {};
             })(),
@@ -6908,7 +6902,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           const undisclosed = childGrantDisclosures(ceiling, {
             figures: [],
             held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-            asyncDelegation: opts.familyStore !== undefined,
           }).find((g) => g.undisclosed)?.undisclosed;
           if (undisclosed) {
             ctx.status = 400;
@@ -9202,7 +9195,6 @@ export function approvalDerivationRendering(input: {
   deploymentCeiling: number | null;
   authority: readonly AuthorityEntry[];
   held: Parameters<typeof committedPerChildMaximum>[1];
-  asyncDelegation: boolean;
   progressive: boolean;
   /**
    * @spec derivation-limits#approval-rendering, progressive#progressive-authorization
@@ -9219,14 +9211,13 @@ export function approvalDerivationRendering(input: {
       ...(input.derivationLimits === false ? { derivationLimits: false } : {}),
       figures: renderedChildMaxima(entries, input.deploymentCeiling),
       held: input.held,
-      asyncDelegation: input.asyncDelegation,
     }).map(({ label, lines }) => ({ label, lines }));
   const children = shown(input.authority);
   const ceilingChildren = input.ceiling ? shown(input.ceiling) : [];
   const ceiling = ceilingChildren.length ? { ceilingChildren } : {};
   if (input.derivationLimits === false) return { established: [], children, ...ceiling };
   return {
-    established: establishedLimitLines(input.limit, { asyncDelegation: input.asyncDelegation }),
+    established: establishedLimitLines(input.limit),
     children,
     ...ceiling,
     ...(input.progressive ? { progressive: progressiveInheritanceLine(input.limit) } : {}),
@@ -9238,7 +9229,7 @@ function undisclosedChildGrant(
   authority: readonly AuthorityEntry[],
   held: Parameters<typeof committedPerChildMaximum>[1],
 ): string | undefined {
-  return childGrantDisclosures(authority, { figures: [], held, asyncDelegation: false }).find((d) => d.undisclosed)?.undisclosed;
+  return childGrantDisclosures(authority, { figures: [], held }).find((d) => d.undisclosed)?.undisclosed;
 }
 
 /**

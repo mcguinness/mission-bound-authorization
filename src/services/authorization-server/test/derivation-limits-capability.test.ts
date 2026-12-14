@@ -172,7 +172,6 @@ describe("with Derivation Limits off no Mission establishes a derivation limit (
         deploymentCeiling: 4,
         authority: [entry],
         held: (() => undefined) as never,
-        asyncDelegation: false,
         progressive: true,
       });
     const on = render(true);
@@ -333,7 +332,6 @@ describe("the Mission Template consent page follows the Derivation Limits switch
         ...BOUNDS,
         "Each dispatched instance created under this consent establishes its own derivation limit from its own request, never above 3.",
         "This maximum is local to each dispatched instance: it is not a budget across the Missions this consent admits, their descendants, or their lifetimes.",
-        "The refreshes of an async delegation family are not counted against this limit.",
         "Each dispatched instance establishes and counts its own limit, so this consent admits up to 5 such limits at once, and more over time.",
       ]);
     } finally {

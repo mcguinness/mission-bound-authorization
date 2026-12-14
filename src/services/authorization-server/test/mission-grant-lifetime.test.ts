@@ -79,14 +79,31 @@ const nowS = (): number => Math.floor(Date.now() / 1000);
 const halfSecondExpiry = (seconds: number): string => new Date((nowS() + seconds) * 1000 + 500).toISOString();
 
 /**
- * Moves the controlled clock `ms` forward and on to the next whole second. A
- * refresh made within the next half second is then clamped to the whole
- * second of a half-second `expires_at`, whatever the real clock's phase.
+ * Runs `fn` with `Date` frozen at the next whole second of the controlled
+ * clock, then moves the controlled clock to at least that instant. A refresh
+ * made inside it is clamped to the whole second of a half-second
+ * `expires_at` however long it takes and whatever the real clock's phase.
  */
-const advanceToWholeSecond = (ms: number): void => {
-  controlledClock.advance(ms);
-  controlledClock.advance(1000 - (Date.now() % 1000));
-};
+async function frozenOnWholeSecond<T>(fn: () => Promise<T>): Promise<T> {
+  const Controlled = globalThis.Date;
+  const at = Math.ceil(Controlled.now() / 1000) * 1000;
+  class FrozenDate extends Controlled {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(at);
+      else super(...(args as [number]));
+    }
+    static override now(): number {
+      return at;
+    }
+  }
+  globalThis.Date = FrozenDate as DateConstructor;
+  try {
+    return await fn();
+  } finally {
+    globalThis.Date = Controlled;
+    controlledClock.advance(Math.max(0, at - Date.now()));
+  }
+}
 
 /** The Mission's `expires_at`, in whole seconds (floor). */
 const expiresAtSeconds = (missionId: string): number => Math.floor(Date.parse(as.kernel.get(missionId)?.expires_at as string) / 1000);
@@ -270,7 +287,7 @@ describe("a Mission's provider grant lives as long as the Mission (@spec mission
 
     // Eleven days on, past 70% of its lifetime, a refresh rotates: the rotated
     // token takes the full lifetime again, still inside the Mission.
-    advanceToWholeSecond(11 * DAY_MS);
+    controlledClock.advance(11 * DAY_MS);
     const renewed = await refreshTokensSaved(() => tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: refreshToken }));
     expect(renewed.result.status, JSON.stringify(renewed.result.body)).toBe(200);
     expect(renewed.saved).toBe(1);
@@ -284,8 +301,10 @@ describe("a Mission's provider grant lives as long as the Mission (@spec mission
     // Twenty-two days on, past 70% of the rotated token's lifetime and past
     // the 14-day defaults, a refresh rotates again: a full lifetime would
     // outlive the Mission, so the token lives exactly until expires_at.
-    advanceToWholeSecond(11 * DAY_MS);
-    const clamped = await refreshTokensSaved(() => tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: renewedToken }));
+    controlledClock.advance(11 * DAY_MS);
+    const clamped = await frozenOnWholeSecond(() =>
+      refreshTokensSaved(() => tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: renewedToken })),
+    );
     expect(clamped.result.status, JSON.stringify(clamped.result.body)).toBe(200);
     expect(clamped.saved).toBe(1);
     const clampedToken = clamped.result.body.refresh_token as string;
@@ -318,14 +337,14 @@ describe("a Mission's provider grant lives as long as the Mission (@spec mission
     const childExp = expiresAtSeconds(childId);
     expect((await grantOf(childId))?.exp).toBe(grantEndFor(childId));
 
-    advanceToWholeSecond(11 * DAY_MS);
+    controlledClock.advance(11 * DAY_MS);
     const renewed = await tokenAs(CHILD, childKeys, { grant_type: "refresh_token", refresh_token: redeemed.body.refresh_token as string });
     expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
     const renewedToken = renewed.body.refresh_token as string;
     expect(renewedToken).not.toBe(redeemed.body.refresh_token);
 
-    advanceToWholeSecond(11 * DAY_MS);
-    const clamped = await tokenAs(CHILD, childKeys, { grant_type: "refresh_token", refresh_token: renewedToken });
+    controlledClock.advance(11 * DAY_MS);
+    const clamped = await frozenOnWholeSecond(() => tokenAs(CHILD, childKeys, { grant_type: "refresh_token", refresh_token: renewedToken }));
     expect(clamped.status, JSON.stringify(clamped.body)).toBe(200);
     expect((decodeJwt(clamped.body.access_token as string).mission as { id?: string }).id).toBe(childId);
     const last = (await as.provider.RefreshToken.find(clamped.body.refresh_token as string)) as unknown as Stored;

@@ -1422,7 +1422,6 @@ describe("per-child derivation limit from the committed policy state (@spec chil
         deploymentCeiling: lineage.k.resolveDerivationLimit(undefined),
         authority: lineage.parent.authority_set,
         held: () => undefined,
-        asyncDelegation: false,
         progressive: false,
       });
       expect(rendered.children[0]?.lines).toContain(

@@ -413,7 +413,6 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
     expect(body.disclosure?.derivation_limit).toEqual([
       "Each dispatched instance created under this consent establishes its own derivation limit from its own request, never above 3.",
       "This maximum is local to each dispatched instance: it is not a budget across the Missions this consent admits, their descendants, or their lifetimes.",
-      "The refreshes of an async delegation family are not counted against this limit.",
     ]);
     // A Dispatch Policy stating no maximum is disclosed as guaranteeing none.
     const unbounded = await createTemplateAdmin(readOnlyTemplateBody());
