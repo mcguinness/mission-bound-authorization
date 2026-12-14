@@ -64196,9 +64196,34 @@
     "normative": "the access token a redemption issues is audienced to a resource the Mission Issuer assigns from the handed-off authority, carries only the handed-off entries, narrowed by the effective set, that apply to that audience, and its cnf.jkt is the Agent's DPoP key"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.delegation-handle, whose client audience is replaced. Planned witnesses: the moved removal-design test #105 (its aud assertion) and N15, removal design 4.4."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the Dispatch Handoff redemption's audience on an instance approved for two resources (@spec mission-template#dispatch-handoff, mission#token-response, #2095, D1378) > the redeemed token's audience is the first handed-off entry's resource and it carries only that resource's entries; a narrowing of it to the instance's other resource is refused invalid_target",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the Dispatch Handoff redemption's audience on an instance approved for two resources (@spec mission-template#dispatch-handoff, mission#token-response, #2095, D1378) > a handoff grant naming both resources' entries (%s) is redeemed for its first entry's resource alone: the other resource's entries are not carried",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > the redeemed authority is narrowed by the effective set at redemption; fully contained, it is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.delegation-handle, whose client audience is replaced. Witnessed: the moved #105 asserts the redeemed token's aud is the first handed-off entry's resource and its cnf.jkt the Agent's key; N15 on an instance approved for payments and reports: the real handoff's token is audienced to payments and carries only payments entries, a narrowing of it to reports is refused invalid_target, and a grant naming both resources' entries, in either order, is redeemed for its first entry's resource carrying only that resource's entries; the effective-set test asserts a contained action is not carried. Mutation proofs (#2095 C4a): restoring the delegation handle (the Agent's client_id as audience, every handed-off entry, the handle mark) fails #105, AAM step 3 and N15 on aud; assigning the audience from the instance's first approved entry fails the reports-first case; carrying every handed-off entry fails both grant-naming-both cases on content, with the save-time unapproved-carriage backstop skipped by the handle mark or removed."
   },
   {
    "id": "template.handoff.redemption-counted",
