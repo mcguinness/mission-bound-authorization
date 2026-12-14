@@ -388,6 +388,11 @@ describe("a lineage refresh token records the scope its authority projects to, s
       const record = await stored(first);
       expect(new Set([record?.resource].flat())).toEqual(new Set([RESOURCE, REPORTS]));
       expect(record?.scope).toBe("reports.read");
+      // With several resources, a refresh names the one it needs.
+      const unnamed = await refresh(first, {});
+      expect(unnamed.status, JSON.stringify(unnamed.body)).toBe(400);
+      expect(unnamed.body.error).toBe("invalid_target");
+      expect(unnamed.body).not.toHaveProperty("access_token");
       await refreshesEachResource(missionId, first, label);
 
       // Past 70% of the refresh token's life, a refresh rotates it; the rotated token keeps the record.
