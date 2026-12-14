@@ -50,7 +50,6 @@ import {
   markDelegationHandle,
   markDelegationMint,
   MissionExchangeError,
-  MissionGrantError,
   newResourceServer,
   noteCountedDerivation,
   resourceServerInfoFor,
@@ -158,21 +157,31 @@ export function pinExpiry(
 }
 
 /**
- * The Mission's current state, refusing a Mission that is not active (D369:
- * `invalid_request` on Token Exchange). @spec mission-base#gating (#2095,
- * D1378 ruling 5): a stored lifecycle the AS cannot read establishes no
- * state, so it is refused 503 `temporarily_unavailable` with neither Mission
- * member, never as an ending.
+ * The Mission's current lifecycle, its expiry applied. @spec
+ * mission-base#gating (#2095, D1378 ruling 5): a stored lifecycle the AS
+ * cannot read, or a state read that cannot complete, establishes no state, so
+ * it throws 503 `temporarily_unavailable` with neither Mission member, never
+ * an ending.
  */
-export function activeMission(opts: AdapterOptions, record: MissionRecord): MissionRecord {
-  let active: MissionRecord;
+export function readableLifecycle(kernel: AdapterOptions["kernel"], record: MissionRecord): MissionRecord {
+  let observed: MissionRecord;
   try {
-    active = opts.kernel.applyExpiry(record);
+    observed = kernel.applyExpiry(record);
   } catch (e) {
     if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
     throw e;
   }
-  if (unreadableLifecycle(active)) throw sourceUnavailableError("the Mission's stored lifecycle could not be read");
+  if (unreadableLifecycle(observed)) throw sourceUnavailableError("the Mission's stored lifecycle could not be read");
+  return observed;
+}
+
+/**
+ * The Mission's current state, refusing a Mission that is not active (D369:
+ * `invalid_request` on Token Exchange), and state the AS cannot read 503
+ * ({@link readableLifecycle}).
+ */
+export function activeMission(opts: AdapterOptions, record: MissionRecord): MissionRecord {
+  const active = readableLifecycle(opts.kernel, record);
   if (active.state !== "active") {
     throw new MissionExchangeError(`mission ${record.id} is ${active.state}`, lifecycleMissionError(active));
   }
@@ -180,15 +189,26 @@ export function activeMission(opts: AdapterOptions, record: MissionRecord): Miss
 }
 
 /** The dependency failures that are known state (provider.ts's set of the same name). */
-const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
+export const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
+ * ruling 5): whether a dependency refusal names a failure known to the AS
+ * (a withdrawal, an observed invalidation such as a disabled Subject), as
+ * opposed to state it cannot establish.
+ */
+export function knownDependencyFailure(e: GateError): boolean {
+  return e.failure !== undefined && KNOWN_DEPENDENCY_FAILURES.has(e.failure);
+}
 
 /**
  * @spec mission-base#gating, runtime#input-authority-dependency (#2095, D1378
  * ruling 5): a gate refusal at a Token Exchange this AS serves. State the AS
  * cannot establish (an unreadable stored lifecycle, a state read that cannot
  * complete, a dependency it cannot establish) is 503 `temporarily_unavailable`
- * with neither Mission member. A dependency known to have failed is
- * `invalid_grant` with neither member. Every other refusal is the exchange's
+ * with neither Mission member. A dependency known to have failed makes the
+ * subject token unacceptable for the exchange: `invalid_request` (RFC 8693
+ * Section 2.2.2) with neither member. Every other refusal is the exchange's
  * gate refusal ({@link tokenEndpointGateRefusal}). Anything else is returned
  * unchanged.
  */
@@ -198,9 +218,7 @@ export function exchangeGateRefusal(opts: AdapterOptions, e: unknown, missionId:
   const observed = opts.kernel.observedRecord(missionId);
   if (unreadableLifecycle(observed)) return sourceUnavailableError("the Mission's stored lifecycle could not be read");
   if (e.reason === "authority_dependency") {
-    return e.failure !== undefined && KNOWN_DEPENDENCY_FAILURES.has(e.failure)
-      ? new MissionGrantError(e.message)
-      : sourceUnavailableError(e.message);
+    return knownDependencyFailure(e) ? new MissionExchangeError(e.message) : sourceUnavailableError(e.message);
   }
   return tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, observed), true);
 }

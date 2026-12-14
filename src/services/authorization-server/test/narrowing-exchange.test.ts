@@ -993,15 +993,16 @@ describe("the narrowing exchange's counted derivation refusals (@spec mission-ba
 /**
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
  * ruling 5): at the designation's and the delegated exchange's counted
- * derivation, a dependency failure known to the AS refuses `invalid_grant`,
- * and one it cannot establish 503, each with neither Mission member. The
- * kernel gate's answer is injected at the count.
+ * derivation, a dependency failure known to the AS refuses `invalid_request`
+ * (a Token Exchange, RFC 8693 Section 2.2.2), and one it cannot establish
+ * 503, each with neither Mission member. The kernel gate's answer is injected
+ * at the count.
  */
 describe("ruling 5 at the designation and the delegated exchange (@spec runtime#input-authority-dependency, mission-base#gating, #2095)", () => {
   it.each([
-    ["designation", "withdrawn", 400, "invalid_grant"],
+    ["designation", "withdrawn", 400, "invalid_request"],
     ["designation", "stale", 503, "temporarily_unavailable"],
-    ["delegated exchange", "withdrawn", 400, "invalid_grant"],
+    ["delegated exchange", "withdrawn", 400, "invalid_request"],
     ["delegated exchange", "stale", 503, "temporarily_unavailable"],
   ] as const)("the %s refuses a %s dependency %i %s with neither Mission member", async (operation, failure, status, error) => {
     const { missionId, accessToken } = await baseMission(main);
@@ -1187,8 +1188,9 @@ describe("the narrowing exchange's lifecycle and limit refusals (@spec mission-b
 
 /**
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
- * ruling 5): a dependency known to have failed refuses `invalid_grant`, state
- * the AS cannot establish 503; both at issuance gating, before the subset rule.
+ * ruling 5): a dependency known to have failed refuses `invalid_request` (a
+ * Token Exchange, RFC 8693 Section 2.2.2), state the AS cannot establish 503;
+ * both at issuance gating, before the subset rule.
  */
 describe("the narrowing exchange under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, #2095)", () => {
   const SHIPPED = [{ sub: "alice" }, { sub: "bob" }, { sub: "dana" }];
@@ -1278,7 +1280,7 @@ describe("the narrowing exchange under a declared authority dependency (@spec ru
     return { missionId: (decodeJwt(accessToken) as { mission: { id: string } }).mission.id, accessToken };
   }
 
-  it("a disabled Subject is refused invalid_grant with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows", async () => {
+  it("a disabled Subject is refused invalid_request with neither Mission member at issuance gating, before a request the subset rule would refuse; the Mission unchanged and nothing counted, and once enabled the same token narrows", async () => {
     readAtMs = Date.now();
     await observe(SHIPPED);
     const { missionId, accessToken } = await aliceMission();
@@ -1292,7 +1294,7 @@ describe("the narrowing exchange under a declared authority dependency (@spec ru
     await observe([{ sub: "alice", status: "disabled" }, { sub: "bob" }, { sub: "dana" }]);
     const before = dep.as.kernel.get(missionId);
     for (const [label, o] of [["no request", {}], ["beyond the token", { details: beyond }]] as const) {
-      expectBareRefusal(await toPlain(o), 400, "invalid_grant", label);
+      expectBareRefusal(await toPlain(o), 400, "invalid_request", label);
     }
     const after = dep.as.kernel.get(missionId);
     expect([after?.state, after?.version, after?.derivation_count]).toEqual([before?.state, before?.version, before?.derivation_count]);

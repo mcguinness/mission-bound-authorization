@@ -31,6 +31,7 @@ import {
   verifySubjectPossession,
   verifyTokenEndpointDpop,
 } from "./continuation-grant.js";
+import { exchangeGateRefusal, knownDependencyFailure, readableLifecycle } from "./delegation-exchange.js";
 import {
   audienceCarriedEntries,
   gateErrorToMissionError,
@@ -42,7 +43,6 @@ import {
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
   sourceUnavailableError,
-  tokenEndpointGateRefusal,
   unreadableLifecycle,
   type AdapterOptions,
 } from "./provider.js";
@@ -347,8 +347,10 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
     if (admitted.reservation.kind === "reserved") noteReservedDerivation(kernel, ctx, { reservationId, artifactId: jti });
     else kernel.releaseDerivation(reservationId, { artifactId: jti });
   } catch (e) {
-    if (!(e instanceof GateError)) throw e;
-    throw tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, kernel.observedRecord(active.id)), true);
+    // @spec mission-base#gating, runtime#input-authority-dependency (#2095,
+    // D1378 ruling 5): the exchange's gate refusal, a dependency classified
+    // by its kind.
+    throw exchangeGateRefusal(opts, e, active.id);
   }
   ctx.status = 200;
   ctx.set("cache-control", "no-store");
@@ -420,10 +422,6 @@ export async function handleDispatchHandoffRedemption(
     refuse(ctx, "invalid_grant", "dispatch handoff grant does not match a dispatched instance's selected Agent");
     return;
   }
-  // @spec mission-base#gating (#2095, D1378 ruling 5): a stored lifecycle the
-  // AS cannot read is refused 503 with neither Mission member before the grant
-  // is taken, so the grant stays redeemable.
-  readableLifecycle(kernel, record);
 
   // The Agent's own key: its DPoP proof binds the token it receives. Every
   // proof failure is invalid_dpop_proof (@spec RFC 9449 Section 4.3, #1163
@@ -558,32 +556,20 @@ export async function handleDispatchHandoffRedemption(
 }
 
 /**
- * A kernel {@link GateError} as `invalid_grant`, with `mission_error` where a
- * value applies. @spec mission-base#gating (#2095, D1378 ruling 5): state the
- * AS cannot read is 503 with neither Mission member.
+ * The redemption's refusal of a kernel {@link GateError}: `invalid_grant`,
+ * with `mission_error` where a value applies. @spec mission-base#gating,
+ * runtime#input-authority-dependency (#2095, D1378 ruling 5): state the AS
+ * cannot establish (an unreadable stored lifecycle, a state read that cannot
+ * complete, a dependency it cannot establish) is 503 with neither Mission
+ * member, and a dependency known to have failed `invalid_grant` with neither.
  */
-export function gateRefusal(opts: AdapterOptions, e: unknown, missionId: string): unknown {
+function gateRefusal(opts: AdapterOptions, e: unknown, missionId: string): unknown {
   if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
   if (!(e instanceof GateError)) return e;
   const observed = opts.kernel.observedRecord(missionId);
   if (unreadableLifecycle(observed)) return sourceUnavailableError("the Mission's stored lifecycle could not be read");
-  return new MissionGrantError(e.message, gateErrorToMissionError(e.reason, observed));
-}
-
-/**
- * The instance's current lifecycle, its expiry applied. @spec
- * mission-base#gating (#2095, D1378 ruling 5): a stored lifecycle the AS
- * cannot read establishes no state, so it throws a 503 with neither Mission
- * member.
- */
-function readableLifecycle(kernel: AdapterOptions["kernel"], record: MissionRecord): MissionRecord {
-  let observed: MissionRecord;
-  try {
-    observed = kernel.applyExpiry(record);
-  } catch (e) {
-    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
-    throw e;
+  if (e.reason === "authority_dependency") {
+    return knownDependencyFailure(e) ? new MissionGrantError(e.message) : sourceUnavailableError(e.message);
   }
-  if (unreadableLifecycle(observed)) throw sourceUnavailableError("the Mission's stored lifecycle could not be read");
-  return observed;
+  return new MissionGrantError(e.message, gateErrorToMissionError(e.reason, observed));
 }

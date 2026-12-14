@@ -761,6 +761,38 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
     });
   });
 
+  it.each([
+    ["withdrawn", 400, "invalid_request"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency at the exchange's counted derivation is refused %i %s with neither Mission member, issuing no handoff grant and counting nothing (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)",
+    async (failure, status, error) => {
+      await atFixedInstant(async () => {
+        const instance = await dispatchInstance();
+        const before = as.kernel.get(instance.missionId)?.derivation_count;
+        const gate = vi.spyOn(as.kernel, "reserveDerivation").mockImplementationOnce(() => {
+          throw new GateError("authority_dependency", `injected: the dependency is ${failure}`, failure);
+        });
+        try {
+          const res = await handoff(instance.token);
+          const body = (await res.json()) as Record<string, unknown>;
+          expect(gate).toHaveBeenCalled();
+          expect(res.status, JSON.stringify(body)).toBe(status);
+          expect(body.error).toBe(error);
+          expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+          expect(body).not.toHaveProperty("mission_error");
+          expect(body).not.toHaveProperty("mission_refusal");
+          expect(body).not.toHaveProperty("access_token");
+        } finally {
+          gate.mockRestore();
+        }
+        expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+        expect(as.kernel.get(instance.missionId)?.state).toBe("active");
+        expect((await handoff(instance.token)).status).toBe(200);
+      });
+    },
+  );
+
   it("a subject token without readable authority is refused invalid_grant", async () => {
     const instance = await dispatchInstance();
     const token = await forge(
@@ -1093,6 +1125,39 @@ describe("Dispatch Handoff: redemption refusals (@spec mission-template#dispatch
       expect((await redeem(grant)).status).toBe(200);
     });
   });
+
+  it.each([
+    ["invalidated", 400, "invalid_grant"],
+    ["unavailable", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a redemption whose dependency is %s at its counted derivation is refused %i %s with neither Mission member, counting nothing; the grant stays redeemable (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)",
+    async (failure, status, error) => {
+      await atFixedInstant(async () => {
+        const instance = await dispatchInstance();
+        const grant = await grantFor(instance);
+        const before = as.kernel.get(instance.missionId)?.derivation_count;
+        const gate = vi.spyOn(as.kernel, "reserveDerivation").mockImplementationOnce(() => {
+          throw new GateError("authority_dependency", `injected: the dependency is ${failure}`, failure);
+        });
+        try {
+          const res = await redeem(grant);
+          const body = (await res.json()) as Record<string, unknown>;
+          expect(gate).toHaveBeenCalled();
+          expect(res.status, JSON.stringify(body)).toBe(status);
+          expect(body.error).toBe(error);
+          expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+          expect(body).not.toHaveProperty("mission_error");
+          expect(body).not.toHaveProperty("mission_refusal");
+          expect(body).not.toHaveProperty("access_token");
+        } finally {
+          gate.mockRestore();
+        }
+        expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+        expect(as.kernel.get(instance.missionId)?.state).toBe("active");
+        expect((await redeem(grant)).status).toBe(200);
+      });
+    },
+  );
 
   it("the redeemed authority is narrowed by the effective set at redemption; fully contained, it is refused", async () => {
     const instance = await dispatchInstance();

@@ -52,6 +52,7 @@ import {
   AuthorityNarrowedToEmptyError,
   buildAuthorizationServer,
   type BuiltAs,
+  GateError,
   ID_JAG_TOKEN_TYPE,
   IDENTITY_CONTINUATION_JWT_TYP,
   IDENTITY_CONTINUATION_TOKEN_TYPE,
@@ -1319,6 +1320,72 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     // The STORE path (proves the fan-out wiring), distinct from the gate path.
     expect(body.error_description).toMatch(/terminal continuation handle/);
   });
+});
+
+/** The fixed instant the newer tests run at (D1091). */
+const FIXED_NOW_MS = Date.parse("2026-11-02T12:00:00.000Z");
+
+/** Run `request` with Date fixed at {@link FIXED_NOW_MS}. */
+async function atFixedInstant<T>(request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(FIXED_NOW_MS);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("the continuation exchange on state the AS cannot establish (@spec mission-base#gating, runtime#input-authority-dependency, id-continuation-assertion, #2095, D1378)", () => {
+  it("a Mission whose stored lifecycle cannot be read is refused 503 temporarily_unavailable with neither Mission member, never invalid_continuation; once readable, the same hop continues", async () => {
+    await atFixedInstant(async () => {
+      const { missionId, handle } = newLineage(`apev-unreadable-${crypto.randomUUID()}`);
+      const before = as.kernel.get(missionId)?.derivation_count;
+      as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", missionId);
+      try {
+        const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(503);
+        expect(body.error).toBe("temporarily_unavailable");
+        expect(res.headers.get("retry-after")).not.toBeNull();
+        for (const member of ["mission_error", "mission_refusal", "access_token"]) expect(body, member).not.toHaveProperty(member);
+      } finally {
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(missionId);
+      }
+      expect(as.kernel.get(missionId)?.derivation_count).toBe(before);
+      expect((await tokenExchange({ subjectToken: await mintICA(handle) })).status).toBe(200);
+    });
+  });
+
+  it.each([
+    ["withdrawn", 400, "invalid_request"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency at the continuation gate is refused %i %s with neither Mission member, counting nothing; the same hop then continues",
+    async (failure, status, error) => {
+      await atFixedInstant(async () => {
+        const { missionId, handle } = newLineage(`apev-dependency-${crypto.randomUUID()}`);
+        const before = as.kernel.get(missionId)?.derivation_count;
+        const gate = vi.spyOn(as.kernel, "gateActive").mockImplementationOnce(() => {
+          throw new GateError("authority_dependency", `injected: the dependency is ${failure}`, failure);
+        });
+        try {
+          const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+          const body = (await res.json()) as Record<string, unknown>;
+          expect(gate).toHaveBeenCalled();
+          expect(res.status, JSON.stringify(body)).toBe(status);
+          expect(body.error).toBe(error);
+          expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+          for (const member of ["mission_error", "mission_refusal", "access_token"]) expect(body, member).not.toHaveProperty(member);
+        } finally {
+          gate.mockRestore();
+        }
+        expect(as.kernel.get(missionId)?.derivation_count).toBe(before);
+        expect(as.kernel.get(missionId)?.state).toBe("active");
+        expect((await tokenExchange({ subjectToken: await mintICA(handle) })).status).toBe(200);
+      });
+    },
+  );
 });
 
 describe("the release fence on the continuation exchange (@spec mission#issuance-gating, id-continuation-assertion, #250)", () => {

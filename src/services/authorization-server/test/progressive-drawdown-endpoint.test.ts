@@ -75,6 +75,7 @@ import {
   createChildMission,
   type DischargeAuthorityPolicy,
   entryDigest,
+  GateError,
   recheckApprovalGovernanceRecord,
 } from "../src/index.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
@@ -1158,6 +1159,67 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(children.allowed_child_actors).toEqual([{ sub_profile: "ai_agent" }]);
     expect(successor.child_actor_provenance).toEqual(["policy"]);
   });
+});
+
+/** Run `request` with Date fixed at `atMs` (D1091). */
+async function atInstant<T>(atMs: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(atMs);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("a policy drawdown under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, progressive#in-ceiling-expansion, #2095, D1378)", () => {
+  it.each([
+    ["withdrawn", 400, "invalid_request"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency refuses the drawdown %i %s with neither Mission member before anything is created: the predecessor stays active and unsuperseded, nothing is reserved, and the same creation_request_id then completes",
+    async (failure, status, error) => {
+      // The approval fixture's session runs on the real clock; the exchanges
+      // run at a fixed instant, one second after the predecessor's token.
+      const pred = await issueMission(READ, ceilingOf());
+      await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+        const crid = crypto.randomUUID();
+        const before = as.kernel.allMissions().length;
+        const version = as.kernel.get(pred.missionId)?.version;
+        // The Subject's dependency fails for every Mission it governs: the
+        // predecessor and the successor that would inherit its Subject,
+        // client and authority source.
+        const refuse = (id: string): never => {
+          throw new GateError("authority_dependency", `mission ${id}: injected: the dependency is ${failure}`, failure);
+        };
+        const active = vi.spyOn(as.kernel, "gateActive").mockImplementation(refuse);
+        const derivation = vi.spyOn(as.kernel, "gateDerivation").mockImplementation(refuse);
+        let res: Response;
+        try {
+          res = await tokenRequest(expansionParams(pred.accessToken, crid, READ_LIST));
+        } finally {
+          active.mockRestore();
+          derivation.mockRestore();
+        }
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(status);
+        expect(body.error).toBe(error);
+        expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+        for (const member of ["mission_error", "mission_refusal", "access_token", "mission_id"]) {
+          expect(body, member).not.toHaveProperty(member);
+        }
+        expect(as.kernel.allMissions().length).toBe(before);
+        expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+        expect(as.kernel.get(pred.missionId)?.termination).toBeUndefined();
+        expect(as.kernel.get(pred.missionId)?.version).toBe(version);
+        expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+
+        const completed = await drawdown(pred.accessToken, crid, READ_LIST);
+        expect(as.kernel.get(completed.mission_id)?.predecessor).toBe(pred.missionId);
+        expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+      });
+    },
+  );
 });
 
 describe("approval_event_id per drawdown reservation (@spec progressive#in-ceiling-expansion, approval-governance#standing-consent-bases)", () => {

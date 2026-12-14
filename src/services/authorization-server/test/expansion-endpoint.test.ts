@@ -72,6 +72,7 @@ import {
   type BuiltAs,
   createChildMission,
   DEFERRED_GRANT_TYPE,
+  GateError,
   registerIntentSubmissionEvidenceType,
   unregisterIntentSubmissionEvidenceType,
   validateMissionIntent,
@@ -487,6 +488,103 @@ describe("expansion wire: a predecessor that is not active (@spec expansion#pred
       expect(wrongBody.mission_error).toBeUndefined();
     });
   }
+});
+
+/** Run `request` with Date fixed at `atMs` (D1091). */
+async function atInstant<T>(atMs: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(atMs);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("expansion wire: a predecessor whose stored lifecycle cannot be read (@spec mission-base#gating, expansion#predecessor-active, #2095, D1378)", () => {
+  it("is refused 503 temporarily_unavailable with neither Mission member and no reconciliation status, creating no successor and counting nothing; once readable, the same exchange opens a deferral", async () => {
+    // The approval fixture's session runs on the real clock; the exchanges
+    // run at a fixed instant, one second after the predecessor's token.
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      const missionCountBefore = as.kernel.allMissions().length;
+      const derivationCountBefore = as.kernel.get(pred.missionId)?.derivation_count;
+      const wide = ["payments:invoice.read", "payments:remittance.send"];
+      as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", pred.missionId);
+      try {
+        const res = await expandViaExchange(pred.accessToken, "Widen to add remittance", wide);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(503);
+        expect(body.error).toBe("temporarily_unavailable");
+        expect(res.headers.get("retry-after")).not.toBeNull();
+        for (const member of ["mission_error", "mission_refusal", "mission_expansion_status", "access_token", "deferral_code"]) {
+          expect(body, member).not.toHaveProperty(member);
+        }
+      } finally {
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(pred.missionId);
+      }
+      expect(as.kernel.allMissions().length).toBe(missionCountBefore);
+      expect(as.kernel.get(pred.missionId)?.derivation_count).toBe(derivationCountBefore);
+      const again = await expandViaExchange(pred.accessToken, "Widen to add remittance", wide);
+      const againBody = (await again.json()) as { error?: string; deferral_code?: string };
+      expect(again.status, JSON.stringify(againBody)).toBe(400);
+      expect(againBody.error).toBe("authorization_pending");
+      expect(typeof againBody.deferral_code).toBe("string");
+    });
+  });
+});
+
+describe("a deferred expansion's completing poll under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, expansion#completion-modes, #2095, D1378)", () => {
+  it.each([
+    ["withdrawn", 400, "invalid_grant"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency refuses the completing poll %i %s with neither Mission member before the successor is created: the predecessor stays active and unsuperseded, the deferral stays approved, and the next poll completes it",
+    async (failure, status, error) => {
+      const pred = await issuePredecessor(["payments:invoice.read"]);
+      await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+        const wide = ["payments:invoice.read", "payments:remittance.send"];
+        const opened = (await (await expandViaExchange(pred.accessToken, "Widen to add remittance", wide)).json()) as { deferral_code?: string };
+        const code = opened.deferral_code as string;
+        approveDeferral(code);
+        const before = as.kernel.allMissions().length;
+        const version = as.kernel.get(pred.missionId)?.version;
+        // The Subject's dependency fails for every Mission it governs: the
+        // predecessor and the successor that would inherit its Subject,
+        // client and authority source.
+        const refuse = (id: string): never => {
+          throw new GateError("authority_dependency", `mission ${id}: injected: the dependency is ${failure}`, failure);
+        };
+        const active = vi.spyOn(as.kernel, "gateActive").mockImplementation(refuse);
+        const derivation = vi.spyOn(as.kernel, "gateDerivation").mockImplementation(refuse);
+        let res: Response;
+        try {
+          res = await pollExpansion(code);
+        } finally {
+          active.mockRestore();
+          derivation.mockRestore();
+        }
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(status);
+        expect(body.error).toBe(error);
+        expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+        for (const member of ["mission_error", "mission_refusal", "mission_expansion_status", "access_token", "mission_id"]) {
+          expect(body, member).not.toHaveProperty(member);
+        }
+        expect(as.kernel.allMissions().length).toBe(before);
+        expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+        expect(as.kernel.get(pred.missionId)?.termination).toBeUndefined();
+        expect(as.kernel.get(pred.missionId)?.version).toBe(version);
+        expect(as.expansionDeferrals.pendingActivation(code)).toBeDefined();
+
+        const completed = await pollExpansion(code);
+        const completedBody = (await completed.json()) as { mission_id?: string };
+        expect(completed.status, JSON.stringify(completedBody)).toBe(200);
+        expect(as.kernel.get(completedBody.mission_id as string)?.predecessor).toBe(pred.missionId);
+        expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+      });
+    },
+  );
 });
 
 describe("expansion wire: NON-WIDENING request is REFUSED (@spec expansion#verification-order)", () => {

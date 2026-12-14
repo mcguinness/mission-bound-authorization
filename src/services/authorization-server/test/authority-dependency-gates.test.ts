@@ -11,7 +11,8 @@
  * disabled Subject) is refused `invalid_grant` with neither Mission member
  * and the Mission unchanged: a code redemption keeps the code for a retry
  * once the dependency is established again (#2095, D1378), and a refresh is
- * refused before its refresh token is consumed, as is a token exchange. An
+ * refused before its refresh token is consumed, as is a token exchange, which
+ * answers `invalid_request` (D1378 ruling 5). An
  * approver's departure leaves the Subject's Missions alone, a stale
  * observation fails closed, and an outage with a still-valid cached
  * observation keeps issuing.
@@ -210,9 +211,17 @@ function approveAtKernel(approver: string) {
 }
 
 /** The gate refusal a derivation under a Mission whose dependency is not established receives. */
-function expectDependencyRefusal(res: { status: number; body: Record<string, unknown> }, label: string): void {
+/**
+ * A known dependency failure's refusal, `error` named by the caller: `invalid_grant` at every grant but a Token
+ * Exchange, which answers `invalid_request` (@spec mission-base#gating, RFC 8693 Section 2.2.2, #2095, D1378 ruling 5).
+ */
+function expectDependencyRefusal(
+  res: { status: number; body: Record<string, unknown> },
+  label: string,
+  error: "invalid_grant" | "invalid_request",
+): void {
   expect(res.status, `${label}: ${JSON.stringify(res.body)}`).toBe(400);
-  expect(res.body.error, label).toBe("invalid_grant");
+  expect(res.body.error, label).toBe(error);
   expect(res.body, label).not.toHaveProperty("mission_error");
   expect(res.body, label).not.toHaveProperty("access_token");
 }
@@ -268,8 +277,9 @@ describe("the issuance gates consult the declared authority dependency beside th
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     const refreshToken = redeemed.body.refresh_token as string;
     await observe([{ sub: "alice", status: "disabled" }, { sub: "bob" }, { sub: "dana" }]);
-    expectDependencyRefusal(await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys), "disabled");
-    // So is the narrowing exchange of the Mission's access token (@spec mission-base#gating, #2095), with neither Mission member.
+    expectDependencyRefusal(await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys), "disabled", "invalid_grant");
+    // So is the narrowing exchange of the Mission's access token (@spec mission-base#gating, #2095), with neither
+    // Mission member: invalid_request, a Token Exchange (D1378 ruling 5).
     const narrowing = {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: redeemed.body.access_token as string,
@@ -278,7 +288,7 @@ describe("the issuance gates consult the declared authority dependency beside th
       resource: PLAIN,
     };
     const narrowed = await tokenRequest(narrowing, keys);
-    expectDependencyRefusal(narrowed, "narrowing exchange");
+    expectDependencyRefusal(narrowed, "narrowing exchange", "invalid_request");
     expect(narrowed.body).not.toHaveProperty("mission_refusal");
     await observe(SHIPPED);
     const again = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys);

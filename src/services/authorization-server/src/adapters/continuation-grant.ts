@@ -87,7 +87,7 @@ import {
   presentedTokenFanoutRefusal,
 } from "../kernel/child-delegation.js";
 import { creationAcceptanceRef, IntentError, SubmissionAdmission } from "../kernel/intent.js";
-import { GateError } from "../kernel/kernel.js";
+import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import {
   assertSuccessorMaxBudget,
   deploymentCrossDomain,
@@ -124,6 +124,9 @@ import {
   EXPANSION_SELECTORS,
   handleDelegatedExchange,
   handleDesignationExchange,
+  KNOWN_DEPENDENCY_FAILURES,
+  knownDependencyFailure,
+  readableLifecycle,
 } from "./delegation-exchange.js";
 import { handleNarrowingExchange } from "./narrowing-exchange.js";
 import {
@@ -134,12 +137,15 @@ import {
   intentErrorToOidc,
   InvalidAuthorizationDetails,
   lifecycleMissionError,
+  MissionExchangeError,
   MissionGrantError,
   audienceCarriedEntries,
   newResourceServer,
   SCOPE_DECIDED_AT_SAVE,
   requiredEvidenceTypesFor,
   resourceServerInfoFor,
+  sourceUnavailableError,
+  unreadableLifecycle,
 } from "./provider.js";
 import type { AdapterOptions } from "./provider.js";
 import { capabilityEnabled, type ProviderCapability } from "./capabilities.js";
@@ -231,12 +237,34 @@ class ContinuationRefusal extends Error {
  * `mission_refusal` and no `mission_error`; contained or exhausted authority
  * gets neither. The release fence (#250) refuses a continuation ID-JAG
  * through this mapping too.
+ * @spec mission-base#gating, runtime#input-authority-dependency (#2095,
+ * D1378 ruling 5): a stored lifecycle the AS cannot read establishes no
+ * state, so it is 503 `temporarily_unavailable` with neither Mission member,
+ * never `invalid_continuation`; so is a dependency the gate cannot establish
+ * (`failure` not a known kind), and a dependency known to have failed makes
+ * the subject token unacceptable for the exchange: `invalid_request` with
+ * neither member.
  */
 export function refuseContinuationGate(
   ctx: KoaContextWithOIDC,
   reason: GateError["reason"],
   observed: { state: string; termination?: { reason: string } } | undefined,
+  failure?: string,
 ): void {
+  if (unreadableLifecycle(observed)) {
+    txError(ctx, 503, "temporarily_unavailable", "the Mission's stored lifecycle could not be read");
+    return;
+  }
+  if (reason === "authority_dependency") {
+    const known = failure !== undefined && KNOWN_DEPENDENCY_FAILURES.has(failure);
+    txError(
+      ctx,
+      known ? 400 : 503,
+      known ? "invalid_request" : "temporarily_unavailable",
+      "the continuation Mission's declared authority dependency is not established",
+    );
+    return;
+  }
   let error: string;
   switch (reason) {
     case "mission_expired":
@@ -279,6 +307,29 @@ function refuseInactiveMission(ctx: KoaContextWithOIDC, observed: MissionRecord,
     const code = response.error;
     Object.assign(response, refusalMembers(missionError, TOKEN_EXCHANGE_GRANT_TYPE));
     response.error = code;
+  }
+}
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
+ * ruling 5): the declared authority dependency of `missionId`, checked before
+ * a successor that inherits its Subject, client and authority source is
+ * created and `missionId` superseded, so a dependency refusal leaves it
+ * active and unsuperseded. A dependency known to have failed is
+ * `invalid_request` at a Token Exchange and `invalid_grant` at any other
+ * grant; one the gate cannot establish is 503 `temporarily_unavailable`;
+ * neither carries a Mission member. Any other gate refusal is left to the
+ * path's own check, which follows.
+ */
+function gateInheritedDependency(opts: AdapterOptions, missionId: string, tokenExchange: boolean): void {
+  try {
+    opts.kernel.gateActive(missionId);
+  } catch (e) {
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
+    if (!(e instanceof GateError)) throw e;
+    if (e.reason !== "authority_dependency") return;
+    if (!knownDependencyFailure(e)) throw sourceUnavailableError(e.message);
+    throw tokenExchange ? new MissionExchangeError(e.message) : new MissionGrantError(e.message);
   }
 }
 
@@ -795,9 +846,10 @@ export async function handleTokenExchangeGrant(
     opts.kernel.gateActive(resolved.missionId);
   } catch (e) {
     if (e instanceof GateError) {
-      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId));
+      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId), e.failure);
       return;
     }
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
     throw e;
   }
   // invalid_target: every requested resource MUST be served by the named
@@ -1060,9 +1112,10 @@ export async function handleTokenExchangeGrant(
     // distinct description from the store path in rule 4). The checks above
     // leave this to an empty effective set, or to a state change since they ran.
     if (e instanceof GateError) {
-      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId));
+      refuseContinuationGate(ctx, e.reason, opts.kernel.observedRecord(resolved.missionId), e.failure);
       return;
     }
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
     // issueCrossDomainGrant throws a bare Error when no authority-set entry maps
     // to the target audience (reachable past the rule-7 check only by a state
     // change since it ran).
@@ -1570,7 +1623,7 @@ async function retrieveCarryoverResult(
   }
   // Ordinary current lifecycle check before any credential is minted. The
   // retriever is the replacement's own child actor, so it gets mission_error.
-  const replacement = opts.kernel.applyExpiry(retrieved.replacement);
+  const replacement = readableLifecycle(opts.kernel, retrieved.replacement);
   if (replacement.state !== "active") {
     refuseInactiveMission(ctx, replacement, `replacement mission is ${replacement.state}`);
     return;
@@ -1952,7 +2005,7 @@ async function recoverChildCreation(
     txError(ctx, 400, "invalid_grant", "recorded child mission not found");
     return;
   }
-  const observed = opts.kernel.applyExpiry(child);
+  const observed = readableLifecycle(opts.kernel, child);
   if (observed.state !== "active") {
     // @spec mission#issuance-gating (#1179): the lifecycle refusal stays first,
     // but the child's state is disclosed only to the parent's own client, and
@@ -2258,8 +2311,10 @@ export async function handleExpansionExchange(
       throw e;
     }
 
-    // The predecessor MUST be active at request time.
-    const active = opts.kernel.applyExpiry(resolved.record);
+    // The predecessor MUST be active at request time. @spec mission-base#gating
+    // (#2095, D1378 ruling 5): a stored lifecycle the AS cannot read is 503
+    // with neither Mission member and no reconciliation status.
+    const active = readableLifecycle(opts.kernel, resolved.record);
     if (active.state !== "active") {
       // @spec expansion#predecessor-active (#1154, #1179): invalid_request on the
       // expansion exchange. Possession alone does not authorize the presenter
@@ -2581,6 +2636,13 @@ export async function pollDeferredExpansion(
   // `access_denied`, with no successor, as every later poll repeats.
   let activation: { submissionEvidence?: IntentSubmissionEvidenceFact[] } | undefined;
   const pendingActivation = store.pendingActivation(deferralCode);
+  // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): where
+  // this redemption would create the successor, before the activation is
+  // resumed or the predecessor superseded, so a refusal leaves the deferral
+  // approved and the predecessor active. The poll is no Token Exchange.
+  if (pendingActivation && recordedPredecessorId !== undefined) {
+    gateInheritedDependency(opts, recordedPredecessorId, false);
+  }
   if (pendingActivation) {
     try {
       const resumed = await opts.kernel.resumeSubmissionEvidence({
@@ -2759,6 +2821,10 @@ async function completeCeilingDrawdown(
       ...(adjudication.encountered ? { encountered: adjudication.encountered } : {}),
     };
   }
+  // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): before
+  // anything is reserved or superseded, so a refusal leaves the predecessor
+  // active and the same creation_request_id runs again.
+  gateInheritedDependency(opts, predecessor.id, true);
   const reservation: CreationReservation = {
     clientId: client.clientId,
     creationRequestId: d.creationRequestId,
@@ -2813,7 +2879,7 @@ async function completeCeilingDrawdown(
       // Mission's own client, as the request-time check does.
       const observed = opts.kernel.get(d.predecessorId);
       if (e.code === "predecessor_not_active" && observed && isMissionClient(ctx, observed)) {
-        const current = opts.kernel.applyExpiry(observed);
+        const current = readableLifecycle(opts.kernel, observed);
         refuseInactiveMission(ctx, current, `predecessor mission is ${current.state}`);
         (ctx.body as Record<string, unknown>).mission_expansion_status = reconciliationStatusFor(current);
         return true;
@@ -2926,7 +2992,7 @@ async function recoverExpansion(
   }
   // The successor's own state and mission_error, never the predecessor's, and
   // only to its own client (the predecessor's, which it inherits).
-  const observed = opts.kernel.applyExpiry(successor);
+  const observed = readableLifecycle(opts.kernel, successor);
   if (observed.state !== "active") {
     if (isMissionClient(ctx, successor)) {
       refuseInactiveMission(ctx, observed, `recorded successor mission is ${observed.state}`);
