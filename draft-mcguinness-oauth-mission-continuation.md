@@ -374,8 +374,8 @@ The IdP's hop record is continuation state, not an additional grant
 lineage ({{I-D.draft-mcguinness-oauth-mission}}, Section "Binding the
 Mission to the Grant"). A Resource Authorization Server's association
 of a continuation handle with the authorization state it establishes is
-not by itself a Mission grant binding; a redeemable grant lineage that
-server establishes and maps to the Mission is one. For this transport the receiving issuer issues no refresh token.
+not a Mission grant binding. For this transport the receiving issuer
+issues no refresh token.
 Each local issuance rechecks the active Mission with the origin
 and expires no later than the grant. A renewed continuation needs
 a fresh grant and proof. The separate cross-domain projection
@@ -599,7 +599,8 @@ constrains their use and introduces none of its own.
   are removed.
 
 - Cross-domain projection requires an access token, and the receiving
-  issuer holds no renewal authority.
+  issuer holds no renewal authority. A Resource Authorization Server's
+  continuation-handle association is not a grant binding.
 
 - The Identity Continuation Transport's refusals carry the base's
   members: `mission_error` only for a terminated Mission, and
