@@ -4694,11 +4694,10 @@ reference it carries.<a href="#section-6.4.1-5.4.1" class="pilcrow">¶</a></p>
 </li>
           </ul>
 <p id="section-6.4.1-6">It then applies the gating of <a href="#issuance-gating" class="auto internal xref">Section 7.1</a>.<a href="#section-6.4.1-6" class="pilcrow">¶</a></p>
-<p id="section-6.4.1-7">A Mission <span class="bcp14">MAY</span> carry zero or more grant bindings; the redemption of
-each starts or extends the Mission's one grant lineage
+<p id="section-6.4.1-7">A Mission <span class="bcp14">MAY</span> carry zero or more grant bindings; every refresh token
+issued through any of them belongs to the Mission's one grant lineage
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Mission Grant
-Lineage"). Where a profile
-creates a Mission through a reusable grant it defines (above) rather
+Lineage"). Where a profile creates a Mission through a reusable grant it defines (above) rather
 than an authorization code, that grant is the Mission's first
 binding.<a href="#section-6.4.1-7" class="pilcrow">¶</a></p>
 <p id="section-6.4.1-8">The AS <span class="bcp14">MUST</span> resolve a bound grant lineage to the same Mission on
@@ -7601,9 +7600,8 @@ before the record is <code>active</code>.<a href="#section-14.1-2.9.1" class="pi
 </li>
           <li class="normal" id="section-14.1-2.10">
             <p id="section-14.1-2.10.1"><strong>Grants and issuance paths.</strong> A companion profile can define a
-grant whose redemption starts or extends the Mission's grant
-lineage. Its
-specification states when the AS establishes the binding and how it
+profile-defined grant; a refresh token its redemption issues belongs
+to the Mission's grant lineage. Its specification states when the AS establishes the binding and how it
 resolves the Mission, and every derivation through the grant passes
 <a href="#issuance-gating" class="auto internal xref">Section 7.1</a> (<a href="#grant-binding-resolution" class="auto internal xref">Section 6.4.1</a>). Neither a
 returned access token nor a per-request runtime join is a grant

@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: floor
-Generated: 2026-12-14T18:18:59Z
-Source repository commit: 2787449a783c1af6183a9fca39314232271f2ada
+Generated: 2026-12-14T18:29:14Z
+Source repository commit: e04c4602ed1a75fde6437d8baa67577d8bfe3130
 Member count: 7
 
 Reading order:
@@ -11065,8 +11065,8 @@ Table of Contents
 
    It then applies the gating of Section 7.1.
 
-   A Mission MAY carry zero or more grant bindings; the redemption of
-   each starts or extends the Mission's one grant lineage
+   A Mission MAY carry zero or more grant bindings; every refresh token
+   issued through any of them belongs to the Mission's one grant lineage
    ([I-D.draft-mcguinness-oauth-mission-base], Section "Mission Grant
    Lineage").  Where a profile creates a Mission through a reusable
    grant it defines (above) rather than an authorization code, that
@@ -13592,14 +13592,15 @@ Table of Contents
       reference exists before the record is active.
 
    *  *Grants and issuance paths.* A companion profile can define a
-      grant whose redemption starts or extends the Mission's grant
-      lineage.  Its specification states when the AS establishes the
-      binding and how it resolves the Mission, and every derivation
-      through the grant passes Section 7.1 (Section 6.4.1).  Neither a
-      returned access token nor a per-request runtime join is a grant
-      lineage (Section 6.4).  Without such a profile, the AS resolves a
-      Mission only from an authorization code, the grant lineage its
-      redemption starts, and a Mission-bound subject_token.
+      profile-defined grant; a refresh token its redemption issues
+      belongs to the Mission's grant lineage.  Its specification states
+      when the AS establishes the binding and how it resolves the
+      Mission, and every derivation through the grant passes Section 7.1
+      (Section 6.4.1).  Neither a returned access token nor a per-
+      request runtime join is a grant lineage (Section 6.4).  Without
+      such a profile, the AS resolves a Mission only from an
+      authorization code, the grant lineage its redemption starts, and a
+      Mission-bound subject_token.
 
    This document defines no capability-negotiation mechanism or profile-
    version field; an extension declares its own identifiers and, where
