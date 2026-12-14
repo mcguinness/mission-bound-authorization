@@ -111,7 +111,6 @@ informative:
   I-D.draft-mcguinness-oauth-domain-authorized-issuer:
   I-D.draft-mcguinness-oauth-actor-receipts:
   I-D.draft-mcguinness-oauth-id-continuation-assertion:
-  I-D.draft-zhu-oauth-async-delegation:
   I-D.draft-mcguinness-oauth-mission-continuation:
     title: "Mission Continuation for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
@@ -450,9 +449,8 @@ while an identity-continuity transport re-establishes who is acting.
 This document's cross-domain grant is one of those transports, the one
 that carries a continuation ACROSS a trust boundary the origin does
 not control; Identity Continuation
-({{I-D.draft-mcguinness-oauth-id-continuation-assertion}}) and async
-delegation ({{I-D.draft-zhu-oauth-async-delegation}}) are the
-transports within that boundary: every Identity Continuation hop
+({{I-D.draft-mcguinness-oauth-id-continuation-assertion}}) is the
+transport within that boundary: every Identity Continuation hop
 reaches a Resource AS that trusts the same identity provider.
 
 What the profile adds over this document is
@@ -1649,6 +1647,9 @@ exceeds the Mission's `expires_at`. The carrying token carried identity
 \[\[ To be removed from the final specification ]]
 
 -01
+
+- Relationship to Mission Continuation names Identity Continuation as
+  the transport within the trust boundary, and drops async delegation.
 
 - Repair paragraph breaks in the carrying token examples (#2094).
 
