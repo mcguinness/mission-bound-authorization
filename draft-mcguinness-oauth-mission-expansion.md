@@ -120,14 +120,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-continuation:
-    title: "Mission Continuation for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-signals:
     title: "Mission Lifecycle Signals for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-signals.html
@@ -802,14 +794,12 @@ completes synchronously in the token-exchange response, which returns
 the successor's access token. One that falls back to a fresh human
 approval completes in one of the two modes above.
 
-Whatever the mode, any grant binding the successor carries is its own,
-never an extension of the predecessor's: in an interactive completion,
-the authorization code the client redeems and any refresh-token family
-that redemption emits; otherwise, a refresh-token family the completing
-response emits, if any. A deferred completion or synchronous drawdown
-that returns only an access token establishes no grant binding
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Grant Bindings and
-Related Mechanisms").
+Whatever the mode, the successor's grant lineage is its own, never an
+extension of the predecessor's: in an interactive completion it starts
+at the client's redemption of the authorization code; otherwise at the
+completing response, which carries the lineage's first refresh token
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+Response").
 
 In either mode, obtaining the fresh approval follows the issuance
 profile's approval event. The Mission Issuer:
@@ -867,6 +857,7 @@ The following is an example of the response to the first poll after
 the Approver approves, which activates the successor
 ({{successor-activation}}). In this example, the response carries the
 token exchange's `issued_token_type` ({{Section 2.2.1 of RFC8693}}),
+the first refresh token of the successor's grant lineage,
 the successor's `mission_id`, the effective expiry in
 `mission_expires_at` ({{successor-expiry}}), and the granted
 `authorization_details`:
@@ -882,6 +873,7 @@ Cache-Control: no-store
     "urn:ietf:params:oauth:token-type:access_token",
   "token_type": "DPoP",
   "expires_in": 300,
+  "refresh_token": "rt_9pW3nK7vQ2mT5xL8cR4j",
   "mission_id": "msn_2Yt7Qv9LqMv4z7sA2bN1k0YpEdHc9RfX",
   "mission_expires_at": "2026-12-31T23:59:59Z",
   "authorization_details": [
@@ -1652,10 +1644,7 @@ actually creates ({{creation-fingerprint}}):
 
 - the child delegation profile's child-creation exchange carries the
   same parameter with the same semantics
-  ({{I-D.draft-mcguinness-oauth-mission-child-delegation}});
-- the continuation profile's async-delegation exchange adopts it for a
-  delegated refresh-token family, which is not a Mission
-  ({{I-D.draft-mcguinness-oauth-mission-continuation}}); and
+  ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); and
 - the template profile's Dispatch adopts it for a dispatched Mission
   ({{I-D.draft-mcguinness-oauth-mission-template}}).
 
@@ -1688,9 +1677,7 @@ The fingerprint object carries exactly these members:
   Dispatch ({{I-D.draft-mcguinness-oauth-mission-template}}). This
   member domain-separates the operations that share a creation
   exchange. An adopting profile ({{creation-idempotency}}) declares its
-  own value the same way, as the continuation profile's
-  async-delegation exchange declares `async-delegation`
-  ({{I-D.draft-mcguinness-oauth-mission-continuation}}).
+  own value the same way.
 
 `iss`:
 : The Mission Issuer's issuer identifier.
@@ -1700,10 +1687,8 @@ The fingerprint object carries exactly these members:
 
 `source`:
 : The `mission_id` of the source Mission resolved from
-  `subject_token` ({{request-binding}}): the predecessor here, the
-  parent under child delegation, and the base Mission under the
-  continuation profile's async-delegation exchange
-  ({{I-D.draft-mcguinness-oauth-mission-continuation}}). The resolved
+  `subject_token` ({{request-binding}}): the predecessor here and the
+  parent under child delegation. The resolved
   identifier is the member, never the raw `subject_token`, since a
   legitimate retry may carry a newly issued token for the same
   Mission, and never the optional cross-check alone, which is
@@ -1835,6 +1820,9 @@ delivery-artifact metadata. A revalidated retry
   it MUST NOT repeat creation accounting: no second creation
   lifecycle event, no second evidence emission, no second count
   against any creation budget.
+
+A recovered delivery also carries a fresh refresh token of the
+successor's grant lineage; the Mission Issuer stores none.
 
 Recovery never re-creates. Whatever the outcome tier, a recovered
 operation yields the Mission the operation already created, or the
@@ -2513,10 +2501,11 @@ approved, not the predecessor's authority plus a delta.
   the horizon ends survives until its operation ends; a reuse after
   the tombstone expires receives a new `approval_event_id` (#1915).
 
-- Completion Modes says where any grant binding a successor carries
-  comes from in each mode, and that a deferred completion or
-  synchronous drawdown returning only an access token establishes none.
-  No requirement changed.
+- Completion Modes says where the successor's own grant lineage starts
+  in each mode: at the code redemption of an interactive completion,
+  otherwise at the completing response, which carries the lineage's
+  first refresh token; a recovered delivery carries a fresh one.
+  Creation idempotency is adopted by Child Delegation and Template.
 
 - A failed check 3 where the token-exchange response completes an
   expansion answers `invalid_request`, as Section 2.2.2 of RFC 8693
