@@ -763,7 +763,7 @@ the store.
   - `M1 tracer slice > authorization redirects to the interaction; headless approval by Bob issues a code` (`tracer.test.ts`)
   - `M1 tracer slice > token exchange yields a DPoP-bound JWT AT with the mission claim and RAR echo` (`tracer.test.ts`; the `authorization_code` exchange)
   - `scope projection at the token endpoint (@spec mission#scope-projection) > a safe projection carries exactly the projected scope, and the plain RS allows the in-scope operation and refuses the other with 403 insufficient_scope` (`scope-projection.test.ts`)
-  - `mission_error wire carriage: derivations_exhausted (@spec mission#error-mapping) > a Mission capped at requested_derivation_limit 1 refuses its second derivation with invalid_grant + mission_error=derivations_exhausted` (`tracer.test.ts`)
+  - `mission_error wire carriage: derivations_exhausted (@spec mission#error-mapping) > a Mission capped at requested_derivation_limit 1 refuses its second derivation with mission_refused + mission_refusal=derivations_exhausted` (`tracer.test.ts`)
   - `async-delegation single count (@spec async-delegation) > regression: an ordinary code-flow refresh STILL increments derivation_count` (`async-delegation.test.ts`)
   - `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > code exchange: the access token, refresh token and authorization code all expire no later than a Mission ending inside their lifetimes` (`exp-clamp.test.ts`)
   - `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a rotating refresh: the rotated refresh token and the new access token expire no later than the Mission` (`exp-clamp.test.ts`)
@@ -898,7 +898,7 @@ the store.
   anyway, because the provider store is in memory. No assembly-level
   restart test (§4.5).
 - **Tests (HTTP):**
-  - `M1 tracer slice > suspend gates refresh with invalid_grant; resume restores issuance` (`tracer.test.ts`)
+  - `M1 tracer slice > suspend gates refresh with mission_refused suspended; resume restores issuance` (`tracer.test.ts`)
   - `M1 tracer slice > revocation destroys the grant: refresh fails and introspection reports the state` (`tracer.test.ts`)
   - `revocation with a scope-only Resource Server (@spec mission#scope-projection) > after the Mission is revoked, refresh refuses invalid_grant, introspection returns active false, and the plain RS in introspection mode denies the next call` (`scope-projection.test.ts`). It revokes through `kernel.transition`, not the lifecycle route, so the gate alone refuses.
   - `refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse` (`refresh-precheck.test.ts`)
