@@ -428,11 +428,10 @@ record, or a part of it, is exchanged.
 
 ## Token Response {#token-response}
 
-The token response that starts issuance from the Mission's grant lineage
-by redeeming its code or the grant a creation path defines MUST carry a
-refresh token, so that the client can always end its Mission
-({{lifecycle}}), and, besides the tokens and the granted
-`authorization_details` ({{Section 7 of RFC9396}}):
+The token response that starts the Mission's grant lineage
+({{lineage}}) MUST carry a refresh token, so that the client can
+always end its Mission ({{lifecycle}}), and, besides the tokens and
+the granted `authorization_details` ({{Section 7 of RFC9396}}):
 
 `mission_id`:
 : A string: the Mission Identifier. It is a reference only; presenting
