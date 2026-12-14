@@ -1821,10 +1821,10 @@ delivery-artifact metadata. A revalidated retry
   lifecycle event, no second evidence emission, no second count
   against any creation budget.
 
-A recovered delivery also carries a fresh refresh token of the
-successor's grant lineage: another token of that lineage, which
-replaces none. The operation's recorded outcome holds no refresh
-token.
+A recovered delivery to the successor's client also carries a fresh
+refresh token of the successor's grant lineage: another token of that
+lineage, which replaces none. The operation's recorded outcome holds
+no refresh token.
 
 Recovery never re-creates. Whatever the outcome tier, a recovered
 operation yields the Mission the operation already created, with its
@@ -2508,11 +2508,12 @@ approved, not the predecessor's authority plus a delta.
 - Completion Modes says where the successor's own grant lineage starts
   in each mode: at the code redemption of an interactive completion,
   otherwise at the completing response, which carries the lineage's
-  first refresh token; a recovered delivery carries a fresh one, which
-  replaces none and which the recorded outcome does not hold. The
-  deferred poll and an in-ceiling drawdown response carry that first
-  refresh token. Creation idempotency is adopted by Child Delegation
-  and Template, both of which create a Mission.
+  first refresh token; a recovered delivery to the successor's client
+  carries a fresh one, which replaces none and which the recorded
+  outcome does not hold. The deferred poll and an in-ceiling drawdown
+  response carry that first refresh token. Creation idempotency is
+  adopted by Child Delegation and Template, both of which create a
+  Mission.
 
 - A failed check 3 where the token-exchange response completes an
   expansion answers `invalid_request`, as Section 2.2.2 of RFC 8693

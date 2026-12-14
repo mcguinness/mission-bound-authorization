@@ -111,6 +111,7 @@ normative:
 
 informative:
   RFC8707:
+  I-D.draft-zhu-oauth-async-delegation:
   I-D.draft-mcguinness-oauth-mission-progressive:
     title: "Mission Progressive Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-progressive.html
@@ -1224,8 +1225,9 @@ subject token is bound to.
 
 The Mission Issuer MUST refuse with `invalid_request` a
 `mission_dispatch_handoff` with any value other than `true`, and one
-combined with `request_refresh_token` or with a parameter that selects
-another exchange, such as a Child Mission creation parameter
+combined with `request_refresh_token`
+({{I-D.draft-zhu-oauth-async-delegation}}) or with a parameter that
+selects another exchange, such as a Child Mission creation parameter
 ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); it never
 treats such a request as another exchange. A `mission_dispatch_handoff`
 sent without a value is treated as omitted ({{Section 3.2 of RFC6749}}),
@@ -1290,11 +1292,12 @@ identifies the Mission Issuer, `aud` identifies its token endpoint,
 instance's Subject, `mission` is the instance's `mission` claim,
 `authorization_details` is the handed-off authority, and `jti`, `iat`
 and `exp` bound it. Its lifetime is short and never outlasts the
-instance's `expires_at`. The handoff grant establishes no grant lineage
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Binding the Mission to
-the Grant"): the state the Mission Issuer keeps to
-refuse its replay ({{handoff-redemption}}) is not one. The instance's
-grant lineage starts at its first redemption ({{handoff-redemption}}).
+instance's `expires_at`. The handoff grant is not part of the
+instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission}},
+Section "Binding the Mission to the Grant"), which starts with the
+refresh token issued at the first redemption of a handoff grant
+({{handoff-redemption}}), and neither is the state the Mission Issuer
+keeps to refuse its replay.
 
 The scenario's handoff response is:
 
@@ -1374,10 +1377,10 @@ approved for that audience, and is sender-constrained to the Agent's
 key. The Agent uses it as the instance's approved agent. The
 redemption is a derivation from the instance, gated and counted as the
 issuance profile requires ({{I-D.draft-mcguinness-oauth-mission}}).
-The first redemption is the first token response to the instance's
-client, the Agent, that carries a refresh token, so it starts the
-instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission-base}},
-Section "Other Creation Paths"); a later redemption issues another
+The first redemption is the first token response under the instance
+to its client, the Agent, so it starts the instance's grant lineage
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
+Lineage" and "Other Creation Paths"); a later redemption issues another
 refresh token of the same lineage, which replaces none. The
 handed-off authority bounds the access token issued at redemption; a
 refresh is bounded by the instance's Approved Authority
@@ -1444,10 +1447,10 @@ redemption.
 A Dispatcher that is itself the selected Agent (the same authenticated
 client) already holds the instance's access token, bound to its own
 key, and skips the handoff. It is the instance's client, and the
-Dispatch response is the first token response to it that carries a
-refresh token, so that response starts the instance's grant lineage
-({{grant-type}}; {{I-D.draft-mcguinness-oauth-mission-base}}, Section
-"Other Creation Paths"). It narrows the instance's access token
+Dispatch response is its first token response under the instance, so
+that response starts the instance's grant lineage ({{grant-type}};
+{{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
+Lineage"). It narrows the instance's access token
 by Token Exchange as the instance's approved agent
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
 Exchange"); each exchange is a derivation from the instance, gated and
@@ -1926,8 +1929,8 @@ IANA action. Following the restraint of the sibling profiles:
 \[\[ To be removed from the final specification ]]
 
 - The Dispatch Handoff redemption issues an access token for the
-  instance, and the first redemption, the first token response to the
-  Agent that carries a refresh token, starts the instance's grant
+  instance, and the first redemption, the first token response under
+  the instance to its client, the Agent, starts the instance's grant
   lineage; a Dispatcher that is the selected Agent receives the first
   refresh token in the Dispatch response, where `refresh_token` is
   REQUIRED for it and absent for any other Dispatcher. A later
@@ -1984,11 +1987,9 @@ IANA action. Following the restraint of the sibling profiles:
   instance, counted once and apart from its redemption, as Derivation
   Limits' Token Exchange rule counts it (#1648, D764).
 - The Dispatch Handoff states its effect on grant bindings: the handoff
-  grant establishes no grant lineage, its redemption resolves the
-  instance from the grant's authenticated `mission` claim and issues a
-  derived token without creating or extending a binding, and the
-  delegation-family exchange creates the instance's first binding
-  (#1589, D726).
+  grant is not part of the instance's grant lineage, and its
+  redemption resolves the instance from the grant's authenticated
+  `mission` claim (#1589, D726).
 
 - Dispatch and Conformance: a dispatched instance's
   `activation_actor` has the Mission Issuer's identifier as `iss` and,
@@ -2006,14 +2007,13 @@ IANA action. Following the restraint of the sibling profiles:
   Terminology, which defines Instance and Dispatch Handoff (#1176).
 
 - A Dispatcher that is itself the selected Agent skips the Dispatch
-  Handoff and obtains its delegation handle through the continuation
-  profile's handle exchange, a counted derivation (#1195).
+  Handoff (#1195).
 
 - The Dispatch Handoff conveys a dispatched instance to its selected
   Agent: the Dispatcher exchanges the instance's token
   (`mission_dispatch_handoff`) for a single-use grant naming the Agent,
-  which the Agent redeems for its own delegation handle (#1158). Its
-  redemption is a further derivation.
+  which the Agent redeems (#1158). Its redemption is a further
+  derivation.
 
 - A dispatched instance's accountable principal is its
   `approval_basis.consent_principal`. The template keeps its own

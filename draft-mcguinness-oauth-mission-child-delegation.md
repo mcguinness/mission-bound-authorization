@@ -842,10 +842,10 @@ The parent provides the child client with the submitted Intent
 and expected local Subject through their authenticated task channel,
 bound to the child identifier. The first token response to the child
 on redemption includes a refresh token, `mission_intent_hash` and
-`mission_subject`. It is the first token response to the Child
-Mission's client that carries a refresh token, so it starts the Child
-Mission's grant lineage ({{I-D.draft-mcguinness-oauth-mission-base}},
-Section "Other Creation Paths"); a later redemption issues another
+`mission_subject`. It is the first token response under the Child
+Mission to its client, so it starts the Child Mission's grant lineage
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
+Lineage" and "Other Creation Paths"); a later redemption issues another
 refresh token of that lineage, which replaces none. The child verifies
 both confirmations against the bound task before using the result.
 Missing or mismatched input prevents use.
@@ -947,6 +947,9 @@ of the same `(client, creation_request_id)`:
   Mission, count a second time against `max_children`
   ({{fanout-accounting}}), or record a second Child Evidence object
   ({{child-evidence}}).
+
+A recovered delivery to the parent carries no refresh token, since the
+parent is not the Child Mission's client ({{grant-type}}).
 
 A repetition whose `subject_token` does not authorize the recorded
 creation under {{attenuation}}, both its authority bound and its
@@ -1811,9 +1814,12 @@ original deadline. Retry requires all ancestors active and the
 child's own gate satisfied. Termination takes precedence.
 
 An ancestor whose state the Mission Issuer cannot read establishes no
-termination. The Mission Issuer refuses the descendant with HTTP 503
-and `temporarily_unavailable`, with neither `mission_error` nor
-`mission_refusal`, and keeps the presented grant.
+termination. Where no readable state ends the descendant or refuses
+the derivation, a derivation under the descendant is refused with
+HTTP 503 and `temporarily_unavailable`
+({{I-D.draft-mcguinness-oauth-mission}}, Section "Refusing a
+Derivation"), with neither `mission_error` nor `mission_refusal`, and
+the presented grant is not consumed, rotated or revoked.
 
 Where a deployment also runs the Entry Discharge companion's
 completion machinery ({{I-D.draft-mcguinness-oauth-mission-discharge}}),
@@ -2548,12 +2554,15 @@ apply unchanged.
 \[\[ To be removed from the final specification ]]
 
 - An ancestor whose state the Mission Issuer cannot read ends no
-  descendant: the descendant is refused with HTTP 503 and
+  descendant: where no readable state ends the descendant or refuses
+  the derivation, a derivation under it is refused with HTTP 503 and
   `temporarily_unavailable`, with neither Mission member, and the
-  presented grant is kept. The
+  presented grant is not consumed, rotated or revoked. The
   derivation-budget warning drops its reference to the continuation
   profile's delegated refresh-token family. The child's first
-  redemption starts the Child Mission's grant lineage.
+  redemption, the first token response under the Child Mission to its
+  client, starts the Child Mission's grant lineage, and a recovered
+  creation delivery to the parent carries no refresh token.
 
 - Changes requirements (#2094). Request a child lifetime and check
   the confirmations at redemption by the child.
