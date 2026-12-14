@@ -829,17 +829,17 @@ another creation path, it validates the grant as that path requires.
 At refresh, it authenticates the client, confirms that the
 refresh token belongs to a lineage issued to that client,
 including any sender constraint the token carries,
-and, for a rotated lineage,
-that the token is the lineage's current one, treating the presentation
-of a replaced one as reuse. It then refuses with `mission_error` a
-refresh under a Mission that has ended; then checks the token's own
-expiry and revocation, refusing a token that fails them with
-`invalid_grant`; and only then refuses with `mission_refused` a
-refresh under a Mission that has not ended. So the current refresh
-token of an ended Mission that the authorization server still
-recognizes, including one it revoked when the Mission ended, is
-refused with `mission_error`; a replaced one is refused as replay,
-with neither member. At refresh, `mission_refused` is returned only for
+and, where refresh tokens rotate, that the token has not been
+replaced, treating the presentation of a replaced one as reuse. It
+then refuses with `mission_error` a refresh under a Mission that has
+ended; then checks the token's own expiry and revocation, refusing a
+token that fails them with `invalid_grant`; and only then refuses with
+`mission_refused` a refresh under a Mission that has not ended. So a
+refresh token of an ended Mission that has not been replaced and that
+the authorization server still recognizes, including one it revoked
+when the Mission ended, is refused with `mission_error`; a replaced
+one is refused as replay, with neither member. At refresh,
+`mission_refused` is returned only for
 a token that remains usable. At Token Exchange it follows the order of
 {{exchange}}. It returns `mission_error`, `mission_refused`, or
 `mission_refusal` only to a request that passes the checks preceding
@@ -1664,3 +1664,5 @@ HTTP/1.1 204 No Content
 - A refresh token that resolves to a Mission but does not belong to
   its grant lineage is refused `invalid_grant` with neither Mission
   member.
+- A grant lineage can hold several refresh tokens that have not been
+  replaced; the refresh check refuses only a replaced one as reuse.
