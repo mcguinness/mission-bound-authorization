@@ -252,9 +252,14 @@ export class DeferralStore {
    * Mission's claim unchanged (D42). The handle is single-use: an unknown or
    * already-redeemed deferral_code is a malformed grant, so it returns
    * invalid_grant (draft §5.6), distinct from a denial.
+   *
+   * `admit`, when given, runs once the deferral resolves (approved, not yet
+   * redeemed, within the Mission) and before it is spent: whatever it throws
+   * leaves the deferral redeemable (#2095, D1378 ruling 5).
    */
   redeem(
     deferralCode: string,
+    admit?: (mission: MissionRecord) => void,
   ):
     | DeferralPending
     | DeferralSlowDown
@@ -315,6 +320,7 @@ export class DeferralStore {
       this.db.prepare("UPDATE deferrals SET state = 'access_denied' WHERE deferral_code = ?").run(deferralCode);
       return { error: "access_denied" };
     }
+    admit?.(mission);
     this.db.prepare("UPDATE deferrals SET redeemed = 1 WHERE deferral_code = ?").run(deferralCode);
     return {
       mission: this.kernel.missionClaim(mission),

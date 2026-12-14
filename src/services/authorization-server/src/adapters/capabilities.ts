@@ -17,8 +17,6 @@
  * `temporarily_unavailable`, and an absent route answers 404.
  */
 export type ProviderCapability =
-  /** RFC 8693 exchange with `request_refresh_token` (async-delegation). */
-  | "async-delegation"
   /**
    * @spec mission#delegation, mission#designation (#869, D449): same-Mission
    * delegation by designation, the core's optional Delegation capability
@@ -116,7 +114,6 @@ export type ProviderCapability =
 
 /** Every capability an absent set enables, in declaration order. */
 export const ALL_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
-  "async-delegation",
   "child-delegation",
   "continuation",
   "cross-org",
@@ -144,7 +141,6 @@ export const ALL_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
  * is served wherever the exchange grant is registered.
  */
 export const TOKEN_EXCHANGE_CAPABILITIES: readonly ProviderCapability[] = [
-  "async-delegation",
   "child-delegation",
   "continuation",
   "cross-org",

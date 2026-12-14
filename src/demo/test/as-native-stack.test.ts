@@ -369,24 +369,12 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
    * One probe for each optional capability the target leaves off (D332),
    * asserting that capability's standard refusal on the running AS and the
    * absence of the metadata it would advertise: the floor's own probes
-   * (`issuance-only-capabilities.test.ts`) on this target. The five
+   * (`issuance-only-capabilities.test.ts`) on this target. The
    * token-exchange profiles share one gate: with none enabled the exchange
    * grant is not registered, so each profile's own request is refused
    * `unsupported_grant_type`.
    */
   const disabledProbes: Record<string, (meta: Json) => Promise<void>> = {
-    "async-delegation": async (meta) => {
-      expectUnsupportedGrant(
-        await token({
-          grant_type: TOKEN_EXCHANGE,
-          request_refresh_token: "true",
-          subject_token: issued.accessToken,
-          subject_token_type: AT_TYPE,
-          resource: CANONICAL_RESOURCE,
-        }),
-      );
-      expectAbsent(meta, "delegated_refresh_token_profile_supported");
-    },
     "child-delegation": async (meta) => {
       expectUnsupportedGrant(
         await token({
@@ -1357,7 +1345,7 @@ describe("the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (
   it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend) while lifecycle revoke is served", async () => {
     await stubbed.disabledSurfaces();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched", async () => {
+  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 14, and no Mission touched", async () => {
     await stubbed.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {
@@ -2594,7 +2582,7 @@ dLive("the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315
   it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend) while lifecycle revoke is served", async () => {
     await live.disabledSurfaces();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched", async () => {
+  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 14, and no Mission touched", async () => {
     await live.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {

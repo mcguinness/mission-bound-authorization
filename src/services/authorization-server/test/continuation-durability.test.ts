@@ -1,7 +1,7 @@
 /**
- * @spec control-plane#serialization, id-continuation-assertion, async-delegation
- * (#250 step 2): the continuation and delegation-family projections live on the
- * kernel's database and are written in its committing transactions.
+ * @spec control-plane#serialization, id-continuation-assertion (#250 step 2):
+ * the continuation projection lives on the kernel's database and is written in
+ * its committing transactions.
  *
  * Covered here:
  *  - the approval-time root commits with the activating transition: a refused
@@ -12,10 +12,9 @@
  *  - a retried publication of an activation, replayed after the Mission
  *    terminated, roots nothing: each commit is published on its own, so a
  *    failed activation never holds back a later revoke;
- *  - on a file-backed kernel, anchors, handles and families survive a restart
- *    and nothing is rooted again at boot; a lineage terminated before the
- *    restart stays terminal after it;
- *  - a durable delivery still pending at shutdown is attempted at boot.
+ *  - on a file-backed kernel, anchors and handles survive a restart and
+ *    nothing is rooted again at boot; a lineage terminated before the restart
+ *    stays terminal after it.
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -83,7 +82,7 @@ const missionIdFor = (kernel: MissionKernel, approvalEventId: string): string | 
 const isActivating = (commit: LifecycleCommit): boolean =>
   commit.version === 1 && commit.prior_state === undefined && commit.state === "active";
 
-describe("continuation and delegation-family projections in the committing transaction (#250)", () => {
+describe("continuation projections in the committing transaction (#250)", () => {
   it("roots an activated Mission in its activating commit: a refused root refuses the Mission with it", () => {
     const kernel = kernelWith(() => {});
     try {
@@ -116,11 +115,9 @@ describe("continuation and delegation-family projections in the committing trans
     try {
       const record = approveOnKernel(kernel, "apev-dur-terminal");
       const [handle] = kernel.continuations.handlesForMission(record.id);
-      kernel.delegationFamilies.record({ grantId: "grant-dur-terminal", missionId: record.id });
 
       kernel.transition(record.id, "suspend");
       expect(kernel.continuations.lookup(handle as string).status).toBe("active");
-      expect(kernel.delegationFamilies.resolve("grant-dur-terminal")).toEqual({ missionId: record.id, state: "active" });
       kernel.transition(record.id, "resume");
 
       failTerminal = true;
@@ -128,8 +125,6 @@ describe("continuation and delegation-family projections in the committing trans
       expect(() => kernel.transition(record.id, "revoke")).toThrow("injected publication failure");
       expect(kernel.get(record.id)?.termination?.reason).toBe("revoked");
       expect(kernel.continuations.lookup(handle as string).status).toBe("terminal");
-      expect(kernel.delegationFamilies.resolve("grant-dur-terminal")).toBeUndefined();
-      expect(kernel.delegationFamilies.familiesForMission(record.id)).toEqual(["grant-dur-terminal"]);
     } finally { kernel.close(); }
   });
 
@@ -157,7 +152,7 @@ describe("continuation and delegation-family projections in the committing trans
   });
 });
 
-describe("continuation and delegation-family projections across a restart (#250)", () => {
+describe("continuation projections across a restart (#250)", () => {
   const RESTART_ISSUER = "http://localhost:14853";
   const dirs: string[] = [];
   afterAll(() => {
@@ -186,17 +181,7 @@ describe("continuation and delegation-family projections across a restart (#250)
   const boot = (file: string): Promise<BuiltAs> =>
     buildAuthorizationServer({ issuer: RESTART_ISSUER, kernelStore: { file } });
 
-  const deliveries = (as: BuiltAs, subscriber: string, missionId: string): string[] =>
-    (
-      as.kernel.db
-        .prepare(
-          `SELECT d.disposition FROM lifecycle_deliveries d JOIN lifecycle_events e ON e.seq = d.seq
-           WHERE d.subscriber = ? AND json_extract(e.commit_json, '$.id') = ? ORDER BY d.seq`,
-        )
-        .all(subscriber, missionId) as Array<{ disposition: string }>
-    ).map((r) => r.disposition);
-
-  it("keeps anchors, handles and families across a restart, roots nothing again at boot, and keeps a terminated lineage terminal", async () => {
+  it("keeps anchors and handles across a restart, roots nothing again at boot, and keeps a terminated lineage terminal", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mission-continuation-"));
     dirs.push(dir);
     const file = join(dir, "kernel.db");
@@ -206,8 +191,6 @@ describe("continuation and delegation-family projections across a restart (#250)
     const revoked = approveOnAs(first);
     const [liveHandle] = first.continuationStore.handlesForMission(live.id);
     const [revokedHandle] = first.continuationStore.handlesForMission(revoked.id);
-    first.delegationFamilyStore.record({ grantId: "grant-dur-live", missionId: live.id });
-    first.delegationFamilyStore.record({ grantId: "grant-dur-revoked", missionId: revoked.id });
     first.kernel.transition(revoked.id, "revoke");
     first.suspensionScheduler?.stop();
     first.kernel.close();
@@ -222,39 +205,9 @@ describe("continuation and delegation-family projections across a restart (#250)
         status: "active",
         continuation: { missionId: live.id, audience: RESTART_ISSUER, actor: { iss: RESTART_ISSUER, sub: "ap-agent" } },
       });
-      expect(second.delegationFamilyStore.resolve("grant-dur-live")).toEqual({ missionId: live.id, state: "active" });
 
       // The lineage terminated before the restart stays terminal after it.
       expect(second.continuationStore.lookup(revokedHandle as string).status).toBe("terminal");
-      expect(second.delegationFamilyStore.resolve("grant-dur-revoked")).toBeUndefined();
-      expect(second.delegationFamilyStore.familiesForMission(revoked.id)).toEqual(["grant-dur-revoked"]);
-      // The provider's grants are not part of this: oidc-provider's memory
-      // adapter is process-global, so an in-process rebuild still holds them,
-      // while a process restart does not. async-delegation.test.ts drops them
-      // to witness a recovered family whose grant is gone.
-    } finally {
-      second.suspensionScheduler?.stop();
-      second.kernel.close();
-    }
-  });
-
-  it("attempts at boot a family revocation still pending at shutdown, and acknowledges it once nothing is left to revoke", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mission-continuation-"));
-    dirs.push(dir);
-    const file = join(dir, "kernel.db");
-
-    const first = await boot(file);
-    const record = approveOnAs(first);
-    first.delegationFamilyStore.record({ grantId: "grant-dur-pending", missionId: record.id });
-    // A direct transition drains nothing: the delivery it owes stays pending.
-    first.kernel.transition(record.id, "revoke");
-    expect(deliveries(first, "delegation-family-grant-revoke", record.id)).toEqual(["pending"]);
-    first.suspensionScheduler?.stop();
-    first.kernel.close();
-
-    const second = await boot(file);
-    try {
-      expect(deliveries(second, "delegation-family-grant-revoke", record.id)).toEqual(["accepted"]);
     } finally {
       second.suspensionScheduler?.stop();
       second.kernel.close();

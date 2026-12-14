@@ -184,7 +184,6 @@ import {
 import { BoundGrantIndexWriteError, MissionBoundGrantStore } from "./mission-bound-grant-store.js";
 import { DispatchHandoffStore } from "./dispatch-handoff-store.js";
 import { ContinuationStore } from "./continuation-store.js";
-import { DelegationFamilyStore } from "./delegation-family-store.js";
 import {
   guardKernelStore,
   type RecoveryGuard,
@@ -655,8 +654,9 @@ export class GateError extends Error {
       // @spec runtime#input-authority-dependency (#830, D798): a declared
       // authority dependency the Mission relies on is not established. It
       // carries no `mission_error`. `failure` names the kind (#2095, D1378):
-      // known state (`withdrawn`, `invalidated`) refuses `invalid_grant`, and
-      // state the gate cannot establish refuses 503 at the token endpoint.
+      // known state (`withdrawn`, `invalidated`) refuses `invalid_grant`, or
+      // `invalid_request` at a Token Exchange, and state the gate cannot
+      // establish refuses 503 at the token endpoint.
       | "authority_dependency",
     message: string,
     /** @spec runtime#input-authority-dependency: the dependency failure kind, on an `authority_dependency` refusal. */
@@ -933,8 +933,9 @@ export interface KernelOptions {
    * names its cause, which the caller retains and the derivation gate
    * carries on its {@link GateError}; the wire refusal is the gate's own
    * (`access_denied` at the approval; at a derivation, `invalid_grant` for
-   * known state and 503 `temporarily_unavailable` for state the gate cannot
-   * establish), with no new identifier. Absent, no dependency is gated.
+   * known state, or `invalid_request` at a Token Exchange, and 503
+   * `temporarily_unavailable` for state the gate cannot establish), with no
+   * new identifier. Absent, no dependency is gated.
    */
   authorityDependencyGate?: (
     candidate: {
@@ -1205,12 +1206,6 @@ export class MissionKernel {
    */
   readonly continuations: ContinuationStore;
   /**
-   * @spec async-delegation, control-plane#serialization (#250) — the
-   * delegation families, on THIS kernel's database: the terminal propagation
-   * commits with the terminal transition ({@link emitCommit}).
-   */
-  readonly delegationFamilies: DelegationFamilyStore;
-  /**
    * @spec discharge#discharge-idempotency — the durable event-dedup store, on THIS
    * kernel's database so an event row commits in the same transaction as the
    * latch it records (@spec discharge#discharge-commit, "Atomicity").
@@ -1434,7 +1429,6 @@ export class MissionKernel {
     this.missionBoundGrants = new MissionBoundGrantStore(opts.now ?? (() => new Date()));
     this.dispatchHandoffs = new DispatchHandoffStore(opts.now ?? (() => new Date()));
     this.continuations = new ContinuationStore(this.db);
-    this.delegationFamilies = new DelegationFamilyStore(this.db);
     this.now = opts.now ?? (() => new Date());
     this.allocateStatusIndex = opts.allocateStatusIndex ?? (() => randomInt(STATUS_LIST_SIZE));
     // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
@@ -5389,8 +5383,8 @@ export class MissionKernel {
    * @spec mission#lifecycle — the SAME active gate as {@link gateDerivation}
    * (expiry clock, `active`-state requirement, and ancestor-active lineage walk)
    * WITHOUT consuming a derivation: no `derivation_limit` cap check and no
-   * `derivation_count` increment. For an async-delegation continuation path that
-   * requires the Mission (and its lineage) live but is not itself a derivation.
+   * `derivation_count` increment. For a path that requires the Mission (and its
+   * lineage) live but is not itself a derivation.
    * Throws {@link GateError} on refusal, with the same reasons as gateDerivation.
    */
   gateActive(id: string): MissionRecord {
@@ -6102,13 +6096,12 @@ export class MissionKernel {
       // same transaction as the tombstone: no lineage rooted in a terminated
       // Mission resolves, whether or not the commit is ever published.
       this.continuations.terminateMissionInCallerTx(record.id);
-      this.delegationFamilies.terminateMissionInCallerTx(record.id);
     }
   }
 
   /**
    * Close the kernel's database, and with it every store that lives on it
-   * (the continuation and delegation-family tables among them). The kernel
+   * (the continuation tables among them). The kernel
    * owns that handle: a caller that opened a file-backed kernel closes it
    * here before another kernel opens the same file.
    */

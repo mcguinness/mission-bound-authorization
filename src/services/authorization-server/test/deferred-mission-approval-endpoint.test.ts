@@ -31,6 +31,7 @@ import {
   buildAuthorizationServer,
   type BuiltAs,
   DEFERRED_GRANT_TYPE,
+  GateError,
   type GovernedPolicyRoot,
   type MissionRecord,
   type ModelAdvisorRequest,
@@ -727,6 +728,49 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
     expect((decodeJwt(delivered.body.access_token as string).mission as { id?: string }).id).toBe(done.mission.id);
   });
+
+  // The shipped dependency governs user_delegated Missions, and this path
+  // activates service_owned ones only, so the save-time gate's answer is
+  // injected: the dependency refusal the kernel gate raises, by its kind.
+  it.each([
+    ["stale", 503, "temporarily_unavailable"],
+    ["withdrawn", 400, "invalid_grant"],
+  ] as const)(
+    "refuses a resolving poll whose save-time gate finds the Mission's authority dependency %s %i %s with neither Mission member, delivering and counting nothing; the approval stays deliverable and a later poll delivers (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)",
+    async (failure, status, error) => {
+      useRoot(rootDoc());
+      const keys = await newKeys();
+      const deferralCode = await openDeferral(keys);
+      const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+      if (done?.outcome !== "approved") throw new Error(String(done?.outcome));
+      const counted = as.kernel.get(done.mission.id)?.derivation_count;
+      const gate = vi.spyOn(as.kernel, "gateDerivation").mockImplementation(() => {
+        throw new GateError("authority_dependency", `authority dependency ${failure}`, failure);
+      });
+      let r: Awaited<ReturnType<typeof resolve>>;
+      let gateCalls: number;
+      try {
+        r = await resolve(deferralCode, keys);
+      } finally {
+        gateCalls = gate.mock.calls.length;
+        gate.mockRestore();
+      }
+      // The refusal is the save-time gate's, reached once.
+      expect(gateCalls).toBe(1);
+      expect(r.status, JSON.stringify(r.body)).toBe(status);
+      expect(r.body.error).toBe(error);
+      if (status === 503) expect(r.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+      expect(r.body).not.toHaveProperty("mission_error");
+      expect(r.body).not.toHaveProperty("mission_refusal");
+      expect(r.body).not.toHaveProperty("access_token");
+      expect(as.kernel.get(done.mission.id)?.derivation_count).toBe(counted);
+      expect(as.kernel.get(done.mission.id)?.state).toBe("active");
+      expect(as.missionApprovalDeferrals?.state(deferralCode)).toBe("approved");
+      const delivered = await resolve(deferralCode, keys);
+      expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+      expect((decodeJwt(delivered.body.access_token as string).mission as { id?: string }).id).toBe(done.mission.id);
+    },
+  );
 });
 
 describe("the Mission's provider grant on the deferred path (@spec mission#mission-bound-tokens, #2095, D1379)", () => {

@@ -9,7 +9,7 @@
  * MissionRecord, so no kernel schema migration is needed beyond the instance
  * lineage columns.
  *
- * Structure mirrors {@link DelegationFamilyStore} / {@link ContinuationStore}
+ * Structure mirrors {@link ContinuationStore}
  * (SQLite via `openStore`, injected `now()`, holds no kernel reference). The
  * `templates` table is the consented ceiling; the `dispatch_events` table is
  * the per-dispatch audit trail that also backs the rate and max-active bounds.

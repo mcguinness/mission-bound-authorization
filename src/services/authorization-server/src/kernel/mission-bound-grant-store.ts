@@ -4,7 +4,7 @@
  * ever minted as Mission-bound, and the Mission it was minted for.
  *
  * The gap it closes is a fail-OPEN. Both token-plane hooks resolved a grant's
- * Mission by LOOKUP (kernel.findByGrant, then the delegation-family store) and
+ * Mission by LOOKUP (kernel.findByGrant) and
  * treated "no Mission resolved" as "this is not a Mission-bound grant": the rar
  * projection returned the grant's stored, issuance-time `authorization_details`
  * unchanged, and extraTokenClaims returned `{}` (a token with NO `mission`
@@ -17,23 +17,14 @@
  * A durable discriminator is the only way to tell those two cases apart, so
  * this index is written when the binding is ESTABLISHED (kernel.bindGrant for a
  * Mission's own approval grant, {@link MissionBoundGrantStore.record} for a
- * per-delegation family grant) and is APPEND-ONLY: no delete, no invalidate,
- * and deliberately NOT cleaned up with the Mission record or with the family
- * row (DelegationFamilyStore.invalidate has no counterpart here). A record that
- * vanished with its Mission would answer "not Mission-bound" for exactly the
- * grants this exists to catch.
+ * Dispatch handoff or delivery grant) and is APPEND-ONLY: no delete, no
+ * invalidate, and deliberately NOT cleaned up with the Mission record. A
+ * record that vanished with its Mission would answer "not Mission-bound" for
+ * exactly the grants this exists to catch.
  *
  * Its own table over its own store handle (the {@link TokenIssuanceStore}
  * idiom), so a `DELETE FROM missions` cannot take it with it. In-memory, built
  * per boot (D25/D27).
- *
- * @spec mission#grant-binding-related, mission#delegated-exchange (#1503
- * finding 11, D620): a grant minted for a token that an exchange establishing
- * no new grant lineage issues (the self-exchange's delegation handle) records
- * the grant its presented token was issued under as its backing grant. The
- * handle keeps that grant provenance: `isGrantLive` follows the link, so
- * revoking the backing grant refuses a later redemption of a designation
- * derived from the handle although the handle's own grant still exists.
  */
 
 import { type Database, openStore } from "@mission/store";
@@ -43,8 +34,7 @@ CREATE TABLE mission_bound_grants (
   grant_id TEXT PRIMARY KEY,
   mission_id TEXT NOT NULL,
   kind TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  backing_grant_id TEXT
+  created_at TEXT NOT NULL
 ) STRICT;
 CREATE TABLE held_approval_grants (
   grant_id TEXT PRIMARY KEY,
@@ -68,11 +58,19 @@ export type MissionBoundGrantKind =
   | "delegation-handle"
   | "dispatch-delivery";
 
+/**
+ * @spec mission-base#gating, mission-base#lifecycle (#2095, owner ruling
+ * D1378 (1)): the kinds the retired async delegation family and its
+ * delegation handle wrote. No path writes either kind any more. Each stays
+ * readable, and every reader treats a grant of one as belonging to no live
+ * grant lineage and fails it closed, so an entry holding one never passes as
+ * live lineage.
+ */
+export const RETIRED_DELEGATION_KINDS: ReadonlySet<MissionBoundGrantKind> = new Set(["delegation-family", "delegation-handle"]);
+
 export interface MissionBoundGrant {
   missionId: string;
   kind: MissionBoundGrantKind;
-  /** The grant this one's token was derived under with no new grant lineage, whose state it keeps. */
-  backingGrantId?: string;
 }
 
 /**
@@ -97,7 +95,6 @@ export class BoundGrantIndexWriteError extends Error {
 interface GrantRow {
   mission_id: string;
   kind: string;
-  backing_grant_id: string | null;
 }
 
 export class MissionBoundGrantStore {
@@ -112,14 +109,14 @@ export class MissionBoundGrantStore {
    * is bound to one Mission for its whole life and a conflicting rebind would
    * be a bug, not a legitimate move.
    */
-  record(input: { grantId: string; missionId: string; kind: MissionBoundGrantKind; backingGrantId?: string | undefined }): void {
+  record(input: { grantId: string; missionId: string; kind: MissionBoundGrantKind }): void {
     this.db
       .prepare(
-        `INSERT INTO mission_bound_grants (grant_id, mission_id, kind, created_at, backing_grant_id)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO mission_bound_grants (grant_id, mission_id, kind, created_at)
+         VALUES (?, ?, ?, ?)
          ON CONFLICT (grant_id) DO NOTHING`,
       )
-      .run(input.grantId, input.missionId, input.kind, this.now().toISOString(), input.backingGrantId ?? null);
+      .run(input.grantId, input.missionId, input.kind, this.now().toISOString());
   }
 
   /**
@@ -129,14 +126,10 @@ export class MissionBoundGrantStore {
    */
   resolve(grantId: string): MissionBoundGrant | undefined {
     const row = this.db
-      .prepare("SELECT mission_id, kind, backing_grant_id FROM mission_bound_grants WHERE grant_id = ?")
+      .prepare("SELECT mission_id, kind FROM mission_bound_grants WHERE grant_id = ?")
       .get(grantId) as GrantRow | undefined;
     if (!row) return undefined;
-    return {
-      missionId: row.mission_id,
-      kind: row.kind as MissionBoundGrantKind,
-      ...(row.backing_grant_id === null ? {} : { backingGrantId: row.backing_grant_id }),
-    };
+    return { missionId: row.mission_id, kind: row.kind as MissionBoundGrantKind };
   }
 
   /**

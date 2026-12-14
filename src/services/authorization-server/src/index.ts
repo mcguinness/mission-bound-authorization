@@ -135,7 +135,6 @@ import {
 import type { ContinuationIssuer } from "./kernel/continuation-assertion.js";
 import type { DestinationClientRegistration } from "./kernel/cross-domain.js";
 import { ContinuationStore, DEFAULT_CONTINUATION_HOP_LIMIT } from "./kernel/continuation-store.js";
-import { DelegationFamilyStore } from "./kernel/delegation-family-store.js";
 import { TokenIssuanceStore } from "./kernel/token-issuance-store.js";
 import { DeferralStore, ExpansionDeferralStore } from "./kernel/deferred.js";
 import type { GovernedPolicyApprovalConfig } from "./kernel/governed-policy-approval.js";
@@ -555,11 +554,6 @@ export {
   type ResolvedAnchor,
   type ResolvedContinuation,
 } from "./kernel/continuation-store.js";
-export {
-  DelegationFamilyStore,
-  type DelegationFamilyState,
-  type ResolvedFamily,
-} from "./kernel/delegation-family-store.js";
 export {
   constructDelegatedIssuance,
   delegatedContextActor,
@@ -1120,12 +1114,6 @@ export interface BuiltAs {
    */
   continuationStore: ContinuationStore;
   /**
-   * @spec async-delegation — the per-delegation FAMILY store (grant_id ->
-   * mission_id), exposed so a test can observe terminal propagation (resolve
-   * returns undefined once the Mission reaches a terminal lifecycle state).
-   */
-  delegationFamilyStore: DelegationFamilyStore;
-  /**
    * @spec mission#introspection, mission#delegation-constraints (#869): the
    * token issuance index, which is also the delegation accounting, exposed so
    * a test can model a restart (a lost record) or a truncated chain.
@@ -1477,15 +1465,15 @@ export async function buildAuthorizationServer(opts: {
    */
   signingKeys?: SigningKeySource;
   /**
-   * @spec async-delegation (issue #651) — TEST-ONLY: additional client
+   * @spec child-delegation (issue #651) — TEST-ONLY: additional client
    * registrations composed ONTO the config-shipped registry
    * (`config/clients.json`), never replacing an entry of it. A test that needs
    * a registration the demo deliberately does not ship registers it here and
    * signs its own `private_key_jwt` assertions with the private half of the
    * `jwks` it supplies, so this function never hands a shipped client's key
    * back. The motivating cases are child actors a test names in a Child
-   * Mission's `child_actor` (the async-delegation family rooted at its own
-   * access token, a jwt-bearer-only registration's refusal). Production
+   * Mission's `child_actor` (a jwt-bearer-only registration's refusal, for
+   * one). Production
    * callers MUST omit this.
    */
   testClients?: Record<string, unknown>[];
@@ -1818,7 +1806,7 @@ export async function buildAuthorizationServer(opts: {
   // @spec mission#authority-sources: the agent acting for its own workload
   // principal, the client of the shipped `service_owned` source.
   const ledgerReconciler = await seedLedgerReconcilerClient();
-  // @spec async-delegation (issue #651) — TEST-ONLY registrations compose ONTO
+  // @spec child-delegation (issue #651) — TEST-ONLY registrations compose ONTO
   // the shipped registry. A duplicate `client_id` would SHADOW a shipped
   // registration rather than add to it (silently widening what the demo
   // ships), so it is refused outright.
@@ -1918,9 +1906,9 @@ export async function buildAuthorizationServer(opts: {
     // whose Dispatch Policy designates the standing payment refuses startup.
     ...(capabilityEnabled(opts, "standing-payment-dispatch") ? { standingPayment: {} } : {}),
   });
-  // @spec async-delegation — forward reference to the provider (assigned after
-  // buildProvider, like statusListPublisher). Captured by the terminal subscriber in
-  // the fan-out so it can revoke per-delegation family grants; undefined until
+  // Forward reference to the provider (assigned after buildProvider, like
+  // statusListPublisher). Captured by the scheduled-termination subscriber in
+  // the fan-out so it can destroy the Mission's grant; undefined until
   // construction completes, and no lifecycle commit fires before then.
   let terminalProvider: Provider | undefined;
   // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
@@ -2110,10 +2098,9 @@ export async function buildAuthorizationServer(opts: {
     ...(opts.now ? { now: opts.now } : {}),
     // Fan the committed transition out to the Status List republisher (PULL) and
     // any injected subscriber, e.g. the Mission Signals emitter (PUSH). The
-    // continuation and delegation-family projections are not subscribers: the
-    // kernel writes them in the committing transaction (kernel.continuations,
-    // kernel.delegationFamilies), so a commit that is never published still
-    // roots or terminates them.
+    // continuation projection is not a subscriber: the kernel writes it in the
+    // committing transaction (kernel.continuations), so a commit that is never
+    // published still roots or terminates it.
     onLifecycleCommit: (commit) => {
       statusListPublisher?.markDirty();
       // @spec status#mission-lifecycle-endpoint ("Operations"): arm the timer
@@ -2147,10 +2134,9 @@ export async function buildAuthorizationServer(opts: {
       throw e;
     }
   }
-  // @spec id-continuation-assertion, async-delegation, control-plane#serialization
-  // (#250): the continuation and delegation-family projections live on the
-  // kernel's database and are written in its committing transactions; the
-  // adapters reach them through these names.
+  // @spec id-continuation-assertion, control-plane#serialization (#250): the
+  // continuation projection lives on the kernel's database and is written in
+  // its committing transactions; the adapters reach it through this name.
   const continuationStore = kernel.continuations;
   // @spec runtime#input-authority-dependency (#830, D798): lifecycle-mediated
   // enforcement of the declared dependency, where the declaration declares it.
@@ -2163,7 +2149,6 @@ export async function buildAuthorizationServer(opts: {
     timer.unref();
     dependencyTimers.push(timer);
   }
-  const delegationFamilyStore = kernel.delegationFamilies;
   if (schedulesAdopted) {
     suspensionScheduler = new SuspensionScheduler(kernel, {
       ...(opts.suspensionSchedules?.timers ? { timers: opts.suspensionSchedules.timers } : {}),
@@ -2190,41 +2175,11 @@ export async function buildAuthorizationServer(opts: {
     },
     deliver: async ({ grantId }) => {
       const p = terminalProvider;
-      // Retryable, never accepted-by-default, as the family revocation below.
+      // Retryable, never accepted-by-default: acknowledging while the provider
+      // is unavailable would drop the destruction the transition owes.
       if (!p) throw new Error("provider is not constructed yet");
       const grant = await p.Grant.find(grantId);
       await grant?.destroy();
-    },
-  });
-  // @spec control-plane#fanout: a durable retryable subscriber. Its
-  // effect leaves this process (it revokes and destroys oidc-provider grants),
-  // so it cannot be acknowledged by returning: it gets a durable delivery row
-  // with attempts and a next-retry time, and the promise-returning drain awaits
-  // it from boot and from the request paths. This replaces the fire-and-forget
-  // revocation with a swallowed rejection that the commit hook used to launch.
-  //
-  // `capture` runs inside the commit transaction and SNAPSHOTS the family grant
-  // identifiers, so the delivery is payload-only: a retry after a restart
-  // revokes exactly the grants the transition owed, not whatever the family
-  // table holds when the retry runs. Cascade re-enters per descendant commit,
-  // so a child's own family gets its own row.
-  kernel.registerDurableSubscriber<{ grants: string[] }>({
-    id: "delegation-family-grant-revoke",
-    capture: (commit) => {
-      if (!TERMINAL_STATES.has(commit.state)) return undefined;
-      const grants = delegationFamilyStore.familiesForMission(commit.id);
-      return grants.length > 0 ? { grants } : undefined;
-    },
-    deliver: async ({ grants }) => {
-      const p = terminalProvider;
-      // Retryable, never accepted-by-default: acknowledging while the provider
-      // is unavailable would drop the revocation the transition owes.
-      if (!p) throw new Error("provider is not constructed yet");
-      for (const gid of grants) {
-        await p.RefreshToken.revokeByGrantId(gid);
-        const grant = await p.Grant.find(gid);
-        await grant?.destroy();
-      }
     },
   });
   // The publisher compares a cached token's own `exp` against the same clock
@@ -2455,10 +2410,6 @@ export async function buildAuthorizationServer(opts: {
     // the RAS (so it redeems). ES256 matches the header issueCrossDomainGrant
     // hardcodes; the RS256 AS token key could not have signed it.
     continuationStore,
-    // @spec async-delegation — the per-delegation family store used by
-    // extraTokenClaims (family fallback), rotateRefreshToken (mandatory family
-    // rotation), and ttl.RefreshToken (absolute-lifetime clamp).
-    familyStore: delegationFamilyStore,
     continuationAssertionIssuers,
     crossDomainClients: opts.crossDomainClients ?? TOPOLOGY.crossDomainClients,
     continuationReplay: newReplayCache(),
@@ -2493,8 +2444,8 @@ export async function buildAuthorizationServer(opts: {
     ...(opts.capabilities ? { capabilities: opts.capabilities } : {}),
     ...(progressive ? { progressive } : {}),
   });
-  // @spec async-delegation — publish the provider to the terminal subscriber now
-  // that construction is complete (no lifecycle commit could have fired earlier).
+  // Publish the provider to the scheduled-termination subscriber now that
+  // construction is complete (no lifecycle commit could have fired earlier).
   terminalProvider = provider;
   // @spec control-plane#fanout, control-plane#tombstones — startup recovery,
   // run AFTER the provider exists so a pending durable delivery can actually
@@ -2514,7 +2465,7 @@ export async function buildAuthorizationServer(opts: {
   // @spec expansion#verification-order step 4 (#1372, D528): revoke any
   // ceiling-drawdown successor another client requested, as its recorded
   // `activation_actor` identifies it. Then attempt the durable effects
-  // (family grants) of every transition the sweeps committed before serving a
+  // (the durable subscribers' deliveries) of every transition the sweeps committed before serving a
   // request: unconditionally, since the expiry clock each sweep runs first
   // can commit an `expired` transition that no revocation count reports. A
   // failed revocation throws, so the assembly is not served.
@@ -2545,7 +2496,6 @@ export async function buildAuthorizationServer(opts: {
     ledgerReconcilerClientJwk: ledgerReconciler.privateJwk,
     canonicalResource: CANONICAL_RESOURCE,
     continuationStore,
-    delegationFamilyStore,
     tokenIssuanceStore,
     templateStore,
     issuerEvidence,

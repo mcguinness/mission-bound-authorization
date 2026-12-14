@@ -1214,38 +1214,6 @@ describe("unresolvable Mission fails closed (@spec issuance-grant#effective-set-
     expect(as.kernel.get(missionId)).toBeUndefined();
   };
 
-  it("a per-delegation family grant whose Mission record is purged refuses refresh instead of reissuing its stale authority", async () => {
-    const { missionId } = await issueBaseMission();
-    // A provider grant the index binds to the Mission as a per-delegation
-    // family, with a refresh token under it, seeded directly.
-    const record = as.kernel.get(missionId) as NonNullable<ReturnType<typeof as.kernel.get>>;
-    const confined = pinnedRequest(confinedAuthority()) as unknown[];
-    const grant = new as.provider.Grant({ accountId: record.subject.sub, clientId: "ap-agent" });
-    for (const entry of confined) (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
-    const grantId = await grant.save();
-    as.kernel.missionBoundGrants.record({ grantId, missionId, kind: "delegation-family" });
-    const rt = new as.provider.RefreshToken({
-      accountId: record.subject.sub,
-      client: await as.provider.Client.find("ap-agent"),
-      grantId,
-      gty: TOKEN_EXCHANGE_GRANT_TYPE,
-      rar: confined,
-      resource: RESOURCE,
-    } as never);
-    (rt as unknown as { jkt: string }).jkt = actingJkt;
-    const first = { refresh_token: await rt.save() };
-    expect(as.kernel.missionBoundGrants.resolve(grantId)).toMatchObject({ missionId, kind: "delegation-family" });
-
-    purgeMission(missionId);
-
-    const res = await refreshFamily(first.refresh_token);
-    const body = (await res.json()) as { error?: string; access_token?: string; authorization_details?: unknown };
-    expect(res.status, JSON.stringify(body)).toBe(400);
-    expect(body.error).toBe("invalid_grant");
-    expect(body.access_token).toBeUndefined();
-    expect(body.authorization_details).toBeUndefined();
-  });
-
   it("the Mission's OWN code-flow grant fails closed the same way once its record is purged", async () => {
     const { missionId, missionRefreshToken } = await issueBaseMission();
     purgeMission(missionId);
@@ -1543,14 +1511,6 @@ describe("the narrowing exchange preserves the Mission's lineage members (@spec 
     const mission = payload.mission as { id?: string; parent?: { id?: string } };
     expect(mission.id).toBe(childId);
     expect(mission.parent?.id).toBe(parentId);
-  });
-});
-
-describe("async-delegation discovery (@spec async-delegation#discovery)", () => {
-  it("advertises delegated_refresh_token_profile_supported (alongside identity_continuation_supported)", async () => {
-    const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
-    expect(meta.delegated_refresh_token_profile_supported).toBe(true);
-    expect(meta.identity_continuation_supported).toBe(true);
   });
 });
 

@@ -54,11 +54,13 @@ const VERIFIER = "issuance-only-capabilities-verifier-0123456789-0123456789";
 const READ = [{ type: "mission_resource_access", resource: PLAIN_RS_AUDIENCE, actions: ["reports:report.read"] }];
 /**
  * Metadata members no assembly advertises (#897): no capability controls them,
- * because the provider serves neither surface. The token endpoint takes no
- * attenuation root request (an `attenuating_agent_token` authorization detail),
- * and no route serves the in-process catalog.
+ * because the provider serves none of their surfaces. The token endpoint takes
+ * no attenuation root request (an `attenuating_agent_token` authorization
+ * detail), no route serves the in-process catalog, and no token exchange
+ * issues a refresh token (#2095, D1378: the async delegation profile is
+ * withdrawn).
  */
-const WITHDRAWN_MEMBERS = ["mission_attenuation_supported", "service_catalog_endpoint"];
+const WITHDRAWN_MEMBERS = ["mission_attenuation_supported", "service_catalog_endpoint", "delegated_refresh_token_profile_supported"];
 
 const AS_PORT = 14664;
 const RS_PORT = 14665;
@@ -513,7 +515,6 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
       "mission_child_delegation_supported",
       "identity_continuation_supported",
       "identity_chaining_requested_token_types_supported",
-      "delegated_refresh_token_profile_supported",
       "transaction_authorization_endpoint",
       "userinfo_endpoint",
       "end_session_endpoint",
@@ -662,7 +663,6 @@ describe("capability gates the launcher's wiring shadows, and the default assemb
         "mission_child_delegation_supported",
         "identity_continuation_supported",
         "identity_chaining_requested_token_types_supported",
-        "delegated_refresh_token_profile_supported",
         "userinfo_endpoint",
         "end_session_endpoint",
         "revocation_endpoint",
