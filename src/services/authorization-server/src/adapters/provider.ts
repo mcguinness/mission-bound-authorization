@@ -508,14 +508,15 @@ export const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdraw
  * @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
  * grants whose dependency refusal the token endpoint answers by its kind:
  * the authorization code, the device code, refresh, the JWT-bearer
- * redemption, and a Token Exchange whose dependency fails at the save-time
- * gate, after the exchange's own.
+ * redemption, the deferred grant's resolving polls, and a Token Exchange
+ * whose dependency fails at the save-time gate, after the exchange's own.
  */
 const DEPENDENCY_CLASSIFIED_GRANTS: ReadonlySet<unknown> = new Set([
   "authorization_code",
   DEVICE_CODE_GRANT_TYPE,
   "refresh_token",
   CHILD_JWT_BEARER_GRANT_TYPE,
+  DEFERRED_GRANT_TYPE,
   // TOKEN_EXCHANGE_GRANT_TYPE, spelled out: continuation-grant.ts imports
   // this module, so its binding can be uninitialized while this one loads.
   "urn:ietf:params:oauth:grant-type:token-exchange",
@@ -3178,8 +3179,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // under. A provider-level hook (not a per-callsite edit at each `new
   // provider.AccessToken(...)`) so it covers every mint path uniformly — the
   // standard authorization_code/refresh_token grant (oidc-provider mints these
-  // internally, never through a call site this package controls), async-
-  // delegation, deferred, child-redemption, and mission-dispatch/expansion —
+  // internally, never through a call site this package controls), the token
+  // exchanges, deferred, child-redemption, and mission-dispatch/expansion —
   // and any future one, without per-callsite wiring. oidc-provider's base
   // token model emits `${kind}.saved` when the adapter persists a payload and
   // `${kind}.issued` when it does not (a signed-only JWT access token, this
@@ -4026,6 +4027,17 @@ async function handleDeferredGrant(
       if (recorded.jkt !== verified.proof.jkt) {
         refuseTokenEndpointProof(ctx, { description: "DPoP proof key is not the key bound to this deferral_code" });
         return;
+      }
+      // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
+      // Mission's declared dependency is decided before the deferral is
+      // redeemed, so a refusal by its kind (503, or known state
+      // `invalid_grant`) leaves the deferral redeemable and a later poll
+      // delivers. Every other refusal keeps its own answer, below.
+      try {
+        opts.kernel.checkDerivation(recorded.missionId);
+      } catch (e) {
+        const dependency = dependencyRefusal(e, ctx);
+        if (dependency) throw dependency;
       }
     }
     const r = deferrals.redeem(params.deferral_code);

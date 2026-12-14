@@ -542,3 +542,64 @@ describe("a dependency that fails at a Token Exchange's save-time gate, after th
     expect(narrowed.body.mission_id).toBe(missionId);
   });
 });
+
+describe("the deferred grant answers a dependency refusal at its resolving poll by its kind, keeping the deferral (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)", () => {
+  const DEFERRED = "urn:ietf:params:oauth:grant-type:deferred";
+
+  /** An approved AROP deferral on the Mission's own authority, opened by its client under `keys`. */
+  async function approvedDeferral(missionId: string, keys: Keys): Promise<string> {
+    const requested = as.kernel.get(missionId)?.authority_set ?? [];
+    const opened = await tokenRequest(
+      { grant_type: DEFERRED, deferred_authorization: JSON.stringify({ mission_id: missionId, requested }) },
+      keys,
+    );
+    expect(opened.status, JSON.stringify(opened.body)).toBe(400);
+    expect(opened.body.error).toBe("authorization_pending");
+    const code = opened.body.deferral_code as string;
+    as.deferrals.approve(code, new Date(Date.now() + 120_000).toISOString());
+    return code;
+  }
+  const resolvePoll = (code: string, keys: Keys) => tokenRequest({ grant_type: DEFERRED, deferral_code: code }, keys);
+
+  it("an approved deferral whose observation is stale at its resolving poll is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the deferral stays redeemable and the Mission unchanged, and once the observation is fresh the same deferral_code delivers", async () => {
+    await observe(SHIPPED);
+    const { missionId, code } = await approvedCode("Read the reports (deferred poll, observation aged)");
+    const keys = await newKeys();
+    expect((await redeem(code, keys)).status).toBe(200);
+    const deferral = await approvedDeferral(missionId, keys);
+    const lifecycle = lifecycleOf(missionId);
+
+    ageObservation();
+    const stale = await resolvePoll(deferral, keys);
+    expectBare(stale, 503, "temporarily_unavailable", "stale at the poll");
+    expect(stale.retryAfter).toMatch(/^[1-9][0-9]*$/);
+    expect(evidence.entries().at(-1)).toMatchObject({ enforcer: "as", failure: "stale", mission: { id: missionId } });
+    expect(lifecycleOf(missionId)).toEqual(lifecycle);
+
+    await observe(SHIPPED);
+    const delivered = await resolvePoll(deferral, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(delivered.body.access_token).toEqual(expect.any(String));
+  });
+
+  it("an approved deferral whose delegation is withdrawn at its resolving poll is refused invalid_grant with neither Mission member; the deferral stays redeemable and the Mission unchanged, and once the delegation is held again the same deferral_code delivers", async () => {
+    await observe(SHIPPED);
+    const { missionId, code } = await approvedCode("Read the reports (deferred poll, delegation withdrawn)");
+    const keys = await newKeys();
+    expect((await redeem(code, keys)).status).toBe(200);
+    const deferral = await approvedDeferral(missionId, keys);
+    const lifecycle = lifecycleOf(missionId);
+
+    await observe([{ sub: "alice", withdrawn_delegations: ["ap-agent"] }, { sub: "bob" }, { sub: "dana" }]);
+    const withdrawn = await resolvePoll(deferral, keys);
+    expectBare(withdrawn, 400, "invalid_grant", "withdrawn at the poll");
+    expect(evidence.entries().at(-1)).toMatchObject({ enforcer: "as", failure: "withdrawn", mission: { id: missionId } });
+    expect(lifecycleOf(missionId)).toEqual(lifecycle);
+
+    await observe(SHIPPED);
+    const delivered = await resolvePoll(deferral, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(delivered.body.access_token).toEqual(expect.any(String));
+  });
+
+});
