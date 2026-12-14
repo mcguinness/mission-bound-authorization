@@ -17458,7 +17458,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a Mission can carry no grant binding, or one or more, each resolving to the same Mission id and issuer; establishing or using one binding neither alters nor supersedes another's, and the redemption of each starts or extends the Mission's one grant lineage"
+    "normative": "a Mission can carry no grant binding, or one or more, each resolving to the same Mission id and issuer; establishing or using one binding neither alters nor supersedes another's, and every refresh token issued through any of them belongs to the Mission's one grant lineage"
    },
    "level": "cross-component",
    "coverage": "todo",
