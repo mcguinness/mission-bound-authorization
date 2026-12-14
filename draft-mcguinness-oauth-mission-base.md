@@ -1672,11 +1672,11 @@ HTTP/1.1 204 No Content
   hook for derived authority, and extension points bounded by limits
   no extension crosses, with registries for states, termination and
   refusal reasons, and members.
-- A creation path that creates a Mission for a client that obtains it
-  later starts the Mission's grant lineage at the first token response
-  to that client that carries a refresh token.
+- A Mission's grant lineage is the refresh tokens the authorization
+  server issues under the Mission to its client, starting at that
+  client's first token response under the Mission. A lineage can hold
+  several refresh tokens, and the refresh check refuses a replaced
+  one.
 - A refresh token that resolves to a Mission but does not belong to
   its grant lineage is refused `invalid_grant` with neither Mission
   member.
-- A grant lineage can hold several refresh tokens that have not been
-  replaced; the refresh check refuses only a replaced one as reuse.
