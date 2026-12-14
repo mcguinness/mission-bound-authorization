@@ -120163,7 +120163,7 @@
     "normative": "The first reply confirms the submitted Intent anchor."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -120242,9 +120242,15 @@
      "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement's first JWT-bearer redemption of its child-bound grant confirms the replacement's own Intent and Subject, never its parent's; a second redemption carries neither (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp, mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption. Partial: the carryover replacement's child grant is redeemed by the same handler, but no test redeems it (the carryover test actor is not registered for jwt-bearer), so that first redemption is unwitnessed (#2095)."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp (each also on the carryover replacement's redemption), mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption."
   },
   {
    "id": "intent.request.par-carriage",
@@ -121089,7 +121095,7 @@
     "normative": "The first reply identifies the mapped subject."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -121168,9 +121174,15 @@
      "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement's first JWT-bearer redemption of its child-bound grant confirms the replacement's own Intent and Subject, never its parent's; a second redemption carries neither (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp, mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption. Partial: the carryover replacement's child grant is redeemed by the same handler, but no test redeems it (the carryover test actor is not registered for jwt-bearer), so that first redemption is unwitnessed (#2095)."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp (each also on the carryover replacement's redemption), mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption."
   },
   {
    "id": "approval-ceremony.reading.approver-ends",
