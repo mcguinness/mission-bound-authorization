@@ -2800,17 +2800,17 @@ effective, such as the Subject's continuing delegation to the client,
 and have the AS evaluate it ({{I-D.draft-mcguinness-mission-runtime}},
 Section "Authority Dependencies"). The AS evaluates such a dependency
 only for an active Mission, as a condition of the presented grant
-rather than of the Mission. A refusal under it is because of neither
-the Mission nor the request, and is not a refusal by the Mission gate
-({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
-Gating"). The AS refuses with HTTP status code 503
+rather than of the Mission, so a refusal under it is not a refusal by
+the Mission gate ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Issuance Gating"). The AS refuses with HTTP status code 503
 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it
 cannot establish the dependency
 ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}} registers that
-error code for the token endpoint), and, on a derivation other than a
-Token Exchange, with `invalid_grant` when it knows the dependency is
-withdrawn or has observed an applicable invalidation. Either refusal
-carries neither `mission_error` nor `mission_refusal`, leaves the
+error code for the token endpoint). When it knows the dependency is
+withdrawn or has observed an applicable invalidation, it refuses with
+`invalid_grant`, or at a Token Exchange with `invalid_request`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+Exchange"). Either refusal carries neither `mission_error` nor `mission_refusal`, leaves the
 Mission unchanged, and does not consume, rotate or revoke the
 presented grant, including an authorization code at its first
 issuance.
@@ -4560,7 +4560,7 @@ exchange rows of the third table.
 | Profile-defined operation that lets a client present a Mission Identifier alongside a credential ({{grant-binding-resolution}}): the identifier does not match the Mission the credential resolves to | `invalid_grant` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Token endpoint, terminal Mission | `invalid_grant`, or `invalid_request` on exchange, with `mission_error` after validation. A profile defining a distinct terminal polling response uses that response. |
 | Token endpoint, continuing refusal | `mission_refused` at refresh and `invalid_request` on ordinary exchange, with `mission_refusal`. See {{mission-error-member}} for first issuance. |
-| Token endpoint: an authority dependency the deployment requires does not hold ({{refusing-a-derivation}}) | HTTP 503 ({{Section 15.6.4 of RFC9110}}) with `temporarily_unavailable` when the AS cannot establish it; other than at Token Exchange, `invalid_grant` ({{Section 5.2 of RFC6749}}) when it is known withdrawn or invalidated. Neither carries `mission_error` or `mission_refusal`. Detail: safe `error_description` |
+| Token endpoint: an authority dependency the deployment requires does not hold ({{refusing-a-derivation}}) | HTTP 503 ({{Section 15.6.4 of RFC9110}}) with `temporarily_unavailable` when the AS cannot establish it; `invalid_grant` ({{Section 5.2 of RFC6749}}), or `invalid_request` at Token Exchange, when it is known withdrawn or invalidated. Neither carries `mission_error` or `mission_refusal`. Detail: safe `error_description` |
 | Token endpoint ({{subset}}, {{refresh-tokens}}): the requested RAR subset exceeds the Mission's granted authority, or, on refresh, the presented refresh grant | `invalid_authorization_details` ({{Section 6 of RFC9396}}). Detail: safe `error_description` |
 | Token endpoint ({{subset}}): the comparison cannot establish that a requested RAR entry is a subset (an unrecognized member, an incomparable value) | `invalid_authorization_details` ({{Section 6 of RFC9396}}). Detail: safe `error_description` |
 {: title="Failures not confined to one surface"}
@@ -6508,8 +6508,8 @@ resolve before interoperating.
   Mission issues no refresh token, so the instance-context rule for an
   exchange that issues one is removed. A refusal because a required
   authority dependency does not hold is 503 `temporarily_unavailable`
-  when it cannot be established and, other than at Token Exchange,
-  `invalid_grant` when it is known withdrawn, with neither Mission
+  when it cannot be established and `invalid_grant` (`invalid_request`
+  at Token Exchange) when it is known withdrawn, with neither Mission
   member, the grant kept and the Mission unchanged (#2095).
 {: spacing="compact"}
 
