@@ -167,9 +167,8 @@ Approved Authority:
   Mission.
 
 Mission grant lineage:
-: The grant that starts a Mission's lineage (the authorization code,
-  or the grant a creation path defines; {{creation-paths}}) and the
-  refresh tokens issued from it.
+: The refresh tokens the authorization server issues under a Mission
+  to the Mission's client ({{lineage}}).
 
 Mission-bound token:
 : An access token or refresh token issued under a Mission.
