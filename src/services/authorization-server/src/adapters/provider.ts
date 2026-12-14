@@ -2505,11 +2505,19 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // @spec mission#approval-authentication (#826): a headless approval's
     // code has no End-User session to bind to (its resume session is torn
     // down, see the headless-resume middleware), so it and the tokens it
-    // yields are not session-bound. Otherwise oidc-provider's default.
-    expiresWithSession: async (ctx, code) =>
-      (ctx.oidc.result as Record<string, unknown> | undefined)?.[HEADLESS_APPROVAL_RESULT] === true
-        ? false
-        : !code.scopes.has("offline_access"),
+    // yields are not session-bound. Owner ruling D1379 (4): a Mission is an
+    // approval independent of the browser session, so a code or device code
+    // on a Mission-bound grant is not session-bound either. oidc-provider
+    // then marks the session's authorization for the client `persistsLogout`
+    // (helpers/process_response_types.js, device_user_flow_response.js,
+    // 9.10.0), and logout neither expires the Mission's tokens nor revokes
+    // its grant. Otherwise oidc-provider's default.
+    expiresWithSession: async (ctx, code) => {
+      if ((ctx.oidc.result as Record<string, unknown> | undefined)?.[HEADLESS_APPROVAL_RESULT] === true) return false;
+      const grantId = (code as { grantId?: unknown }).grantId;
+      if (typeof grantId === "string" && knownMissionBound(grantId)) return false;
+      return !code.scopes.has("offline_access");
+    },
     pkce: { required: () => true },
     // @spec mission#submission-via-par (#1503): the one Request Object
     // signing algorithm (features.requestObjects below); every other
@@ -3202,7 +3210,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // never as the save-time gate resolves a family grant. A Mission already
   // terminated keeps its recorded reason. The replay refusal stays the
   // provider's own `invalid_grant`, which carries no Mission member. Logout
-  // (end_session) also revokes grants and is not a lineage revocation here.
+  // (end_session) revokes only a session's grants that do not persist
+  // logout, and a Mission's grant persists it (`expiresWithSession` above,
+  // owner ruling D1379 (4)); a logout revocation is never a lineage
+  // revocation here.
   (provider as unknown as { on(event: string, listener: (...args: unknown[]) => void): void }).on(
     "grant.revoked",
     (ctx: unknown, grantId: unknown) => {
