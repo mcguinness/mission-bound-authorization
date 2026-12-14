@@ -809,9 +809,11 @@ the instance, sender-constrained to the Dispatcher's key:
 : REQUIRED. The access token's lifetime in seconds.
 
 `refresh_token`:
-: Present only when the Dispatcher is the selected Agent
-  ({{dispatcher-as-agent}}): the first refresh token of the instance's
-  grant lineage.
+: REQUIRED when the Dispatcher is the selected Agent
+  ({{dispatcher-as-agent}}), and absent otherwise. A refresh token of
+  the instance's grant lineage: its first on the Dispatch that creates
+  the instance, and a fresh one on a recovered delivery
+  ({{dispatch-idempotency}}).
 
 `mission_id`:
 : REQUIRED. The dispatched Mission's identifier.
@@ -1135,10 +1137,12 @@ profile's recovery defines for an expired delivery credential
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Recovery
 Is Delivery"). Recording a replacement makes it the delivery that
 subsequent retries recover. Concurrent retries recover the same
-replacement delivery: the Mission Issuer mints one and returns it to
-each. A recovered delivery to a Dispatcher that is the selected Agent
-carries a fresh refresh token of the instance's grant lineage; the
-Mission Issuer stores none. Tombstone retention follows the expansion
+replacement delivery: the Mission Issuer mints one replacement access
+token and returns it to each. A recovered delivery to a Dispatcher
+that is the selected Agent also carries a fresh refresh token of the
+instance's grant lineage, a distinct one for each retry: another token
+of that lineage, which replaces none. The operation's recorded outcome
+holds no refresh token. Tombstone retention follows the expansion
 profile's rule, against the deployment's published retry horizon
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Tombstone
 Retention"). This makes retry safe at machine speed and keeps
@@ -1211,13 +1215,17 @@ whose `requested_token_type` is
 `urn:ietf:params:oauth:token-type:jwt`, and which carries
 `mission_dispatch_handoff` with the value `true`, the parameter that
 selects this operation. It MAY carry `authorization_details`
-({{RFC9396}}) naming a narrower subset. It presents a DPoP proof
-({{RFC9449}}) under the key the subject token is bound to.
+({{RFC9396}}) naming a narrower subset, which narrows the access token
+issued at redemption ({{handoff-redemption}}); a refresh is bounded by
+the instance's Approved Authority
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The Subset
+Rule"). It presents a DPoP proof ({{RFC9449}}) under the key the
+subject token is bound to.
 
 The Mission Issuer MUST refuse with `invalid_request` a
 `mission_dispatch_handoff` with any value other than `true`, and one
-combined with a parameter that selects another exchange, such as a
-Child Mission creation parameter
+combined with `request_refresh_token` or with a parameter that selects
+another exchange, such as a Child Mission creation parameter
 ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); it never
 treats such a request as another exchange. A `mission_dispatch_handoff`
 sent without a value is treated as omitted ({{Section 3.2 of RFC6749}}),
@@ -1285,7 +1293,8 @@ and `exp` bound it. Its lifetime is short and never outlasts the
 instance's `expires_at`. The handoff grant establishes no grant lineage
 ({{I-D.draft-mcguinness-oauth-mission}}, Section "Binding the Mission to
 the Grant"): the state the Mission Issuer keeps to
-refuse its replay ({{handoff-redemption}}) is not one.
+refuse its replay ({{handoff-redemption}}) is not one. The instance's
+grant lineage starts at its first redemption ({{handoff-redemption}}).
 
 The scenario's handoff response is:
 
@@ -1365,13 +1374,15 @@ approved for that audience, and is sender-constrained to the Agent's
 key. The Agent uses it as the instance's approved agent. The
 redemption is a derivation from the instance, gated and counted as the
 issuance profile requires ({{I-D.draft-mcguinness-oauth-mission}}).
-The first redemption starts the instance's grant lineage, whose client
-is the Agent ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
-"Token Response"); a later redemption issues another refresh token of
-the same lineage. The handed-off authority bounds the access token
-issued at redemption; a refresh is bounded by the instance's Approved
-Authority ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The
-Subset Rule").
+The first redemption is the first token response to the instance's
+client, the Agent, that carries a refresh token, so it starts the
+instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Other Creation Paths"); a later redemption issues another
+refresh token of the same lineage, which replaces none. The
+handed-off authority bounds the access token issued at redemption; a
+refresh is bounded by the instance's Approved Authority
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The Subset
+Rule").
 
 In the scenario, `s6BhdRkqt3` redeems the grant under its own DPoP
 key. Its client authentication is omitted:
@@ -1432,9 +1443,11 @@ redemption.
 
 A Dispatcher that is itself the selected Agent (the same authenticated
 client) already holds the instance's access token, bound to its own
-key, and skips the handoff. It is the instance's client: the Dispatch
-response starts the instance's grant lineage and carries its first
-refresh token ({{grant-type}}). It narrows the instance's access token
+key, and skips the handoff. It is the instance's client, and the
+Dispatch response is the first token response to it that carries a
+refresh token, so that response starts the instance's grant lineage
+({{grant-type}}; {{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Other Creation Paths"). It narrows the instance's access token
 by Token Exchange as the instance's approved agent
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
 Exchange"); each exchange is a derivation from the instance, gated and
@@ -1913,14 +1926,18 @@ IANA action. Following the restraint of the sibling profiles:
 \[\[ To be removed from the final specification ]]
 
 - The Dispatch Handoff redemption issues an access token for the
-  instance and starts the instance's grant lineage with its refresh
-  token, whose client is the Agent; a Dispatcher that is the selected
-  Agent receives that refresh token in the Dispatch response and on a
-  recovered delivery. A refresh is bounded by the instance's Approved
-  Authority, the handed-off authority bounding only the token issued
-  at redemption. The Agent narrows its tokens by Token Exchange; the
-  delegation handle and the async delegation family that continued a
-  dispatched instance are removed.
+  instance, and the first redemption, the first token response to the
+  Agent that carries a refresh token, starts the instance's grant
+  lineage; a Dispatcher that is the selected Agent receives the first
+  refresh token in the Dispatch response, where `refresh_token` is
+  REQUIRED for it and absent for any other Dispatcher. A later
+  redemption or a recovered delivery issues another refresh token of
+  the lineage and replaces none. A refresh is bounded by the
+  instance's Approved Authority, the handed-off authority bounding
+  only the token issued at redemption, and the handoff exchange
+  refuses `request_refresh_token`. The Agent narrows its tokens by
+  Token Exchange; the delegation handle and the async delegation family
+  that continued a dispatched instance are removed.
 
 - A Dispatch retry, the handoff exchange and the handoff redemption
   signal an ended instance with `mission_error` and a refusal that

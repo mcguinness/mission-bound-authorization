@@ -2555,7 +2555,9 @@ either:
 
 - the authorization code issued at approval and, where its
   redemption emits one, the refresh-token family that follows it; or
-- another reusable grant a profile defines ({{grant-binding-related}}).
+- another reusable grant a profile defines
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
+  Creation Paths").
 
 ### Establishing and Resolving a Binding {#grant-binding-resolution}
 
@@ -2631,8 +2633,11 @@ The grant binding relates to other mechanisms as follows:
   creates another Mission, or that returns a grant for a Resource AS
   to consume, falls under the third or fourth item instead.
 - **Establishing a new binding.** Only a path that creates a Mission
-  establishes a grant lineage. A Token Exchange that issues a token
-  under the same Mission issues no refresh token
+  establishes a grant lineage, at creation or at its first token
+  response to the Mission's client that carries a refresh token
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
+  Creation Paths"). A Token Exchange that issues a token under the
+  same Mission issues no refresh token
   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
   Exchange").
 - **Creating another Mission.** Missions created from an existing
@@ -6504,9 +6509,11 @@ resolve before interoperating.
   authority the Mission Intent carries, a cumulative consumption bound,
   as well as the derived Authority Set (#2032).
 - Grant lineage and dependencies: only a path that creates a Mission
-  establishes a grant lineage, and a Token Exchange under the same
-  Mission issues no refresh token, so the instance-context rule for an
-  exchange that issues one is removed. A refusal because a required
+  establishes a grant lineage, at creation or at its first token
+  response to the Mission's client that carries a refresh token, and
+  a Token Exchange under the same Mission issues no refresh token, so
+  the instance-context rule for an exchange that issues one is
+  removed. A refusal because a required
   authority dependency does not hold is 503 `temporarily_unavailable`
   when it cannot be established and `invalid_grant` (`invalid_request`
   at Token Exchange) when it is known withdrawn, with neither Mission
