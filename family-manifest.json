@@ -1866,19 +1866,10 @@
    "normative_references": [
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-base",
-    "draft-mcguinness-oauth-mission-cross-domain",
-    "draft-mcguinness-oauth-mission-expansion"
+    "draft-mcguinness-oauth-mission-cross-domain"
    ],
    "adoption_requires": [
     "draft-mcguinness-oauth-mission"
-   ],
-   "requires_when": [
-    {
-     "when": "the async-delegation transport creates refresh families",
-     "requires": [
-      "draft-mcguinness-oauth-mission-expansion"
-     ]
-    }
    ],
    "references": [
     "draft-mcguinness-mission-aauth",
@@ -1891,9 +1882,7 @@
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-cross-domain",
-    "draft-mcguinness-oauth-mission-derivation-limits",
-    "draft-mcguinness-oauth-mission-expansion",
-    "draft-mcguinness-oauth-mission-template"
+    "draft-mcguinness-oauth-mission-derivation-limits"
    ]
   },
   {
@@ -2556,8 +2545,8 @@
    "verbs": [
     "govern"
    ],
-   "summary": "Bounds how many derivations the issuer performs under a Mission: an optional requested ceiling, an AS-established effective limit, atomic counting across code exchange, refresh, and Token Exchange (the refreshes of an async delegation family are not counted), refusal at the cap, and remaining-count disclosure through introspection.",
-   "pull_when": "A deployment wants a cap on counted derivations under one Mission, independent of authority and lifetime; the refreshes of an async delegation family are not counted.",
+   "summary": "Bounds how many derivations the issuer performs under a Mission: an optional requested ceiling, an AS-established effective limit, atomic counting across code exchange, refresh, and Token Exchange, refusal at the cap, and remaining-count disclosure through introspection.",
+   "pull_when": "A deployment wants a cap on counted derivations under one Mission, independent of authority and lifetime.",
    "normative_references": [
     "draft-mcguinness-mission-approval-governance",
     "draft-mcguinness-oauth-mission",
@@ -2589,7 +2578,6 @@
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
-    "draft-mcguinness-oauth-mission-continuation",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-expansion",
     "draft-mcguinness-oauth-mission-issuance-grant",
