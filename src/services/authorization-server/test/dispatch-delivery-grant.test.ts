@@ -34,7 +34,7 @@ const PORT = 15545;
 const ISSUER = `http://localhost:${PORT}`;
 const TOKEN_ENDPOINT = `${ISSUER}/token`;
 const RESOURCE = CANONICAL_RESOURCE;
-const INTENT_EXP = "2027-01-01T00:00:00Z";
+const INTENT_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 /** The template's Dispatcher. */
 const DISPATCHER = "ap-agent";
 /** The template's selected Agent, when it is not the Dispatcher. */

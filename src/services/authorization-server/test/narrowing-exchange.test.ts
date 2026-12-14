@@ -45,7 +45,7 @@ const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE;
 const PLAIN = TOPOLOGY.resources.plainRs;
 const SUBAGENT = "subagent-invoice-extractor";
-const FAR_EXP = "2027-01-01T00:00:00Z";
+const FAR_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 
 type Keys = { privateKey: CryptoKey; publicKey: CryptoKey };
 type Body = Record<string, unknown>;

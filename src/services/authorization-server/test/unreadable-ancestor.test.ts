@@ -51,7 +51,7 @@ const controlledClock = await vi.hoisted(async () => {
   return installControlledClock(CONTROLLED_CLOCK_MS);
 });
 
-const PARENT_EXP = "2027-01-01T00:00:00Z";
+const PARENT_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 const SENTINEL = { reason: UNKNOWN_TERMINATION_REASON };
 
 /** A raw write that makes a Mission's stored lifecycle unreadable: a malformed `termination_json`. */

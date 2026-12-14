@@ -210,7 +210,7 @@ async function baseMission(
   h: Harness,
   authority: unknown[] = [delegable()],
   targets: string[] = [RESOURCE],
-  expiresAt = "2027-01-01T00:00:00Z",
+  expiresAt = "2027-01-01T00:00:00Z", // date-literal: controlled-clock
 ): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
   const jar = new Map<string, string>();
   const verifier = "delegation-exchange-verifier-0123456789-0123456789-01";

@@ -41,7 +41,7 @@ const VERIFIER = "retired-delegation-grants-verifier-0123456789-0123456789";
 const SESSIONS = new ApprovalSessionStore();
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const AGENT = "ap-agent";
-const MISSION_EXP = "2027-01-01T00:00:00Z";
+const MISSION_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 const RETIRED: MissionBoundGrantKind[] = ["delegation-family", "delegation-handle"];
 
 type DpopKeys = { privateKey: CryptoKey; jwk: JWK };
