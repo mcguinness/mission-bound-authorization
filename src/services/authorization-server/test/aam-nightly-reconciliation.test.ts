@@ -631,6 +631,10 @@ d("AAM Nightly Reconciliation, realized on Missions", () => {
     expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
     const agentToken = redeemedBody.access_token as string;
     const agentClaims = decodeJwt(agentToken);
+    // @spec mission-template#dispatch-handoff (#2095, D1378): the audience is
+    // the first handed-off entry's resource, assigned by the Mission Issuer,
+    // never the Agent.
+    expect(agentClaims.aud).toBe(RESOURCE);
     expect(agentClaims.client_id).toBe("subagent-invoice-extractor");
     expect((agentClaims.cnf as { jkt?: string }).jkt).toBe(agentJkt);
     expect((agentClaims.mission as { id?: string }).id).toBe(dispatchedMissionId);

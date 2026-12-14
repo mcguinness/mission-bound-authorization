@@ -1,27 +1,11 @@
 /**
- * @spec async-delegation — the async-delegation continuation transport on the real
- * /token endpoint.
- *
- * An acting client presents a base mission ACCESS token (RFC 8693 subject_token,
- * subject_token_type = access_token) with request_refresh_token=true and receives an
- * initial DPoP-bound access token AND a rotated, sender-constrained refresh token,
- * both bound to a NEW per-delegation Grant tracked in the DelegationFamilyStore.
- * Refresh redemption is ordinary native grant_type=refresh_token.
- *
- * Guardrails proven here:
- *   1. per-delegation grant isolation — an async-family RT reuse wipe leaves the
- *      Mission's code-flow refresh token and child-creation working;
- *   2. single count — derivation_count rises by exactly 1 across issuance + N
- *      refreshes; an ordinary code-flow refresh still increments;
- *   3. refreshed access tokens stay audienced to the target;
- *   4. addResourceScope(target) present (else refresh filters the scope empty);
- *   5. the refresh token is sender-constrained (a fresh DPoP proof per refresh; a
- *      wrong key fails jkt verification);
- *   6. request_refresh_token survives token-endpoint param stripping (a successful
- *      async issuance IS the survival proof: absent the flag the ICA path would run);
- *   7. mandatory rotation — a consumed-RT retry trips reuse detection, killing THIS
- *      family only;
- *   plus absolute-lifetime clamping and family revocation on terminal lifecycle paths.
+ * Token Exchange and refresh on the real /token endpoint (@spec
+ * mission-base#exchange, #2095, D1378): a child created from a presented token
+ * stays within that token's
+ * authority; containment and a transient authority-source failure on refresh;
+ * an unresolvable Mission failing closed; the Mission's own grant lineage on
+ * refresh; the narrowing exchange preserving the lineage members; and the
+ * acting-agent checks on child creation and successor remediation.
  */
 
 import { FIXTURE_BROWSER_LOGIN, floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
@@ -325,79 +309,24 @@ type ActingClient = "child" | "exchanger" | "bearerOnly";
 interface ExchangeOpts {
   authorizationDetails?: unknown;
   resource?: string;
-  /** @spec continuation#transport-async — REQUIRED; `null` omits it (the missing-param test). */
+  /** A `creation_request_id`; `null` omits it. */
   creationRequestId?: string | null;
   /** Authenticate as a child actor client instead of `ap-agent` (@see ActingClient). */
   actingAs?: ActingClient;
-  /**
-   * Present `baseAccessToken` itself as the subject_token. By default the
-   * helper first exchanges it for the acting client's delegation handle
-   * (#1157, D358), which the transport requires; a refusal test presenting a
-   * resource-audienced token sets this.
-   */
-  rawSubject?: boolean;
   /** The key the async exchange's DPoP proof is signed under (default: `actingDpop`). */
   keys?: Keys;
   /** Extra request parameters (the conflict cases). */
   extraParams?: Record<string, string>;
 }
 
-/** The client_id each {@link ActingClient} authenticates as. */
-function clientIdFor(actingAs: ActingClient | undefined): string {
-  if (actingAs === "child") return "subagent-invoice-extractor";
-  if (actingAs === "exchanger") return EXCHANGER_CLIENT_ID;
-  if (actingAs === "bearerOnly") return BEARER_ONLY_CLIENT_ID;
-  return "ap-agent";
-}
-
 /**
- * POST /token: the delegation-handle request (#1157, D358). An RFC 8693
- * exchange whose `audience` is the acting client's own client_id; the DPoP
- * proof is over the presented token's own key, which the handle keeps.
+ * POST /token: a Token Exchange requesting a refresh token
+ * (`request_refresh_token=true`), presenting `baseAccessToken` as is. The
+ * exchange is refused (@spec mission-base#exchange, #2095, D1378); the one
+ * remaining caller shows the client's grant-type refusal coming first.
  */
-async function delegationHandleRequest(
-  subjectToken: string,
-  actingAs?: ActingClient,
-  keys: Keys = actingDpop,
-  extraParams: Record<string, string> = {},
-): Promise<Response> {
-  const params: Record<string, string> = {
-    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-    subject_token: subjectToken,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    audience: clientIdFor(actingAs),
-    ...extraParams,
-  };
-  const send = async (extra: Record<string, unknown> = {}): Promise<Response> =>
-    fetch(`${ISSUER}/token`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(keys, extra) },
-      body: new URLSearchParams({
-        ...params,
-        client_assertion: await assertionFor(actingAs),
-        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-      }).toString(),
-    });
-  let res = await send();
-  const nonce = res.headers.get("dpop-nonce");
-  if (res.status === 400 && nonce) res = await send({ nonce });
-  return res;
-}
-
-/** The acting client's delegation handle for `subjectToken`; throws on a refusal. */
-async function delegationHandle(subjectToken: string, actingAs?: ActingClient): Promise<string> {
-  const res = await delegationHandleRequest(subjectToken, actingAs);
-  const body = (await res.json()) as { access_token?: string };
-  if (res.status !== 200 || typeof body.access_token !== "string") {
-    throw new Error(`delegation handle request refused: ${res.status} ${JSON.stringify(body)}`);
-  }
-  return body.access_token;
-}
-
-/** POST /token: token-exchange + request_refresh_token=true (the async transport). */
 async function asyncDelegate(baseAccessToken: string, opts: ExchangeOpts = {}): Promise<Response> {
-  const subjectToken = opts.rawSubject ? baseAccessToken : await delegationHandle(baseAccessToken, opts.actingAs);
+  const subjectToken = baseAccessToken;
   const params: Record<string, string> = {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     request_refresh_token: "true",
@@ -1428,9 +1357,8 @@ describe("async-delegation family fallback preserves lineage (@spec child-delega
     expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
     const childAccessToken = redeemedBody.access_token as string;
 
-    // The grant-type refusal precedes any exchange handler, so the raw token
-    // shows it (a delegation-handle request is refused the same way).
-    const res = await asyncDelegate(childAccessToken, { actingAs: "bearerOnly", rawSubject: true });
+    // The grant-type refusal precedes any exchange handler.
+    const res = await asyncDelegate(childAccessToken, { actingAs: "bearerOnly" });
     const body = (await res.json()) as { error?: string; error_description?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_request");

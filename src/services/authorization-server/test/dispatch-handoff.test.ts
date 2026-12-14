@@ -7,21 +7,23 @@
  * Agent (subagent-invoice-extractor, its recorded client_id) is the approved
  * agent. The Dispatcher exchanges the token (`mission_dispatch_handoff=true`)
  * for a single-use grant naming the Agent; the Agent redeems it under RFC 7523
- * with its own key, then continues on the async delegation transport. Covered:
+ * with its own key for an access token whose audience the Mission Issuer
+ * assigns from the handed-off authority (#2095, D1378), then narrows that
+ * token. Covered:
  *   - D357's acceptance bar: possession of the instance token's key, the
  *     recipient from the record and authenticated with its own key, authority
  *     within the presented token's and the current effective set, the
  *     continuation that follows, and refusals of the wrong recipient, wrong
- *     key, wrong audience and broader authority, recovery included;
+ *     key, wrong audience and broader authority;
  *   - D361: the explicit selector, malformed and conflicting selectors refused
  *     without falling through, the grant's `aud` and `client_id`, single use,
- *     and the grant's own validation (typ, aud, exp) apart from #1157's
- *     delegation-handle audience check;
+ *     and the grant's own validation (typ, aud, exp);
+ *   - the redeemed token's audience on an instance approved for two
+ *     resources, and the 503 for a stored lifecycle the AS cannot read on
+ *     both legs (#2095, D1378);
  *   - #1195 (D387, D390): a Dispatcher that is its instance's selected Agent
- *     skips the handoff and obtains its handle through the ordinary handle
- *     exchange, counted, then opens a family with it; refusals of the wrong
- *     client, wrong key, an inactive instance, and the instance token at the
- *     async exchange.
+ *     skips the handoff and narrows the instance token itself, counted;
+ *     refusals of the wrong client, wrong key and an inactive instance.
  */
 
 import { type Server } from "node:http";
@@ -71,7 +73,7 @@ import {
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import { DISPATCH_HANDOFF_SKEW_MS, DispatchHandoffStore } from "../src/kernel/dispatch-handoff-store.js";
 import { GateError } from "../src/kernel/kernel.js";
-import type { AuthorityEntry } from "../src/kernel/types.js";
+import type { AuthorityEntry, MissionRecord } from "../src/kernel/types.js";
 import {
   ALL_PROVIDER_CAPABILITIES,
   buildAuthorizationServer,
@@ -85,7 +87,11 @@ const PORT = 14583;
 const ISSUER = `http://localhost:${PORT}`;
 const TOKEN_ENDPOINT = `${ISSUER}/token`;
 const RESOURCE = CANONICAL_RESOURCE;
+/** A second resource the demo reconciliation template may read (reports). */
+const REPORTS = "http://localhost:4410/api";
 const FAR_FUTURE = FAR_EXPIRES_AT;
+/** The fixed instant the newer tests run at (D1091). */
+const FIXED_NOW_MS = Date.parse("2026-11-02T12:00:00.000Z");
 const AGENT_ID = "subagent-invoice-extractor";
 /** A test-only client registered for both grants, never the instance's Agent. */
 const INTRUDER_ID = "test-handoff-intruder";
@@ -212,6 +218,51 @@ async function dispatchInstance(
   const body = (await res.json()) as { access_token: string; mission_id: string; authorization_details: AuthorityEntry[] };
   expect(res.status, JSON.stringify(body)).toBe(200);
   return { missionId: body.mission_id, token: body.access_token, authority: body.authorization_details };
+}
+
+/**
+ * A fresh template whose ceiling reads at two resources (payments, then
+ * reports) and one instance approved for both. Its token carries only the
+ * entries approved for its audience (@spec mission#token-response, D733).
+ */
+async function dispatchTwoResourceInstance(): Promise<Instance> {
+  const payments = { type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"], constraints: { vendors: ["acme"] } };
+  const reports = { type: "mission_resource_access", resource: REPORTS, actions: ["reports:report.read"] };
+  const created = await fetch(`${ISSUER}/templates`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+    body: JSON.stringify({ ...demoReconciliationTemplate(ISSUER), ceiling: [payments, reports], approval_event_id: `handoff-tmpl-${seq++}` }),
+  });
+  const { template_id } = (await created.json()) as { template_id: string };
+  const res = await tokenRequest("dispatcher", dispatcherDpop, {
+    grant_type: MISSION_DISPATCH_GRANT_TYPE,
+    template_id,
+    mission_intent: JSON.stringify({
+      intent: { goal: "reconcile Acme invoices against the quarterly reports", target_resources: [RESOURCE, REPORTS], expires_at: FAR_FUTURE },
+    }),
+    authorization_details: JSON.stringify([payments, reports]),
+    dispatch_event_id: `handoff-evt-${seq++}`,
+  });
+  const body = (await res.json()) as { access_token: string; mission_id: string; authorization_details: AuthorityEntry[] };
+  expect(res.status, JSON.stringify(body)).toBe(200);
+  return { missionId: body.mission_id, token: body.access_token, authority: body.authorization_details };
+}
+
+/** Make the instance's stored lifecycle unreadable, and restore it. */
+const corruptLifecycle = (missionId: string) =>
+  as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", missionId);
+const restoreLifecycle = (missionId: string) =>
+  as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(missionId);
+
+/** Run `request` with Date fixed at {@link FIXED_NOW_MS} (D1091). */
+async function atFixedInstant<T>(request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(FIXED_NOW_MS);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 /** The Dispatch Handoff exchange. */
@@ -423,6 +474,11 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
     expect(rb.token_type).toBe("DPoP");
     const agentToken = decodeJwt(rb.access_token);
     expect(agentToken.client_id).toBe(AGENT_ID);
+    // @spec mission-template#dispatch-handoff (#2095, D1378): the Mission
+    // Issuer assigns the audience from the handed-off authority, its first
+    // entry's resource, never the Agent's own client_id.
+    expect(agentToken.aud).toBe((grant.authorization_details as AuthorityEntry[])[0]?.resource);
+    expect(agentToken.aud).toBe(RESOURCE);
     expect((agentToken.cnf as { jkt?: string }).jkt).toBe(agentJkt);
     expect((agentToken.cnf as { jkt?: string }).jkt).not.toBe(dispatcherJkt);
     expect((agentToken.mission as { id?: string }).id).toBe(instance.missionId);
@@ -473,6 +529,63 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
   });
 });
 
+describe("the Dispatch Handoff redemption's audience on an instance approved for two resources (@spec mission-template#dispatch-handoff, mission#token-response, #2095, D1378)", () => {
+  it("the redeemed token's audience is the first handed-off entry's resource and it carries only that resource's entries; a narrowing of it to the instance's other resource is refused invalid_target", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchTwoResourceInstance();
+      const record = as.kernel.get(instance.missionId) as MissionRecord;
+      expect(new Set(record.authority_set.map((e) => e.resource))).toEqual(new Set([RESOURCE, REPORTS]));
+
+      const grant = await grantFor(instance);
+      const handedOff = decodeJwt(grant).authorization_details as AuthorityEntry[];
+      expect(handedOff[0]?.resource).toBe(RESOURCE);
+      const r = await redeem(grant);
+      const rb = (await r.json()) as { access_token: string; authorization_details?: AuthorityEntry[] };
+      expect(r.status, JSON.stringify(rb)).toBe(200);
+      const agentToken = decodeJwt(rb.access_token);
+      expect(agentToken.aud).toBe(RESOURCE);
+      expect((agentToken.cnf as { jkt?: string }).jkt).toBe(agentJkt);
+      const carried = agentToken.authorization_details as AuthorityEntry[];
+      expect(carried.length).toBeGreaterThan(0);
+      expect(carried.map((e) => e.resource)).toEqual(carried.map(() => RESOURCE));
+      expect(rb.authorization_details).toEqual(carried);
+
+      const before = as.kernel.get(instance.missionId)?.derivation_count;
+      const toReports = await tokenRequest("agent", agentDpop, { ...narrowParams(rb.access_token), resource: REPORTS });
+      const body = (await toReports.json()) as Record<string, unknown>;
+      expect(toReports.status, JSON.stringify(body)).toBe(400);
+      expect(body.error).toBe("invalid_target");
+      expect(body).not.toHaveProperty("access_token");
+      expect(body).not.toHaveProperty("mission_error");
+      expect(body).not.toHaveProperty("mission_refusal");
+      expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+    });
+  });
+
+  it.each([
+    ["payments first", [RESOURCE, REPORTS]],
+    ["reports first", [REPORTS, RESOURCE]],
+  ] as const)(
+    "a handoff grant naming both resources' entries (%s) is redeemed for its first entry's resource alone: the other resource's entries are not carried",
+    async (_label, order) => {
+      await atFixedInstant(async () => {
+        const instance = await dispatchTwoResourceInstance();
+        const record = as.kernel.get(instance.missionId) as MissionRecord;
+        const both = order.flatMap((resource) => record.authority_set.filter((e) => e.resource === resource));
+        expect(new Set(both.map((e) => e.resource))).toEqual(new Set([RESOURCE, REPORTS]));
+        const r = await redeem(await forgeGrant(instance.missionId, AGENT_ID, both));
+        const rb = (await r.json()) as { access_token: string; authorization_details?: AuthorityEntry[] };
+        expect(r.status, JSON.stringify(rb)).toBe(200);
+        const agentToken = decodeJwt(rb.access_token);
+        expect(agentToken.aud).toBe(order[0]);
+        const expected = both.filter((e) => e.resource === order[0]);
+        expect(agentToken.authorization_details).toEqual(expected);
+        expect(rb.authorization_details).toEqual(expected);
+      });
+    },
+  );
+});
+
 describe("Dispatch Handoff: the explicit selector (@spec mission-template#dispatch-handoff, D361)", () => {
   it("a malformed selector value is refused invalid_request", async () => {
     // An empty value is not a selector: RFC 6749 Section 3.1 treats a
@@ -515,7 +628,7 @@ describe("Dispatch Handoff: the explicit selector (@spec mission-template#dispat
     );
     expect(full.error).toBe("invalid_request");
     expect(as.kernel.findChildren(instance.missionId)).toHaveLength(0);
-    // Nothing was counted: no family, no child, no handoff redemption.
+    // Nothing was counted: no child, no handoff grant.
     expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before?.derivation_count);
   });
 
@@ -624,6 +737,28 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
     expect(body.error).toBe("invalid_request");
     expect(body.mission_error).toBe("expired");
     expect(body.access_token).toBeUndefined();
+  });
+
+  it("an instance whose stored lifecycle cannot be read is refused 503 temporarily_unavailable with neither Mission member, issuing and counting nothing; once readable, the same token is handed off (@spec mission-base#gating, #2095, D1378)", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const before = as.kernel.get(instance.missionId)?.derivation_count;
+      corruptLifecycle(instance.missionId);
+      try {
+        const res = await handoff(instance.token);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(503);
+        expect(body.error).toBe("temporarily_unavailable");
+        expect(res.headers.get("retry-after")).not.toBeNull();
+        expect(body).not.toHaveProperty("mission_error");
+        expect(body).not.toHaveProperty("mission_refusal");
+        expect(body).not.toHaveProperty("access_token");
+      } finally {
+        restoreLifecycle(instance.missionId);
+      }
+      expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+      expect((await handoff(instance.token)).status).toBe(200);
+    });
   });
 
   it("a subject token without readable authority is refused invalid_grant", async () => {
@@ -934,6 +1069,29 @@ describe("Dispatch Handoff: redemption refusals (@spec mission-template#dispatch
     expect(res.mission_refusal).toBe("suspended");
     as.kernel.transition(instance.missionId, "resume");
     expect((await redeem(grant)).status).toBe(200);
+  });
+
+  it("an instance whose stored lifecycle cannot be read refuses redemption 503 temporarily_unavailable with neither Mission member, counting nothing; the grant stays redeemable (@spec mission-base#gating, #2095, D1378)", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const grant = await grantFor(instance);
+      const before = as.kernel.get(instance.missionId)?.derivation_count;
+      corruptLifecycle(instance.missionId);
+      try {
+        const res = await redeem(grant);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(503);
+        expect(body.error).toBe("temporarily_unavailable");
+        expect(res.headers.get("retry-after")).not.toBeNull();
+        expect(body).not.toHaveProperty("mission_error");
+        expect(body).not.toHaveProperty("mission_refusal");
+        expect(body).not.toHaveProperty("access_token");
+      } finally {
+        restoreLifecycle(instance.missionId);
+      }
+      expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+      expect((await redeem(grant)).status).toBe(200);
+    });
   });
 
   it("the redeemed authority is narrowed by the effective set at redemption; fully contained, it is refused", async () => {

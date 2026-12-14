@@ -20,7 +20,7 @@ import { carriedUnder, isSubsetSetUnderIgnoringCapabilitySources } from "@missio
 import { malformedMatcherInRequest, refusedMemberInRequest } from "../kernel/authorization-details-metadata.js";
 import { issuedWhole, projectThroughEffectiveUnder, SourceUnavailableError } from "../kernel/derive.js";
 import type { AuthorityEntry, MissionRecord } from "../kernel/types.js";
-import { GateError } from "../kernel/kernel.js";
+import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "./child-grant.js";
 import { refuseTokenEndpointProof } from "./dpop-replay.js";
 import {
@@ -32,16 +32,18 @@ import {
   verifyTokenEndpointDpop,
 } from "./continuation-grant.js";
 import {
+  audienceCarriedEntries,
   gateErrorToMissionError,
   lifecycleMissionError,
-  markDelegationHandle,
   MissionExchangeError,
   MissionGrantError,
   newResourceServer,
   noteReservedDerivation,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
+  sourceUnavailableError,
   tokenEndpointGateRefusal,
+  unreadableLifecycle,
   type AdapterOptions,
 } from "./provider.js";
 
@@ -222,8 +224,10 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   // its token unacceptable for this exchange, so the refusal is
   // invalid_request (RFC 8693 Section 2.2.2), carrying the mission_error value
   // for the instance's state. The grant's JWT-bearer redemption keeps
-  // invalid_grant.
-  const active = kernel.applyExpiry(record);
+  // invalid_grant. @spec mission-base#gating (#2095, D1378 ruling 5): a stored
+  // lifecycle the AS cannot read establishes no state, so it is refused 503
+  // with neither Mission member, never as an ending.
+  const active = readableLifecycle(kernel, record);
   if (active.state !== "active") {
     throw new MissionExchangeError(`dispatched instance is ${active.state}`, lifecycleMissionError(active));
   }
@@ -371,7 +375,7 @@ function refuse(ctx: KoaContextWithOIDC, error: string, description: string): vo
  * `grant_id`, so the Dispatcher's token keeps resolving. The redemption is
  * one counted derivation (`reserveDerivation` here, keyed by the grant); the
  * save-time hook then resolves the grant through the index and re-gates with
- * `gateActive` only, as for a delegation family, so nothing is counted twice.
+ * `gateActive` only, so nothing is counted twice.
  */
 export async function handleDispatchHandoffRedemption(
   opts: AdapterOptions,
@@ -416,6 +420,10 @@ export async function handleDispatchHandoffRedemption(
     refuse(ctx, "invalid_grant", "dispatch handoff grant does not match a dispatched instance's selected Agent");
     return;
   }
+  // @spec mission-base#gating (#2095, D1378 ruling 5): a stored lifecycle the
+  // AS cannot read is refused 503 with neither Mission member before the grant
+  // is taken, so the grant stays redeemable.
+  readableLifecycle(kernel, record);
 
   // The Agent's own key: its DPoP proof binds the token it receives. Every
   // proof failure is invalid_dpop_proof (@spec RFC 9449 Section 4.3, #1163
@@ -454,6 +462,12 @@ export async function handleDispatchHandoffRedemption(
     refuse(ctx, "invalid_grant", "the handed-off authority is no longer within the instance's effective authority");
     return;
   }
+  // @spec mission-template#dispatch-handoff, mission#token-response (#2095,
+  // D1378 ruling 1): the Mission Issuer assigns the token's audience from the
+  // handed-off authority, the first handed-off entry's resource, as the child
+  // redemption does, and the token carries only the entries approved for it.
+  const audience = (authority[0] as AuthorityEntry).resource;
+  const carried = audienceCarriedEntries(record, [audience], authority);
 
   // 4. Single use: the jti is taken atomically, then confirmed once the token
   //    exists; a redemption that issues no token releases it, so the grant
@@ -480,12 +494,6 @@ export async function handleDispatchHandoffRedemption(
   let jwt: string;
   let at: InstanceType<Provider["AccessToken"]>;
   try {
-    // @spec mission-template#dispatch-handoff, continuation#transport-async
-    // (#1157, D358): the redeemed token is the Agent's delegation handle: its
-    // audience is the Agent's own client_id (not a resource), and it is
-    // sender-constrained to the Agent's key, so the Agent opens the async
-    // delegation family as its approved agent.
-    const handleAudience = record.client_id;
     const agentGrant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
     for (const entry of authority) {
       (agentGrant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
@@ -497,7 +505,7 @@ export async function handleDispatchHandoffRedemption(
     derivationReservation = admitted.reservation.reservation.reservationId;
     freshReservation = admitted.reservation.kind === "reserved";
 
-    const info = resourceServerInfoFor(handleAudience, opts.accessTokenTTL ?? 300);
+    const info = resourceServerInfoFor(audience, opts.accessTokenTTL ?? 300);
     info.accessTokenTTL = Math.min(
       info.accessTokenTTL,
       Math.max(1, Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000)),
@@ -507,12 +515,11 @@ export async function handleDispatchHandoffRedemption(
       client,
       grantId,
       gty: CHILD_JWT_BEARER_GRANT_TYPE,
-      rar: authority,
+      rar: carried,
       scope: SCOPE_DECIDED_AT_SAVE,
     });
-    at.resourceServer = newResourceServer(provider, handleAudience, info);
+    at.resourceServer = newResourceServer(provider, audience, info);
     at.jkt = jkt; // sender-constrained to the Agent's own key
-    markDelegationHandle(at);
     ctx.oidc.entity("AccessToken", at);
     jwt = await at.save();
   } catch (e) {
@@ -545,14 +552,38 @@ export async function handleDispatchHandoffRedemption(
     token_type: "DPoP",
     expires_in: at.expiration,
     ...(at.scope ? { scope: at.scope } : {}),
-    authorization_details: authority,
+    authorization_details: carried,
   };
   ctx.set("cache-control", "no-store");
 }
 
-/** A kernel {@link GateError} as `invalid_grant`, with `mission_error` where a value applies. */
+/**
+ * A kernel {@link GateError} as `invalid_grant`, with `mission_error` where a
+ * value applies. @spec mission-base#gating (#2095, D1378 ruling 5): state the
+ * AS cannot read is 503 with neither Mission member.
+ */
 export function gateRefusal(opts: AdapterOptions, e: unknown, missionId: string): unknown {
-  return e instanceof GateError
-    ? new MissionGrantError(e.message, gateErrorToMissionError(e.reason, opts.kernel.observedRecord(missionId)))
-    : e;
+  if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+  if (!(e instanceof GateError)) return e;
+  const observed = opts.kernel.observedRecord(missionId);
+  if (unreadableLifecycle(observed)) return sourceUnavailableError("the Mission's stored lifecycle could not be read");
+  return new MissionGrantError(e.message, gateErrorToMissionError(e.reason, observed));
+}
+
+/**
+ * The instance's current lifecycle, its expiry applied. @spec
+ * mission-base#gating (#2095, D1378 ruling 5): a stored lifecycle the AS
+ * cannot read establishes no state, so it throws a 503 with neither Mission
+ * member.
+ */
+function readableLifecycle(kernel: AdapterOptions["kernel"], record: MissionRecord): MissionRecord {
+  let observed: MissionRecord;
+  try {
+    observed = kernel.applyExpiry(record);
+  } catch (e) {
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
+    throw e;
+  }
+  if (unreadableLifecycle(observed)) throw sourceUnavailableError("the Mission's stored lifecycle could not be read");
+  return observed;
 }
