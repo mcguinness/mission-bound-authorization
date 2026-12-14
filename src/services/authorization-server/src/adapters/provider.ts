@@ -363,6 +363,24 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
 }
 
 /**
+ * @spec mission#mission-bound-tokens (#2095, the principle of owner ruling
+ * D1379 (4)): the `exp` of a provider Grant a Mission binds: the first whole
+ * second at or after `expiresAt`, and at least a second from now. A
+ * Mission's Grant lives as long as the Mission: otherwise its lineage dies
+ * with the Grant while the Mission is active, and the client can neither
+ * refresh under it nor end it. oidc-provider sets a Grant's `exp` at its
+ * first save from `ttl.Grant` (14 days by default) unless the Grant already
+ * has one, and a lazily bound Grant is saved before it is bound, so no
+ * `ttl.Grant` function could resolve its Mission: each Mission path
+ * constructs its Grant with this `exp`. Every other Grant keeps the default.
+ * A refresh token keeps its own lifetime, renewed by rotation and clamped to
+ * the Mission's `expires_at`.
+ */
+export function missionGrantExp(expiresAt: string): number {
+  return Math.max(Math.ceil(Date.parse(expiresAt) / 1000), Math.floor(Date.now() / 1000) + 1);
+}
+
+/**
  * @spec mission-base#token-response, child-delegation#grant-type (#2095,
  * owner ruling D1379 (1)): a refresh token of `record`'s own grant lineage,
  * for a creation path whose token response starts that lineage. Its
@@ -4366,7 +4384,11 @@ async function handleChildJwtBearerGrant(
   if (record.grant_id) {
     grantId = record.grant_id;
   } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
+    const grant = new provider.Grant({
+      accountId: record.subject.sub,
+      clientId: record.client_id,
+      exp: missionGrantExp(record.expires_at),
+    } as never);
     for (const entry of effective) {
       (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     }
@@ -8023,7 +8045,11 @@ async function handleMissionDispatchGrant(
     if (record.grant_id) {
       grantId = record.grant_id;
     } else {
-      const grant = new provider.Grant({ accountId: record.subject.sub, clientId: client.clientId });
+      const grant = new provider.Grant({
+        accountId: record.subject.sub,
+        clientId: client.clientId,
+        exp: missionGrantExp(record.expires_at),
+      } as never);
       for (const entry of effective) {
         (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
       }
@@ -8047,7 +8073,11 @@ async function handleMissionDispatchGrant(
     ) {
       grantId = stored;
     } else {
-      const grant = new provider.Grant({ accountId: record.subject.sub, clientId: client.clientId });
+      const grant = new provider.Grant({
+        accountId: record.subject.sub,
+        clientId: client.clientId,
+        exp: missionGrantExp(record.expires_at),
+      } as never);
       for (const entry of effective) {
         (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
       }
@@ -8926,10 +8956,27 @@ async function decide(
     if (mode === "hold" && !existing) {
       opts.kernel.missionBoundGrants.recordHeldApproval({ grantId, approvalEventId });
     }
+    // @spec mission#mission-bound-tokens (#2095): the grant lives as long as
+    // the Mission (missionGrantExp). A retry's Mission is committed; a
+    // new decision's commits at the latest when this interaction ends (a
+    // hold lasts no longer), so the expiry resolved as of then is no earlier
+    // than the one the commit establishes.
+    const grantExpiresAt =
+      existing?.expires_at ??
+      opts.kernel.resolveEffectiveExpiry({
+        requested: approveInput.intent.expires_at,
+        createdAt: new Date((details.exp ?? Math.floor(Date.now() / 1000) + INTERACTION_TTL_S) * 1000).toISOString(),
+        ...(approveInput.renderedExpiresAt ? { ceilings: { rendered: approveInput.renderedExpiresAt } } : {}),
+      });
     // @spec mission#approval-authentication (#826): the provider account is the
     // authenticated Approver; the Mission records the Subject, and every
     // Mission-bound token projects it (the JWT customizer).
-    const grant = new provider.Grant({ jti: grantId, accountId: approver, clientId: String(params.client_id) } as never);
+    const grant = new provider.Grant({
+      jti: grantId,
+      accountId: approver,
+      clientId: String(params.client_id),
+      exp: missionGrantExp(grantExpiresAt),
+    } as never);
     // @spec mission#scope-projection — the grant holds exactly what the
     // request named: its OIDC values (openid enables an id_token), and any
     // resource values the check above let through, so the authorization code
