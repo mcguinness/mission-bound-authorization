@@ -64493,11 +64493,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "all_of": [
-     "template.dispatch",
-     "continuation.async-transport"
-    ]
+    "kind": "capability",
+    "capability": "template.dispatch"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -64560,11 +64557,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "all_of": [
-     "template.dispatch",
-     "continuation.async-transport"
-    ]
+    "kind": "capability",
+    "capability": "template.dispatch"
    },
    "profiles": [],
    "surface": "token-endpoint",
