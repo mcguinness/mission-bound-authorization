@@ -1316,7 +1316,7 @@ describe("the Mission's own grant lineage on refresh (@spec mission#mission-boun
     Math.floor(Date.parse(as.kernel.get(missionId)?.expires_at as string) / 1000);
   type Stored = { iat: number; exp: number };
 
-  it("fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)", async () => {
+  it("fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with neither Mission member, no refresh token saved and the presented one kept (@spec mission#mission-bound-tokens, mission#issuance-gating, D1384 G)", async () => {
     const expiry = halfSecondExpiry(20);
     // The code exchange runs 5.4 s before expires_at: the lineage refresh
     // token's lifetime is the Mission's remaining whole seconds, so it
@@ -1334,12 +1334,17 @@ describe("the Mission's own grant lineage on refresh (@spec mission#mission-boun
     const body = (await res.json()) as { error?: string; mission_error?: string; mission_refusal?: string; refresh_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_grant");
-    expect(body.mission_error).toBe("expired");
+    expect(body.mission_error).toBeUndefined();
+    expect(body.mission_refusal).toBeUndefined();
     expect(body.refresh_token).toBeUndefined();
     expect(saved).toBe(0);
+    // Refused before rotation: the presented refresh token is not consumed.
+    const kept = (await as.provider.RefreshToken.find(missionRefreshToken)) as unknown as { consumed?: unknown } | undefined;
+    expect(kept).toBeDefined();
+    expect(kept?.consumed).toBeUndefined();
   });
 
-  it("fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)", async () => {
+  it("fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused with no Mission member, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens, D1384 G)", async () => {
     const ms = (Math.floor(Date.now() / 1000) + 20) * 1000 + 950;
     const { missionId } = await issueBaseMission(new Date(ms).toISOString());
     // The Mission's own approval grant: its lineage refresh tokens are saved under it.
@@ -1351,7 +1356,12 @@ describe("the Mission's own grant lineage on refresh (@spec mission#mission-boun
     const clock = vi.spyOn(Date, "now").mockReturnValue(ms - 900);
     try {
       const rt = new as.provider.RefreshToken({ accountId: "alice", client, grantId });
-      await expect(rt.save()).rejects.toMatchObject({ error: "invalid_grant", missionError: "expired" });
+      const refusal = await rt.save().then(
+        () => undefined,
+        (e: unknown) => e as { error?: string; missionError?: string },
+      );
+      expect(refusal?.error).toBe("invalid_grant");
+      expect(refusal?.missionError).toBeUndefined();
     } finally {
       clock.mockRestore();
     }

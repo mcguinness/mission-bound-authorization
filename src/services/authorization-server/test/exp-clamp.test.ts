@@ -342,7 +342,7 @@ describe("credentials never outlive the Mission (@spec mission#mission-bound-tok
     15_000,
   );
 
-  it("a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime", async () => {
+  it("a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime: while the Mission is active, invalid_grant with neither Mission member (D1384 G)", async () => {
     const first = await exchange(await authorize(inSeconds(30)));
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     const { id } = missionOf(first.body.access_token as string);
@@ -352,11 +352,12 @@ describe("credentials never outlive the Mission (@spec mission#mission-bound-tok
     // is real time, so the state gate still passes.
     vi.spyOn(Date, "now").mockReturnValue(Date.parse(record?.expires_at as string) - 500);
     const at = new as.provider.AccessToken({ accountId: "alice", client, grantId: record?.grant_id as string });
-    await expect(at.save()).rejects.toMatchObject({
-      error: "invalid_grant",
-      missionError: "expired",
-      error_detail: "the Mission expires before a credential can be issued",
-    });
+    const refusal = await at.save().then(
+      () => undefined,
+      (e: unknown) => e as { error?: string; missionError?: string; error_detail?: string },
+    );
+    expect(refusal).toMatchObject({ error: "invalid_grant", error_detail: "no token lifetime fits before the Mission's expires_at" });
+    expect(refusal?.missionError).toBeUndefined();
     vi.restoreAllMocks();
     expect(as.kernel.get(id)?.state).toBe("active");
   });

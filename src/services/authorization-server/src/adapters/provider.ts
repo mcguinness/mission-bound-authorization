@@ -522,7 +522,8 @@ function refundUndelivered(kernel: MissionKernel, ctx: object): void {
  * refusal because of the audience or authority the request asks for, or a
  * transient one, since an unavailable check establishes no state. A known
  * dependency refusal at a first code redemption keeps the code too
- * ({@link knownDependencyRefusals}); no other `invalid_grant` does.
+ * ({@link knownDependencyRefusals}), and so does a token-lifetime refusal
+ * ({@link lifetimeRefusals}); no other `invalid_grant` does.
  */
 function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
   const body = ctx.body as { error?: unknown; mission_error?: unknown; mission_refusal?: unknown } | undefined;
@@ -534,7 +535,7 @@ function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
     error === "invalid_grant" &&
     body?.mission_error === undefined &&
     body?.mission_refusal === undefined &&
-    knownDependencyRefusals.has(ctx)
+    (knownDependencyRefusals.has(ctx) || lifetimeRefusals.has(ctx))
   );
 }
 
@@ -567,6 +568,25 @@ const DEPENDENCY_CLASSIFIED_GRANTS: ReadonlySet<unknown> = new Set([
 
 /** Token requests refused for a known dependency state at a first code redemption: the code stays usable. */
 const knownDependencyRefusals = new WeakSet<object>();
+
+/** Code redemptions refused because no token lifetime fits before `expires_at`: the code stays usable. */
+const lifetimeRefusals = new WeakSet<object>();
+
+/**
+ * @spec mission#mission-bound-tokens (#2095, D1384 G): a Mission still
+ * `active` with under one whole second before its `expires_at` leaves no
+ * lifetime a token can carry. That is a condition of the request, not of the
+ * Mission: the refusal carries neither `mission_error` nor `mission_refusal`,
+ * spends no grant and counts nothing. Once `expires_at` passes, the Mission's
+ * expiry refuses instead. `invalid_request` at a Token Exchange (RFC 8693
+ * Section 2.2.2), `invalid_grant` at every other grant.
+ */
+export function lifetimeRefusal(exchange: boolean, ctx?: unknown): Error {
+  const message = "no token lifetime fits before the Mission's expires_at";
+  if (exchange) return new MissionExchangeError(message);
+  if (ctx && typeof ctx === "object" && isCodeRedemption(ctx)) lifetimeRefusals.add(ctx);
+  return new MissionGrantError(message);
+}
 
 /**
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095,
@@ -2002,8 +2022,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * refresh_token grant, L168 before L216). So this hook is reached for a
    * Mission at or past `expires_at`, and it never returns a 0 or negative
    * lifetime: it runs the state gate itself, which commits the expiry and
-   * refuses exactly as the gate does, and a Mission with under one second left
-   * is refused the same way rather than given a token that outlives it.
+   * refuses exactly as the gate does. A Mission still active with under one
+   * second left is refused rather than given a token that outlives it, with
+   * neither Mission member ({@link lifetimeRefusal}, D1384 G).
    *
    * `surface` selects the refusal's error vocabulary. A token-endpoint mint
    * refuses `invalid_grant` (with `mission_error`), and a Token Exchange mint
@@ -2082,7 +2103,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
       throw e;
     }
-    throw expiring();
+    // @spec mission#mission-bound-tokens (D1384 G): still active, so no
+    // lifetime fits; the authorization endpoint's resume answers access_denied.
+    if (authorization) throw expiring();
+    throw lifetimeRefusal(exchange, ctx);
   }
 
   /**

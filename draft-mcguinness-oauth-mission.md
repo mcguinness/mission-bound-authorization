@@ -3150,7 +3150,11 @@ carry per-entry `constraints`.
 
 A credential the Mission Issuer derives MUST have an `exp` that does
 not exceed the Mission's `expires_at`, so that no credential outlives
-the approved Mission.
+the approved Mission. An active Mission with under one second before
+its `expires_at` leaves no lifetime to issue under; the AS refuses a
+request then because of the request, with neither `mission_error` nor
+`mission_refusal` ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Issuance Gating").
 
 Within that bound, a derived token's lifetime is the AS's policy,
 which {{derived-token-lifetime}} recommends keeping short. Token

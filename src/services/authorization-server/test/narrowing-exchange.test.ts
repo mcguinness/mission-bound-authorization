@@ -449,7 +449,7 @@ describe("the narrowing exchange checks in the base's order (@spec mission-base#
     expect(past.body.mission_error).toBe("expired");
   });
 
-  it("a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member", async () => {
+  it("a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G); a presented token with under one second left, under a live Mission, is refused with no Mission member", async () => {
     // A Mission expires_at at a whole second plus 500 ms, 30 s out.
     const expiryMs = (Math.floor(Date.now() / 1000) + 30) * 1000 + 500;
     const short = await baseMission(main, new Date(expiryMs).toISOString());
@@ -457,7 +457,9 @@ describe("the narrowing exchange checks in the base's order (@spec mission-base#
     const lastSecond = await at(expiryMs - 900, () => narrow(main, short.accessToken));
     expect(lastSecond.status, JSON.stringify(lastSecond.body)).toBe(400);
     expect(lastSecond.body.error).toBe("invalid_request");
-    expect(lastSecond.body.mission_error).toBe("expired");
+    expect(lastSecond.body).not.toHaveProperty("mission_error");
+    expect(lastSecond.body).not.toHaveProperty("mission_refusal");
+    expect(lastSecond.body.error_description).toContain("no token lifetime fits");
     expect(lastSecond.body).not.toHaveProperty("access_token");
     expect(lastSecond.body).not.toHaveProperty("refresh_token");
     expect(main.as.kernel.get(short.missionId)?.state).toBe("active");

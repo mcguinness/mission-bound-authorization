@@ -14831,18 +14831,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
-     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission after %s is refused invalid_request with its Mission member, no token and no count; a proof under another key is refused at possession first, with no member",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -14914,7 +14902,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately. #2095 D1384 G: the narrowing and refresh last-second witnesses left this row, since a Mission with under one second left is active and its refusal is the request's (core.tokens.last-second-request-condition)."
   },
   {
    "id": "core.issuance-gating.after-acknowledged-revocation",
@@ -17904,19 +17892,19 @@
     },
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
-     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
+     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G); a presented token with under one second left, under a live Mission, is refused with no Mission member",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
+     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with neither Mission member, no refresh token saved and the presented one kept (@spec mission#mission-bound-tokens, mission#issuance-gating, D1384 G)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)",
+     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused with no Mission member, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens, D1384 G)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17964,7 +17952,7 @@
     },
     {
      "file": "src/services/authorization-server/test/exp-clamp.test.ts",
-     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime: while the Mission is active, invalid_grant with neither Mission member (D1384 G)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17982,13 +17970,13 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -18005,6 +17993,68 @@
      "surface": "token-endpoint"
     }
    ]
+  },
+  {
+   "id": "core.tokens.last-second-request-condition",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "token-authentication-lifetime",
+   "text": "An active Mission with under one second before its `expires_at` leaves no lifetime to issue under; the AS refuses a request then because of the request, with neither `mission_error` nor `mission_refusal`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "With under one second before expires_at and the Mission still active, a token request is refused with neither mission_error nor mission_refusal; from expires_at on, the Mission's expiry refuses it.",
+    "local": "Token Exchange (narrowing) 999 ms before expires_at: invalid_request naming the lifetime condition, neither member, nothing counted, the Mission active; 1,000 ms before, the same token narrows to a token expiring at expires_at; at expires_at and 1 ms after, mission_error expired. Refresh 999 ms before: invalid_grant, neither member, nothing counted, the presented refresh token not consumed; 1,000 ms before, it refreshes, the access and rotated refresh tokens expiring at expires_at. Code redemption 999 ms before: invalid_grant, neither member, twice, then the same code redeems 1,000 ms before. The designation and delegated exchange, and the save-time clamp itself, refuse with neither member"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G) > Token Exchange: 999 ms before expires_at no lifetime fits, refused invalid_request with neither Mission member and nothing counted; 1,000 ms before, the same token narrows to a token expiring at expires_at; at expires_at, and from the first instant after it, the Mission's expiry refuses with mission_error expired",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G) > refresh: 999 ms before expires_at the refresh is refused invalid_grant with neither Mission member, consuming nothing and counting nothing; 1,000 ms before, the same refresh token refreshes, its access and rotated refresh tokens expiring at expires_at; at expires_at that refresh token has expired with its Mission",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G) > the code redemption: 999 ms before expires_at it is refused invalid_grant with neither Mission member, twice, the code unspent; 1,000 ms before, the same code redeems for an access token expiring at expires_at",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/exp-clamp.test.ts",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime: while the Mission is active, invalid_grant with neither Mission member (D1384 G)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1383/D1384 G: the binding classes the last-second condition as the request's, as the base's Issuance Gating requires of a specification that defines a condition."
   },
   {
    "id": "core.tokens.backing-grant-revocation-refuses-redemption",
@@ -21909,7 +21959,7 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active",
      "level": "endpoint",
      "surface": "token-endpoint"
     },

@@ -206,14 +206,18 @@ function storeCookies(res: Response, jar: Map<string, string>): void {
 const cookieHeader = (jar: Map<string, string>) => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
 
 /** PAR, approval and code exchange as ap-agent: an active Mission and its access token. */
-async function baseMission(
+/** The PKCE verifier of every approval here. */
+const CODE_VERIFIER = "delegation-exchange-verifier-0123456789-0123456789-01";
+
+/** An approved Mission's authorization code for ap-agent, not yet redeemed. */
+async function approvedCode(
   h: Harness,
   authority: unknown[] = [delegable()],
   targets: string[] = [RESOURCE],
   expiresAt = "2027-01-01T00:00:00Z", // date-literal: controlled-clock
-): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
+): Promise<string> {
   const jar = new Map<string, string>();
-  const verifier = "delegation-exchange-verifier-0123456789-0123456789-01";
+  const verifier = CODE_VERIFIER;
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))).toString("base64url");
   const par = await fetch(`${h.issuer}/request`, {
     method: "POST",
@@ -253,14 +257,26 @@ async function baseMission(
     storeCookies(res, jar);
     location = res.headers.get("location") as string;
   }
-  const code = new URL(location).searchParams.get("code") as string;
-  const tok = await token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
+  return new URL(location).searchParams.get("code") as string;
+}
+
+/** ap-agent redeems an authorization code under its own DPoP key. */
+const redeemCode = (h: Harness, code: string) =>
+  token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
     grant_type: "authorization_code",
     code,
     redirect_uri: REDIRECT_URI,
-    code_verifier: verifier,
+    code_verifier: CODE_VERIFIER,
     resource: RESOURCE,
   });
+
+async function baseMission(
+  h: Harness,
+  authority: unknown[] = [delegable()],
+  targets: string[] = [RESOURCE],
+  expiresAt = "2027-01-01T00:00:00Z", // date-literal: controlled-clock
+): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
+  const tok = await redeemCode(h, await approvedCode(h, authority, targets, expiresAt));
   expect(tok.status, JSON.stringify(tok.body)).toBe(200);
   const accessToken = tok.body.access_token as string;
   return {
@@ -1012,19 +1028,20 @@ describe("under one second of lifetime left, the designation and the delegated e
     return { ...base, lastSecond: expiryMs - 970 };
   }
 
-  it("a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active", async () => {
+  it("a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active", async () => {
     const { missionId, accessToken, lastSecond } = await shortMission();
     const before = derivations(on, missionId);
     const res = await stoppedAt(lastSecond, () => designate(on, accessToken, SUBAGENT));
     expect(res.status, JSON.stringify(res.body)).toBe(400);
     expect(res.body.error).toBe("invalid_request");
-    expect(res.body.mission_error).toBe("expired");
+    expect(res.body).not.toHaveProperty("mission_error");
+    expect(res.body).not.toHaveProperty("mission_refusal");
     expect(res.body).not.toHaveProperty("access_token");
     expect(on.as.kernel.get(missionId)?.state).toBe("active");
     expect(derivations(on, missionId)).toBe(before);
   });
 
-  it("a delegated exchange under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing", async () => {
+  it("a delegated exchange under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing", async () => {
     const { missionId, accessToken, lastSecond } = await shortMission();
     const designation = await designate(on, accessToken, SUBAGENT);
     expect(designation.status, JSON.stringify(designation.body)).toBe(200);
@@ -1032,7 +1049,8 @@ describe("under one second of lifetime left, the designation and the delegated e
     const res = await stoppedAt(lastSecond, () => redeem(on, designation.body.access_token as string));
     expect(res.status, JSON.stringify(res.body)).toBe(400);
     expect(res.body.error).toBe("invalid_request");
-    expect(res.body.mission_error).toBe("expired");
+    expect(res.body).not.toHaveProperty("mission_error");
+    expect(res.body).not.toHaveProperty("mission_refusal");
     expect(res.body).not.toHaveProperty("access_token");
     expect(on.as.kernel.get(missionId)?.state).toBe("active");
     expect(derivations(on, missionId)).toBe(before);
@@ -1052,6 +1070,92 @@ describe("under one second of lifetime left, the designation and the delegated e
     const inTime = await stoppedAt(exp * 1000 - 1_500, () => designate(on, accessToken, SUBAGENT));
     expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
     expect(decodeJwt(inTime.body.access_token as string).exp).toBe(exp);
+  });
+});
+
+describe("the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G)", () => {
+  /** The whole second E 30 s from now, and the instant a Mission ending at E is approved. */
+  const wholeSecondEnd = (): { endMs: number; approvedAt: number } => {
+    const end = (Math.floor(Date.now() / 1000) + 30) * 1000;
+    return { endMs: end, approvedAt: end - 30_000 };
+  };
+
+  /** A Mission ending at the whole second E, approved and redeemed at E - 30 s: its tokens expire at E. */
+  async function wholeSecondMission() {
+    const { endMs, approvedAt } = wholeSecondEnd();
+    const base = await stoppedAt(approvedAt, () => baseMission(on, [delegable()], [RESOURCE], new Date(endMs).toISOString()));
+    expect(decodeJwt(base.accessToken).exp).toBe(endMs / 1000);
+    return { ...base, endMs };
+  }
+
+  const refreshAs = (refreshToken: string) =>
+    token(on, "ap-agent", dpop.get("ap-agent") as Keys, { grant_type: "refresh_token", refresh_token: refreshToken });
+
+  /**
+   * A token-lifetime refusal: the request's condition, with neither Mission
+   * member and no token. oidc-provider describes every `invalid_grant` alike,
+   * so only an `invalid_request` names the condition.
+   */
+  const expectLifetimeRefusal = (res: { status: number; body: Body }, error: string) => {
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe(error);
+    if (error === "invalid_request") expect(res.body.error_description).toContain("no token lifetime fits");
+    expect(res.body).not.toHaveProperty("mission_error");
+    expect(res.body).not.toHaveProperty("mission_refusal");
+    expect(res.body).not.toHaveProperty("access_token");
+  };
+
+  it("Token Exchange: 999 ms before expires_at no lifetime fits, refused invalid_request with neither Mission member and nothing counted; 1,000 ms before, the same token narrows to a token expiring at expires_at; at expires_at, and from the first instant after it, the Mission's expiry refuses with mission_error expired", async () => {
+    const { missionId, accessToken, endMs } = await wholeSecondMission();
+    const before = derivations(on, missionId);
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => narrowing(on, accessToken)), "invalid_request");
+    expect(derivations(on, missionId)).toBe(before);
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+
+    const inTime = await stoppedAt(endMs - 1000, () => narrowing(on, accessToken));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(endMs / 1000);
+
+    const atDeadline = await stoppedAt(endMs, () => narrowing(on, accessToken));
+    expect(atDeadline.status, JSON.stringify(atDeadline.body)).toBe(400);
+    expect(atDeadline.body.error).toBe("invalid_request");
+    expect(atDeadline.body.mission_error).toBe("expired");
+
+    const other = await wholeSecondMission();
+    const after = await stoppedAt(other.endMs + 1, () => narrowing(on, other.accessToken));
+    expect(after.status, JSON.stringify(after.body)).toBe(400);
+    expect(after.body.error).toBe("invalid_request");
+    expect(after.body.mission_error).toBe("expired");
+  });
+
+  it("refresh: 999 ms before expires_at the refresh is refused invalid_grant with neither Mission member, consuming nothing and counting nothing; 1,000 ms before, the same refresh token refreshes, its access and rotated refresh tokens expiring at expires_at; at expires_at that refresh token has expired with its Mission", async () => {
+    const { missionId, refreshToken, endMs } = await wholeSecondMission();
+    const before = derivations(on, missionId);
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => refreshAs(refreshToken)), "invalid_grant");
+    expect(derivations(on, missionId)).toBe(before);
+    const kept = (await on.as.provider.RefreshToken.find(refreshToken, { ignoreExpiration: true } as never)) as unknown as { consumed?: unknown };
+    expect(kept.consumed).toBeUndefined();
+
+    const inTime = await stoppedAt(endMs - 1000, () => refreshAs(refreshToken));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(endMs / 1000);
+    const rotated = inTime.body.refresh_token as string;
+    const stored = (await on.as.provider.RefreshToken.find(rotated, { ignoreExpiration: true } as never)) as unknown as { exp: number };
+    expect(stored.exp).toBe(endMs / 1000);
+
+    const atDeadline = await stoppedAt(endMs, () => refreshAs(rotated));
+    expect(atDeadline.status, JSON.stringify(atDeadline.body)).toBe(400);
+    expect(atDeadline.body.error).toBe("invalid_grant");
+  });
+
+  it("the code redemption: 999 ms before expires_at it is refused invalid_grant with neither Mission member, twice, the code unspent; 1,000 ms before, the same code redeems for an access token expiring at expires_at", async () => {
+    const { endMs, approvedAt } = wholeSecondEnd();
+    const code = await stoppedAt(approvedAt, () => approvedCode(on, [delegable()], [RESOURCE], new Date(endMs).toISOString()));
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => redeemCode(on, code)), "invalid_grant");
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => redeemCode(on, code)), "invalid_grant");
+    const inTime = await stoppedAt(endMs - 1000, () => redeemCode(on, code));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(endMs / 1000);
   });
 });
 
