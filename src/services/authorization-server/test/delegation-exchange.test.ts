@@ -1073,6 +1073,20 @@ describe("an ended Mission takes precedence over the subject token's own expiry 
     expect(derivations(on, ended.missionId)).toBe(before);
   });
 
+  it("the token's own expiry precedes the subset rule (steps 5 and 6): with the Mission's authority contained to nothing, an expired presented token or designation is refused for its expiry, never invalid_target", async () => {
+    const { missionId, accessToken } = await baseMission(on, [broadReads()]);
+    const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    contain(on, missionId, ["payments:invoice.list", "payments:invoice.read"]);
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    // Control: unexpired, each is refused by the subset rule.
+    expect((await designate(on, accessToken, SUBAGENT)).body.error).toBe("invalid_target");
+    expect((await redeem(on, designation)).body.error).toBe("invalid_target");
+    const presentedAfter = ((decodeJwt(accessToken).exp as number) + 5) * 1000;
+    ownValidity(await stoppedAt(presentedAfter, () => designate(on, accessToken, SUBAGENT)), "subject_token has expired");
+    const designationAfter = ((decodeJwt(designation).exp as number) + 5) * 1000;
+    ownValidity(await stoppedAt(designationAfter, () => redeem(on, designation)), "the designation has expired");
+  });
+
   it("delegated exchange: an expired designation is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
     const { missionId, accessToken } = await baseMission(on);
     const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
