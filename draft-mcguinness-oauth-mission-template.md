@@ -37,7 +37,6 @@ normative:
         name: Karl McGuinness
     date: 2026
   RFC3339:
-  RFC6749:
   RFC6755:
   RFC6838:
   RFC7523:
@@ -1205,17 +1204,16 @@ key ({{grant-type}}). The Dispatch Handoff conveys the instance to its
 Agent: the Dispatcher exchanges that token for a handoff grant naming
 the Agent as its only redeemer, and the Agent redeems the grant for
 tokens of its own. The handoff uses the token endpoint and existing
-grant types; it adds one token request parameter.
+grant types; it adds one token type ({{iana}}).
 
 ## Handoff request {#handoff-request}
 
 The Dispatcher requests a handoff with a Token Exchange ({{RFC8693}})
 whose `subject_token` is the instance's access token
 (`subject_token_type` `urn:ietf:params:oauth:token-type:access_token`),
-whose `requested_token_type` is
-`urn:ietf:params:oauth:token-type:jwt`, and which carries
-`mission_dispatch_handoff` with the value `true`, the parameter that
-selects this operation. It MAY carry `authorization_details`
+and whose `requested_token_type` is
+`urn:ietf:params:oauth:token-type:mission-dispatch-handoff`, the token
+type that selects this operation. It MAY carry `authorization_details`
 ({{RFC9396}}) naming a narrower subset, which narrows the access token
 issued at redemption ({{handoff-redemption}}); a refresh is bounded by
 the instance's Approved Authority
@@ -1223,20 +1221,20 @@ the instance's Approved Authority
 Rule"). It presents a DPoP proof ({{RFC9449}}) under the key the
 subject token is bound to.
 
-The Mission Issuer MUST refuse with `invalid_request` a
-`mission_dispatch_handoff` with any value other than `true`, and one
-combined with `request_refresh_token`
+The Mission Issuer MUST refuse with `invalid_request` a handoff
+request combined with `request_refresh_token`
 ({{I-D.draft-zhu-oauth-async-delegation}}) or with a parameter that
 selects another exchange, such as a Child Mission creation parameter
 ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); it never
-treats such a request as another exchange. A `mission_dispatch_handoff`
-sent without a value is treated as omitted ({{Section 3.2 of RFC6749}}),
-not as a value other than `true`. It then MUST:
+treats such a request as another exchange. It then MUST:
 
 1. verify the subject token, and that the DPoP proof's key is the key
    the token is bound to;
 2. verify that the authenticated client is the client the subject token
-   was issued to, the Dispatcher;
+   was issued to, the Dispatcher, a check that replaces the base's
+   check that the requesting client is the Mission's client
+   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Grants for
+   Another Client");
 3. verify that the Mission carries the `template` lineage member
    ({{template-member}}) and is `active`;
 4. take the recipient from the instance's recorded `client_id`, the
@@ -1250,7 +1248,9 @@ not as a value other than `true`. It then MUST:
    Authority Set.
 
 A failure of steps 1 or 2, or a Mission without the `template` lineage
-member, is refused with `invalid_grant`. A Mission that is not `active`
+member, is refused with `invalid_request`
+({{Section 2.2.2 of RFC8693}}) and with neither `mission_error` nor
+`mission_refusal`. A Mission that is not `active`
 is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}),
 carrying `mission_error` when the instance has ended and
 `mission_refusal` when it has not, as for a `suspended` instance
@@ -1277,22 +1277,26 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&
 subject_token=<the%20instance%27s%20access%20token>&
 subject_token_type=
   urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token&
-requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Ajwt&
-mission_dispatch_handoff=true
+requested_token_type=
+  urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Amission-dispatch-handoff
 ~~~
 
 ## The handoff grant {#handoff-grant}
 
 On success the response carries the handoff grant as `access_token`,
-with `issued_token_type` `urn:ietf:params:oauth:token-type:jwt` and
-`token_type` `N_A` ({{RFC8693}}). The handoff grant is a JWT the
-Mission Issuer signs with `typ` `mission-dispatch-handoff+jwt`: `iss`
+with `issued_token_type`
+`urn:ietf:params:oauth:token-type:mission-dispatch-handoff` and
+`token_type` `N_A` ({{RFC8693}}). The handoff grant is a grant for
+another client ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Grants for Another Client"): a JWT the Mission Issuer signs with
+`typ` `mission-dispatch-handoff+jwt`: `iss`
 identifies the Mission Issuer, `aud` identifies its token endpoint,
 `client_id` names the selected Agent as the only redeemer, `sub` is the
 instance's Subject, `mission` is the instance's `mission` claim,
 `authorization_details` is the handed-off authority, and `jti`, `iat`
 and `exp` bound it. Its lifetime is short and never outlasts the
-instance's `expires_at`. The handoff grant is not part of the
+subject token or the instance's `expires_at`. The handoff grant is
+not part of the
 instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission}},
 Section "Binding the Mission to the Grant"), and neither is the state
 the Mission Issuer keeps to refuse the grant's replay. Unless the
@@ -1306,7 +1310,8 @@ The scenario's handoff response is:
 {
   "access_token":
     "eyJ0eXAiOiJtaXNzaW9uLWRpc3BhdGNoLWhhbmRvZmYrand0Iiwi...",
-  "issued_token_type": "urn:ietf:params:oauth:token-type:jwt",
+  "issued_token_type":
+    "urn:ietf:params:oauth:token-type:mission-dispatch-handoff",
   "token_type": "N_A",
   "expires_in": 120
 }
@@ -1375,7 +1380,10 @@ Gating").
 The access token issued at redemption has an audience the Mission
 Issuer assigns from the handed-off authority, carries the entries
 approved for that audience, and is sender-constrained to the Agent's
-key. The Agent uses it as the instance's approved agent. The
+key. The grant's `exp` bounds only when the grant can be redeemed
+({{Section 3 of RFC7523}}); the tokens issued at redemption follow the
+instance's issuance rules, not the grant's lifetime. The Agent uses
+the access token as the instance's approved agent. The
 redemption is a derivation from the instance, gated and counted as the
 issuance profile requires ({{I-D.draft-mcguinness-oauth-mission}}).
 Unless the Dispatcher is the selected Agent ({{dispatcher-as-agent}}),
@@ -1839,7 +1847,7 @@ it MUST NOT use to grant authority ({{template-member}}).
 
 # IANA Considerations {#iana}
 
-This document requests registration of the following value in the
+This document requests registration of the following values in the
 "OAuth URI" registry established by {{RFC6755}}:
 
 URN:
@@ -1854,12 +1862,24 @@ Change Controller:
 Specification Document:
 : this document, {{grant-type}}
 
-This is a proposed registration. The value is used under the reserved
+URN:
+: `urn:ietf:params:oauth:token-type:mission-dispatch-handoff`
+
+Common Name:
+: Mission Dispatch Handoff Token Type
+
+Change Controller:
+: IETF
+
+Specification Document:
+: this document, {{dispatch-handoff}}
+
+These are proposed registrations. The values are used under the reserved
 `urn:ietf:params:oauth` arc by implementations of this document in
 advance of registration completing; this document is the specification
-that names and defines it.
+that names and defines them.
 
-This document also registers two parameters in the "OAuth Parameters"
+This document also registers one parameter in the "OAuth Parameters"
 registry:
 
 - Name: `dispatch_event_id`
@@ -1867,10 +1887,6 @@ registry:
 - Change Controller: IETF
 - Reference: this document, {{grant-type}}, {{dispatch}}
 
-- Name: `mission_dispatch_handoff`
-- Parameter Usage Location: token request
-- Change Controller: IETF
-- Reference: this document, {{dispatch-handoff}}
 
 IANA is also requested to register one media type per {{RFC6838}}:
 
@@ -2013,7 +2029,8 @@ IANA action. Following the restraint of the sibling profiles:
 
 - The Dispatch Handoff conveys a dispatched instance to its selected
   Agent: the Dispatcher exchanges the instance's token
-  (`mission_dispatch_handoff`) for a single-use grant naming the Agent,
+  (the `mission-dispatch-handoff` token type) for a single-use grant
+  naming the Agent,
   which the Agent redeems (#1158). Its redemption is a further
   derivation.
 
