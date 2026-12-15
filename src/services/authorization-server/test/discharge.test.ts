@@ -32,7 +32,9 @@
  *    dereferenced nor authorization input.
  */
 
+import { createHash } from "node:crypto";
 import { type Server } from "node:http";
+import { AUTHORITY_ENTRY_TYP, computeAnchor, type JsonValue } from "@mission/core";
 import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, TOPOLOGY } from "@mission/demo-data";
 import { openStore } from "@mission/store";
 import { createRemoteJWKSet, decodeJwt } from "jose";
@@ -830,6 +832,40 @@ describe("review hardening: mapping pinning and terminal idempotency", () => {
   });
 });
 
+// The Commitments draft's Test Vectors appendix: the issuer, the Approved
+// Authority, and the entry commitment over its second entry, byte for byte.
+const COMMITMENTS_VECTOR_ISS = "https://as.example.com";
+const COMMITMENTS_VECTOR_AUTHORITY = [
+  {
+    type: "payment_initiation",
+    actions: ["initiate", "status"],
+    locations: ["https://pay.example.com"],
+    instructedAmount: { currency: "EUR", amount: "123.50" },
+  },
+  { type: "account_information", actions: ["read"], locations: ["https://bank.example.com"] },
+];
+const COMMITMENTS_VECTOR_ENTRY_BYTES =
+  '{"iss":"https://as.example.com","typ":"mission-authority-entry","value":{"actions":["read"],"locations":["https://bank.example.com"],"type":"account_information"}}';
+const COMMITMENTS_VECTOR_ENTRY_COMMITMENT = "sha-256:ux5wiHfA9kf19LqMASpI4oRUiK-LogZ5twwjKC95WXE";
+
+describe("the entry commitment the authorization server computes (@spec commitments#entry-commitment, #2095)", () => {
+  it("reproduces the Commitments draft's entry commitment vector through the server's entryDigest: typ mission-authority-entry, iss the issuer, value the recorded entry (@spec commitments#entry-commitment, #2095)", () => {
+    // The draft's canonical bytes digest to the draft's value, independent of
+    // any canonicalizer.
+    expect(`sha-256:${createHash("sha256").update(COMMITMENTS_VECTOR_ENTRY_BYTES, "utf8").digest("base64url")}`).toBe(
+      COMMITMENTS_VECTOR_ENTRY_COMMITMENT,
+    );
+    // The function the server selects and cites entries with yields the same
+    // value over the second entry, exactly as recorded.
+    const second = COMMITMENTS_VECTOR_AUTHORITY[1] as unknown as AuthorityEntry;
+    expect(entryDigest(COMMITMENTS_VECTOR_ISS, second)).toBe(COMMITMENTS_VECTOR_ENTRY_COMMITMENT);
+    // The other entry, or the same entry under another issuer, commits differently.
+    const first = COMMITMENTS_VECTOR_AUTHORITY[0] as unknown as AuthorityEntry;
+    expect(entryDigest(COMMITMENTS_VECTOR_ISS, first)).not.toBe(COMMITMENTS_VECTOR_ENTRY_COMMITMENT);
+    expect(entryDigest("https://other-as.example.com", second)).not.toBe(COMMITMENTS_VECTOR_ENTRY_COMMITMENT);
+  });
+});
+
 const PORT = 14545;
 const ISSUER = `http://localhost:${PORT}`;
 /** A caller holding `mission_lifecycle` and NOTHING else. */
@@ -995,6 +1031,60 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       .authorization_details as AuthorityEntry[];
     expect(details).toHaveLength(1);
     expect(details[0]?.actions).toEqual(["payments:invoice.read"]);
+  });
+
+  it("signs the entry commitment it selected with the Mission's issuer and identifier: the discharge_result verifies under the published Mission Status key beside mission.id and mission.issuer, and the same signature never verifies for another Mission sharing the commitment (@spec commitments#entry-commitment, #2095)", async () => {
+    const record = approveOnAs();
+    // A second Mission approving the same authority: its entry has the same
+    // commitment, so the commitment alone does not name the Mission.
+    const sibling = approveOnAs();
+    const completing = (r: MissionRecord) =>
+      r.authority_set.find((e) => e.actions.includes("payments:remittance.send")) as AuthorityEntry;
+    const commitment = computeAnchor(AUTHORITY_ENTRY_TYP, record.issuer, completing(record) as unknown as JsonValue);
+    expect(computeAnchor(AUTHORITY_ENTRY_TYP, sibling.issuer, completing(sibling) as unknown as JsonValue)).toBe(commitment);
+    expect(sibling.id).not.toBe(record.id);
+
+    const body = dischargeBody(record);
+    expect(body.entry_digest).toBe(commitment);
+    const res = await lifecycle(record.id, body);
+    expect(res.status).toBe(200);
+    const jws = await res.text();
+
+    // The Status consumer procedure, under the AS's published key.
+    const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
+    const opts = {
+      keys: createRemoteJWKSet(new URL(`${ISSUER}/jwks`)),
+      algs: meta.mission_status_signing_alg_values_supported as string[],
+      issuer: ISSUER,
+      audience: "svc:console",
+      nonce: body.nonce as string,
+      missionId: record.id,
+      now: Math.floor(Date.now() / 1000),
+      statusKids: [TOPOLOGY.keys.asStatus.kid],
+    };
+    const verified = await verifyStatusResponse(jws, opts);
+    // The signed object names the Mission's issuer and identifier together
+    // with the entry commitment it selected.
+    expect(record.issuer).toBe(ISSUER);
+    expect(verified.iss).toBe(record.issuer);
+    const mission = verified.mission as Record<string, unknown>;
+    expect(mission.id).toBe(record.id);
+    expect(mission.issuer).toBe(record.issuer);
+    const result = verified.discharge_result as Record<string, unknown>;
+    expect(result.entry_digest).toBe(commitment);
+    expect(result.outcome).toBe("discharged");
+
+    // The binding is the signature's: the same signature over the envelope
+    // naming the sibling Mission does not verify.
+    const [header, payload, signature] = jws.split(".") as [string, string, string];
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
+    const retargeted = Buffer.from(
+      JSON.stringify({ ...claims, mission: { ...(claims.mission as Record<string, unknown>), id: sibling.id } }),
+      "utf8",
+    ).toString("base64url");
+    await expect(
+      verifyStatusResponse(`${header}.${retargeted}.${signature}`, { ...opts, missionId: sibling.id }),
+    ).rejects.toMatchObject({ check: "signature" });
   });
 
   it("mission_lifecycle does not imply mission_discharge", async () => {
