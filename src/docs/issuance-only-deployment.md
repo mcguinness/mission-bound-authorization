@@ -460,7 +460,7 @@ deployment's values: the reference AS and `plain-rs`.
     "the scope-projection mapping's integrity is repository review; it is not fetched or signed",
     "Intent-only requests depend on an oidc-provider workaround (a marked, AS-written authorization_details)",
     "an Intent whose expires_at falls on second 60 is refused invalid_request: RFC 3339 Section 5.7 permits that value at an actual positive leap second, but the server's clock cannot represent one, and it never moves the deadline to another instant (#2095)",
-    "the launcher approves through the svc:approver-console service principal, so a Mission it creates records approver_authentication as that registration's acr and an auth_time set at boot: no evidence of a person's login or its freshness (#2095)",
+    "the launcher approves through the svc:approver-console service principal, so a Mission it creates records approver_authentication as that registration's acr and an auth_time set at boot: no evidence of a person's login or its freshness. The launcher withholds mission_approval_ceremony_supported for that reason (#2095)",
     "the approval commits the Mission active and bound to its grant one request before the code is issued, so a client that never follows the redirect leaves an active Mission with no code (#1863, D1016, D1018)"
   ]
 }
@@ -580,7 +580,12 @@ approval input. It is the `svc:approver-console` service principal (approver
 `bob`, achieved `acr` `mfa`) behind `allowHeadlessAdjudication`, the same input
 the demo stack uses (`demo/src/stack.ts`). The approver identity comes from
 that registration, never from the `decide` body. It is not a browser login
-and not end-user consent. A deployment replaces it with its own approver
+and not end-user consent. Its `acr` and its `auth_time`, set at boot, are the
+registration's assertion, not the Approver's achieved authentication, so the
+launcher withholds `mission_approval_ceremony_supported`. An assembly
+advertises that member only where `allowHeadlessAdjudication` is off
+(`services/authorization-server/test/approval-ceremony-metadata.test.ts`).
+A deployment replaces the input with its own approver
 authentication (`ApprovalSessionStore`). The published approval-authentication
 floor (`config/approval-floor.json`) does not apply here: `reports.read` is
 not high-risk, so the headless input still completes. A high-risk approval
@@ -730,7 +735,10 @@ The metadata test also checks that `grant_types_supported` is `implicit`,
 type that uses it. The test checks too that the discovery document has none
 of the off members (`mission_child_delegation_supported`,
 `identity_continuation_supported`, `transaction_authorization_endpoint`,
-`userinfo_endpoint`, `end_session_endpoint`).
+`userinfo_endpoint`, `end_session_endpoint`). It also checks that the
+document withholds `mission_approval_ceremony_supported`, since the launcher
+approves through a headless service principal, and advertises
+`mission_commitments_supported`, which headless approval does not withhold.
 
 **Exchange profiles behind one gate.** At the launcher every token-exchange
 row is refused by the same gate, because the exchange grant is not

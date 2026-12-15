@@ -7824,16 +7824,23 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
         // wherever no other creation path accepts a Submission envelope.
         if (!INTENT_DIRECT_SUBMISSION_CAPABILITIES.some(enabled)) meta.mission_intent_supported = true;
+        const approvalCodeOnly = !APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.some(enabled) && !opts.progressive;
         // @spec approval-ceremony#metadata (#2095): the Approval Ceremony,
-        // wherever the authorization-code approval is the only creation path
-        // and the approval page offers no Progressive ceiling.
-        if (!APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.some(enabled) && !opts.progressive) {
+        // wherever the authorization-code approval is the only creation path,
+        // the approval page offers no Progressive ceiling, and no headless
+        // approval service decides. A headless service's acr and auth_time are
+        // its registration's, not the Approver's achieved authentication.
+        if (approvalCodeOnly && !opts.allowHeadlessAdjudication) {
           meta.mission_approval_ceremony_supported = true;
         }
-        // @spec commitments#metadata, binding-profile#conformance: each member
-        // declares the whole document. They stay unadvertised while any of the
-        // document's authorization server requirements is unmet or unverified;
-        // the ledger rows of each document name what remains (#2095).
+        // @spec commitments#metadata (#2095): Commitments, under the Approval
+        // Ceremony's creation-path condition. The orchestrator verifies the
+        // document's ledger rows before this ships.
+        if (approvalCodeOnly) meta.mission_commitments_supported = true;
+        // @spec binding-profile#conformance: the member declares the whole
+        // document. It stays unadvertised while any of the document's
+        // authorization server requirements is unmet or unverified; the
+        // document's ledger rows name what remains (#2095).
         if (enabled("status")) meta.mission_status_supported = true;
       } else if (enabled("status")) {
         meta.mission_status_endpoint = `${opts.issuer}${STATUS_ENDPOINT_PATH}`;
