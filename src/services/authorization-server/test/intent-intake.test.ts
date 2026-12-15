@@ -319,8 +319,8 @@ const NOT_IJSON: [label: string, text: string][] = [
   ["U+FDEF", "a﷯b"],
   ["U+FFFE", "a￾b"],
   ["U+FFFF", "a￿b"],
-  ["U+1FFFE", "a\u{1fffe}b"],
-  ["U+10FFFF", "a\u{10ffff}b"],
+  ["U+1FFFE", "a\ud83f\udffeb"],
+  ["U+10FFFF", "a\udbff\udfffb"],
 ];
 
 /** Envelopes holding the text in a string value (`goal`, `task_bounds`) and in a member name (of an evidence entry). */
@@ -354,12 +354,12 @@ describe("Submission envelope intake refuses an envelope that is not I-JSON (@sp
   });
 
   it("accepts an astral character, written as itself or as an escaped surrogate pair, in both carriages", async () => {
-    const astral = "Reconcile Q3 invoices \u{1f600}";
+    const astral = "Reconcile Q3 invoices \ud83d\ude00";
     expectAccepted(await pushForm(JSON.stringify(withIntent({ goal: astral }))), "form, literal");
     const escapedPair = JSON.stringify(withIntent({ goal: "x" })).replace('"goal":"x"', '"goal":"Reconcile \\ud83d\\ude00"');
     expectAccepted(await pushForm(escapedPair), "form, escaped pair");
     expectAccepted(await pushCarrying(withIntent({ goal: astral })), "Request Object");
-    const evidence = { intent: INTENT, evidence: [{ type: PASSING_EVIDENCE, [`member \u{1f600}`]: "\u{1f600}" }] };
+    const evidence = { intent: INTENT, evidence: [{ type: PASSING_EVIDENCE, [`member \ud83d\ude00`]: "\ud83d\ude00" }] };
     expectAccepted(await pushForm(JSON.stringify(evidence)), "form, evidence member name");
     expectAccepted(await pushCarrying(evidence), "Request Object, evidence member name");
   });
@@ -470,7 +470,7 @@ describe("Intent member validation at PAR (@spec intent#envelope, intent#process
   });
 
   it("counts goal in code points: 4096 are accepted and 4097 refused with invalid_request, astral characters included", async () => {
-    for (const unit of ["g", "\u{1f600}"]) {
+    for (const unit of ["g", "\ud83d\ude00"]) {
       expectAccepted(await pushForm(JSON.stringify(withIntent({ goal: unit.repeat(4096) }))), `4096 of ${unit}`);
       expectRefused(await pushForm(JSON.stringify(withIntent({ goal: unit.repeat(4097) }))), "invalid_request", `4097 of ${unit}`);
     }
