@@ -153,7 +153,9 @@ export async function startIssuanceOnly(opts: IssuanceOnlyOptions): Promise<Issu
     serviceTokenPrincipals: { [approverServiceToken]: approver },
     capabilities: ISSUANCE_ONLY_CAPABILITIES,
     missionRecords: {
-      clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+      // @spec commitments#confirming (#2095): the demo client may read its
+      // Mission's approval_event_id, so it can confirm the commitments.
+      clients: [{ id: "ap-agent", scopes: ["mission:read"], approvalEvent: true }],
       operators: [{ ...operator, owners: ["ap-agent"] }],
     },
     ...(opts.signingKeys ? { signingKeys: opts.signingKeys } : {}),
