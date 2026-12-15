@@ -11,9 +11,9 @@
  */
 
 import { type Server } from "node:http";
-import { intentHash } from "@mission/core";
+import { intentHash, proposalHash } from "@mission/core";
 import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
-import { createLocalJWKSet, jwtVerify, CompactSign, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
+import { createLocalJWKSet, decodeJwt, jwtVerify, CompactSign, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
@@ -392,6 +392,14 @@ describe("Submission Processing Order on the Request Object path (@spec mission#
     expect(token.status, JSON.stringify(token.body)).toBe(200);
     expect(token.body.access_token).toBeTruthy();
     expect(token.body.mission_id).toBe(record?.id);
+    // @spec derivation#proposal, derivation#disclosure: the recorded proposal_hash is
+    // the value the recorded proposal implies, and the token's mission claim
+    // carries neither.
+    expect(record?.proposal_hash).toBe(proposalHash(ISSUER, READ as never));
+    const mission = decodeJwt(token.body.access_token as string).mission as Record<string, unknown>;
+    expect(mission.id).toBe(record?.id);
+    expect(mission).not.toHaveProperty("proposed_authority");
+    expect(mission).not.toHaveProperty("proposal_hash");
     const granted = token.body.authorization_details as { type: string; resource: string; actions: string[] }[];
     expect(granted.length).toBeGreaterThan(0);
     for (const entry of granted) {
