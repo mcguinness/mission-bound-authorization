@@ -160,14 +160,24 @@ async function push(intentOnly = false, extra: Record<string, unknown> = {}): Pr
 type Decision = "approve" | "deny";
 
 /**
- * Open a pushed request in a user agent of its own, where Bob is logged in on
+ * Open a pushed request in a user agent of its own (or the one `jar` holds
+ * the cookies of), where Bob (or `approver`) is logged in on
  * the browser approval surface to approve for `subject`, or, with `service`,
  * where the trusted approval service acts as Bob for `subject`. An approval
  * submits the page rendered to him once, before anything completes. `request`
  * adds request parameters (`response_mode`, `max_age`).
  */
-async function open(options: { intentOnly?: boolean; subject?: string; service?: boolean; request?: Record<string, unknown> } = {}) {
-  const cookies = new Map<string, string>();
+async function open(
+  options: {
+    intentOnly?: boolean;
+    subject?: string;
+    approver?: string;
+    service?: boolean;
+    request?: Record<string, unknown>;
+    jar?: Map<string, string>;
+  } = {},
+) {
+  const cookies = options.jar ?? new Map<string, string>();
   const cookieHeader = () => [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
   const keep = (res: Response) => {
     for (const line of res.headers.getSetCookie()) {
@@ -177,7 +187,10 @@ async function open(options: { intentOnly?: boolean; subject?: string; service?:
     }
   };
   const requestUri = await push(options.intentOnly, options.request);
-  const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, { redirect: "manual" });
+  const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, {
+    redirect: "manual",
+    ...(cookies.size ? { headers: { cookie: cookieHeader() } } : {}),
+  });
   keep(res);
   const location = res.headers.get("location") ?? "";
   expect(location, await res.text()).toMatch(/\/interaction\/[^/]+$/);
@@ -186,7 +199,7 @@ async function open(options: { intentOnly?: boolean; subject?: string; service?:
   const interactionCookies = cookieHeader();
   const login = (sub: string, subject: string) => ({ sub, acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10, subject });
   /** A browser approval session for `sub` on this interaction, with the interaction's cookies. */
-  const session = (sub = "bob", subject = options.subject ?? "alice", withInteractionCookies = true) => ({
+  const session = (sub = options.approver ?? "bob", subject = options.subject ?? "alice", withInteractionCookies = true) => ({
     ...browserApprovalHeaders(SESSIONS, uid, login(sub, subject), withInteractionCookies ? interactionCookies : ""),
     "content-type": "application/json",
   });
@@ -220,7 +233,7 @@ async function open(options: { intentOnly?: boolean; subject?: string; service?:
   };
   /** Follow a decision's redirect through the resume: the Location the client receives. */
   const resume = async (decided: Response): Promise<string> => (await answer(decided)).headers.get("location") ?? "";
-  return { uid, approvalEventId: `apev_${uid}`, interactionCookies, session, service, decide, answer, resume, rendering };
+  return { uid, approvalEventId: `apev_${uid}`, interactionCookies, session, service, decide, answer, resume, rendering, jar: cookies };
 }
 
 /** Redeem a code at the token endpoint: its status and body. */
@@ -991,6 +1004,26 @@ describe("a decision completed as a refusal is final, and a decision writes its 
     expect(missionsFor(flow.approvalEventId)).toEqual([]);
     // The decline stands.
     expect((await flow.decide("deny")).headers.get("location")).toBe(location);
+  });
+
+  it("an Intent-only approval in a user agent holding another account's provider session completes isolated, with its marked authorization_details saved in the section: the client receives a code that redeems under one Mission", async () => {
+    // Alice's own approval leaves this user agent her provider session.
+    const earlier = await open({ approver: "alice", subject: "alice" });
+    const earlierLocation = await earlier.resume(await earlier.decide("approve"));
+    expect(codeOf(earlierLocation), earlierLocation).toEqual(expect.any(String));
+    expect(earlier.jar.get("_session"), "the user agent holds no provider session").toEqual(expect.any(String));
+    // Bob approves for Alice in her user agent.
+    const flow = await open({ intentOnly: true, jar: earlier.jar });
+    const stored = (await as.provider.Interaction.find(flow.uid)) as unknown as { session?: { uid?: string } } | undefined;
+    expect(stored?.session?.uid, "the interaction names no provider session").toEqual(expect.any(String));
+    const missions = missionCount();
+    const location = await flow.resume(await flow.decide("approve"));
+    const code = codeOf(location);
+    expect(code, location).toEqual(expect.any(String));
+    const redeemed = await redeem(code as string);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
   });
 
   it("a decline paused in its interaction's section, before its result is stored, while the same Approver's approval is decided: the approval waits for the section and is refused 400 invalid_request before it reserves, and the client receives the decline's refusal Location", async () => {
