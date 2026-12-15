@@ -65142,12 +65142,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > binds a signed task to its Dispatcher, Agent, Mission, grant and independently expected account",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > binds a signed task to its Dispatcher, Agent, Mission, grant and the account the task configures",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "A signed Dispatcher message binds the submitted Intent, grant, Mission, issuer, Agent and configured account before redemption. The Agent rejects substitution, missing expectations and mismatched confirmations. The independent client exercises explicit account selection."
+   "notes": "A signed Dispatcher message binds the submitted Intent, grant, Mission, issuer, Agent and the account the Dispatcher's own task configuration names, never the Dispatch response's mission_subject. The Agent rejects substitution, missing expectations and mismatched confirmations. The Agent's checks are the test's model of an Agent; only the redemption response is server behaviour. The independent client exercises explicit account selection."
   },
   {
    "id": "template.handoff.agent-no-use-on-mismatch",
@@ -65177,12 +65177,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > binds a signed task to its Dispatcher, Agent, Mission, grant and independently expected account",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > binds a signed task to its Dispatcher, Agent, Mission, grant and the account the task configures",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "A signed Dispatcher message binds the submitted Intent, grant, Mission, issuer, Agent and configured account before redemption. The Agent rejects substitution, missing expectations and mismatched confirmations. The independent client exercises explicit account selection."
+   "notes": "A signed Dispatcher message binds the submitted Intent, grant, Mission, issuer, Agent and the account the Dispatcher's own task configuration names, never the Dispatch response's mission_subject. The Agent rejects substitution, missing expectations and mismatched confirmations. The Agent's checks are the test's model of an Agent; only the redemption response is server behaviour. The independent client exercises explicit account selection."
   },
   {
    "id": "template.handoff.redemption-audience",

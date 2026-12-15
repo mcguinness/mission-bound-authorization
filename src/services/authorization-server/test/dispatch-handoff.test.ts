@@ -736,9 +736,14 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
     return rb;
   };
 
-  it("binds a signed task to its Dispatcher, Agent, Mission, grant and independently expected account", async () => {
+  it("binds a signed task to its Dispatcher, Agent, Mission, grant and the account the task configures", async () => {
     // Application channel only. The Agent pins the Dispatcher's public key.
     // No OAuth parameter carries the task and no response supplies its expectations.
+    // The account is the one the Dispatcher's own task configuration names, never
+    // the Dispatch response's mission_subject: relaying the issuer's confirmation
+    // would establish no independent expectation (@spec mission-template#dispatch-handoff).
+    // The Agent's checks below are this test's model of an Agent; only the
+    // redemption response is the authorization server's behaviour.
     const channel = await generateKeyPair("ES256");
     const impostor = await generateKeyPair("ES256");
     const instance = await dispatchInstance();
