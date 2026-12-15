@@ -432,7 +432,7 @@ describe("what this configuration does not implement is refused as the binding s
     expect(exchange.body.error).toBe("unsupported_grant_type");
   });
 
-  it("the metadata declares the base, Mission Intent, Mission Authority Derivation and the Approval Ceremony, withholds the Commitments and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)", async () => {
+  it("the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)", async () => {
     const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
     expect(meta.mission_supported).toBe(true);
     expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);

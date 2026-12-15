@@ -35,8 +35,8 @@
     "content_sha256": "f2b396959fa4779fe264efc023daab2313f5939d09590c060b452b2593aadf56"
    },
    "draft-mcguinness-oauth-mission-cross-org-delegation.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "d3373c076a33cb1d7986b9d0219307e07e2b92ade6fb616f24ff122878b108bc"
+    "revision": "48a028ec8f48acfa7211deef1822472f15a8d8e5",
+    "content_sha256": "31e7900082d6f7c3aed3ba7d77ee70cd3ca7a6234941405bc54584560fb967c8"
    },
    "draft-mcguinness-oauth-mission-cross-domain.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -111,8 +111,8 @@
     "content_sha256": "b18ccd1ecc9ddb4ed9d600cac6d46788fa3e03b6d17f5b66707b8e89da086d86"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "6227bb9b93cad729e1291c3696994fa98b8237365f37e44cc33d1cdaf2107fea"
+    "revision": "48a028ec8f48acfa7211deef1822472f15a8d8e5",
+    "content_sha256": "185a420515c27bc86bdc6eb7d0223bfcc9fed82980f295fe8f6c015ea53aa7b2"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -139,8 +139,8 @@
     "content_sha256": "5771851d5f27d177825ffee4e341a5c42c15843cd046c32f0c7ddd12522e9d2a"
    },
    "draft-mcguinness-mission-mandate.md": {
-    "revision": "b576809d4bb1d8d5a9065e4b1bcc5e6868e8e2b2",
-    "content_sha256": "179ad40762c04961fecb4ca26e1128d6a17e9ee870abb3984f97342936246418"
+    "revision": "cfda9b641eea32e7b8cf6c427feef8e00df94000",
+    "content_sha256": "0e2214e268d4a8b9f6203e02ae380265b0368a7d2488ab06f740b9d935fc7d73"
    },
    "draft-mcguinness-oauth-mission-approval.md": {
     "revision": "772f8894e391354c6ecc84a1cb7e4820cf9919a5",
@@ -183,8 +183,8 @@
     "content_sha256": "b9a39831119e3632bc9ad05d546bd0cdfe27ac4e6c8f14c0d9e3d9338d8b1ae1"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "499c3c5a4ab06017dc203cfac0f307febce439c7ae9e98e062d39512c2f48cd7"
+    "revision": "48a028ec8f48acfa7211deef1822472f15a8d8e5",
+    "content_sha256": "dd339b99e44489e870fabd03d63842091a3a113b24b9be50b0f11bd9c274bbaf"
    },
    "draft-mcguinness-oauth-mission-derivation.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -8081,7 +8081,7 @@
     },
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
-     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name, inside the envelope or among its claims, with invalid_request",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name inside the envelope with invalid_request, and one that repeats a claim with invalid_request_object",
      "level": "endpoint",
      "surface": "par"
     }
@@ -32248,6 +32248,35 @@
     }
    ],
    "notes": "#1759 (D932, D941 rulings 1 to 3): a leaf tool projects only where the destination's operations map its entry to exactly its argument constraints (the root mapping, mapAuthorityToCeiling) and the destination's own resource-contract declarations, the ones its kernel reads, resolve its resource_contract (carriedViolation); any other leaf tool refuses the whole exchange with the projection exchange's invalid_target. Ordinary local-policy narrowing is separate, and an empty intersection after it stays invalid_grant (cross-org-grant-endpoint.test.ts: refuses a chain whose authority does not intersect the local ceiling). Proved by skipping the argument comparison, by dropping resource_contract, by projecting an entry the destination does not map, and by skipping the contract check: each test fails."
+  },
+  {
+   "id": "cross-org.projection.local-token-mission-claim",
+   "spec": "draft-mcguinness-oauth-mission-cross-org-delegation.md",
+   "anchor": "projection",
+   "text": "carry the `mission` claim's `id`, `issuer` and `subject` unchanged, and omit `authority_hash`",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-org.delegation"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "A projected local token's mission claim is exactly the Chain's id, issuer and subject, unchanged, with no authority_hash, while every hop of the presented Chain carries authority_hash."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
+     "name": "the minted token and derivation evidence (@spec cross-org-delegation#projection-exchange, #projection) > the local access token's Mission claim is exactly id, issuer and subject, with no authority_hash, while every hop of the presented chain carries it (@spec cross-org-delegation#projection-exchange, commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (round 10 completion): the Resource AS mints the local token without authority_hash, and Chain verification still checks each hop's. Proved by restoring the member on the local token."
   },
   {
    "id": "cross-org.projection.release-order",
@@ -88767,6 +88796,34 @@
    "notes": "#1118 (D326) specification slice. Unconditional, as for child-delegation.source.inherited-from-parent. The reference AS re-asserts the inherited source's ceiling against the root's current declaration before computing the child's anchors (kernel assertInheritedAuthoritySource); the candidate witness 'a drawdown refuses access_denied when the source narrowed since approval' in authority-source.test.ts is not mapped or mutation-proved under this row, and the reference AS has no deferred child creation to exercise the pending window. No error code is pinned: the draft names none."
   },
   {
+   "id": "child-delegation.parent-member.token-omits-authority-hash",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "parent-member",
+   "text": "REQUIRED in the Mission record, and absent from a token's `mission` claim. The Parent Mission authority commitment the child was derived under.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "An issued Child Mission access token's mission.parent carries the Parent Mission's id, issuer, depth and cascade mode and no authority_hash, while the Child Mission's record keeps parent.authority_hash."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #child-client-identity) > an issued child access token's parent member carries the Parent Mission's id, issuer, depth and cascade mode and no authority_hash, which the Child Mission's record keeps (@spec child-delegation#parent-member, commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (round 10 completion): childMissionClaim projects the record's parent reference without authority_hash; records, child evidence and introspection keep it. The child-bound grant assertion uses the same projection. Proved by projecting the record's whole parent reference."
+  },
+  {
    "id": "child-delegation.attenuation.presented-token-bound",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "attenuation",
@@ -122143,8 +122200,28 @@
     "normative": "Mission facts beyond the client's token response members and the token's own claims reach only authenticated callers authorized for them."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/commitments-record-disclosure.test.ts",
+     "name": "the Mission Record endpoint's GET discloses approval_event_id only to the Mission's own client the deployment authorizes for it (@spec commitments#disclosure, #2095) > carries to the authorized own client each Mission's recorded approval_event_id, the approval event its approval reserved, and never another Mission's (@spec commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-record-disclosure.test.ts",
+     "name": "the Mission Record endpoint's GET discloses approval_event_id only to the Mission's own client the deployment authorizes for it (@spec commitments#disclosure, #2095) > omits approval_event_id for a client the deployment does not authorize for it, reading its own Mission (@spec commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-record-disclosure.test.ts",
+     "name": "the Mission Record endpoint's GET discloses approval_event_id only to the Mission's own client the deployment authorizes for it (@spec commitments#disclosure, #2095) > answers not_found, with no approval_event_id, to a client reading a Mission it does not own, whatever fact the deployment authorizes it for (@spec commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "#2095: witnessed for one fact, approval_event_id at the Mission Record GET: served only to the Mission's own client the deployment authorizes for it (approvalEvent), never to another client, the operator or in the signed Status. Other facts and surfaces remain unwitnessed."
   },
   {
    "id": "base.rs-enforcement.mission-required",
@@ -122983,7 +123060,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
-     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name, inside the envelope or among its claims, with invalid_request",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name inside the envelope with invalid_request, and one that repeats a claim with invalid_request_object",
      "level": "endpoint",
      "surface": "par"
     },
@@ -123986,7 +124063,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
-     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name, inside the envelope or among its claims, with invalid_request",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name inside the envelope with invalid_request, and one that repeats a claim with invalid_request_object",
      "level": "endpoint",
      "surface": "par"
     },
@@ -124210,7 +124287,7 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation and the Approval Ceremony, withholds the Commitments and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
     },
@@ -124783,6 +124860,12 @@
     {
      "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
      "name": "the recorded Approver and authentication come from the approval surface, never from client input (@spec approval-ceremony#authentication, #2095) > records the surface's Approver, acr and auth_time whatever login_hint and Approver-like members the client sends",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approver-login.test.ts",
+     "name": "the approval surface's upstream Approver login (@spec mission#approval-authentication, #1320, D496) > admits high-risk authority after a login whose validated ID Token carries mfa: the mapped Approver, the token's acr and auth_time, and the selected Subject are recorded",
      "level": "endpoint",
      "surface": "approval-ceremony"
     }
@@ -125974,6 +126057,12 @@
      "name": "the recorded approval facts are not carried on tokens (@spec approval-ceremony#disclosure, #2095) > discloses neither approver nor approver_authentication in the Mission Record endpoint's GET representation",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approver-login.test.ts",
+     "name": "the approval surface's upstream Approver login (@spec mission#approval-authentication, #1320, D496) > admits high-risk authority after a login whose validated ID Token carries mfa: the mapped Approver, the token's acr and auth_time, and the selected Subject are recorded",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
    "notes": "The authorization-code and device decisions record the acr and auth_time their approval surface verified, in a column written once at creation: the shared decision handler always supplies them, and the approval hold replays that input. The surface supplies no amr, so none is recorded. A Mission another path creates records none: child creation, Dispatch, drawdown, carryover and governed policy derive from an earlier consent, and Expansion, a fresh approval on its own surface, does not pass the authentication on; Deferred Mission Approval records it only when its caller supplies it. None of those paths is enabled on the Mission Record configuration. A row that predates the column records none and nothing reconstructs it. On the issuance-only launcher a headless service approves, so the recorded acr and auth_time are its registration's, set at boot, not a person's login (#2095). Read from the kernel store, the Mission Record itself; the Mission Record endpoint's GET does not disclose it, which the document permits (disclosure: MAY). The reference advertises the member on the Mission Record configuration only where the authorization-code approval is its sole creation path: any of template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval (APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES), or a Progressive ceiling on the approval page, withholds it (#2095)."
@@ -126399,9 +126488,15 @@
      "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-metadata.test.ts",
+     "name": "the Approval Ceremony member on the Mission Record configuration (@spec approval-ceremony#metadata, #2095) > is withheld where a headless approval service decides, whose acr and auth_time are its registration's and not the Approver's achieved authentication",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "The reference advertises the member on the Mission Record configuration only where the authorization-code approval is its sole creation path (#2095). Every creating caller of the Mission funnel is gated: the authorization-code decision and its approval hold's replay; the device decision (device-authorization); Deferred Mission Approval and its governed-policy activation (deferred-approval); template and standing-payment dispatch (templates, standing-payment-dispatch); child creation (child-delegation); Expansion and its carryover (expansion); and drawdown (Progressive). Any of those capabilities, or a Progressive ceiling, withholds the member (APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES and the Progressive check). The cross-organization, delegation, continuation and jwt-bearer exchanges create no Mission at this server. The Approval Ceremony's record, page and error rules are witnessed on the authorization-code approval, so the restriction keeps the member to that path. The minimal baseline advertises it with an Approver authenticated at an upstream provider. The issuance-only launcher advertises it with the demo's trusted approval input, whose acr and auth_time come from a service registration set at boot: a stated limitation of that input, not evidence of a person's login."
+   "notes": "The reference advertises the member on the Mission Record configuration only where the authorization-code approval is its sole creation path (#2095). Every creating caller of the Mission funnel is gated: the authorization-code decision and its approval hold's replay; the device decision (device-authorization); Deferred Mission Approval and its governed-policy activation (deferred-approval); template and standing-payment dispatch (templates, standing-payment-dispatch); child creation (child-delegation); Expansion and its carryover (expansion); and drawdown (Progressive). Any of those capabilities, or a Progressive ceiling, withholds the member (APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES and the Progressive check). The cross-organization, delegation, continuation and jwt-bearer exchanges create no Mission at this server. The Approval Ceremony's record, page and error rules are witnessed on the authorization-code approval, so the restriction keeps the member to that path. The minimal baseline advertises it with an Approver authenticated at an upstream provider. A server that allows headless adjudication withholds it (#2095, round 10 completion): a headless service's acr and auth_time are its registration's, set at boot, not the Approver's achieved authentication, so the issuance-only launcher withholds it. The rows witnessed only through a headless service (sources.approver-may-activate, sources.subject-follows, presentation.source, record.authority-source) do not depend on how the Approver authenticated."
   },
   {
    "id": "anchors.anchors.envelope",
@@ -126593,7 +126688,7 @@
     "normative": "authorization_details that is not I-JSON or has duplicate member names is refused with invalid_authorization_details."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
@@ -126618,9 +126713,27 @@
      "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a signed Request Object whose authorization_details entry repeats a member name, at the entry's top level or nested, with invalid_authorization_details and creates no request; each is accepted written once",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a Request Object that repeats member names in several places by their places, whatever their order in its text: the Request Object first, then the Submission envelope, then authorization_details",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a Request Object whose signature fails with invalid_request_object, its signature error, when it also repeats a member name in an entry, in the envelope or among its claims",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "At PAR on the Mission Record configuration, a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. A duplicate in the Submission envelope stays invalid_request at Intent step 1. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion). A Request Object whose authorization_details holds an unpaired surrogate or a noncharacter is refused invalid_authorization_details the same way. A Request Object's payload is strict-parsed first, so a duplicate member name there is refused invalid_request as a malformed Request Object before its authorization_details is read: the code differs from this row's, and the row stays partial until the owner rules whether that refusal satisfies it. authorization_details at the token endpoint narrows a token without being recorded, so it is outside the row. Both are my classifications (#2095). Proved by dropping the I-JSON check, by adapting duplicates (last member wins), and by refusing them invalid_request."
+   "notes": "At PAR on the Mission Record configuration a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. In a signed Request Object, per the owner's round 10 table: a duplicate inside an authorization_details entry is refused invalid_authorization_details; a repeated claim, or a duplicate inside another claim, invalid_request_object; a duplicate inside the mission_intent claim invalid_request at Intent step 1; by place, whatever the text order (Request Object, then envelope, then entry), and only after the signature verifies, so a failing signature keeps invalid_request_object. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion); authorization_details at the token endpoint narrows a token without being recorded (my classification). Proved by dropping the I-JSON check, adapting duplicates, refusing them invalid_request, classifying by text order, checking before the signature, and dropping the duplicate's path."
   },
   {
    "id": "commitments.authority-commitment.hash-matches",
@@ -127155,7 +127268,7 @@
     "normative": "No access token, carrying token or direct grant contains authority_hash, an entry commitment or approval_event_id."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/tracer.test.ts",
@@ -127174,9 +127287,39 @@
      "name": "the cross-domain grant's Mission claim (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095) > carries the Mission's id, issuer, expires_at and subject unchanged and no authority_hash, on the legacy and the continuation path",
      "level": "unit",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
+     "name": "the minted token and derivation evidence (@spec cross-org-delegation#projection-exchange, #projection) > the local access token's Mission claim is exactly id, issuer and subject, with no authority_hash, while every hop of the presented chain carries it (@spec cross-org-delegation#projection-exchange, commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #child-client-identity) > an issued child access token's parent member carries the Parent Mission's id, issuer, depth and cascade mode and no authority_hash, which the Child Mission's record keeps (@spec child-delegation#parent-member, commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/txn-endpoint.test.ts",
+     "name": "dual identity fail-closed paths (@spec txn-authorization#challenge-redemption, #transaction-token) > relays no authority_hash the challenge and the subject_token carry: the transaction token's Mission claim omits it and keeps every other member unchanged (@spec txn-authorization#transaction-token, commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > relays no authority_hash the presented token carries: the handoff grant's Mission claim omits it and the parent member's, keeps every other member unchanged, and the grant redeems (@spec mission-template#handoff-grant, commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-record-disclosure.test.ts",
+     "name": "no access token carries approval_event_id (@spec commitments#disclosure, #2095) > neither the access token from the code nor the access token from refresh carries approval_event_id, nor does either token response, while the Mission Record GET does (@spec commitments#disclosure, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Classification (#2095, mine): the rule covers access tokens and every token or grant presented to another issuer. Code-path and delegation-mint tokens carry the mission claim {id, issuer}, and a successor's adds the predecessor identifier. A Child Mission's tokens add the parent member, which carries the Parent Mission's authority_hash, as the child delegation profile requires of the parent member in the mission claim of tokens derived under the child; they are served only under the child-delegation capability, and the conflict awaits an owner decision. The transaction token and the dispatch handoff grant relay the inbound token's mission claim, so each carries what that token carries. The child-bound grant assertion goes back to the same issuer, outside the rule. The cross-domain grant carries id, issuer, expires_at and subject, and no authority_hash (fixed in #2095). The cross-organization local access token carries authority_hash, as the cross-organization delegation profile requires of the mission claim on every hop and local token; it is served only under the cross-org capability, and the conflict awaits an owner decision. Attenuation roots carry it as that profile requires and are minted by the kernel library only; no endpoint serves them. Outside the rule: the Join Assertion (mission-join+jwt to a consuming PDP), Status and introspection responses (disclosure responses) and signed records and evidence. No token carries approval_event_id or an entry commitment."
+   "notes": "Classification (#2095; the owner's round 10 table): the rule covers access tokens and every token or grant presented to another issuer; the delegation-chain exception keeps authority_hash on attenuation roots and derived links and on Cross-Organization Delegation Chain hops. Code-path, refresh and delegation-mint tokens carry {id, issuer} (a successor's adds the predecessor identifier); a Child Mission's tokens carry a parent member without authority_hash; the cross-organization local token carries id, issuer and subject; the cross-domain grant carries id, issuer, expires_at and subject. The transaction token and the dispatch handoff grant strip authority_hash (and the handoff a parent's) from what they relay, witnessed with inbound tokens that carry it. No token carries approval_event_id or an entry commitment (code and refresh tokens decoded). Outside the rule: the Join Assertion (mission-join+jwt to a consuming PDP), the Mandate (evidence), Security Event Tokens, Status, introspection and token responses (disclosure responses, including the child creation response's parent member), and signed records and evidence. Proved by restoring the member at each mint and by relaying the inbound claim whole."
   },
   {
    "id": "commitments.confirming.read",
@@ -127195,9 +127338,16 @@
     "normative": "A client relying on the commitments reads approval_event_id for its Mission from an authorized GET or introspection response."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No surface discloses approval_event_id to the client on the Mission Record configuration or the minimal baseline: the Mission Record endpoint's GET returns id, issuer, state and expires_at (with termination and authority_set where they apply), introspection's projection omits it and serves registered resource servers, and the minimal baseline serves no introspection (#2095). A client therefore cannot confirm the Commitments facts for its Mission."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/commitments-confirmation.test.ts",
+     "name": "the client relies on Commitments facts only where discovery declares the document and the Mission Record GET carries approval_event_id (@spec commitments#confirming, #2095) > returns the Mission's approval_event_id where the discovered metadata declares mission_commitments_supported and the GET carries it (@spec commitments#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The demo client's confirmCommitments reads approval_event_id from the Mission Record GET, which the reference serves to the Mission's own client a deployment authorizes for it (approvalEvent, #2095). Proved by reading it from another place."
   },
   {
    "id": "commitments.confirming.no-reliance",
@@ -127216,9 +127366,28 @@
     "normative": "A client that cannot read approval_event_id for a Mission does not rely on its commitments."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/commitments-confirmation.test.ts",
+     "name": "the client relies on Commitments facts only where discovery declares the document and the Mission Record GET carries approval_event_id (@spec commitments#confirming, #2095) > does not rely on Commitments facts where the GET omits approval_event_id, though the metadata declares the document (@spec commitments#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/commitments-confirmation.test.ts",
+     "name": "the client relies on Commitments facts only where discovery declares the document and the Mission Record GET carries approval_event_id (@spec commitments#confirming, #2095) > does not rely on Commitments facts where the discovered metadata does not declare the document, though the GET carries approval_event_id (@spec commitments#metadata, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/commitments-confirmation.test.ts",
+     "name": "the client relies on Commitments facts only where discovery declares the document and the Mission Record GET carries approval_event_id (@spec commitments#confirming, #2095) > does not rely on Commitments facts where the GET's approval_event_id is not a non-empty string, though the metadata declares the document (@spec commitments#confirming, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "confirmCommitments relies on Commitments facts only where discovery declares mission_commitments_supported and the GET carries a non-empty approval_event_id (#2095). Proved by relying without the member, without the declaration, and on any defined value."
   },
   {
    "id": "commitments.metadata.flag",
@@ -127237,9 +127406,70 @@
     "normative": "An authorization server implementing Commitments advertises mission_commitments_supported true."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "The reference does not advertise the member (#2095). Open: approval-event.idempotency (a repeated delivery after completion is refused, not answered with the first outcome), construction.reject-non-ijson (a duplicate member name in a Request Object is refused invalid_request) and disclosure.not-on-tokens (the cross-organization local token and a Child Mission's tokens carry an authority_hash, as their profiles require, pending an owner decision); and no surface discloses approval_event_id for a client to confirm the facts."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is advertised on a minimal Mission Record configuration, where the authorization-code approval is the only creation path",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is advertised where a headless approval service decides, which withholds only the Approval Ceremony member",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is withheld where templates adds another creation path",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is withheld where child-delegation adds another creation path",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is withheld where expansion adds another creation path",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is withheld where device-authorization adds another creation path",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is withheld where deferred-approval adds another creation path",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is withheld where the approval page offers a Progressive ceiling",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is advertised with cross-org and status enabled, neither of which adds a creation path",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
+     "name": "the Commitments member on the Mission Record configuration (@spec commitments#metadata, #2095) > is advertised with every capability that adds no creation path enabled",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication. Partial until approval-event.idempotency is met."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
@@ -127286,12 +127516,12 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation and the Approval Ceremony, withholds the Commitments and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
     }
    ],
-   "notes": "The reference advertises the member under no configuration (#2095): the Binding Profile's choices rows are not met, and the Commitments layer it composes is withheld. The independent fixture witnesses the advertising branch only."
+   "notes": "The reference advertises the member under no configuration (#2095): the Binding Profile's choices rows are not met; the Commitments layer it composes is advertised (#2095, round 10 completion). The independent fixture witnesses the advertising branch only."
   },
   {
    "id": "binding-profile.choices.intent-carried",
@@ -127668,7 +127898,7 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation and the Approval Ceremony, withholds the Commitments and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
     },
@@ -127719,7 +127949,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The reference advertises mission_supported, the Intent member and the Approval Ceremony member on the Mission Record configuration, and neither the Commitments member nor the profile member (#2095). The independent fixture serves all of them and asserts mission_supported and the profile member."
+   "notes": "The reference advertises mission_supported and the Intent, Approval Ceremony and Commitments members on the Mission Record configuration, and not the profile member (#2095); a server allowing headless adjudication withholds the Approval Ceremony member. The independent fixture serves all of them and asserts mission_supported and the profile member."
   },
   {
    "id": "binding-profile.conformance.client-relies",
