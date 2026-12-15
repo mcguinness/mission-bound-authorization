@@ -271,6 +271,12 @@ Table of Contents
    the token carries.  A receiving issuer checks the authority it
    receives without requiring the Mission's authority_hash.
 
+   A specification defining a delegation chain that a verifier validates
+   without contacting the Mission Issuer MAY require authority_hash in
+   the mission claim of each token in that chain as a lineage anchor.
+   This exception does not extend to an access token projected from the
+   chain.
+
    An introspection response [RFC7662] for a Mission-bound token MAY
    carry authority_hash and approval_event_id as members of its mission
    member, and the Mission Record endpoint's GET response MAY carry
@@ -487,6 +493,10 @@ Document History
 
    *  A client confirms the commitments for each Mission through
       approval_event_id; the metadata member shows implementation only.
+
+   *  A delegation chain verified without contacting the Mission Issuer
+      may carry authority_hash on its tokens as a lineage anchor; an
+      access token projected from the chain does not.
 
 Author's Address
 

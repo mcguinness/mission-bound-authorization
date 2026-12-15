@@ -1800,7 +1800,8 @@ a restriction of either layer that the local token cannot
 represent, or its consumer cannot enforce, refuses the exchange;<a href="#section-8-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-2.4">
-          <p id="section-8-2.4.1">preserve the <code>mission</code> claim invariants, including <code>subject</code>;<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.4.1">carry the <code>mission</code> claim's <code>id</code>, <code>issuer</code> and <code>subject</code> unchanged,
+and omit <code>authority_hash</code>;<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-2.5">
           <p id="section-8-2.5.1">restart the local <code>act</code> chain at the local delegate (the
@@ -2140,8 +2141,8 @@ disclosure is bounded by the root's audience set.<a href="#section-15-1" class="
       </h2>
 <p id="section-16-1">This document requests that the "OAuth Mission Members" registry
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>) include the projected
-token's <code>mission</code> claim as a location for <code>subject</code> and
-<code>authority_hash</code> (<a href="#projection" class="auto internal xref">Section 8</a>). The Change Controller is the IETF.<a href="#section-16-1" class="pilcrow">¶</a></p>
+token's <code>mission</code> claim as a location for <code>subject</code>
+(<a href="#projection" class="auto internal xref">Section 8</a>). The Change Controller is the IETF.<a href="#section-16-1" class="pilcrow">¶</a></p>
 <div id="oauth-uri-registration">
 <section id="section-16.1">
         <h3 id="name-oauth-uri-registration">
@@ -2308,8 +2309,12 @@ the Mission family's existing attenuation substrate.<a href="#appendix-A-1" clas
 <p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-B-2.1">
-          <p id="appendix-B-2.1.1">Distinguished direct invocation from local issuance and
-registered the open claim members used at projection.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.1.1">A local token projected from a Chain omits <code>authority_hash</code>, which
+stays on the Chain's tokens as their lineage anchor.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-B-2.2">
+          <p id="appendix-B-2.2.1">Distinguished direct invocation from local issuance and
+registered the open claim members used at projection.<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

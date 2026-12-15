@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: agent
-Generated: 2026-12-15T18:56:38Z
-Source repository commit: b1dbb8af37b7f831f2eccf7a403113f50d7c4ee8
+Generated: 2026-12-15T23:04:48Z
+Source repository commit: 667a7d281201837f4dc4be1de5dbf1c45c6c84e2
 Member count: 9
 
 Reading order:
@@ -5649,14 +5649,13 @@ Appendix D.  OAuth Binding Mapping Assessment
 
    Cross-Domain:  Exercises Lifecycle-Gated Authorization, Structured
       Authority, Monotonic Derivation, and Credential-Bound.  Carries
-      these four always-supplied guarantees across the domain hop: the
-      Mission reference and the authority_hash the projection carries,
-      intact, authority that only narrows, and projection gated on
-      active state, while adding an interoperable projection surface the
-      guarantees alone do not provide.  It does not become Portable
-      Evidence by crossing a domain: that claim activates only when an
-      Evidence, Mandate, or audit companion is active, and Cross-Domain
-      is not among them.
+      these three always-supplied guarantees across the domain hop: the
+      Mission reference, intact, authority that only narrows, and
+      projection gated on active state, while adding an interoperable
+      projection surface the guarantees alone do not provide.  It does
+      not become Portable Evidence by crossing a domain: that claim
+      activates only when an Evidence, Mandate, or audit companion is
+      active, and Cross-Domain is not among them.
 
 Appendix E.  A Worked Composition
 

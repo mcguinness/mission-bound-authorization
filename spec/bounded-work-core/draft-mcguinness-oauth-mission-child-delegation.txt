@@ -942,8 +942,6 @@ Table of Contents
        "parent": {
          "id": "msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-",
          "issuer": "https://as.example.com",
-         "authority_hash":
-           "sha-256:w0XsO5uq3Llq9CfyNmFh5ENxJsi8walVugiCwWxeIEQ",
          "depth": 1,
          "delegation_id": "dlg_7pQ4m",
          "cascade_mode": "immediate"
@@ -1028,8 +1026,9 @@ Table of Contents
       issuer:  REQUIRED.  The Parent Mission Issuer.  The Child
          Mission's own issuer MUST equal this value (Section 5.2).
 
-      authority_hash:  REQUIRED.  The Parent Mission authority
-         commitment the child was derived under.
+      authority_hash:  REQUIRED in the Mission record, and absent from a
+         token's mission claim.  The Parent Mission authority commitment
+         the child was derived under.
 
       depth:  REQUIRED.  An integer.  The child-generation depth of this
          Child Mission: 1 for a child of a root Mission, incremented by
@@ -1061,8 +1060,6 @@ Table of Contents
        "parent": {
          "id": "msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-",
          "issuer": "https://as.example.com",
-         "authority_hash":
-           "sha-256:w0XsO5uq3Llq9CfyNmFh5ENxJsi8walVugiCwWxeIEQ",
          "depth": 1,
          "delegation_id": "dlg_7pQ4m",
          "cascade_mode": "immediate",
@@ -2729,6 +2726,9 @@ Appendix A.  Experimental Consumer-Verified Cascade Modes
 Appendix B.  Document History
 
    [[ To be removed from the final specification ]]
+
+   *  A token's parent member omits authority_hash, which the Child
+      Mission's record keeps.
 
    *  The child client checks any independently expected account.  The
       parent member is registered for the record and claim.

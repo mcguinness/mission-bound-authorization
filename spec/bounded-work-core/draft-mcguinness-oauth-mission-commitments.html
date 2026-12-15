@@ -1468,12 +1468,17 @@ access token or in a token or grant that carries the Mission to
 another issuer. A resource server enforces the authorization
 details the token carries. A receiving issuer checks the authority
 it receives without requiring the Mission's <code>authority_hash</code>.<a href="#section-7-1" class="pilcrow">¶</a></p>
-<p id="section-7-2">An introspection response <span>[<a href="#RFC7662" class="cite xref">RFC7662</a>]</span> for a Mission-bound token <span class="bcp14">MAY</span>
+<p id="section-7-2">A specification defining a delegation chain that a verifier validates
+without contacting the Mission Issuer <span class="bcp14">MAY</span> require <code>authority_hash</code> in
+the <code>mission</code> claim of each token in that chain as a lineage anchor.
+This exception does not extend to an access token projected from the
+chain.<a href="#section-7-2" class="pilcrow">¶</a></p>
+<p id="section-7-3">An introspection response <span>[<a href="#RFC7662" class="cite xref">RFC7662</a>]</span> for a Mission-bound token <span class="bcp14">MAY</span>
 carry <code>authority_hash</code> and <code>approval_event_id</code> as members of its
 <code>mission</code> member, and the Mission Record endpoint's <code>GET</code> response <span class="bcp14">MAY</span>
 carry them, each under the base's rule for disclosing Mission facts
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>). A party that holds the Mission's recorded Approved Authority
-verifies <code>authority_hash</code> by recomputing it.<a href="#section-7-2" class="pilcrow">¶</a></p>
+verifies <code>authority_hash</code> by recomputing it.<a href="#section-7-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="confirming">
@@ -1740,6 +1745,11 @@ layered on a Mission base.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
         <li class="normal" id="appendix-C-3.2">
           <p id="appendix-C-3.2.1">A client confirms the commitments for each Mission through
 <code>approval_event_id</code>; the metadata member shows implementation only.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-C-3.3">
+          <p id="appendix-C-3.3.1">A delegation chain verified without contacting the Mission Issuer
+may carry <code>authority_hash</code> on its tokens as a lineage anchor; an
+access token projected from the chain does not.<a href="#appendix-C-3.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
