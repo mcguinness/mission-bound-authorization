@@ -226,6 +226,28 @@ it("stops before PAR where the issuer advertises the profile without Mission Int
   }
 });
 
+it("in its default mode, discovers before PAR and stops where the issuer advertises the base without Mission Intent, and pushes where it advertises Mission Intent (@spec intent#metadata)", async () => {
+  const base = {
+    issuer: ISSUER, mission_supported: true, mission_record_endpoint: `${ISSUER}/missions`,
+    pushed_authorization_request_endpoint: `${ISSUER}/request`, token_endpoint: `${ISSUER}/token`,
+  };
+  const cases: [label: string, metadata: Record<string, unknown>, outcome: string][] = [
+    ["the base without Intent", base, "Mission Intent unsupported"],
+    ["the base with Intent", { ...base, mission_intent_supported: true }, "PAR failed"],
+    ["no base member (the default configuration)", { issuer: ISSUER }, "PAR failed"],
+  ];
+  for (const [label, metadata, outcome] of cases) {
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(metadata));
+    try {
+      await expect(pending({}), label).rejects.toThrow(outcome);
+      const pushed = outcome === "PAR failed" ? [`${ISSUER}/request`] : [];
+      expect(spy.mock.calls.map(([url]) => url), label).toEqual([`${ISSUER}/.well-known/oauth-authorization-server`, ...pushed]);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+});
+
 it("checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade", async () => {
   for (const change of [undefined, "mission_id", "mission_subject", "mission_intent_hash", "mission_expires_at", "account"]) {
     const request = await pending({ signedRequest: true, lifetimeSeconds: 300 });

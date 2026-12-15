@@ -1,5 +1,12 @@
 import { intentHash } from "@mission/core";
 
+/** The issuer's authorization server metadata, as served. */
+export async function missionMetadata(issuer: string): Promise<Record<string, unknown>> {
+  const response = await fetch(`${issuer}/.well-known/oauth-authorization-server`, { redirect: "error" });
+  if (!response.ok) throw new Error("Mission discovery failed");
+  return await response.json() as Record<string, unknown>;
+}
+
 /** The reference deployment pins the issuer and its endpoint paths. */
 export async function discoverMission(issuer: string) {
   const response = await fetch(`${issuer}/.well-known/oauth-authorization-server`, { redirect: "error" });

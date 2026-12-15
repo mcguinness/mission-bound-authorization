@@ -10,7 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from "jose";
-import { confirmMission, discoverMissionProfile, requireMissionIntent } from "./mission-confirmation.js";
+import { confirmMission, discoverMissionProfile, missionMetadata, requireMissionIntent } from "./mission-confirmation.js";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 
 const REDIRECT_URI = "http://localhost:9999/cb";
@@ -140,11 +140,15 @@ export async function submitMissionApproval(
   const clientAssertion = await clientAssertionSigner(asUrl, agentClientJwk);
   const challenge = await pkceChallenge();
 
-  if (opts.requireBindingProfile) {
-    const { metadata } = await discoverMissionProfile(asUrl);
-    // @spec intent#metadata, derivation#metadata: mission_intent goes only to an
-    // issuer that advertises Mission Intent, and a request without
-    // authorization_details only to one that advertises Mission Authority Derivation.
+  // @spec intent#metadata, derivation#metadata: mission_intent goes only to an
+  // issuer that advertises Mission Intent, and a request without
+  // authorization_details only to one that advertises Mission Authority
+  // Derivation. Every request discovers first, with or without the profile.
+  // An issuer that does not advertise the base (`mission_supported`) is the
+  // default configuration this client also drives, which advertises no
+  // layer member (#2095, open owner question).
+  const metadata = opts.requireBindingProfile ? (await discoverMissionProfile(asUrl)).metadata : await missionMetadata(asUrl);
+  if (opts.requireBindingProfile || metadata.mission_supported === true) {
     requireMissionIntent(metadata, { derived: !opts.authorizationDetails });
   }
   const seconds = opts.lifetimeSeconds ?? 86400;
