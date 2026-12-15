@@ -306,6 +306,42 @@ export const STATUS_SIGNING_ALG = "ES256";
 /** The most lapsed approval reservations one reservation prunes (#1922). */
 export const APPROVAL_RESERVATION_PRUNE_BATCH = 100;
 
+/**
+ * @spec mission-base#approval (#2095): how the Approver of a decision
+ * authenticated it: the browser approval session (`interactive`) or a trusted
+ * approval service (`service`).
+ */
+export type ApprovalChannel = "interactive" | "service";
+
+/**
+ * @spec mission-base#approval (#2095): the authorization response an approval
+ * interaction ended with, as recorded for a repeat of its decision: a
+ * redirect (its status and Location), or a `form_post` page (its status, its
+ * HTML and any Content-Security-Policy it was sent with).
+ */
+export type RecordedAuthorizationResponse =
+  | { status: number; location: string }
+  | { status: number; html: string; contentSecurityPolicy?: string };
+
+function recordedAuthorizationResponse(json: string): RecordedAuthorizationResponse | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+  const r = value as Record<string, unknown> | null;
+  if (!r || typeof r !== "object" || !Number.isSafeInteger(r.status)) return undefined;
+  if (typeof r.location === "string") return { status: r.status as number, location: r.location };
+  if (typeof r.html !== "string") return undefined;
+  if (r.contentSecurityPolicy !== undefined && typeof r.contentSecurityPolicy !== "string") return undefined;
+  return {
+    status: r.status as number,
+    html: r.html,
+    ...(typeof r.contentSecurityPolicy === "string" ? { contentSecurityPolicy: r.contentSecurityPolicy } : {}),
+  };
+}
+
 /** Retry budget for random Status List index allocation on UNIQUE collision. */
 const STATUS_INDEX_MAX_ATTEMPTS = 16;
 
@@ -379,7 +415,8 @@ CREATE TABLE IF NOT EXISTS approval_reservations (
   grant_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
   decision TEXT,
-  outcome_location TEXT,
+  channel TEXT,
+  outcome_json TEXT,
   outcome_expires_at TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS approval_reservations_created_at ON approval_reservations (created_at);
@@ -555,11 +592,13 @@ function migrateMissions(db: Database): void {
  * predates them records no outcome, so a repeat of its decision is refused
  * as an unknown interaction is.
  */
+const APPROVAL_OUTCOME_COLUMNS = ["decision", "channel", "outcome_json", "outcome_expires_at"] as const;
+
 function migrateApprovalReservations(db: Database): void {
   const columns = new Set(
     (db.prepare("PRAGMA table_info(approval_reservations)").all() as Array<{ name: string }>).map((c) => c.name),
   );
-  for (const column of ["decision", "outcome_location", "outcome_expires_at"]) {
+  for (const column of APPROVAL_OUTCOME_COLUMNS) {
     if (!columns.has(column)) db.exec(`ALTER TABLE approval_reservations ADD COLUMN ${column} TEXT`);
   }
 }
@@ -2355,8 +2394,9 @@ export class MissionKernel {
    * the Approver, Subject and client the reservation names. A decision that
    * reserved nothing (a decline, or a refusal before the reservation) records
    * it on a row of its own that names no grant, so no reservation matches it.
-   * `expiresAt` is when the interaction itself expires. Returns whether this
-   * call recorded the outcome.
+   * `channel` is how the Approver authenticated the decision. `expiresAt` is
+   * when the interaction itself expires. Returns whether this call recorded
+   * the outcome.
    */
   recordApprovalOutcome(input: {
     approvalEventId: string;
@@ -2364,14 +2404,16 @@ export class MissionKernel {
     subject: { iss: string; sub: string };
     clientId: string;
     decision: "approve" | "deny";
-    location: string;
+    channel: ApprovalChannel;
+    response: RecordedAuthorizationResponse;
     expiresAt: string;
   }): boolean {
     this.pruneApprovalReservations(APPROVAL_RESERVATION_PRUNE_BATCH);
+    const response = JSON.stringify(input.response);
     const inserted = this.db
       .prepare(
-        `INSERT INTO approval_reservations (approval_event_id, approver_iss, approver_sub, subject_iss, subject_sub, client_id, grant_id, created_at, decision, outcome_location, outcome_expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?) ON CONFLICT (approval_event_id) DO NOTHING`,
+        `INSERT INTO approval_reservations (approval_event_id, approver_iss, approver_sub, subject_iss, subject_sub, client_id, grant_id, created_at, decision, channel, outcome_json, outcome_expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?) ON CONFLICT (approval_event_id) DO NOTHING`,
       )
       .run(
         input.approvalEventId,
@@ -2382,19 +2424,21 @@ export class MissionKernel {
         input.clientId,
         this.now().toISOString(),
         input.decision,
-        input.location,
+        input.channel,
+        response,
         input.expiresAt,
       );
     if (inserted.changes === 1) return true;
     const updated = this.db
       .prepare(
-        `UPDATE approval_reservations SET decision = ?, outcome_location = ?, outcome_expires_at = ?
-         WHERE approval_event_id = ? AND outcome_location IS NULL
+        `UPDATE approval_reservations SET decision = ?, channel = ?, outcome_json = ?, outcome_expires_at = ?
+         WHERE approval_event_id = ? AND outcome_json IS NULL
            AND approver_iss = ? AND approver_sub = ? AND subject_iss = ? AND subject_sub = ? AND client_id = ?`,
       )
       .run(
         input.decision,
-        input.location,
+        input.channel,
+        response,
         input.expiresAt,
         input.approvalEventId,
         input.approver.iss,
@@ -2408,29 +2452,34 @@ export class MissionKernel {
 
   /**
    * @spec mission-base#approval (#2095): the outcome recorded for an approval
-   * event's interaction, with the decision, Approver, Subject and client it
-   * was recorded for. Undefined when none is recorded.
+   * event's interaction, with the decision, channel, Approver, Subject and
+   * client it was recorded for. Undefined when none is recorded, or when the
+   * recorded response does not read back as one.
    */
   approvalOutcome(approvalEventId: string):
     | {
         decision: string;
+        channel: string;
         approver: { iss: string; sub: string };
         subject: { iss: string; sub: string };
         clientId: string;
-        location: string;
+        response: RecordedAuthorizationResponse;
         expiresAt: string;
       }
     | undefined {
     const row = this.db
-      .prepare("SELECT * FROM approval_reservations WHERE approval_event_id = ? AND outcome_location IS NOT NULL")
+      .prepare("SELECT * FROM approval_reservations WHERE approval_event_id = ? AND outcome_json IS NOT NULL")
       .get(approvalEventId) as Record<string, string> | undefined;
     if (!row) return undefined;
+    const response = recordedAuthorizationResponse(row.outcome_json as string);
+    if (!response) return undefined;
     return {
       decision: row.decision as string,
+      channel: row.channel as string,
       approver: { iss: row.approver_iss as string, sub: row.approver_sub as string },
       subject: { iss: row.subject_iss as string, sub: row.subject_sub as string },
       clientId: row.client_id as string,
-      location: row.outcome_location as string,
+      response,
       expiresAt: row.outcome_expires_at as string,
     };
   }

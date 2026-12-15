@@ -11,22 +11,25 @@
  * interaction is gone, so the response the resume produced is recorded here
  * and a repeated decision receives it:
  *
- * 1. `decide()` marks the interaction result it completes with the decision
- *    and the Approver and Subject it was made by ({@link DECISION_RESULT}).
- *    Only that route writes the mark, so a completion no decision made (the
- *    approval page's own refusal) records nothing.
- * 2. At the resume, the authorization response (a 303 to the request's
- *    `redirect_uri` carrying the code or the error, with `state` and `iss`)
- *    is recorded on the approval event's row in the kernel store, once,
- *    with the interaction's own expiry.
- * 3. A decision that finds no interaction receives that Location again only
- *    for the same Approver and Subject, on the same interaction (its cookie
- *    and its uid), with the same decision, before the interaction would have
- *    expired. Anything else is refused as an unknown interaction is. The
- *    recovery replays the recorded Location and touches nothing else: no
- *    code is minted, saved, restored or extended, and no grant or Mission is
- *    written. A code already redeemed or expired then fails at the token
- *    endpoint as any reused code does.
+ * 1. `decide()` marks the interaction result it completes with the decision,
+ *    the Approver and Subject it was made by, and the channel the Approver
+ *    authenticated on: the browser approval session or a trusted approval
+ *    service ({@link DECISION_RESULT}). Only that route writes the mark, so a
+ *    completion no decision made (the approval page's own refusal) records
+ *    nothing.
+ * 2. At the resume, the authorization response is recorded on the approval
+ *    event's row in the kernel store, once, with the interaction's own
+ *    expiry: a 303 to the request's `redirect_uri` carrying the code or the
+ *    error with `state` and `iss`, or a `form_post` page whose form posts
+ *    them to that `redirect_uri`.
+ * 3. A decision that finds no interaction receives that response again only
+ *    for the same decision by the same Approver, for the same Subject, on the
+ *    same channel and the same interaction (its cookie and its uid), before
+ *    the interaction would have expired. Anything else is refused as an
+ *    unknown interaction is. The recovery replays the recorded response and
+ *    touches nothing else: no code is minted, saved, restored or extended,
+ *    and no grant or Mission is written. A code already redeemed or expired
+ *    then fails at the token endpoint as any reused code does.
  *
  * A decision racing the resume waits for it ({@link ResumeTracker}), and an
  * interaction the resume consumed is never stored again
@@ -37,7 +40,7 @@
  */
 import { type Adapter, type AdapterFactory, errors } from "oidc-provider";
 import type Provider from "oidc-provider";
-import type { MissionKernel } from "../kernel/kernel.js";
+import type { ApprovalChannel, MissionKernel, RecordedAuthorizationResponse } from "../kernel/kernel.js";
 import { INTERACTION_TTL_S, PROVIDER_CLOCK_TOLERANCE_S } from "../kernel/interaction-lifetime.js";
 
 /**
@@ -52,11 +55,13 @@ export interface DecisionRecord {
   decision: "approve" | "deny";
   approver: { iss: string; sub: string };
   subject: { iss: string; sub: string };
+  channel: ApprovalChannel;
 }
 
 function decisionOf(result: unknown): DecisionRecord | undefined {
   const mark = (result as Record<string, unknown> | undefined)?.[DECISION_RESULT] as DecisionRecord | undefined;
   if (!mark || (mark.decision !== "approve" && mark.decision !== "deny")) return undefined;
+  if (mark.channel !== "interactive" && mark.channel !== "service") return undefined;
   return mark;
 }
 
@@ -107,26 +112,62 @@ interface ConsumedInteraction {
   params?: Record<string, unknown>;
 }
 
+/** A resume's context once it has answered: the parts the record reads. */
+export interface AnsweredResume {
+  status: number;
+  body: unknown;
+  response: { get(field: string): string };
+  oidc?: { entities?: unknown; params?: unknown; responseMode?: unknown };
+}
+
+const HTML_ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+
+/** The action of the first form an HTML page posts, its entities decoded. */
+function formAction(html: string): string | undefined {
+  const action = /<form\b[^>]*\baction="([^"]*)"/i.exec(html)?.[1];
+  return action?.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => HTML_ENTITIES[entity] as string);
+}
+
+/**
+ * The authorization response a resume gave the client, as recorded: a 303
+ * to the request's `redirect_uri`, or a `form_post` page (200, or 400 for an
+ * error) whose form posts to exactly that `redirect_uri`. Anything else
+ * (another prompt, the account-switch confirmation, an error page) is none.
+ */
+function authorizationResponseOf(ctx: AnsweredResume, redirectUri: unknown): RecordedAuthorizationResponse | undefined {
+  if (typeof redirectUri !== "string") return undefined;
+  const location = ctx.response.get("location");
+  if (ctx.status === 303 && location && addresses(location, redirectUri)) return { status: 303, location };
+  if (
+    ctx.oidc?.responseMode === "form_post" &&
+    (ctx.status === 200 || ctx.status === 400) &&
+    typeof ctx.body === "string" &&
+    formAction(ctx.body) === redirectUri
+  ) {
+    const csp = ctx.response.get("content-security-policy");
+    return { status: ctx.status, html: ctx.body, ...(csp ? { contentSecurityPolicy: csp } : {}) };
+  }
+  return undefined;
+}
+
 /**
  * At a resume that has answered: record the authorization response it gave
  * the client, when a decision completed the interaction it consumed. A
- * response that is not a redirect to the request's `redirect_uri` (another
- * prompt, the account-switch confirmation, an error page, a `form_post`
- * response) records nothing. A record that fails leaves a repeat refused as
- * an unknown interaction is; it never changes the response.
+ * record that fails leaves a repeat refused as an unknown interaction is; it
+ * never changes the response.
  */
 export function recordResumeOutcome(
   kernel: MissionKernel,
   approvalEventId: (uid: string) => string,
-  ctx: { status: number; response: { get(field: string): string }; oidc?: { entities?: unknown; params?: unknown } },
+  ctx: AnsweredResume,
 ): void {
   const interaction = (ctx.oidc?.entities as { Interaction?: ConsumedInteraction } | undefined)?.Interaction;
   const decision = decisionOf(interaction?.result);
   if (!interaction || !decision || typeof interaction.exp !== "number") return;
-  const location = ctx.response.get("location");
   const redirectUri =
     (ctx.oidc?.params as { redirect_uri?: unknown } | undefined)?.redirect_uri ?? interaction.params?.redirect_uri;
-  if (ctx.status !== 303 || !location || !addresses(location, redirectUri)) return;
+  const response = authorizationResponseOf(ctx, redirectUri);
+  if (!response) return;
   try {
     kernel.recordApprovalOutcome({
       approvalEventId: approvalEventId(interaction.uid),
@@ -134,7 +175,8 @@ export function recordResumeOutcome(
       subject: decision.subject,
       clientId: String(interaction.params?.client_id),
       decision: decision.decision,
-      location,
+      channel: decision.channel,
+      response,
       expiresAt: new Date(interaction.exp * 1000).toISOString(),
     });
   } catch {
@@ -145,9 +187,9 @@ export function recordResumeOutcome(
 /**
  * The outcome a repeated decision on interaction `uid` receives, read once
  * every resume of the interaction in flight has finished: the recorded
- * Location when the repeat is the same decision by the same Approver for the
- * same Subject on the same interaction, before the interaction would have
- * expired. Undefined otherwise.
+ * response when the repeat is the same decision by the same Approver for the
+ * same Subject, on the same channel and the same interaction, before the
+ * interaction would have expired. Undefined otherwise.
  */
 export async function recoveredOutcome(input: {
   kernel: MissionKernel;
@@ -159,7 +201,8 @@ export async function recoveredOutcome(input: {
   decision: unknown;
   approver: { iss: string; sub: string };
   subject: { iss: string; sub: string };
-}): Promise<string | undefined> {
+  channel: ApprovalChannel;
+}): Promise<RecordedAuthorizationResponse | undefined> {
   await input.resumes.settled(input.uid);
   if (input.interactionCookie !== input.uid) return undefined;
   const outcome = input.kernel.approvalOutcome(input.approvalEventId);
@@ -169,8 +212,9 @@ export async function recoveredOutcome(input: {
     outcome.approver.iss === input.approver.iss &&
     outcome.approver.sub === input.approver.sub &&
     outcome.subject.iss === input.subject.iss &&
-    outcome.subject.sub === input.subject.sub;
-  return same ? outcome.location : undefined;
+    outcome.subject.sub === input.subject.sub &&
+    outcome.channel === input.channel;
+  return same ? outcome.response : undefined;
 }
 
 /**

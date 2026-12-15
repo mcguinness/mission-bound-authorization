@@ -5713,12 +5713,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // @spec mission-base#approval, commitments#approval-event (#2095): a
         // decision that finds its interaction consumed, here or while it
         // runs, receives the authorization response the first decision
-        // produced: the same Location, for the same decision by the same
-        // Approver and Subject on this interaction (its cookie and its uid).
+        // produced (the same Location, or the same form_post page), for the
+        // same decision by the same Approver and Subject, authenticated on
+        // the same channel, on this interaction (its cookie and its uid).
         // Anything else is refused as an unknown interaction is, with the
         // same error. Nothing is written.
         if (!(e instanceof errors.SessionNotFound)) throw e;
-        const location = await recoveredOutcome({
+        const recovered = await recoveredOutcome({
           kernel: opts.kernel,
           resumes: resumeTrackerOf(provider),
           uid,
@@ -5730,12 +5731,19 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           decision: body.decision,
           approver: { iss: opts.issuer, sub: resolved.principal.sub },
           subject: { iss: opts.issuer, sub: resolved.principal.subject ?? resolved.principal.sub },
+          channel: resolved.interactive ? "interactive" : "service",
         });
-        if (location === undefined) throw e;
-        ctx.status = 303;
+        if (recovered === undefined) throw e;
+        ctx.status = recovered.status;
         ctx.set("cache-control", "no-store");
-        ctx.set("location", location);
-        ctx.body = "";
+        if ("location" in recovered) {
+          ctx.set("location", recovered.location);
+          ctx.body = "";
+        } else {
+          ctx.set("content-type", "text/html; charset=utf-8");
+          if (recovered.contentSecurityPolicy) ctx.set("content-security-policy", recovered.contentSecurityPolicy);
+          ctx.body = recovered.html;
+        }
       }
       return;
     }
@@ -8714,11 +8722,13 @@ async function decide(
   // before it handles an error result, and this resume runs without the user
   // agent's session.
   // @spec mission-base#approval (#2095): the decision this request makes,
-  // and the Approver and Subject it is made by, as the resume records them.
+  // the Approver and Subject it is made by, and the channel the Approver
+  // authenticated on, as the resume records them.
   const decisionRecord: DecisionRecord = {
     decision: body.decision === "approve" ? "approve" : "deny",
     approver: { iss: opts.issuer, sub: principal.sub },
     subject: { iss: opts.issuer, sub: principal.subject ?? principal.sub },
+    channel: interactive ? "interactive" : "service",
   };
   const finish = async (result: Record<string, unknown>) => {
     if (deviceJti) {
