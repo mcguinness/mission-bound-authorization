@@ -443,7 +443,12 @@ export {
   splitScope,
   unenforcedConstraintRefusal,
 } from "./scope-projection.js";
-export { DuplicateMemberError, parseStrictJson } from "./strict-json.js";
+export {
+  DuplicateMemberError,
+  type JsonPathSegment,
+  parseJsonLocatingDuplicates,
+  parseStrictJson,
+} from "./strict-json.js";
 export {
   ACCEPT_TXN_CHALLENGE_HEADER,
   acceptsTxnChallenge,

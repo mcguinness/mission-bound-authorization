@@ -46,7 +46,8 @@
 
 import type { IncomingMessage } from "node:http";
 import { parse as parseForm, unescape as unescapeForm } from "node:querystring";
-import { DuplicateMemberError, type JsonValue, parseStrictJson } from "@mission/core";
+import { DuplicateMemberError, type JsonPathSegment, type JsonValue, parseJsonLocatingDuplicates } from "@mission/core";
+import { compactVerify, type JWK } from "jose";
 import { errors, type KoaContextWithOIDC } from "oidc-provider";
 import { SubmissionAdmission } from "../kernel/intent.js";
 import { formBodyNotUtf8, readForm } from "./device-authorization.js";
@@ -227,8 +228,9 @@ export function takeParIntake(req: IncomingMessage): ParIntake | undefined {
  * - A `mission_intent` the push carried outside the Request Object is refused
  *   `invalid_request` (the Request Object is authoritative).
  * - A client-signed payload is re-parsed strictly: a payload that is not
- *   UTF-8, or a duplicate member name anywhere in it, is refused
- *   `invalid_request`, as a duplicate in a form value of `mission_intent` is. The provider's own pushed request object
+ *   UTF-8 is refused `invalid_request`. A repeated member name is refused
+ *   by where it is, whatever its place in the text
+ *   ({@link refuseDuplicate}). The provider's own pushed request object
  *   for a form push (`alg` none, built after the form passed this intake)
  *   carries the form's values and is not read.
  * - A `mission_intent` claim must be a JSON object, the Submission envelope
@@ -238,7 +240,7 @@ export function takeParIntake(req: IncomingMessage): ParIntake | undefined {
  *   verified.
  */
 export function requestObjectIntake(validateSubmission: (submission: string) => void) {
-  return (ctx: KoaContextWithOIDC, _claims: unknown, header: Record<string, unknown>): void => {
+  return async (ctx: KoaContextWithOIDC, _claims: unknown, header: Record<string, unknown>, client: unknown): Promise<void> => {
     const route = ctx.oidc.route;
     if (route !== "pushed_authorization_request" && route !== "authorization") {
       throw new errors.RequestNotSupported();
@@ -251,34 +253,127 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     const jws = (ctx.oidc.params as { request?: unknown } | undefined)?.request;
     const segment = typeof jws === "string" ? jws.split(".")[1] : undefined;
     // @spec intent#intent-hash: the payload is read as UTF-8 and refused
-    // invalid_request when it is not, as a duplicate member name is, rather
-    // than read with its bytes replaced by U+FFFD.
+    // invalid_request when it is not, rather than read with its bytes
+    // replaced by U+FFFD.
     let text: string;
     try {
       text = UTF8.decode(Buffer.from(segment ?? "", "base64url"));
     } catch {
       throw new errors.InvalidRequest("Request Object payload is not UTF-8");
     }
-    let payload: JsonValue;
+    let parsed: { value: JsonValue; duplicates: JsonPathSegment[][] };
     try {
-      payload = parseStrictJson(text);
-    } catch (e) {
-      if (e instanceof DuplicateMemberError) {
-        throw new errors.InvalidRequest(`Request Object payload: ${e.message}`);
-      }
+      parsed = parseJsonLocatingDuplicates(text);
+    } catch {
       throw new errors.InvalidRequestObject("could not parse Request Object");
     }
+    const payload = parsed.value;
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
       throw new errors.InvalidRequestObject("could not parse Request Object");
     }
+    const refuse = (where: DuplicatePlace) => {
+      const at = parsed.duplicates.find((p) => duplicatePlace(p) === where);
+      return at === undefined ? undefined : refuseDuplicate(ctx, String(jws), header, client, where, at);
+    };
+    await refuse("request-object");
+    await refuse("intent");
     const submission = requestObjectSubmission(payload);
     if (submission !== undefined) validateSubmission(submission);
     const lifetime = (payload as Record<string, unknown>).mission_expires_in;
     if (lifetime !== undefined && (typeof lifetime !== "number" || !Number.isSafeInteger(lifetime) || lifetime <= 0)) {
       throw new errors.InvalidRequest("mission_expires_in must be a positive integer");
     }
+    await refuse("proposal");
     requestObjects.set(ctx.req, { submission, ...(typeof lifetime === "number" ? { lifetime } : {}) });
   };
+}
+
+/** Where in a Request Object payload a repeated member name is. */
+type DuplicatePlace = "request-object" | "intent" | "proposal";
+
+/**
+ * A repeated member inside the `mission_intent` claim is in the Submission
+ * envelope; one inside the `authorization_details` claim is in the proposal,
+ * inside entry i at any depth when the claim is an array; any other, a
+ * repeated claim or one inside another claim, is in the Request Object.
+ */
+function duplicatePlace(at: JsonPathSegment[]): DuplicatePlace {
+  if (at.length > 1 && at[0] === "mission_intent") return "intent";
+  if (at.length > 1 && at[0] === "authorization_details") return "proposal";
+  return "request-object";
+}
+
+// @types/oidc-provider (9.5) predates InvalidAuthorizationDetails, present at
+// runtime in 9.10 (as provider.ts reads it).
+const InvalidAuthorizationDetails = (errors as unknown as {
+  InvalidAuthorizationDetails: new (message?: string) => Error;
+}).InvalidAuthorizationDetails;
+
+/**
+ * @spec commitments#construction, intent#processing (step 1) (#2095): the
+ * refusal of a Request Object payload that repeats a member name, by where
+ * the name is, so the order of the payload's text never decides it. The hook
+ * refuses a repeat in the Request Object first, `invalid_request` as a
+ * malformed Request Object; then one in the Submission envelope,
+ * `invalid_request` at Intent step 1; and, after the envelope, the Intent
+ * and the lifetime pass, one in `authorization_details`,
+ * `invalid_authorization_details`. The description names the member's place
+ * as a JSON Pointer (RFC 6901).
+ *
+ * The provider verifies a client-signed object's signature only after this
+ * hook (lib/actions/authorization/process_request_object.js, 9.10.0), so the
+ * signature is verified here before any of these refusals, and a Request
+ * Object whose signature fails is refused `invalid_request_object` as the
+ * provider refuses it. At the authorization endpoint the provider trusts the
+ * pushed object without verifying it again, and so does this refusal.
+ */
+async function refuseDuplicate(
+  ctx: KoaContextWithOIDC,
+  jws: string,
+  header: Record<string, unknown>,
+  client: unknown,
+  where: DuplicatePlace,
+  at: JsonPathSegment[],
+): Promise<never> {
+  if (!("PushedAuthorizationRequest" in ctx.oidc.entities) && !(await signatureVerifies(jws, header, client))) {
+    throw new errors.InvalidRequestObject("could not validate Request Object");
+  }
+  const pointer = at.map((s) => `/${String(s).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
+  const why = `Request Object payload: ${new DuplicateMemberError(String(at[at.length - 1])).message} at ${pointer}`;
+  throw where === "proposal" ? new InvalidAuthorizationDetails(why) : new errors.InvalidRequest(why);
+}
+
+/** A client's key store (lib/helpers/keystore.js and lib/models/client.js, oidc-provider 9.10.0), as read here. */
+interface ClientKeyStore {
+  selectForVerify(options: { alg?: unknown; kid?: unknown }): unknown[];
+  getKeyObject(key: unknown, getPublic?: boolean): unknown;
+  fresh?(): boolean;
+  refresh?(): Promise<void>;
+}
+
+/**
+ * Whether a client-signed Request Object's signature verifies, as the
+ * provider's own check reads it (lib/helpers/jwt.js `verify`, 9.10.0): under
+ * each key the client's key store selects for the header's `alg` and `kid`,
+ * the key set fetched again once when it is stale.
+ */
+async function signatureVerifies(jws: string, header: Record<string, unknown>, client: unknown): Promise<boolean> {
+  const alg = typeof header.alg === "string" ? header.alg : "";
+  const stores = client as { asymmetricKeyStore?: ClientKeyStore; symmetricKeyStore?: ClientKeyStore } | undefined;
+  const store = alg.startsWith("HS") ? stores?.symmetricKeyStore : stores?.asymmetricKeyStore;
+  if (store === undefined) return false;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (const key of store.selectForVerify({ alg: header.alg, kid: header.kid })) {
+      const verified = await compactVerify(jws, (await store.getKeyObject(key, true)) as JWK).then(
+        () => true,
+        () => false,
+      );
+      if (verified) return true;
+    }
+    if (typeof store.fresh !== "function" || store.fresh()) return false;
+    await store.refresh?.();
+  }
+  return false;
 }
 
 /**
