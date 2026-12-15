@@ -14350,7 +14350,7 @@
    "id": "core.issuance-gating.dependency-refusal",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "refusing-a-derivation",
-   "text": "The AS refuses with HTTP status code 503 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it cannot establish the dependency ({{oauth-extensions-error-registration}} registers that error code for the token endpoint). When it knows the dependency is withdrawn or has observed an applicable invalidation, it refuses with `invalid_grant`, or at a Token Exchange with `invalid_request` ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Token Exchange\"). Either refusal carries neither `mission_error` nor `mission_refusal`, leaves the Mission unchanged, and does not consume, rotate or revoke the presented grant, including an authorization code at its first issuance.",
+   "text": "The AS refuses with HTTP status code 503 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it cannot establish the dependency (registered for the token endpoint in {{oauth-extensions-error-registration}}). When it knows the dependency is withdrawn or has observed an applicable invalidation, it refuses with `invalid_grant`, or at a Token Exchange with `invalid_request` ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Token Exchange\"). Either refusal carries neither `mission_error` nor `mission_refusal`, leaves the Mission unchanged, and does not consume, rotate or revoke the presented grant, including an authorization code at its first issuance.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -17998,7 +17998,7 @@
    "id": "core.tokens.last-second-request-condition",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "token-authentication-lifetime",
-   "text": "An active Mission with under one second before its `expires_at` leaves no lifetime to issue under; the AS refuses a request then because of the request, with neither `mission_error` nor `mission_refusal`",
+   "text": "When an active Mission has less than one second before its `expires_at`, no credential lifetime can be represented: the AS refuses the request as a condition of the request, with `invalid_request` at a Token Exchange and `invalid_grant` otherwise, and with neither `mission_error` nor `mission_refusal`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -18011,7 +18011,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "With under one second before expires_at and the Mission still active, a token request is refused with neither mission_error nor mission_refusal; from expires_at on, the Mission's expiry refuses it.",
+    "normative": "With under one second before expires_at and the Mission still active, a token request is refused with invalid_request at a Token Exchange and invalid_grant otherwise, and with neither mission_error nor mission_refusal; from expires_at on, the Mission's expiry refuses it.",
     "local": "Token Exchange (narrowing) 999 ms before expires_at: invalid_request naming the lifetime condition, neither member, nothing counted, the Mission active; 1,000 ms before, the same token narrows to a token expiring at expires_at; at expires_at and 1 ms after, mission_error expired. Refresh 999 ms before: invalid_grant, neither member, nothing counted, the presented refresh token not consumed; 1,000 ms before, it refreshes, the access and rotated refresh tokens expiring at expires_at. Code redemption 999 ms before: invalid_grant, neither member, twice, then the same code redeems 1,000 ms before. The designation and delegated exchange, and the save-time clamp itself, refuse with neither member"
    },
    "level": "endpoint",
