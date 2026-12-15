@@ -47,6 +47,7 @@ import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey } from "
 import MemoryAdapter from "oidc-provider/lib/adapters/memory_adapter.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, MissionKernel, type ProviderCapability } from "../src/index.js";
+import { resumeTrackerOf } from "../src/adapters/decision-outcome.js";
 import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
 import { IntentError } from "../src/kernel/intent.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
@@ -219,7 +220,7 @@ async function open(options: { intentOnly?: boolean; subject?: string; service?:
   };
   /** Follow a decision's redirect through the resume: the Location the client receives. */
   const resume = async (decided: Response): Promise<string> => (await answer(decided)).headers.get("location") ?? "";
-  return { uid, approvalEventId: `apev_${uid}`, interactionCookies, session, service, decide, answer, resume };
+  return { uid, approvalEventId: `apev_${uid}`, interactionCookies, session, service, decide, answer, resume, rendering };
 }
 
 /** Redeem a code at the token endpoint: its status and body. */
@@ -288,6 +289,44 @@ const storedCode = async (code: string) =>
 const approvalGrantOf = (uid: string): string => createHash("sha256").update(`mission-approval-grant:${uid}`).digest("base64url");
 const reservationCount = (): number =>
   (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM approval_reservations").get() as { n: number }).n;
+
+/** The grant an approval event's reservation names, read from the table itself; undefined when it has no row. */
+const reservationOf = (approvalEventId: string): string | undefined =>
+  (
+    as.kernel.db.prepare("SELECT grant_id FROM approval_reservations WHERE approval_event_id = ?").get(approvalEventId) as
+      | { grant_id: string }
+      | undefined
+  )?.grant_id;
+
+/**
+ * Pause the next decision at its submission-evidence check, after it read its
+ * interaction and before it writes anything. The approval page renders
+ * through the same check, so a flow's rendering completes first.
+ */
+function pauseAtEvidence() {
+  let reached = false;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const verify = as.kernel.verifySubmissionEvidence.bind(as.kernel);
+  const spy = vi.spyOn(as.kernel, "verifySubmissionEvidence").mockImplementationOnce(async (...args: Parameters<typeof verify>) => {
+    reached = true;
+    await gate;
+    return verify(...args);
+  });
+  return {
+    reached: async () => {
+      for (let i = 0; i < 400 && !reached; i++) await new Promise((r) => setTimeout(r, 5));
+      expect(reached, "the decision did not reach its evidence check").toBe(true);
+    },
+    release: () => release(),
+    restore: () => {
+      release();
+      spy.mockRestore();
+    },
+  };
+}
 
 /** A form_post page's form action and the hidden fields it posts. */
 function formPost(html: string): Record<string, string> {
@@ -659,6 +698,148 @@ describe("the recovered authorization response is bound to the first decision, i
     expect(missionCount()).toBe(missions);
     // The first Approver on this interaction still receives the Location.
     expect((await flow.decide("approve")).headers.get("location")).toBe(location);
+  });
+});
+
+describe("the first decision on an interaction is final: a contrary decision before the resume is refused as an unknown interaction on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
+  it("a decline, then an approval by the same Approver before the resume: the approval is refused 400 invalid_request and writes nothing, and the client receives the decline's refusal Location", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const declined = await flow.decide("deny");
+    expect(declined.status).toBe(303);
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      await expectUnknownInteraction(await flow.decide("approve"));
+      expect(grants.count(), "the approval saved a grant").toBe(0);
+      expect(codes.count(), "the approval stored an authorization code").toBe(0);
+      expect(reservationOf(flow.approvalEventId), "the approval reserved the approval event").toBeUndefined();
+    } finally {
+      codes.restore();
+      grants.restore();
+    }
+    const location = await flow.resume(declined);
+    const params = new URL(location).searchParams;
+    expect(params.get("error"), location).toBe("access_denied");
+    expect(params.get("state")).toBe(STATE);
+    expect(params.get("code")).toBeNull();
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+    // The decline's repeat receives its refusal.
+    const repeated = await flow.decide("deny");
+    expect(repeated.status, await repeated.clone().text()).toBe(303);
+    expect(repeated.headers.get("location")).toBe(location);
+  });
+
+  it("an approval, then a decline by the same Approver before the resume: the decline is refused 400 invalid_request, and the client receives the approval's code under one Mission", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const approved = await flow.decide("approve");
+    expect(approved.status).toBe(303);
+    await expectUnknownInteraction(await flow.decide("deny"));
+    const location = await flow.resume(approved);
+    expect(codeOf(location), location).toEqual(expect.any(String));
+    expect(new URL(location).searchParams.get("state")).toBe(STATE);
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+    const redeemed = await redeem(codeOf(location) as string);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    // The approval's repeat receives its Location.
+    const repeated = await flow.decide("approve");
+    expect(repeated.status, await repeated.clone().text()).toBe(303);
+    expect(repeated.headers.get("location")).toBe(location);
+  });
+
+  it("an approval that read the interaction before a decline was decided, reaching its reservation after it, is refused 400 invalid_request and writes nothing, and the client receives the decline's refusal Location", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    await flow.rendering;
+    const paused = pauseAtEvidence();
+    const codes = codeWrites();
+    const grants = grantSaves();
+    let declined: Response;
+    try {
+      const late = flow.decide("approve");
+      await paused.reached();
+      declined = await flow.decide("deny");
+      expect(declined.status, await declined.clone().text()).toBe(303);
+      paused.release();
+      await expectUnknownInteraction(await late);
+      expect(grants.count(), "the approval saved a grant").toBe(0);
+      expect(codes.count(), "the approval stored an authorization code").toBe(0);
+      expect(reservationOf(flow.approvalEventId), "the approval reserved the approval event").toBeUndefined();
+    } finally {
+      paused.restore();
+      codes.restore();
+      grants.restore();
+    }
+    const location = await flow.resume(declined);
+    expect(new URL(location).searchParams.get("error"), location).toBe("access_denied");
+    expect(new URL(location).searchParams.get("code")).toBeNull();
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+  });
+
+  it("a decline that read the interaction before an approval was decided, completing after it, is refused 400 invalid_request, and the client receives the approval's code under one Mission", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    await flow.rendering;
+    const paused = pauseAtEvidence();
+    let approved: Response;
+    try {
+      const late = flow.decide("deny");
+      await paused.reached();
+      approved = await flow.decide("approve");
+      expect(approved.status, await approved.clone().text()).toBe(303);
+      paused.release();
+      await expectUnknownInteraction(await late);
+    } finally {
+      paused.restore();
+    }
+    const location = await flow.resume(approved);
+    expect(codeOf(location), location).toEqual(expect.any(String));
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+  });
+
+  it("a contrary decision whose refusal waits for a resume that lands meanwhile is still refused 400 invalid_request and writes nothing, and the client receives the first decision's refusal Location", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const declined = await flow.decide("deny");
+    expect(declined.status).toBe(303);
+    const tracker = resumeTrackerOf(as.provider);
+    const settled = tracker.settled.bind(tracker);
+    let waiting = false;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const held = vi.spyOn(tracker, "settled").mockImplementationOnce(async (uid: string) => {
+      waiting = true;
+      await gate;
+      return settled(uid);
+    });
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      const late = flow.decide("approve");
+      for (let i = 0; i < 400 && !waiting; i++) await new Promise((r) => setTimeout(r, 5));
+      expect(waiting, "the contrary decision did not wait for the interaction's resumes").toBe(true);
+      const location = await flow.resume(declined);
+      expect(new URL(location).searchParams.get("error"), location).toBe("access_denied");
+      release();
+      await expectUnknownInteraction(await late);
+      expect(grants.count(), "the approval saved a grant").toBe(0);
+      expect(codes.count(), "the approval stored an authorization code").toBe(0);
+      expect((await flow.decide("deny")).headers.get("location")).toBe(location);
+    } finally {
+      release();
+      held.mockRestore();
+      codes.restore();
+      grants.restore();
+    }
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
   });
 });
 
