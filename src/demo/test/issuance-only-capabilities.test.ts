@@ -566,8 +566,11 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     // while any of its authorization server requirements is unverified (#2095).
     expect(meta.mission_derivation_supported).toBe(true);
     expect(meta.mission_intent_supported).toBe(true);
-    expect(meta.mission_approval_ceremony_supported).toBe(true);
-    for (const member of ["mission_commitments_supported", "mission_binding_profile_supported"]) {
+    expect(meta.mission_commitments_supported).toBe(true);
+    // The launcher approves through a headless service principal whose acr
+    // and boot-time auth_time are its registration's, not the Approver's
+    // achieved authentication, so the Approval Ceremony member is withheld.
+    for (const member of ["mission_approval_ceremony_supported", "mission_binding_profile_supported"]) {
       expect(meta, member).not.toHaveProperty(member);
     }
     expect(meta.introspection_endpoint).toBe(`${asUrl}/introspect`);

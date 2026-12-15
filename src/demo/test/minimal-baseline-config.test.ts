@@ -441,9 +441,8 @@ describe("what this configuration does not implement is refused as the binding s
     expect(meta.mission_derivation_supported).toBe(true);
     expect(meta.mission_intent_supported).toBe(true);
     expect(meta.mission_approval_ceremony_supported).toBe(true);
-    for (const member of ["mission_commitments_supported", "mission_binding_profile_supported"]) {
-      expect(meta, member).not.toHaveProperty(member);
-    }
+    expect(meta.mission_commitments_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_binding_profile_supported");
     // oidc-provider always lists `implicit`; its token endpoint refuses it.
     expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token", "client_credentials"]);
     expect(meta.authorization_details_types_supported).toEqual(["mission_resource_access"]);

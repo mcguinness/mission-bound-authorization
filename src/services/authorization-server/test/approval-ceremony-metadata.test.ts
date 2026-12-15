@@ -5,7 +5,9 @@
  * approval is the only creation path and the approval page offers no
  * Progressive ceiling. Each capability that adds another creation path
  * withholds the member, since the Approval Ceremony's recording,
- * presentation and approval-leg rules are not witnessed on it.
+ * presentation and approval-leg rules are not witnessed on it. A headless
+ * approval service withholds it too: its acr and auth_time are its
+ * registration's, not the Approver's achieved authentication.
  */
 
 import { afterAll, describe, expect, it } from "vitest";
@@ -43,7 +45,11 @@ afterAll(() => {
   for (const s of servers) s.close();
 });
 
-/** The discovery document of a Mission Record configuration with `capabilities` and these options. */
+/**
+ * The discovery document of a Mission Record configuration with
+ * `capabilities` and these options. The approval service principal is
+ * registered, and headless adjudication stays off unless `extra` turns it on.
+ */
 async function metadata(capabilities: ProviderCapability[], extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const as = await buildAuthorizationServer({
     issuer: "http://localhost:0",
@@ -52,7 +58,6 @@ async function metadata(capabilities: ProviderCapability[], extra: Record<string
       clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
       operators: [{ id: "stop", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
     },
-    allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     ...extra,
   });
@@ -87,6 +92,16 @@ describe("the Approval Ceremony member on the Mission Record configuration (@spe
     expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
   });
 
+  it("is withheld where a headless approval service decides, whose acr and auth_time are its registration's and not the Approver's achieved authentication", async () => {
+    const meta = await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: true });
+    expect(meta.mission_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
+  });
+
+  it("is advertised where headless adjudication is explicitly off, an approval service principal registered", async () => {
+    expect((await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: false })).mission_approval_ceremony_supported).toBe(true);
+  });
+
   it("is advertised with every capability that adds no creation path enabled", async () => {
     expect((await metadata([...ISSUANCE_ONLY, ...OTHERS])).mission_approval_ceremony_supported).toBe(true);
   });
@@ -101,7 +116,6 @@ describe("the Approval Ceremony member on the Mission Record configuration (@spe
     const as = await buildAuthorizationServer({
       issuer: "http://localhost:0",
       capabilities: new Set(ISSUANCE_ONLY),
-      allowHeadlessAdjudication: true,
       serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     });
     const server = as.provider.listen(0);
