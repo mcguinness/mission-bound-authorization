@@ -1901,7 +1901,6 @@ registry:
 - Change Controller: IETF
 - Reference: this document, {{grant-type}}, {{dispatch}}
 
-
 IANA is also requested to register one media type per {{RFC6838}}:
 
 - Type name: application

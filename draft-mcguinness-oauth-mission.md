@@ -3152,11 +3152,12 @@ and with neither `mission_error` nor `mission_refusal`
 Gating").
 
 Within that bound, a derived token's lifetime is the AS's policy,
-which {{derived-token-lifetime}} recommends keeping short. Token
-Exchange does not tightly couple an issued token's lifetime to its
-`subject_token`'s ({{Section 2.1 of RFC8693}}); {{designation}}
-states how this applies to a designation and to the delegated token
-issued from it.
+which {{derived-token-lifetime}} recommends keeping short. A token
+issued by Token Exchange expires no later than its `subject_token`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+Exchange"), which {{Section 2.1 of RFC8693}} does not require;
+{{designation}} states how this applies to a designation and to the
+delegated token issued from it.
 
 ## Scope Projection {#scope-projection}
 
