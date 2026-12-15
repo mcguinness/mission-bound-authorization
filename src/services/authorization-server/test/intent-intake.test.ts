@@ -604,7 +604,7 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     const targets = withIntent({ target_resources: [RESOURCE] });
     const records = (action: string) => [{ type: RECORDS_TYPE, resource: RESOURCE, actions: ["records:read", action] }];
     expectAccepted(await pushTypes(targets, records("records:list")), "control: a second action");
-    for (const action of ["records:\ud800", "records:\udfff.read", "records:\ufdd0", "records:\u{10fffe}"]) {
+    for (const action of ["records:\ud800", "records:\udfff.read", "records:\ufdd0", "records:\udbff\udffe"]) {
       expectRefused(await pushTypes(targets, records(action)), "invalid_authorization_details", JSON.stringify(action));
     }
   });
