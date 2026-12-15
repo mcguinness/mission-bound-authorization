@@ -605,4 +605,25 @@ describe("the Mission request lifetime and the Mission Record endpoint's represe
     expect(await as.provider.Grant.find(grantId)).toBeUndefined();
     expect(as.kernel.get(record!.id)!.version).toBe(version);
   });
+
+  it("serves the base JSON to an Accept field that admits it and refuses one that admits neither it nor the signed type (@spec status#mission-status-request)", async () => {
+    const read = await managementToken("mission:read");
+    const { record } = await boundedApproval();
+    const url = `${records}/${record!.id}`;
+    const expected = { id: record!.id, issuer: ISSUER, state: "active", expires_at: record!.expires_at };
+    for (const accept of [
+      "*/*", "application/json", "application/json, */*", "application/json; charset=utf-8",
+      "application/json, text/plain, */*", "text/html, application/*;q=0.5", `${jwt}, application/json`,
+    ]) {
+      const res = await fetch(url, { headers: { authorization: read, accept } });
+      expect(res.status, accept).toBe(200);
+      expect(res.headers.get("content-type"), accept).toContain("application/json");
+      expect(await res.json(), accept).toEqual(expected);
+    }
+    for (const accept of ["text/html", "application/json;q=0", "application/json; q=0, text/plain"]) {
+      const res = await fetch(url, { headers: { authorization: read, accept } });
+      expect(res.status, accept).toBe(406);
+      expect(await res.json(), accept).toMatchObject({ error: "not_acceptable" });
+    }
+  });
 });

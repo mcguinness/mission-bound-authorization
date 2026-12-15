@@ -50,6 +50,17 @@ function operator(value: string, policy: RecordPolicy) {
   }
 }
 
+/** The media ranges a request accepts, without parameters; a range with
+ * `q=0` is not acceptable (RFC 9110, Sections 12.4.2 and 12.5.1). */
+function acceptedRanges(header: string): string[] {
+  return header.split(",").flatMap((part) => {
+    const [range = "", ...params] = part.split(";").map((s) => s.trim().toLowerCase());
+    const q = params.find((p) => /^q\s*=/.test(p));
+    const weight = q === undefined ? 1 : Number(q.slice(q.indexOf("=") + 1));
+    return range && weight > 0 ? [range] : [];
+  });
+}
+
 // @spec mission-base#management, status#mission-status
 export async function serveRecord(
   ctx: KoaCtx, id: string, policy: RecordPolicy, provider: Provider, kernel: MissionKernel,
@@ -58,8 +69,12 @@ export async function serveRecord(
   ctx.set("Cache-Control", "no-store");
   ctx.set("Vary", "Accept");
   const read = ctx.method === "GET";
-  const accept = ctx.get("accept").toLowerCase();
-  const signed = read && signedType !== undefined && accept === signedType;
+  const accept = ctx.get("accept");
+  const ranges = acceptedRanges(accept);
+  // @spec status#mission-status-request: a signed read names the signed type
+  // alone; with no preference, or one that admits JSON, the read is the base JSON.
+  const signed = read && signedType !== undefined && ranges.length === 1 && ranges[0] === signedType;
+  const json = !accept.trim() || ranges.some((r) => r === "application/json" || r === "application/*" || r === "*/*");
   const nonce = ctx.req.headers["mission-nonce"];
   const audience = ctx.req.headers["mission-audience"];
   const validNonce = typeof nonce === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(nonce);
@@ -76,7 +91,7 @@ export async function serveRecord(
       (ctx.req.headersDistinct[name]?.length ?? 0) > 1) ||
       ctx.req.headers["transfer-encoding"] !== undefined || Number(ctx.req.headers["content-length"] ?? 0) !== 0 ||
       Object.keys(ctx.query).length || ctx.get("authorization").includes(",")) return fail(400, "invalid_request");
-  if (read && accept && accept !== "*/*" && accept !== "application/json" && !signed) return fail(406, "not_acceptable");
+  if (read && !signed && !json) return fail(406, "not_acceptable");
   if (signed ? (!validNonce || (audience !== undefined &&
       (typeof audience !== "string" || !/^[!-+\--~]{1,2048}$/.test(audience)))) :
       nonce !== undefined || audience !== undefined) return fail(400, "invalid_request");

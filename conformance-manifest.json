@@ -26638,6 +26638,35 @@
    "notes": "The consumer uses GET and an explicit Accept field and verifies the signed response with the published key. The loopback test uses HTTP and does not exercise TLS."
   },
   {
+   "id": "status.request.no-preference-json",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "With no representation preference the endpoint returns the base JSON.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a read with no representation preference receives the base JSON object, not a signed response"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > serves the base JSON to an Accept field that admits it and refuses one that admits neither it nor the signed type (@spec status#mission-status-request)",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "The reference serves the base JSON to `*/*` and to any Accept field whose ranges admit application/json, including lists and parameters. A field admitting neither JSON nor the signed type alone receives 406 not_acceptable, a choice HTTP permits."
+  },
+  {
    "id": "status.request.signed-accept",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-request",
