@@ -2,11 +2,13 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { SessionStore } from "@mission/console-bff";
-import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, legacyIssuers, TOPOLOGY } from "@mission/demo-data";
 import { APPROVAL_SUBJECT_HEADER, ApprovalSessionStore, buildAuthorizationServer, MISSION_APPROVAL_SCOPE } from "@mission/authorization-server";
 import { clientAssertionSigner, dpopProofFor, jarClosures, redeemMissionApproval, submitMissionApproval, type IssueOpts, type IssuedMission, type SubmittedApproval } from "../src/oauth-client.js";
 import { renderApproval, resolveMissionApproval } from "../src/approval-console.js";
 import { installConsoleSessionBoundary } from "../src/console-session-boundary.js";
+import { loadMasPilotConfig } from "../src/mas-pilot/config.js";
+import { masIssuer } from "../src/mas-pilot/mas-as.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const ISSUER = "http://localhost:14959";
@@ -264,6 +266,11 @@ it("in its default mode, verifies Mission Intent support before PAR at every iss
       process.env.MISSION_LEGACY_ISSUERS = LEGACY_ISSUERS;
     }
   }
+});
+
+it("the shipped deployment configuration names as legacy issuers exactly the shared demo's authorization server and the MAS pilot's MAS (@spec intent#metadata, #2095)", () => {
+  // No MISSION_LEGACY_ISSUERS: the list topology.json ships.
+  expect(legacyIssuers({})).toEqual(new Set([`http://localhost:${TOPOLOGY.ports.as}`, masIssuer(loadMasPilotConfig())]));
 });
 
 it("checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade", async () => {
