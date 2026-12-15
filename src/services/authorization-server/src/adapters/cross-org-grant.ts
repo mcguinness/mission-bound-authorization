@@ -437,10 +437,12 @@ export async function handleCrossOrgChainExchange(
     client_id: clientId,
     act: { iss: opts.issuer, sub: clientId },
     cnf: { jkt: dpopJkt },
+    // @spec commitments#disclosure (#2095): an access token carries no
+    // `authority_hash`. The chain's hops carry it, and the chain verification
+    // above checked it; the local token does not.
     mission: {
       id: verified.missionId,
       issuer: verified.missionIssuer,
-      authority_hash: verified.authorityHash,
       subject: { iss: verified.subject.iss, sub: verified.subject.sub },
     },
     authorization_details: outputAuthority,

@@ -949,10 +949,16 @@ export function createChildMission(kernel: MissionKernel, input: CreateChildInpu
 /**
  * @spec child-delegation#parent-member — the Child Mission's `mission` claim,
  * adding the `parent` lineage member (mirrors {@link successorMissionClaim}).
+ *
+ * @spec commitments#disclosure (#2095): the token's `parent` member omits the
+ * Parent Mission's `authority_hash`. The record's `parent`, the child creation
+ * evidence and introspection keep it.
  */
 export function childMissionClaim(
   kernel: MissionKernel,
   child: MissionRecord,
 ): Record<string, unknown> {
-  return { ...kernel.missionClaim(child), parent: child.parent };
+  if (child.parent === undefined) return { ...kernel.missionClaim(child), parent: child.parent };
+  const { authority_hash: _withheld, ...parent } = child.parent;
+  return { ...kernel.missionClaim(child), parent };
 }

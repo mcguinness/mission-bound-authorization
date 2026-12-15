@@ -108,6 +108,20 @@ export function issuedByThisProcess(jti: string, bootId: string): boolean {
 }
 
 /**
+ * @spec commitments#disclosure (#2095): the presented token's `mission` claim
+ * as the handoff grant relays it, without `authority_hash` and without the
+ * `parent` member's `authority_hash`. Every other member is relayed unchanged.
+ */
+function relayedMissionClaim(claim: unknown): unknown {
+  if (typeof claim !== "object" || claim === null || Array.isArray(claim)) return claim;
+  const { authority_hash: _unrelayed, ...mission } = claim as Record<string, unknown>;
+  const parent = mission.parent;
+  if (typeof parent !== "object" || parent === null || Array.isArray(parent)) return mission;
+  const { authority_hash: _unrelayedParent, ...lineage } = parent as Record<string, unknown>;
+  return { ...mission, parent: lineage };
+}
+
+/**
  * Mint the handoff grant: `aud` identifies the redeeming AS's token endpoint,
  * `client_id` the selected Agent (the Mission Record's `client_id`) as the
  * only redeemer. Signing only: the exchange counts its derivation once the
@@ -137,7 +151,7 @@ export async function mintDispatchHandoffGrant(
   );
   const jti = handoffJti(input.bootId);
   const grant = await new SignJWT({
-    mission: input.missionClaim,
+    mission: relayedMissionClaim(input.missionClaim),
     authorization_details: input.authority,
     client_id: input.instance.client_id,
   })
