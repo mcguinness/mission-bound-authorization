@@ -3152,7 +3152,7 @@ and with neither `mission_error` nor `mission_refusal`
 Gating").
 
 Within that bound, a derived token's lifetime is the AS's policy,
-which {{derived-token-lifetime}} recommends keeping short. A token
+limited as {{derived-token-lifetime}} states. A token
 issued by Token Exchange expires no later than its `subject_token`
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
 Exchange"), which {{Section 2.1 of RFC8693}} does not require;
@@ -3438,6 +3438,8 @@ Delegating party            AS                        Delegate
   | Token Exchange:          |                            |
   | subject_token =          |                            |
   | Mission-bound token,     |                            |
+  | requested_token_type =   |                            |
+  | designation type,        |                            |
   | audience = delegate ---->|                            |
   |<------ designation ------|                            |
   |---------------------- designation ------------------->|
