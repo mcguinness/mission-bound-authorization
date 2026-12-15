@@ -51,6 +51,16 @@ import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { aiAgents } from "./actor-profiles.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
+/**
+ * The controlled clock every component here reads, installed before any
+ * import runs, so module-level timestamps (the approval fixture's login time,
+ * the relative fixture expiries) are taken on it too (D1091; review of #1959).
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
 const PORT = 14520;
 const ISSUER = `http://localhost:${PORT}`;
 const REDIRECT_URI = "http://localhost:9999/cb";
@@ -253,6 +263,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   asServer?.close();
+  controlledClock.restore();
 });
 
 describe("child-creation idempotency (@spec child-delegation#creation-request-id)", () => {
@@ -649,6 +660,51 @@ describe("expansion idempotency (@spec expansion#creation-idempotency)", () => {
     expect(retry.status, JSON.stringify(rb)).toBe(400);
     expect(rb.error).toBe("authorization_pending");
     expect(rb.deferral_code).toBe(ob.deferral_code);
+  });
+
+  it("a retry after containment narrowed the successor mints a token carrying only the narrowed authority, never the stored one, and each completing body names the issued token type and what its token carries (@spec expansion#creation-recovery, #2095, D1383)", async () => {
+    const pred = await issueMission(["payments:invoice.read"]);
+    const crid = crypto.randomUUID();
+    const widened = ["payments:invoice.read", "payments:remittance.send"];
+    const opened = await tokenRequest(expansionParams(pred.accessToken, crid, widened));
+    const ob = (await opened.json()) as { error?: string; deferral_code?: string };
+    expect(ob.error, JSON.stringify(ob)).toBe("authorization_pending");
+    as.expansionDeferrals.approve(ob.deferral_code as string, {
+      approver: { iss: ISSUER, sub: "bob" },
+      authentication: FIXTURE_BROWSER_LOGIN,
+      approvalEventId: `apev-idem-${crypto.randomUUID()}`,
+      approvedUntil: FAR_EXP,
+    });
+    type Completed = { access_token: string; issued_token_type?: string; mission_id?: string; authorization_details?: Array<{ actions: string[] }> };
+    const poll = await tokenRequest({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: ob.deferral_code as string });
+    const polled = (await poll.json()) as Completed;
+    expect(poll.status, JSON.stringify(polled)).toBe(200);
+    expect(polled.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    const successorId = polled.mission_id as string;
+
+    // Unchanged authority: the stored token is replayed, and the body states
+    // what that token carries.
+    const same = await tokenRequest(expansionParams(pred.accessToken, crid, widened));
+    const sb = (await same.json()) as Completed;
+    expect(same.status, JSON.stringify(sb)).toBe(200);
+    expect(sb.access_token).toBe(polled.access_token);
+    expect(sb.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    expect(sb.authorization_details).toEqual(decodeJwt(sb.access_token).authorization_details);
+
+    as.kernel.contain(successorId, {
+      event: { type: "tainted_read", source: "https://siem.example/detections", observed_at: "2026-11-02T11:59:00Z", event_id: `taint-expansion-${crypto.randomUUID()}` },
+      remove: [{ resource: RESOURCE, actions: ["payments:remittance.send"] }],
+    });
+    const before = as.kernel.get(successorId)?.derivation_count as number;
+    const retry = await tokenRequest(expansionParams(pred.accessToken, crid, widened));
+    const rb = (await retry.json()) as Completed;
+    expect(retry.status, JSON.stringify(rb)).toBe(200);
+    expect(rb.access_token).not.toBe(polled.access_token);
+    expect(rb.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    const carried = decodeJwt(rb.access_token).authorization_details as Array<{ actions: string[] }>;
+    expect(carried.flatMap((e) => e.actions)).not.toContain("payments:remittance.send");
+    expect(rb.authorization_details).toEqual(carried);
+    expect(as.kernel.get(successorId)?.derivation_count).toBe(before + 1);
   });
 
   it("deferral dedup is CLIENT-scoped: two clients, same request, two deferrals (AROP + expansion stores)", async () => {

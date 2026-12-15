@@ -1553,6 +1553,10 @@ async function mintMissionAccessToken(
   ctx.status = 200;
   ctx.body = {
     access_token: jwt,
+    // @spec expansion#completion-modes, progressive#in-ceiling-expansion
+    // (#2095): the completing response of a token exchange, polled or direct
+    // (Section 2.2.1 of RFC 8693).
+    issued_token_type: ACCESS_TOKEN_TOKEN_TYPE,
     token_type: "DPoP",
     expires_in: (at as unknown as { expiration: number }).expiration,
     refresh_token: refreshToken,
@@ -3117,7 +3121,19 @@ async function recoverExpansion(
     txError(ctx, 400, "invalid_grant", "the successor mission's grant is no longer valid");
     return;
   }
-  if (stored?.access_token && typeof stored.exp === "number" && stored.exp > nowS && lineage) {
+  // What a token minted now would carry, as mintMissionAccessToken computes it.
+  const tokenRar = opts.kernel.issuableAuthoritySet(successor);
+  const carriedNow = audienceCarriedEntries(successor, [tokenRar[0]?.resource ?? opts.issuer], tokenRar);
+  if (
+    stored?.access_token &&
+    typeof stored.exp === "number" &&
+    stored.exp > nowS &&
+    lineage &&
+    // @spec expansion#creation-recovery (#2095, D1383): the stored token is
+    // replayed only while it carries what a token issued now would; after
+    // containment narrows the successor, the retry mints under the current set.
+    JSON.stringify(decodeJwt(stored.access_token).authorization_details) === JSON.stringify(carriedNow)
+  ) {
     // @spec expansion#creation-recovery, progressive#in-ceiling-expansion
     // (#2095, D1379): the stored access token, with a fresh refresh token of
     // the successor's lineage; neither the replay nor the refresh token counts.
@@ -3132,6 +3148,7 @@ async function recoverExpansion(
     ctx.status = 200;
     ctx.body = {
       access_token: stored.access_token,
+      issued_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       token_type: "DPoP",
       expires_in: stored.exp - nowS,
       refresh_token: refreshToken,
@@ -3145,21 +3162,14 @@ async function recoverExpansion(
       // recomputed for this response.
       mission_id: successor.id,
       mission_expires_at: successor.expires_at,
-      authorization_details: opts.kernel.issuableAuthoritySet(successor),
+      authorization_details: carriedNow,
       // The first delivery's confirmations, as that response carried them.
       ...firstIssuanceConfirmations(successor),
     };
     ctx.set("cache-control", "no-store");
     return;
   }
-  const minted = await mintMissionAccessToken(
-    opts,
-    provider,
-    ctx,
-    successor,
-    opts.kernel.issuableAuthoritySet(successor),
-    presenterJkt,
-  );
+  const minted = await mintMissionAccessToken(opts, provider, ctx, successor, tokenRar, presenterJkt);
   if (minted) {
     const body = ctx.body as { access_token?: string; expires_in?: number };
     if (typeof body?.access_token === "string") {

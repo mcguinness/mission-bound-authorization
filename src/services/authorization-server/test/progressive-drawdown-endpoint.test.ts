@@ -458,7 +458,7 @@ function expansionParams(
   };
 }
 
-type Completed = { access_token: string; refresh_token?: string; mission_id: string; mission_expires_at?: string; error?: string };
+type Completed = { access_token: string; issued_token_type?: string; refresh_token?: string; mission_id: string; mission_expires_at?: string; error?: string };
 
 /** The AS's stored record of a refresh token it issued. */
 async function storedRefreshToken(
@@ -971,6 +971,8 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     const successor = as.kernel.get(body.mission_id) as MissionRecord;
     expect(successor.id).toBe(delivers);
     expect(body.mission_expires_at).toBe(successor.expires_at);
+    // Section 2.2.1 of RFC 8693 (#2095): the completing token exchange response.
+    expect(body.issued_token_type).toBe("urn:ietf:params:oauth:token-type:access_token");
     expect(successor.state).toBe("active");
     expect(successor.predecessor).toBe(pred.missionId);
     expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: successor.id });
