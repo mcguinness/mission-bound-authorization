@@ -62,7 +62,7 @@ import {
   REFRESH_TOKEN_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
-import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { buildAuthorizationServer, type BuiltAs, resolvedAnchors } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
 import {
   commitAtNextIssue,
@@ -900,6 +900,31 @@ describe("PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #
     expect(as.kernel.get(p.missionId)?.grant_id).toBe(parentGrant);
     expect(as.kernel.findByGrant(parentGrant)?.id).toBe(p.missionId);
     expect(as.kernel.missionBoundGrants.resolve(boundGrant)?.missionId).toBe(missionId);
+  });
+
+  it("an issued child access token's parent member carries the Parent Mission's id, issuer, depth and cascade mode and no authority_hash, which the Child Mission's record keeps (@spec child-delegation#parent-member, commitments#disclosure, #2095)", async () => {
+    const { missionId, assertion } = await makeChild({ sub: "subagent-invoice-extractor", sub_profile: "ai_agent" });
+    // The record keeps the Parent Mission's authority commitment.
+    const parentRecord = as.kernel.get(p.missionId);
+    const recorded = as.kernel.get(missionId)?.parent;
+    expect(parentRecord).toBeDefined();
+    expect(recorded?.authority_hash).toBe(resolvedAnchors(parentRecord as NonNullable<typeof parentRecord>).authority_hash);
+
+    const res = await childTokenRequest({ grant_type: CHILD_GRANT_TYPE, assertion });
+    const body = (await res.json()) as { access_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    const { payload } = await jwtVerify(body.access_token as string, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
+    const mission = payload.mission as { parent?: Record<string, unknown> };
+    expect(mission.parent?.id).toBe(p.missionId);
+    expect(mission.parent?.issuer).toBe(ISSUER);
+    expect(mission.parent?.depth).toBe(1);
+    expect(mission.parent?.cascade_mode).toBe(recorded?.cascade_mode);
+    expect(mission.parent).not.toHaveProperty("authority_hash");
+    // Every other recorded member, created_at and delegation_id included when set.
+    const { authority_hash: _withheld, ...lineage } = recorded as NonNullable<typeof recorded>;
+    expect(payload.mission).toEqual({ id: missionId, issuer: ISSUER, parent: lineage });
+    // The record still holds it after the token is issued.
+    expect(as.kernel.get(missionId)?.parent?.authority_hash).toBe(recorded?.authority_hash);
   });
 
   // @spec RFC 9449 Section 4.3 (#1173): the redemption's proof is complete and fresh.

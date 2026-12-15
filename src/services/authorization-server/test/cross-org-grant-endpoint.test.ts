@@ -17,6 +17,7 @@ import { type Server } from "node:http";
 import {
   calculateJwkThumbprint,
   createRemoteJWKSet,
+  decodeJwt,
   exportJWK,
   generateKeyPair,
   importJWK,
@@ -752,6 +753,22 @@ describe("the minted token and derivation evidence (@spec cross-org-delegation#p
     expect(new Date(record.principal_mapping.valid_until).getTime()).toBeGreaterThan(
       new Date(record.principal_mapping.observed_at).getTime(),
     );
+  });
+
+  it("the local access token's Mission claim is exactly id, issuer and subject, with no authority_hash, while every hop of the presented chain carries it (@spec cross-org-delegation#projection-exchange, commitments#disclosure, #2095)", async () => {
+    const { chain, leafKeys, missionId } = await buildChain();
+    // The chain carries the Mission's authority_hash on every hop.
+    const hops = chain.map((t) => decodeJwt(t).mission as Record<string, unknown>);
+    const anchor = hops[0]?.authority_hash;
+    expect(typeof anchor).toBe("string");
+    expect(anchor).not.toBe("");
+    for (const hop of hops) expect(hop.authority_hash).toBe(anchor);
+
+    const res = await exchange({ subjectToken: present(chain), leafKeys });
+    const body = (await res.json()) as { access_token: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    const { payload } = await jwtVerify(body.access_token, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
+    expect(payload.mission).toEqual({ id: missionId, issuer: ORIGIN_ISS, subject: ORIGIN_SUBJECT });
   });
 });
 

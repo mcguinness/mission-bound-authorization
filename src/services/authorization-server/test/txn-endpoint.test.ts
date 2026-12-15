@@ -1504,10 +1504,14 @@ describe("dual identity fail-closed paths (@spec txn-authorization#challenge-red
     challengeOrigin?: { iss: string; sub: string };
     bindingMutate?: (b: TxnApprovalBinding) => TxnApprovalBinding;
     subjectNamespaces?: SubjectNamespacePolicy;
+    /** Members added to the `mission` claim of both the subject_token and the challenge. */
+    missionExtra?: Record<string, unknown>;
   }): Promise<{
     admit: () => Promise<{ status: number; body: Record<string, unknown> }>;
     complete: (txaId: string) => Promise<{ status: number; body: Record<string, unknown> }>;
     workflows: TxnWorkflowStore;
+    subjectToken: string;
+    challenge: string;
   }> {
     const asKeys = await generateKeyPair("ES256", { extractable: true });
     const rsKeys = await generateKeyPair("ES256", { extractable: true });
@@ -1527,7 +1531,7 @@ describe("dual identity fail-closed paths (@spec txn-authorization#challenge-red
       sub: LOCAL_SUB,
       client_id: "ap-agent",
       cnf: { jkt: dpopJkt },
-      mission: { ...missionClaim, subject: subjectOrigin },
+      mission: { ...missionClaim, ...opts.missionExtra, subject: subjectOrigin },
       authorization_details: requested,
     })
       .setProtectedHeader({ alg: "ES256", kid: opts.subjectTokenKid ?? "local-at", typ: "at+jwt" })
@@ -1546,7 +1550,7 @@ describe("dual identity fail-closed paths (@spec txn-authorization#challenge-red
         aud: ISSUER,
         reason: "approval_required",
         parameter_digest: `sha-256:${opts.txn}`,
-        mission: { ...missionClaim, subject: challengeOrigin },
+        mission: { ...missionClaim, ...opts.missionExtra, subject: challengeOrigin },
       },
       rsKeys.privateKey,
       "local-rs",
@@ -1609,6 +1613,8 @@ describe("dual identity fail-closed paths (@spec txn-authorization#challenge-red
           transaction_authorization_id: txaId,
         })) as { status: number; body: Record<string, unknown> },
       workflows,
+      subjectToken,
+      challenge,
     };
   }
 
@@ -1625,6 +1631,28 @@ describe("dual identity fail-closed paths (@spec txn-authorization#challenge-red
     expect(claims.sub).toBe(LOCAL_SUB);
     expect(claims.sub).not.toBe(ORIGIN.sub);
     expect((claims.mission as { subject: unknown }).subject).toEqual(ORIGIN);
+  });
+
+  it("relays no authority_hash the challenge and the subject_token carry: the transaction token's Mission claim omits it and keeps every other member unchanged (@spec txn-authorization#transaction-token, commitments#disclosure, #2095)", async () => {
+    const txn = "txn_dual_no_authority_hash";
+    const { admit, complete, subjectToken, challenge } = await harness({
+      txn,
+      missionExtra: { authority_hash: "sha-256:relayed", expires_at: FIXTURE_EXPIRES_AT },
+    });
+    // The inbound claims carry it: the subject_token's and the challenge's.
+    const inbound = decodeJwt(challenge).mission as Record<string, unknown>;
+    expect(inbound.authority_hash).toBe("sha-256:relayed");
+    expect(decodeJwt(subjectToken).mission).toEqual(inbound);
+    const admitted = await admit();
+    expect(admitted.status, JSON.stringify(admitted.body)).toBe(200);
+    const txaId = (admitted.body as { transaction_authorization_id: string }).transaction_authorization_id;
+    await ars.adjudicate(taskFor(txn), "approve", "bob");
+    const issued = await complete(txaId);
+    expect(issued.status, JSON.stringify(issued.body)).toBe(200);
+    const claims = decodeJwt((issued.body as { access_token: string }).access_token);
+    const { authority_hash: _unrelayed, ...rest } = inbound;
+    expect(rest).toEqual({ ...missionClaim, expires_at: FIXTURE_EXPIRES_AT, subject: ORIGIN });
+    expect(claims.mission).toEqual(rest);
   });
 
   it("refuses a foreign subject_token issuer on the namespace policy alone", async () => {

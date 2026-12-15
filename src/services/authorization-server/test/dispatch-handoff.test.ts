@@ -657,6 +657,32 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
     expect(decodeJwt(hb.access_token).client_id).toBe(AGENT_ID);
     expect(decodeJwt(hb.access_token).aud).toBe(TOKEN_ENDPOINT);
   });
+
+  it("relays no authority_hash the presented token carries: the handoff grant's Mission claim omits it and the parent member's, keeps every other member unchanged, and the grant redeems (@spec mission-template#handoff-grant, commitments#disclosure, #2095)", async () => {
+    const instance = await dispatchInstance();
+    const { iat: _iat, exp: _exp, jti: _jti, ...delivered } = decodeJwt(instance.token);
+    const parent = { id: "msn_parent", issuer: ISSUER, authority_hash: "sha-256:parent", depth: 1, cascade_mode: "immediate" };
+    const inbound = {
+      ...(delivered.mission as Record<string, unknown>),
+      authority_hash: "sha-256:instance",
+      parent,
+    };
+    const token = issuedAsInstance(await forge({ ...delivered, mission: inbound }, "at+jwt"), instance);
+    // The presented token carries both commitments.
+    expect(decodeJwt(token).mission).toEqual(inbound);
+
+    const h = await handoff(token);
+    const hb = (await h.json()) as { access_token: string };
+    expect(h.status, JSON.stringify(hb)).toBe(200);
+    const { authority_hash: _instanceHash, parent: _parent, ...rest } = inbound;
+    const { authority_hash: _parentHash, ...lineage } = parent;
+    expect(rest.id).toBe(instance.missionId);
+    expect(decodeJwt(hb.access_token).mission).toEqual({ ...rest, parent: lineage });
+
+    const r = await redeem(hb.access_token);
+    const rb = (await r.json()) as { access_token?: string };
+    expect(r.status, JSON.stringify(rb)).toBe(200);
+  });
 });
 
 describe("the Dispatch Handoff redemption's audience on an instance approved for two resources (@spec mission-template#dispatch-handoff, mission#token-response, #2095, D1378)", () => {
