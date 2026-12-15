@@ -14,7 +14,7 @@
  */
 
 import { type Server } from "node:http";
-import { AUTHORITY_SOURCES, DERIVATION_POLICY } from "@mission/demo-data";
+import { AUTHORITY_SOURCES, DERIVATION_POLICY, USERS } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -68,6 +68,8 @@ const SESSIONS = new ApprovalSessionStore();
 const REDIRECT_URI = "http://localhost:9999/cb";
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const ALICE_BY_BOB = { sub: "bob", subject: "alice" };
+/** The deployment's approve-for lists, held here so a test can withdraw one after a rendering. */
+const APPROVES_FOR = new Map(USERS.map((u) => [u.sub, new Set(u.approves_for)]));
 const CONFIRMED = { decision: "approve", confirm_user_code: true, confirm_started: true };
 /** A Mission Status reader (the development GET route's service-token stand-in). */
 const STATUS_TOKEN = "device-authorization-status-reader";
@@ -117,6 +119,7 @@ beforeAll(async () => {
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     approvalSessions: SESSIONS,
+    approverApprovesFor: APPROVES_FOR,
     // A trusted headless approval service exists, so the device page's
     // refusal of it is observable (#1802).
     allowHeadlessAdjudication: true,
@@ -1039,10 +1042,22 @@ describe("the verification page renders only after steps 1 to 3 (@spec mission#a
     await stillPending(s);
   });
 
-  it("ends the session access_denied when an Approver with no approve-for authority over the selected Subject decides, creating no Mission (@spec approval-ceremony#principals, #2095)", async () => {
-    const s = await pendingSession(PUBLIC, { sub: "dana", acr: "mfa", subject: "alice" });
-    expect((await approvalPage(s.uid, s.headers)).status).toBe(403);
-    expect((await decide(s.uid, s.headers, CONFIRMED)).status).toBe(200);
+  it("ends the session access_denied when the Approver's approve-for authority over the selected Subject is withdrawn after the rendering, creating no Mission (@spec approval-ceremony#principals, #2095)", async () => {
+    const s = await pendingSession(PUBLIC, ALICE_BY_BOB);
+    const render_revision = await renderedRevision(ISSUER, s.uid, s.headers);
+    const bobs = APPROVES_FOR.get("bob") as Set<string>;
+    bobs.delete("alice");
+    try {
+      const decided = await fetch(`${ISSUER}/interaction/${s.uid}/decide`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { ...s.headers, "content-type": "application/json" },
+        body: JSON.stringify({ ...CONFIRMED, render_revision }),
+      });
+      expect(decided.status).toBe(200);
+    } finally {
+      bobs.add("alice");
+    }
     expect(missionOf(s.uid)).toBeUndefined();
     expect((await poll(PUBLIC, s.deviceCode, await newKeys())).body.error).toBe("access_denied");
   });
