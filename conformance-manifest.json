@@ -124626,9 +124626,15 @@
      "name": "an Approver not authorized for the Subject or under policy is refused access_denied (@spec approval-ceremony#principals, approval-ceremony#errors, #2095) > completes the request access_denied when the Approver self-approves write-bearing authority, which policy reserves to a distinct Approver, creating no Mission, code or grant",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "the verification page renders only after steps 1 to 3 (@spec mission#approval-preparation, device-authorization#approval, #1802) > ends the session access_denied when the Approver's approve-for authority over the selected Subject is withdrawn after the rendering, creating no Mission (@spec approval-ceremony#principals, #2095)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "An Approver not authorized for the selected Subject, or whom policy does not authorize for the authority (a write-bearing self-approval, which policy reserves to a distinct Approver), creates no Mission, code or grant. At the decision the request completes with the authorization error response access_denied (#2095); on the approval page that Approver sees a notice and the request stays pending for an Approver who may decide it (#1802)."
+   "notes": "An Approver not authorized for the selected Subject, or whom policy does not authorize for the authority (a write-bearing self-approval, which policy reserves to a distinct Approver), creates no Mission, code or grant. At the decision the request completes with the authorization error response access_denied, and a device session ends access_denied at its next poll (#2095); on the approval page that Approver sees a notice and the request stays pending for an Approver who may decide it (#1802)."
   },
   {
    "id": "approval-ceremony.principals.injective-mapping",
