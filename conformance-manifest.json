@@ -64426,9 +64426,15 @@
      "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a subject token with no exp is refused invalid_request, issuing no grant and counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "300 seconds is this implementation's bound (MAX_DISPATCH_HANDOFF_LIFETIME_S). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 owner review P0 (D1386): the subject-token bound; dropping the subject token's exp from the minimum fails the source-expiry witness."
+   "notes": "300 seconds is this implementation's bound (MAX_DISPATCH_HANDOFF_LIFETIME_S). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 owner review P0 (D1386): the subject-token bound; dropping the subject token's exp from the minimum fails the source-expiry witness. A subject token with no exp, which leaves the grant no bound, is refused invalid_request with nothing counted; a mutant skipping that refusal fails its witness."
   },
   {
    "id": "template.handoff.redemption-grant-validation",
