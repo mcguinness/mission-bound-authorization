@@ -669,6 +669,22 @@ async function render(requestUri: string) {
   return { uid, cookie, status: page.status, html: await page.text() };
 }
 
+/** Approve without a rendered page and follow to the client's redirect. */
+async function decideRedirect(page: { uid: string; cookie: string }): Promise<URL> {
+  let res = await fetch(`${ISSUER}/interaction/${page.uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { ...floorApprovalHeaders(SESSIONS, page.uid, page.cookie), "content-type": "application/json" },
+    body: JSON.stringify({ decision: "approve" }),
+  });
+  let location = res.headers.get("location") ?? "";
+  while (location.startsWith(ISSUER)) {
+    res = await fetch(location, { redirect: "manual", headers: { cookie: page.cookie } });
+    location = res.headers.get("location") ?? "";
+  }
+  return new URL(location);
+}
+
 /** The entries under the page's Derived authority heading. */
 function derivedBlock(html: string): unknown {
   const block = html.split("<h2>Derived authority (what approval grants)</h2><pre>")[1]?.split("</pre>")[0];
@@ -729,19 +745,30 @@ describe("Mission Authority Derivation on the Mission Record configuration (@spe
     const page = await render(String(par.body.request_uri));
     expect(page.status).toBe(400);
     expect(JSON.parse(page.html)).toMatchObject({ error: "access_denied" });
-    let res = await fetch(`${ISSUER}/interaction/${page.uid}/decide`, {
-      method: "POST",
-      redirect: "manual",
-      headers: { ...floorApprovalHeaders(SESSIONS, page.uid, page.cookie), "content-type": "application/json" },
-      body: JSON.stringify({ decision: "approve" }),
-    });
-    let location = res.headers.get("location") ?? "";
-    while (location.startsWith(ISSUER)) {
-      res = await fetch(location, { redirect: "manual", headers: { cookie: page.cookie } });
-      location = res.headers.get("location") ?? "";
-    }
-    const redirect = new URL(location);
+    const redirect = await decideRedirect(page);
     expect(`${redirect.origin}${redirect.pathname}`).toBe(REDIRECT_URI);
+    expect(redirect.searchParams.get("error")).toBe("access_denied");
+    expect(redirect.searchParams.get("code")).toBeNull();
+    expect(missionCount()).toBe(before);
+  });
+
+  it("refuses with access_denied, creating no Mission, a request whose scope-keyed candidates the Intent's target_resources removes entirely", async () => {
+    const REPORTS = "http://localhost:4410/api";
+    const listed = withoutBindings(mappedFor([REPORTS]));
+    expect(listed.length, "the configured mapping lists the reports resource").toBeGreaterThan(0);
+    const before = missionCount();
+    const par = await push({
+      ...(await authorizationParams()),
+      resource: REPORTS,
+      scope: "reports.read",
+      mission_intent: JSON.stringify(ENVELOPE),
+      mission_expires_in: "600",
+    });
+    expect(par.status, JSON.stringify(par.body)).toBe(201);
+    const page = await render(String(par.body.request_uri));
+    expect(page.status, page.html.slice(0, 300)).toBe(400);
+    expect(JSON.parse(page.html)).toMatchObject({ error: "access_denied" });
+    const redirect = await decideRedirect(page);
     expect(redirect.searchParams.get("error")).toBe("access_denied");
     expect(redirect.searchParams.get("code")).toBeNull();
     expect(missionCount()).toBe(before);
