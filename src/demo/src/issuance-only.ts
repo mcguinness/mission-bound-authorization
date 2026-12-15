@@ -30,7 +30,7 @@ import { IssuerKeys } from "@mission/core";
 import { DEV_SERVICE_TOKEN, INTROSPECTION_PRINCIPALS, readTopologyKeys, TOPOLOGY, type Topology, trustedKids } from "@mission/demo-data";
 import { startPlainResourceServer } from "@mission/plain-rs";
 import { renderApproval } from "./approval-console.js";
-import { confirmMission, deleteMission, discoverMissionProfile } from "./mission-confirmation.js";
+import { confirmMission, deleteMission, discoverMission } from "./mission-confirmation.js";
 import {
   type CryptoKey,
   decodeJwt,
@@ -282,7 +282,7 @@ export async function runWalkthrough(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PKCE_VERIFIER)),
   ).toString("base64url");
   const proposal = [{ type: "mission_resource_access", resource: audience, actions: ["reports:report.read"] }];
-  const { records } = await discoverMissionProfile(asUrl);
+  const { records } = await discoverMission(asUrl);
   const intent = {
     goal: "Read the quarterly reports",
     target_resources: [audience],

@@ -140,7 +140,16 @@ export async function submitMissionApproval(
   const clientAssertion = await clientAssertionSigner(asUrl, agentClientJwk);
   const challenge = await pkceChallenge();
 
-  if (opts.requireBindingProfile) await discoverMissionProfile(asUrl);
+  if (opts.requireBindingProfile) {
+    const { metadata } = await discoverMissionProfile(asUrl);
+    // @spec intent#metadata, derivation#metadata: mission_intent goes only to an
+    // issuer that advertises Mission Intent, and a request without
+    // authorization_details only to one that advertises Mission Authority Derivation.
+    if (metadata.mission_intent_supported !== true) throw new Error("Mission Intent unsupported");
+    if (!opts.authorizationDetails && metadata.mission_derivation_supported !== true) {
+      throw new Error("Mission Authority Derivation unsupported");
+    }
+  }
   const seconds = opts.lifetimeSeconds ?? 86400;
   if (!Number.isSafeInteger(seconds) || seconds <= 0) throw new Error("Invalid Mission lifetime");
   const parParams: Record<string, string> = {

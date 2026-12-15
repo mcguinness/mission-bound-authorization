@@ -1,15 +1,22 @@
 import { intentHash } from "@mission/core";
 
 /** The reference deployment pins the issuer and its endpoint paths. */
-export async function discoverMissionProfile(issuer: string) {
+export async function discoverMission(issuer: string) {
   const response = await fetch(`${issuer}/.well-known/oauth-authorization-server`, { redirect: "error" });
   if (!response.ok) throw new Error("Mission discovery failed");
   const metadata = await response.json() as Record<string, unknown>;
   if (metadata.issuer !== issuer || metadata.mission_supported !== true ||
-      metadata.mission_binding_profile_supported !== true || metadata.mission_record_endpoint !== `${issuer}/missions` ||
+      metadata.mission_record_endpoint !== `${issuer}/missions` ||
       metadata.pushed_authorization_request_endpoint !== `${issuer}/request` ||
-      metadata.token_endpoint !== `${issuer}/token`) throw new Error("Mission profile unavailable");
-  return { records: metadata.mission_record_endpoint };
+      metadata.token_endpoint !== `${issuer}/token`) throw new Error("Mission base unavailable");
+  return { records: metadata.mission_record_endpoint as string, metadata };
+}
+
+/** Base discovery, and the Binding Profile's issuer-wide declaration. */
+export async function discoverMissionProfile(issuer: string) {
+  const found = await discoverMission(issuer);
+  if (found.metadata.mission_binding_profile_supported !== true) throw new Error("Mission profile unavailable");
+  return found;
 }
 
 // The client keeps these expectations independently of the token response.
