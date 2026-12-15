@@ -609,6 +609,39 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     }
   });
 
+  it("refuses a Request Object whose authorization_details claim holds an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, and accepts it without the fault", async () => {
+    const records = (action: string) => [{ type: RECORDS_TYPE, resource: RESOURCE, actions: ["records:read", action] }];
+    const pushObject = async (action: string): Promise<Pushed> => {
+      const request = await new SignJWT({
+        client_id: TYPES_CLIENT,
+        ...(await authorizationParams()),
+        mission_expires_in: 600,
+        mission_intent: withIntent({ target_resources: [RESOURCE] }),
+        authorization_details: records(action),
+      })
+        .setProtectedHeader({ alg: "ES256", kid: `${TYPES_CLIENT}-auth` })
+        .setIssuer(TYPES_CLIENT)
+        .setAudience(TYPES_ISSUER)
+        .setIssuedAt()
+        .setExpirationTime("1m")
+        .setJti(crypto.randomUUID())
+        .sign(typesKey);
+      return postPar(
+        new URLSearchParams({
+          client_id: TYPES_CLIENT,
+          request,
+          client_assertion: await clientAssertion(TYPES_ISSUER, TYPES_CLIENT, typesKey),
+          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        }).toString(),
+        TYPES_ISSUER,
+      );
+    };
+    expectAccepted(await pushObject("records:list"), "control: a second action");
+    for (const action of ["records:\ud800", "records:\ufdd0"]) {
+      expectRefused(await pushObject(action), "invalid_authorization_details", JSON.stringify(action));
+    }
+  });
+
   it("refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal", async () => {
     const envelope = `{"intent":${JSON.stringify(INTENT)},"intent":${JSON.stringify(INTENT)}}`;
     expectRefused(await pushRaw(`[{${entry},"type":"mission_resource_access"}]`, envelope), "invalid_request", "envelope duplicate");
