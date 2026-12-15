@@ -90237,7 +90237,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1379 item 1 (#2095). N-Q9 asserts the first redemption's refresh token of the child's lineage (stored under the child's grant, bound to the child's DPoP key), mission_intent_hash and mission_subject; #61 refreshes that lineage as the child. Mutants killed: no refresh token, no jkt, refresh token on the first redemption only, refresh token minted under the parent's grant."
+   "notes": "D1379 item 1 (#2095). N-Q9 asserts the first redemption's refresh token of the child's lineage (stored under the child's grant, bound to the child's DPoP key), mission_intent_hash and mission_subject; #61 refreshes that lineage as the child. Mutants killed: no refresh token, no jkt, refresh token on the first redemption only, refresh token minted under the parent's grant. D1383 D: a later redemption carries both confirmations too; a mutant dropping them from the redemption response fails N-Q9."
   },
   {
    "role": "AS",
@@ -121332,36 +121332,42 @@
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries neither",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries both again",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and the next redemption that releases a token is the first: it carries both members",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and each later redemption that releases a token carries both members",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a redemption that fails after its handler answered releases nothing, so the next redemption that releases a token carries both members",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > a redemption that fails after its handler answered delivers no token, and the next redemption that releases a token carries both members",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries both members, as every redemption does",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement's first JWT-bearer redemption of its child-bound grant confirms the replacement's own Intent and Subject, never its parent's; a second redemption carries neither (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement's JWT-bearer redemptions of its child-bound grant confirm the replacement's own Intent and Subject, never its parent's, the second as the first (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a later redemption issues another refresh token of the same lineage, never a second lineage, confirms the instance's Intent and Subject as the first did, and both refresh the instance",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp (each also on the carryover replacement's redemption), mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. Every redemption of a child-bound grant carries both members, a later one and one of a re-minted grant included, so a child that missed an earlier response confirms both from a later one; a refused redemption carries neither (#2095, D1383 D, replacing D1378 ruling 4's first-only rule). The Dispatch Handoff redemption carries both members on every redemption too (template.handoff.redemption-confirmations). Mutants killed: never stamp the child redemption, never stamp the handoff redemption."
   },
   {
    "id": "intent.request.par-carriage",
@@ -122264,36 +122270,42 @@
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries neither",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries both again",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and the next redemption that releases a token is the first: it carries both members",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and each later redemption that releases a token carries both members",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a redemption that fails after its handler answered releases nothing, so the next redemption that releases a token carries both members",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > a redemption that fails after its handler answered delivers no token, and the next redemption that releases a token carries both members",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
-     "name": "the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member",
+     "name": "every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D) > a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries both members, as every redemption does",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement's first JWT-bearer redemption of its child-bound grant confirms the replacement's own Intent and Subject, never its parent's; a second redemption carries neither (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > the replacement's JWT-bearer redemptions of its child-bound grant confirm the replacement's own Intent and Subject, never its parent's, the second as the first (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a later redemption issues another refresh token of the same lineage, never a second lineage, confirms the instance's Intent and Subject as the first did, and both refresh the instance",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. The first redemption that releases a token under a Child Mission carries both members; a refused redemption, or one failed after the handler answered, marks nothing, and a later redemption of the same assertion or of a child-bound grant re-minted for the same Child Mission is a delivery and carries neither (#2095, D1378 ruling 4). Mutants killed: always stamp, never stamp (each also on the carryover replacement's redemption), mark at the handler's answer instead of at release, never record the release. The marker is in-process (D663), so a restarted authorization server confirms again at the next redemption."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. Every redemption of a child-bound grant carries both members, a later one and one of a re-minted grant included, so a child that missed an earlier response confirms both from a later one; a refused redemption carries neither (#2095, D1383 D, replacing D1378 ruling 4's first-only rule). The Dispatch Handoff redemption carries both members on every redemption too (template.handoff.redemption-confirmations). Mutants killed: never stamp the child redemption, never stamp the handoff redemption."
   },
   {
    "id": "approval-ceremony.reading.approver-ends",

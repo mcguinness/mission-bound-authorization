@@ -1947,7 +1947,7 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     expect(body.mission_subject).toEqual({ iss: ISSUER, sub: replacement?.subject.sub });
   });
 
-  it("the replacement's first JWT-bearer redemption of its child-bound grant confirms the replacement's own Intent and Subject, never its parent's; a second redemption carries neither (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)", async () => {
+  it("the replacement's JWT-bearer redemptions of its child-bound grant confirm the replacement's own Intent and Subject, never its parent's, the second as the first (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D)", async () => {
     const pred = await predecessorWithChild();
     const opened = await expandViaExchange(pred.accessToken, "Widen to add remittance for the redemption confirmation witness", [
       "payments:invoice.read",
@@ -1987,8 +1987,8 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     expect(first.mission_intent_hash).not.toBe(intentHash(ISSUER, parentIntent as unknown as JsonValue));
 
     const second = await redeem();
-    expect(second).not.toHaveProperty("mission_intent_hash");
-    expect(second).not.toHaveProperty("mission_subject");
+    expect(second.mission_intent_hash).toBe(first.mission_intent_hash);
+    expect(second.mission_subject).toEqual(first.mission_subject);
   });
 
   it("retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client", async () => {

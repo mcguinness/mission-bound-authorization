@@ -1488,7 +1488,7 @@ describe("the child's JWT-bearer redemption answers a dependency refusal by its 
   });
 });
 
-describe("the first redemption that releases a token under a Child Mission confirms its Intent and Subject, and a later redemption does not (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378)", () => {
+describe("every redemption that releases a token under a Child Mission confirms its Intent and Subject (@spec mission-intent#confirming, mission-approval-ceremony#confirming, child-delegation#child-client-identity, #2095, D1378, D1383 D)", () => {
   /** The child-creation exchange's parameters under `parentToken`, for one fixed creation_request_id. */
   const creation = (parentToken: string, parentId: string, intent: Record<string, unknown>, creationRequestId: string) => ({
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
@@ -1533,7 +1533,7 @@ describe("the first redemption that releases a token under a Child Mission confi
     expect(body, label).not.toHaveProperty("mission_subject");
   };
 
-  it("the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries neither", async () => {
+  it("the first redemption carries mission_intent_hash over the submitted child Intent and the child's Subject as mission_subject, never the parent's; a later redemption of the same assertion carries both again", async () => {
     const c = await createChild("Extract Acme invoices for the redemption confirmation witness");
     const first = await redeemChild(c.assertion);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
@@ -1542,10 +1542,10 @@ describe("the first redemption that releases a token under a Child Mission confi
     expect(first.body.mission_intent_hash).not.toBe(intentHash(ISSUER, parentIntent as unknown as JsonValue));
     const later = await redeemChild(c.assertion);
     expect(later.status, JSON.stringify(later.body)).toBe(200);
-    expectUnconfirmed(later.body, "later");
+    expectConfirmed(later.body, c.missionId, c.intent, "later");
   });
 
-  it("a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and the next redemption that releases a token is the first: it carries both members", async () => {
+  it("a first redemption refused at the gate after binding the Child Mission's grant confirms nothing, and each later redemption that releases a token carries both members", async () => {
     const c = await createChild("Extract Acme invoices (suspended at the first redemption)");
     as.kernel.transition(c.missionId, "suspend");
     const refused = await redeemChild(c.assertion);
@@ -1557,10 +1557,10 @@ describe("the first redemption that releases a token under a Child Mission confi
     const first = await redeemChild(c.assertion);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     expectConfirmed(first.body, c.missionId, c.intent, "first released");
-    expectUnconfirmed((await redeemChild(c.assertion)).body, "later");
+    expectConfirmed((await redeemChild(c.assertion)).body, c.missionId, c.intent, "later");
   });
 
-  it("a redemption that fails after its handler answered releases nothing, so the next redemption that releases a token carries both members", async () => {
+  it("a redemption that fails after its handler answered delivers no token, and the next redemption that releases a token carries both members", async () => {
     const c = await createChild("Extract Acme invoices (the first response fails late)");
     vi.spyOn(as.kernel, "drainLifecycleOutbox").mockImplementationOnce(async () => {
       throw new Error("the request-path drain failed");
@@ -1579,7 +1579,7 @@ describe("the first redemption that releases a token under a Child Mission confi
   });
 
   // Last in the file: it moves the controlled clock past the child-bound grant's lifetime.
-  it("a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries neither member", async () => {
+  it("a child-bound grant re-minted for the same Child Mission after its first redemption is a delivery: its redemption carries both members, as every redemption does", async () => {
     const c = await createChild("Extract Acme invoices (re-minted after the first redemption)");
     const first = await redeemChild(c.assertion);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
@@ -1596,6 +1596,6 @@ describe("the first redemption that releases a token under a Child Mission confi
     expect(reminted.access_token).not.toBe(c.assertion);
     const later = await redeemChild(reminted.access_token as string);
     expect(later.status, JSON.stringify(later.body)).toBe(200);
-    expectUnconfirmed(later.body, "re-minted grant");
+    expectConfirmed(later.body, c.missionId, c.intent, "re-minted grant");
   });
 });
