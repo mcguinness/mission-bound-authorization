@@ -284,7 +284,7 @@ describe("the approval page presents no bound as enforced that no party enforces
     );
   });
 
-  it("presents each bound a party enforces as a limit: the Approved expiry, the target resources, the derived limit, the per-action limit and the derivation limits", () => {
+  it("presents each bound a party enforces as a limit: the Approved expiry, the target resources, the derived limit, the per-action limit, the derivation limit and the child limits", () => {
     expect(approvedExpiry(html)).toBe(iso(T0 + MAX_LIFETIME_S * 1000));
     expect(html).toContain(
       `<section class="intent-target-resources"><h3>Target resources (the Intent's limit on the resources this authority can name)</h3>\n<ul><li><code>${RESOURCE}</code></li></ul></section>`,
@@ -315,6 +315,14 @@ describe("the approval page presents no bound as enforced that no party enforces
       expect(derived(html)).not.toContain(b);
       expect(expirySection(html)).not.toContain(b);
     }
+  });
+
+  it("shows the Intent's expires_at and requested_derivation_limit only as members the client submitted, inside the element attributed to the client", () => {
+    const clientText = part(html, /<section class="intent-client-text">([\s\S]*?)<\/section>/);
+    const others = part(clientText, /<h3>Other Intent members \(as submitted\)<\/h3><pre class="intent-other-members">([\s\S]*?)<\/pre>/);
+    expect(others).toContain(`"expires_at": "${iso(T0 + 2 * DAY_MS)}"`);
+    expect(others).toContain('"requested_derivation_limit": 3');
+    expect(html.split('"requested_derivation_limit"').length).toBe(2);
   });
 
   it("labels the proposal as the client's submission and its limits never as the derived authority's", () => {
