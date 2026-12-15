@@ -1421,8 +1421,9 @@ Rule").
 
 The Dispatcher provides the Agent with the instance's submitted Intent
 and any independently expected local Subject through their authenticated
-channel, bound to the instance, issuer and selected Agent, together
-with the handoff grant. Each redemption response carries
+channel, together with the handoff grant. The channel binds the
+task to the instance's `mission_id`, the issuer and the selected
+Agent. Each redemption response carries
 `mission_intent_hash` and `mission_subject`, so an Agent that missed an
 earlier response confirms both from the redemption of a later handoff
 grant.
@@ -1965,23 +1966,19 @@ Record and the `mission` claim in the "OAuth Mission Members"
 registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
 Controller is the IETF and the reference is {{template-member}}.
 
-Beyond these registrations, this document requests no further
-IANA action. Following the restraint of the sibling profiles:
+This document also requests registration of
+`out_of_template_ceiling` and `dispatch_prohibited_class` in the
+Mission Denial Reasons registry
+({{I-D.draft-mcguinness-oauth-mission-expansion}}). The Change
+Controller is the IETF. The meanings are given in {{denial-reasons}}.
 
-- `template_hash` is a Mission integrity anchor whose `typ`,
-  `mission-template`, follows the issuance profile's collision-resistant
-  `typ` convention ({{I-D.draft-mcguinness-oauth-mission}}) and requires
-  no registration;
-- `out_of_template_ceiling` and `dispatch_prohibited_class` are
-  requested as registrations in the expansion profile's
-  Mission Denial Reasons registry
-  ({{I-D.draft-mcguinness-oauth-mission-expansion}}), each with its
-  semantics as defined in this document and Reference this document;
-  and
-- the Mission Template's type identifier,
-  `application/mission-template+json`, is used by local agreement
-  pending registration; an audit or transparency profile registers the
-  object by that value.
+The `template_hash` anchor's `typ`, `mission-template`, follows the
+issuance profile's collision-resistant `typ` convention
+({{I-D.draft-mcguinness-oauth-mission}}) and needs no registration.
+The Mission Template's type identifier,
+`application/mission-template+json`, is used by local agreement
+pending registration. An audit or transparency profile registers
+the object by that value.
 
 --- back
 

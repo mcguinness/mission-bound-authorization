@@ -840,8 +840,9 @@ parent ({{child-client-identity}}).
 
 The parent provides the child client with the submitted Intent
 and any independently expected local Subject through their authenticated
-task channel, bound to the child identifier, issuer and child client. Each token response to the child on
-redemption includes a refresh token, `mission_intent_hash` and
+task channel. The channel binds the task to the Child Mission's
+`mission_id`, the issuer and the child client. Each token response
+to the child on redemption includes a refresh token, `mission_intent_hash` and
 `mission_subject`, so a child that missed an earlier response confirms
 the Intent and Subject from a later one. The first such response is
 the first token response under the Child Mission to its client, so it
