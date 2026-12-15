@@ -1,0 +1,529 @@
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): "A retried
+ * or duplicate delivery of one approval decision MUST receive the outcome of
+ * the first, the same response or the same refusal, and MUST NOT create a
+ * second Mission or yield a second grant."
+ *
+ * Before the authorization response, a repeated decision is answered the 303
+ * to the authorization endpoint's resume that the first delivery received.
+ * These tests cover the deliveries after it, once the resume has answered and
+ * consumed the interaction:
+ *
+ * - The same decision by the same Approver receives the identical Location
+ *   the client received: the same code, `state`, `iss` and `redirect_uri`, or
+ *   the same refusal. Nothing is stored: no Mission, grant or code, and the
+ *   code's stored `exp` and consumption are left as they are, so a redeemed
+ *   or expired code fails at the token endpoint.
+ * - A contrary decision, another Approver, another interaction's session, a
+ *   request without the interaction's cookie, and an outcome past the
+ *   interaction's lifetime are refused as an unknown interaction is. A
+ *   request carrying only the interaction uid is refused 401.
+ * - A delivery racing the resume receives the resume's Location, never a 400
+ *   window or a second code.
+ *
+ * The Mission Record configuration with the issuance-only capability set.
+ * The file runs on a controlled clock (D1091).
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+import { type Server } from "node:http";
+import { DERIVATION_POLICY } from "@mission/demo-data";
+import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey } from "jose";
+import MemoryAdapter from "oidc-provider/lib/adapters/memory_adapter.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
+import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
+
+const PORT = 15043;
+const ISSUER = `http://localhost:${PORT}`;
+const CLIENT = "ap-agent";
+const REDIRECT_URI = "http://localhost:9999/cb";
+const RESOURCE = DERIVATION_POLICY.ceiling[0].resource;
+const SESSIONS = new ApprovalSessionStore();
+const ISSUANCE_ONLY = new Set<ProviderCapability>(["introspection", "revocation-propagation", "derivation-limits"]);
+const PKCE_VERIFIER = "approval-decision-replay-verifier-0123456789-abcdefghij";
+const JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+const STATE = "client-state-for-the-replayed-decision";
+const INTENT = {
+  goal: "Reconcile the Q3 invoices",
+  target_resources: [RESOURCE],
+  expires_at: "2027-01-01T00:00:00Z", // date-literal: controlled-clock
+};
+const READ = [{ type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"] }];
+
+let as: BuiltAs;
+let server: Server;
+let agentKey: CryptoKey;
+
+beforeAll(async () => {
+  as = await buildAuthorizationServer({
+    missionRecords: {
+      clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] }],
+      operators: [{ id: "stop", secret: crypto.randomUUID(), owners: [CLIENT] }],
+    },
+    issuer: ISSUER,
+    allowHeadlessAdjudication: true,
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    approvalSessions: SESSIONS,
+    capabilities: ISSUANCE_ONLY,
+  });
+  server = as.provider.listen(PORT);
+  agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+});
+
+afterAll(() => {
+  server?.close();
+  controlledClock.restore();
+});
+
+async function clientAssertion(): Promise<string> {
+  return new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+    .setIssuer(CLIENT)
+    .setSubject(CLIENT)
+    .setAudience(ISSUER)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(agentKey);
+}
+
+/**
+ * Push a signed Request Object carrying the Intent and `state`, and the
+ * proposal unless `intentOnly`; returns its `request_uri`.
+ */
+async function push(intentOnly = false): Promise<string> {
+  const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PKCE_VERIFIER))).toString("base64url");
+  const request = await new SignJWT({
+    client_id: CLIENT,
+    response_type: "code",
+    redirect_uri: REDIRECT_URI,
+    resource: RESOURCE,
+    state: STATE,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    mission_expires_in: 600,
+    mission_intent: { intent: INTENT },
+    ...(intentOnly ? {} : { authorization_details: READ }),
+  })
+    .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+    .setIssuer(CLIENT)
+    .setAudience(ISSUER)
+    .setIssuedAt()
+    .setExpirationTime("1m")
+    .setJti(crypto.randomUUID())
+    .sign(agentKey);
+  const res = await fetch(`${ISSUER}/request`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: CLIENT,
+      request,
+      client_assertion: await clientAssertion(),
+      client_assertion_type: JWT_BEARER,
+    }).toString(),
+  });
+  const body = (await res.json()) as Record<string, unknown>;
+  expect(res.status, JSON.stringify(body)).toBe(201);
+  return String(body.request_uri);
+}
+
+type Decision = "approve" | "deny";
+
+/**
+ * Open a pushed request in a user agent of its own, where Bob is logged in on
+ * the browser approval surface to approve for `subject`. An approval submits
+ * the page rendered to him once, before anything completes.
+ */
+async function open(options: { intentOnly?: boolean; subject?: string } = {}) {
+  const cookies = new Map<string, string>();
+  const cookieHeader = () => [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+  const keep = (res: Response) => {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair] = line.split(";");
+      const eq = (pair as string).indexOf("=");
+      cookies.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+    }
+  };
+  const requestUri = await push(options.intentOnly);
+  const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, { redirect: "manual" });
+  keep(res);
+  const location = res.headers.get("location") ?? "";
+  expect(location, await res.text()).toMatch(/\/interaction\/[^/]+$/);
+  const uid = location.split("/interaction/")[1] as string;
+  /** The interaction's own cookies, as the authorization endpoint set them. */
+  const interactionCookies = cookieHeader();
+  const login = (sub: string, subject: string) => ({ sub, acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10, subject });
+  /** A browser approval session for `sub` on this interaction, with the interaction's cookies. */
+  const session = (sub = "bob", subject = options.subject ?? "alice", withInteractionCookies = true) => ({
+    ...browserApprovalHeaders(SESSIONS, uid, login(sub, subject), withInteractionCookies ? interactionCookies : ""),
+    "content-type": "application/json",
+  });
+  const bob = session();
+  const rendering = renderedRevision(ISSUER, uid, bob).catch(() => undefined);
+  /** Deliver `decision` on this interaction, as Bob unless other headers are given. */
+  const decide = async (decision: Decision, headers: Record<string, string> = bob) => {
+    const res = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
+      method: "POST",
+      redirect: "manual",
+      headers,
+      body: JSON.stringify(decision === "approve" ? { decision, render_revision: await rendering } : { decision }),
+    });
+    keep(res);
+    return res;
+  };
+  /** Follow a decision's redirect through the resume: the Location the client receives. */
+  const resume = async (decided: Response): Promise<string> => {
+    let next = decided.headers.get("location") ?? "";
+    while (next.startsWith(ISSUER)) {
+      const r = await fetch(next, { redirect: "manual", headers: { cookie: cookieHeader() } });
+      keep(r);
+      next = r.headers.get("location") ?? "";
+    }
+    return next;
+  };
+  return { uid, approvalEventId: `apev_${uid}`, interactionCookies, session, decide, resume };
+}
+
+/** Redeem a code at the token endpoint: its status and body. */
+async function redeem(code: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const keys = await generateKeyPair("ES256", { extractable: true });
+  const jwk = await exportJWK(keys.publicKey);
+  const htu = `${ISSUER}/token`;
+  const send = async (extra: Record<string, unknown> = {}): Promise<Response> =>
+    fetch(htu, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        dpop: await new SignJWT({ htu, htm: "POST", ...extra })
+          .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk })
+          .setIssuedAt()
+          .setJti(crypto.randomUUID())
+          .sign(keys.privateKey),
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: PKCE_VERIFIER,
+        resource: RESOURCE,
+        client_assertion: await clientAssertion(),
+        client_assertion_type: JWT_BEARER,
+      }).toString(),
+    });
+  let res = await send();
+  const nonce = res.headers.get("dpop-nonce");
+  if (res.status === 400 && nonce) res = await send({ nonce });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+/** Every write the provider's storage receives for authorization codes from now on (staging, release or re-save). */
+function codeWrites() {
+  const upsert = MemoryAdapter.prototype.upsert;
+  let count = 0;
+  const spy = vi.spyOn(MemoryAdapter.prototype, "upsert").mockImplementation(function (this: { model: string }, ...args: Parameters<typeof upsert>) {
+    if (this.model === "AuthorizationCode") count += 1;
+    return upsert.apply(this as never, args);
+  });
+  return { count: () => count, restore: () => spy.mockRestore() };
+}
+
+/** Every provider grant save from now on. */
+function grantSaves() {
+  const save = as.provider.Grant.prototype.save;
+  let count = 0;
+  const spy = vi.spyOn(as.provider.Grant.prototype, "save").mockImplementation(async function (this: object, ...args: unknown[]) {
+    count += 1;
+    return (save as (...a: unknown[]) => Promise<string>).apply(this, args);
+  });
+  return { count: () => count, restore: () => spy.mockRestore() };
+}
+
+const missionCount = (): number => (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM missions").get() as { n: number }).n;
+const missionsFor = (approvalEventId: string): string[] =>
+  (as.kernel.db.prepare("SELECT id FROM missions WHERE approval_event_id = ?").all(approvalEventId) as Array<{ id: string }>).map((r) => r.id);
+const codeOf = (location: string): string | null => new URL(location).searchParams.get("code");
+/** The stored authorization code, read from the provider's storage. */
+const storedCode = async (code: string) =>
+  (await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })) as unknown as { exp?: number; consumed?: number } | undefined;
+
+/** A 400 `invalid_request`, as oidc-provider answers a decision on an interaction it does not find. */
+async function expectUnknownInteraction(res: Response): Promise<void> {
+  expect(res.status, await res.clone().text()).toBe(400);
+  expect(await res.text()).toBe("invalid_request");
+}
+
+describe("a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
+  it("a repeated approval by the same Approver receives the identical Location, with the same code, state, iss and redirect_uri, and stores no second Mission, grant or code", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const location = await flow.resume(await flow.decide("approve"));
+    expect(location.startsWith(`${REDIRECT_URI}?`), location).toBe(true);
+    const params = new URL(location).searchParams;
+    expect(params.get("code")).toEqual(expect.any(String));
+    expect(params.get("state")).toBe(STATE);
+    expect(params.get("iss")).toBe(ISSUER);
+    expect(missionCount()).toBe(missions + 1);
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      for (let i = 0; i < 2; i++) {
+        const repeated = await flow.decide("approve");
+        expect(repeated.status, await repeated.clone().text()).toBe(303);
+        expect(repeated.headers.get("location")).toBe(location);
+      }
+      expect(codes.count(), "the repeat stored an authorization code").toBe(0);
+      expect(grants.count(), "the repeat saved a grant").toBe(0);
+    } finally {
+      codes.restore();
+      grants.restore();
+    }
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+  });
+
+  it("after the code was redeemed, the repeated approval receives the same code, which the token endpoint refuses, and the Mission count is unchanged", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.decide("approve"));
+    const code = codeOf(location) as string;
+    const first = await redeem(code);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const missions = missionCount();
+    expect((await storedCode(code))?.consumed).toEqual(expect.any(Number));
+
+    const repeated = await flow.decide("approve");
+    expect(repeated.status).toBe(303);
+    expect(repeated.headers.get("location")).toBe(location);
+    // The recovery restored nothing: the stored code is still consumed.
+    expect((await storedCode(code))?.consumed).toEqual(expect.any(Number));
+    const again = await redeem(codeOf(repeated.headers.get("location") as string) as string);
+    expect(again.status, JSON.stringify(again.body)).toBe(400);
+    expect(again.body.error).toBe("invalid_grant");
+    expect(missionCount()).toBe(missions);
+  });
+
+  it("a declined first decision: the repeated decline receives the identical refusal Location, with error, state and iss, and nothing is created", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const location = await flow.resume(await flow.decide("deny"));
+    const params = new URL(location).searchParams;
+    expect(params.get("error")).toBe("access_denied");
+    expect(params.get("state")).toBe(STATE);
+    expect(params.get("iss")).toBe(ISSUER);
+    expect(params.get("code")).toBeNull();
+    const codes = codeWrites();
+    try {
+      const repeated = await flow.decide("deny");
+      expect(repeated.status, await repeated.clone().text()).toBe(303);
+      expect(repeated.headers.get("location")).toBe(location);
+      expect(codes.count()).toBe(0);
+    } finally {
+      codes.restore();
+    }
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+  });
+
+  it("an approval refused at the decision: the repeated approval receives the identical refusal Location, and nothing is created", async () => {
+    // Bob does not approve for Dana: the decision is refused access_denied.
+    const flow = await open({ subject: "dana" });
+    const missions = missionCount();
+    const location = await flow.resume(await flow.decide("approve"));
+    expect(new URL(location).searchParams.get("error")).toBe("access_denied");
+    expect(new URL(location).searchParams.get("state")).toBe(STATE);
+    const repeated = await flow.decide("approve");
+    expect(repeated.status, await repeated.clone().text()).toBe(303);
+    expect(repeated.headers.get("location")).toBe(location);
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+  });
+});
+
+describe("the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
+  it("a decline after a completed approval, and an approval after a completed decline, are refused 400 invalid_request as an unknown interaction and change nothing", async () => {
+    const approved = await open();
+    const approvedAt = await approved.resume(await approved.decide("approve"));
+    const declined = await open();
+    const declinedAt = await declined.resume(await declined.decide("deny"));
+    const missions = missionCount();
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      await expectUnknownInteraction(await approved.decide("deny"));
+      await expectUnknownInteraction(await declined.decide("approve"));
+      expect(codes.count()).toBe(0);
+      expect(grants.count()).toBe(0);
+    } finally {
+      codes.restore();
+      grants.restore();
+    }
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(declined.approvalEventId)).toEqual([]);
+    // Each first outcome stands.
+    expect((await approved.decide("approve")).headers.get("location")).toBe(approvedAt);
+    expect((await declined.decide("deny")).headers.get("location")).toBe(declinedAt);
+  });
+
+  it("another Approver's session on the same interaction, and a trusted approval service acting as another Approver, are refused 400 invalid_request as an unknown interaction, while the service acting as the first Approver receives the Location", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.decide("approve"));
+    const missions = missionCount();
+    await expectUnknownInteraction(await flow.decide("approve", flow.session("dana", "alice")));
+    const service = (sub: string) => ({
+      ...trustedApprovalHeaders(sub, {}, "alice"),
+      cookie: flow.interactionCookies,
+      "content-type": "application/json",
+    });
+    await expectUnknownInteraction(await flow.decide("approve", service("dana")));
+    const same = await flow.decide("approve", service("bob"));
+    expect(same.status, await same.clone().text()).toBe(303);
+    expect(same.headers.get("location")).toBe(location);
+    expect(missionCount()).toBe(missions);
+  });
+
+  it("the Approver's session for another interaction, and a request carrying only the interaction uid, are refused 401; the Approver's session without the interaction's cookie is refused 400 invalid_request", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.decide("approve"));
+    const other = await open();
+    const missions = missionCount();
+    // Bob's session for the other interaction, with this interaction's cookies.
+    const otherLogin = other.session();
+    const elsewhere = { ...otherLogin, cookie: `${flow.interactionCookies}; ${otherLogin.cookie.split("; ").pop() as string}` };
+    const otherSession = await flow.decide("approve", elsewhere);
+    expect(otherSession.status, await otherSession.clone().text()).toBe(401);
+    const uidOnly = await flow.decide("approve", { "content-type": "application/json" });
+    expect(uidOnly.status, await uidOnly.clone().text()).toBe(401);
+    expect(uidOnly.headers.get("location")).toBeNull();
+    await expectUnknownInteraction(await flow.decide("approve", flow.session("bob", "alice", false)));
+    expect(missionCount()).toBe(missions);
+    // The first Approver on this interaction still receives the Location.
+    expect((await flow.decide("approve")).headers.get("location")).toBe(location);
+  });
+});
+
+describe("deliveries racing the completion receive the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
+  it("two deliveries arriving after the resume consumed the interaction and before it answered wait for it and receive its Location: no 400, one code, one Mission", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const decided = await flow.decide("approve");
+    expect(decided.status).toBe(303);
+    let consumed!: () => void;
+    const reached = new Promise<void>((r) => {
+      consumed = r;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const destroy = as.provider.Interaction.prototype.destroy;
+    const held = vi.spyOn(as.provider.Interaction.prototype, "destroy").mockImplementation(async function (this: object, ...args: unknown[]) {
+      await (destroy as (...a: unknown[]) => Promise<void>).apply(this, args);
+      consumed();
+      await gate;
+    });
+    const codes = codeWrites();
+    try {
+      const resumed = flow.resume(decided);
+      await reached;
+      let settled = 0;
+      const deliveries = [flow.decide("approve"), flow.decide("approve")].map((d) =>
+        d.then((res) => {
+          settled += 1;
+          return res;
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 150));
+      // The interaction is consumed and the resume has not answered: the deliveries wait for it.
+      expect(settled).toBe(0);
+      release();
+      const location = await resumed;
+      expect(codeOf(location)).toEqual(expect.any(String));
+      for (const res of await Promise.all(deliveries)) {
+        expect(res.status, await res.clone().text()).toBe(303);
+        expect(res.headers.get("location")).toBe(location);
+      }
+      expect(codes.count(), "more than one authorization code was stored").toBe(1);
+    } finally {
+      release();
+      held.mockRestore();
+      codes.restore();
+    }
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+  });
+
+  it("a delivery that read the interaction before the resume consumed it, completing after the resume answered, receives its Location, and the consumed interaction is not stored again", async () => {
+    for (const intentOnly of [true, false]) {
+      const flow = await open({ intentOnly });
+      const missions = missionCount();
+      const decided = await flow.decide("approve");
+      expect(decided.status).toBe(303);
+      let reached = false;
+      let release!: () => void;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      const verify = as.kernel.verifySubmissionEvidence.bind(as.kernel);
+      const paused = vi.spyOn(as.kernel, "verifySubmissionEvidence").mockImplementationOnce(async (...args: Parameters<typeof verify>) => {
+        reached = true;
+        await gate;
+        return verify(...args);
+      });
+      try {
+        const late = flow.decide("approve");
+        for (let i = 0; i < 400 && !reached; i++) await new Promise((r) => setTimeout(r, 5));
+        expect(reached, "the delivery did not read the interaction").toBe(true);
+        const location = await flow.resume(decided);
+        expect(codeOf(location), `intentOnly=${intentOnly}`).toEqual(expect.any(String));
+        release();
+        const res = await late;
+        expect(res.status, `intentOnly=${intentOnly}: ${await res.clone().text()}`).toBe(303);
+        expect(res.headers.get("location"), `intentOnly=${intentOnly}`).toBe(location);
+        expect(await as.provider.Interaction.find(flow.uid), "the consumed interaction was stored again").toBeUndefined();
+      } finally {
+        release();
+        paused.mockRestore();
+      }
+      expect(missionCount()).toBe(missions + 1);
+      expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+    }
+  });
+});
+
+describe("the recovered authorization response never outlives its code or its interaction on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
+  it("the recovered code expires when the original does: the recovery leaves its stored exp unchanged, and past it the token endpoint refuses the code", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.decide("approve"));
+    const code = codeOf(location) as string;
+    const exp = (await storedCode(code))?.exp as number;
+    expect(exp).toEqual(expect.any(Number));
+    controlledClock.advance(30_000);
+    const repeated = await flow.decide("approve");
+    expect(repeated.status).toBe(303);
+    expect(repeated.headers.get("location")).toBe(location);
+    const stored = await storedCode(code);
+    expect(stored?.exp, "the recovery extended the code's lifetime").toBe(exp);
+    expect(stored?.consumed).toBeUndefined();
+    // Past the original code's expiry.
+    controlledClock.advance(exp * 1000 - Date.now() + 1000);
+    const late = await redeem(code);
+    expect(late.status, JSON.stringify(late.body)).toBe(400);
+    expect(late.body.error).toBe("invalid_grant");
+  });
+
+  it("the outcome is kept no longer than the interaction: before its expiry the repeated approval receives the Location, and at it the repeat is refused 400 invalid_request as an unknown interaction", async () => {
+    const flow = await open();
+    const exp = ((await as.provider.Interaction.find(flow.uid)) as unknown as { exp: number }).exp;
+    const location = await flow.resume(await flow.decide("approve"));
+    controlledClock.advance(exp * 1000 - Date.now() - 5_000);
+    // Bob's earlier session has lapsed by now; he logs in again for the interaction.
+    const before = await flow.decide("approve", flow.session());
+    expect(before.status, await before.clone().text()).toBe(303);
+    expect(before.headers.get("location")).toBe(location);
+    controlledClock.advance(5_000);
+    await expectUnknownInteraction(await flow.decide("approve", flow.session()));
+  });
+});

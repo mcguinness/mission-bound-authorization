@@ -531,15 +531,19 @@ describe("the approval event as the idempotency key (@spec mission#mission-recor
     const repeated = await flow.decide();
     expect(repeated.status).toBe(303);
     expect(missionsFor(flow.approvalEventId), "a Mission was created before the code").toEqual([]);
-    const { missionId } = await flow.redeem(await flow.finish(repeated));
+    const code = await flow.finish(repeated);
+    const { missionId } = await flow.redeem(code);
     expect(missionsFor(flow.approvalEventId)).toEqual([missionId]);
     const committed = as.kernel.get(missionId);
     expect(committed?.state).toBe("active");
     expect(committed?.version).toBe(1);
 
-    // Delivered again after the code: the interaction is consumed, and still
+    // Delivered again after the code: the interaction is consumed, so the
+    // delivery receives the first outcome, the same code (#2095), and still
     // the event has its one Mission, at an unchanged version.
-    expect((await flow.decide()).status).not.toBe(303);
+    const late = await flow.decide();
+    expect(late.status).toBe(303);
+    expect(new URL(late.headers.get("location") ?? "").searchParams.get("code")).toBe(code);
     expect(missionsFor(flow.approvalEventId), "a second Mission was created for the approval event").toEqual([missionId]);
     expect(as.kernel.get(missionId)?.version).toBe(committed?.version);
   });
