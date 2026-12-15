@@ -834,6 +834,16 @@ describe("Mission Device Authorization approval (@spec device-authorization#appr
     expect(after.body.mission_id).toBe(record?.id);
   });
 
+  it("records the Approver and the acr and auth_time the verification surface verified on the Mission a device decision creates (@spec approval-ceremony#record, #2095)", async () => {
+    const authTime = Math.floor(Date.now() / 1000) - 30;
+    const s = await pendingSession(PUBLIC, { sub: "bob", subject: "alice", acr: "mfa", auth_time: authTime });
+    expect((await decide(s.uid, s.headers, CONFIRMED)).status).toBe(200);
+    const record = missionOf(s.uid);
+    expect(record?.subject).toEqual({ iss: ISSUER, sub: "alice" });
+    expect(record?.approver).toEqual({ iss: ISSUER, sub: "bob" });
+    expect(record?.approver_authentication).toEqual({ acr: "mfa", auth_time: authTime });
+  });
+
   it("creates no Mission for a decision reached after the session expired or ended", async () => {
     const expired = await pendingSession();
     await lapse(expired.deviceCode);
