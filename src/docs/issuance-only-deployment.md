@@ -412,7 +412,12 @@ deployment's values: the reference AS and `plain-rs`.
   anchors, its lifecycle events, and the per-token issuance index. By default
   all are in memory and a restart loses them (§4, Restart and recovery). With
   `MISSION_KERNEL_STORE` the Mission Record, its evidence, anchors and events
-  are kept; the issuance index is not, and the provider never is.
+  are kept; the issuance index is not, and the provider never is. Nothing
+  purges a Mission Record: after the Mission ends, the record keeps its
+  recorded `intent` and `intent_hash` unchanged for as long as its kernel
+  store lasts, until a restart in memory and without a time limit under
+  `MISSION_KERNEL_STORE`, and the tombstone horizon prunes only a
+  tombstone's detail, never the record.
 
 ~~~ json
 {
