@@ -6225,6 +6225,136 @@
    "notes": "#1503 (D620): the PAR intake records a present mission_intent beside a present request before the provider drops every parameter outside the Request Object (strip_outside_jar_params), and the Request Object hook refuses it after client authentication, whether or not the object carries its own mission_intent claim; the same object pushed alone is accepted. Proved by disabling the hook's refusal: the provider strips the outer value and the push is accepted (201). A Request Object that fails one of the provider's own earlier checks (decode, algorithm, iss, aud, exp, client_id) is refused invalid_request_object first."
   },
   {
+   "id": "core.submission.lifetime-and-intent-required",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "submission-via-par",
+   "text": "A Mission request includes the base's `mission_expires_in` and the profile's `mission_intent`. Reject either omission with `invalid_request`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a Mission request that omits `mission_expires_in` or `mission_intent` is refused `invalid_request`"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "The missionRecords configuration refuses either omission, in the form and in a signed Request Object. The default reference configuration still accepts a Mission Intent without mission_expires_in, so the row stays partial until that configuration migrates."
+  },
+  {
+   "id": "core.submission.lifetime-from-approval",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "submission-via-par",
+   "text": "A positive integer lifetime runs from approval.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a requested lifetime is counted from approval, not from the push"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "With Date fixed and approval 30 seconds after the push, `created_at` is the approval instant and `expires_at` is that instant plus the lifetime."
+  },
+  {
+   "id": "core.submission.lifetime-intent-earlier-bound",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "submission-via-par",
+   "text": "The earlier of that deadline and the Intent's expiry bounds the Mission.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "par",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "`expires_at` is the earlier of approval plus the requested lifetime and the Intent's `expires_at`"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "A 123-second lifetime ends 123 seconds after approval; a two-day lifetime ends at the Intent's earlier expiry. No deployment ceiling applies in the test configuration."
+  },
+  {
+   "id": "core.submission.lifetime-bound-to-submission",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "submission-via-par",
+   "text": "The AS binds the lifetime with the submitted Intent and the client, including where another party completes submission.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "the lifetime travels with the submitted Intent and the client that pushed them; a lifetime split from a signed Intent is refused, including where another party completes submission"
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "A form lifetime beside a signed Request Object is refused invalid_request. Completion of submission by another party is not exercised."
+  },
+  {
    "id": "core.submission.request-object-claim-is-envelope",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "submission-via-par",
@@ -118521,9 +118651,15 @@
      "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "The independent clock separates request, approval and redemption. The reference AS bounds both the signed and form approvals from creation."
+   "notes": "The independent clock separates request, approval and redemption. The reference test fixes Date, approves 30 seconds after the push and finds the lifetime counted from approval."
   },
   {
    "id": "base.decision.decision-facts",
@@ -119291,9 +119427,15 @@
      "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The test measures the stored interval after signed PAR and checks the returned deadline against the committed record. Other creation paths have their own ceilings."
+   "notes": "With Date fixed, the stored interval equals the requested lifetime after signed PAR. Other creation paths have their own ceilings."
   },
   {
    "id": "base.record.termination-once",

@@ -14,7 +14,7 @@ import { type Server } from "node:http";
 import { intentHash } from "@mission/core";
 import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { createLocalJWKSet, jwtVerify, CompactSign, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
@@ -421,10 +421,11 @@ async function managementToken(scope: string) {
   return `Bearer ${body.access_token}`;
 }
 
-async function boundedApproval() {
-  const request = await signedRequestObject({ mission_intent: ENVELOPE, mission_expires_in: 123 });
+async function boundedApproval(lifetime = 123, beforeApproval?: () => void) {
+  const request = await signedRequestObject({ mission_intent: ENVELOPE, mission_expires_in: lifetime });
   const par = await pushRequestObject(request);
   expect(par.status).toBe(201);
+  beforeApproval?.();
   return approve(String(par.body.request_uri));
 }
 
@@ -448,7 +449,6 @@ describe("Mission requests and the Mission Record endpoint", () => {
     expect(Date.parse(record!.expires_at) - Date.parse(record!.created_at)).toBeLessThanOrEqual(600000);
     const { record: bounded, code } = await boundedApproval();
     const duration = Date.parse(bounded!.expires_at) - Date.parse(bounded!.created_at);
-    expect(duration).toBeGreaterThan(118000);
     expect(duration).toBeLessThanOrEqual(123000);
     expect(await redeem(code!)).toMatchObject({ status: 200, body: {
       mission_id: bounded!.id, mission_expires_at: bounded!.expires_at,
@@ -624,6 +624,30 @@ describe("the Mission request lifetime and the Mission Record endpoint's represe
       const res = await fetch(url, { headers: { authorization: read, accept } });
       expect(res.status, accept).toBe(406);
       expect(await res.json(), accept).toMatchObject({ error: "not_acceptable" });
+    }
+  });
+
+  it("bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)", async () => {
+    const params = await authorizationParams();
+    expect(await push({ ...params, mission_intent: JSON.stringify(ENVELOPE) }))
+      .toMatchObject({ status: 400, body: { error: "invalid_request" } });
+    expect(await push({ ...params, mission_expires_in: "500" }))
+      .toMatchObject({ status: 400, body: { error: "invalid_request" } });
+    // D1091: Date is fixed, and approval happens 30 seconds after the push.
+    const pushedAt = Math.floor(Date.now() / 1000) * 1000;
+    const approvedAt = pushedAt + 30_000;
+    const later = () => vi.setSystemTime(approvedAt);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(pushedAt);
+      const short = (await boundedApproval(123, later)).record!;
+      expect(Date.parse(short.created_at)).toBe(approvedAt);
+      expect(Date.parse(short.expires_at)).toBe(approvedAt + 123_000);
+      vi.setSystemTime(pushedAt);
+      const long = (await boundedApproval(2 * 86_400, later)).record!;
+      expect(Date.parse(long.expires_at)).toBe(Date.parse(INTENT.expires_at));
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
