@@ -565,7 +565,8 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     // Each layer member declares the whole document, and stays unadvertised
     // while any of its authorization server requirements is unverified (#2095).
     expect(meta.mission_derivation_supported).toBe(true);
-    for (const member of ["mission_intent_supported", "mission_approval_ceremony_supported", "mission_commitments_supported", "mission_binding_profile_supported"]) {
+    expect(meta.mission_intent_supported).toBe(true);
+    for (const member of ["mission_approval_ceremony_supported", "mission_commitments_supported", "mission_binding_profile_supported"]) {
       expect(meta, member).not.toHaveProperty(member);
     }
     expect(meta.introspection_endpoint).toBe(`${asUrl}/introspect`);

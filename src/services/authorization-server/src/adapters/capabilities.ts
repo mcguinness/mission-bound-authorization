@@ -152,6 +152,25 @@ export const TOKEN_EXCHANGE_CAPABILITIES: readonly ProviderCapability[] = [
 ];
 
 /**
+ * @spec intent#other-paths, intent#metadata (#2095): the capabilities that
+ * add a creation path accepting a Submission envelope directly, outside the
+ * authorization request: template dispatch, standing-payment dispatch, child
+ * creation, Expansion, device authorization and Deferred Mission Approval.
+ * Mission Intent requires the same processing order, ceilings,
+ * presentation, recording and confirmation rules on each such path, which
+ * this server does not witness, so it advertises `mission_intent_supported`
+ * only where none of them is enabled.
+ */
+export const INTENT_DIRECT_SUBMISSION_CAPABILITIES: readonly ProviderCapability[] = [
+  "templates",
+  "standing-payment-dispatch",
+  "child-delegation",
+  "expansion",
+  "device-authorization",
+  "deferred-approval",
+];
+
+/**
  * The capabilities no default enables (D412: nothing default-on): each is on
  * only where a capability set names it. Device authorization is experimental;
  * delegation is the core's optional Delegation capability, which neither

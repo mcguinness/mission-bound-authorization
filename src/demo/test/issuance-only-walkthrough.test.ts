@@ -4,7 +4,8 @@
  * `startIssuanceOnly` and the walkthrough command's `runWalkthrough`, in
  * process. No OpenFGA, PDP or PEP is involved.
  */
-import { describe, expect, it } from "vitest";
+import { exportJWK, generateKeyPair } from "jose";
+import { describe, expect, it, vi } from "vitest";
 import { PLAIN_RS_AUDIENCE, runWalkthrough, startIssuanceOnly, type WalkthroughStep } from "../src/issuance-only.js";
 
 const byStep = (steps: WalkthroughStep[]) => Object.fromEntries(steps.map((s) => [s.step.split(" ")[0], s]));
@@ -50,4 +51,43 @@ describe("the issuance-only walkthrough (#873)", () => {
     expect(s["6b."]?.status).toBe(401);
     expect(s["6b."]?.result.error).toBe("invalid_token");
   });
+});
+
+it("stops before PAR where the issuer does not advertise Mission Intent, and pushes where it does (@spec intent#metadata)", async () => {
+  const asUrl = "http://localhost:14980";
+  const { privateKey } = await generateKeyPair("ES256", { extractable: true });
+  const creds = {
+    configuration: "jwt-only" as const,
+    asUrl,
+    rsUrl: "http://localhost:14981",
+    audience: PLAIN_RS_AUDIENCE,
+    agentClientJwk: { ...(await exportJWK(privateKey)), kid: "ap-agent-auth" },
+    approverServiceToken: "unused",
+    operator: { id: "unused", secret: "unused" },
+    lifecycleServiceToken: "unused",
+  };
+  const base = {
+    issuer: asUrl, mission_supported: true, mission_record_endpoint: `${asUrl}/missions`,
+    pushed_authorization_request_endpoint: `${asUrl}/request`, token_endpoint: `${asUrl}/token`,
+  };
+  for (const [label, metadata, pushed] of [
+    ["no Intent member", base, false],
+    ["the Intent member", { ...base, mission_intent_supported: true }, true],
+  ] as const) {
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).endsWith("/.well-known/oauth-authorization-server")
+        ? Response.json(metadata)
+        : Response.json({ error: "invalid_request" }, { status: 400 }),
+    );
+    try {
+      const run = runWalkthrough(creds);
+      if (pushed) await run;
+      else await expect(run, label).rejects.toThrow("Mission Intent unsupported");
+      const urls = spy.mock.calls.map(([url]) => String(url));
+      expect(urls[0], label).toBe(`${asUrl}/.well-known/oauth-authorization-server`);
+      expect(urls.includes(`${asUrl}/request`), label).toBe(pushed);
+    } finally {
+      spy.mockRestore();
+    }
+  }
 });

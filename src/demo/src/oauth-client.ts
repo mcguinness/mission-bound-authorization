@@ -10,7 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from "jose";
-import { confirmMission, discoverMissionProfile } from "./mission-confirmation.js";
+import { confirmMission, discoverMissionProfile, requireMissionIntent } from "./mission-confirmation.js";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 
 const REDIRECT_URI = "http://localhost:9999/cb";
@@ -145,10 +145,7 @@ export async function submitMissionApproval(
     // @spec intent#metadata, derivation#metadata: mission_intent goes only to an
     // issuer that advertises Mission Intent, and a request without
     // authorization_details only to one that advertises Mission Authority Derivation.
-    if (metadata.mission_intent_supported !== true) throw new Error("Mission Intent unsupported");
-    if (!opts.authorizationDetails && metadata.mission_derivation_supported !== true) {
-      throw new Error("Mission Authority Derivation unsupported");
-    }
+    requireMissionIntent(metadata, { derived: !opts.authorizationDetails });
   }
   const seconds = opts.lifetimeSeconds ?? 86400;
   if (!Number.isSafeInteger(seconds) || seconds <= 0) throw new Error("Invalid Mission lifetime");

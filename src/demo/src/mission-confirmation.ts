@@ -12,6 +12,26 @@ export async function discoverMission(issuer: string) {
   return { records: metadata.mission_record_endpoint as string, metadata };
 }
 
+/**
+ * Base discovery, and the layers a request relies on: Mission Intent for any
+ * request that carries `mission_intent`, and Mission Authority Derivation for
+ * one that omits `authorization_details`.
+ * @spec intent#metadata, derivation#metadata
+ */
+export async function discoverMissionIntent(issuer: string, opts: { derived?: boolean } = {}) {
+  const found = await discoverMission(issuer);
+  requireMissionIntent(found.metadata, opts);
+  return found;
+}
+
+/** The layer checks of {@link discoverMissionIntent}, over metadata already discovered. */
+export function requireMissionIntent(metadata: Record<string, unknown>, opts: { derived?: boolean } = {}): void {
+  if (metadata.mission_intent_supported !== true) throw new Error("Mission Intent unsupported");
+  if (opts.derived && metadata.mission_derivation_supported !== true) {
+    throw new Error("Mission Authority Derivation unsupported");
+  }
+}
+
 /** Base discovery, and the Binding Profile's issuer-wide declaration. */
 export async function discoverMissionProfile(issuer: string) {
   const found = await discoverMission(issuer);

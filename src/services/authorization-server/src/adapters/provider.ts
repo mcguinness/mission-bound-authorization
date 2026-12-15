@@ -923,6 +923,7 @@ import { TokenIssuanceStore } from "../kernel/token-issuance-store.js";
 import {
   capabilityEnabled,
   type ProviderCapability,
+  INTENT_DIRECT_SUBMISSION_CAPABILITIES,
   TOKEN_EXCHANGE_CAPABILITIES,
 } from "./capabilities.js";
 import {
@@ -7765,7 +7766,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         meta.mission_supported = true;
         meta.mission_record_endpoint = `${opts.issuer}/missions`;
         meta.mission_derivation_supported = true;
-        // @spec intent#metadata, approval-ceremony#metadata, commitments#metadata,
+        // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
+        // wherever no other creation path accepts a Submission envelope.
+        if (!INTENT_DIRECT_SUBMISSION_CAPABILITIES.some(enabled)) meta.mission_intent_supported = true;
+        // @spec approval-ceremony#metadata, commitments#metadata,
         // binding-profile#conformance: each member declares the whole document.
         // They stay unadvertised while any of the document's authorization
         // server requirements is unmet or unverified; the ledger rows of each
