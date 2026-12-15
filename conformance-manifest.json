@@ -356,6 +356,8 @@
    "aauth-management.update-position",
    "aauth-management.delegation-tree",
    "device-authorization.carriage",
+   "approval-ceremony.codeless-creation",
+   "approval-ceremony.external-subject",
    "intent.direct-submission",
    "core.dpop-nonce",
    "runtime.authority-dependency",
@@ -11019,7 +11021,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "an Approver who is not the Subject and whom local policy does not authorize to approve for the selected Subject is refused before the approval rendering shows anything of the request, and refused at the approval decision, and no Mission is created",
-    "local": "the reference's local policy is identity.json's approves_for list; the refusal is HTTP 403 approval_forbidden: on the approval page (browser, device and headless) after derivation and the authentication checks and before the source gates and any rendering, with a notice carrying nothing of the request, no render revision, and the interaction left pending (#1802); and at the decision, before derivation, the source gates or any record, including for authority withdrawn after an authorized rendering; a refusal no Approver can lift (derivation, unclassified authority, a source gate other than activation) carries its detailed description only to a principal who passes the Approver checks that can be evaluated, and a generic one, with the same status and error code, to any other"
+    "local": "the reference's local policy is identity.json's approves_for list; on the approval page (browser, device and headless) the refusal is HTTP 403 approval_forbidden after derivation and the authentication checks and before the source gates and any rendering, with a notice carrying nothing of the request, no render revision, and the interaction left pending (#1802); at the decision, before derivation, the source gates or any record, including for authority withdrawn after an authorized rendering, the request completes with the authorization error response access_denied (#2095); a refusal no Approver can lift (derivation, unclassified authority, a source gate other than activation) carries its detailed description only to a principal who passes the Approver checks that can be evaluated, and a generic one, with the same status and error code, to any other"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -11067,7 +11069,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "#1194. Proved by disabling the approves_for check at the decision (provider.ts): bob's approval for the workload principal then proceeds past the decision and the 403 assertion fails. #1802: step 1a now asserts the render-time refusal (403, nothing of the request) and the decision's own 403. Proved by disabling the render-time predicate (the four render witnesses rendered 200, the device one fell through to the activation refusal) and the decision-time predicate (the withdrawn-authority decision approved, 303, and the step 1a and Alice-for-Bob decisions answered 409 instead of 403)."
+   "notes": "#1194. Proved by disabling the approves_for check at the decision (provider.ts): bob's approval for the workload principal then proceeds past the decision and the refusal assertion fails. #1802: step 1a asserts the render-time refusal (403, nothing of the request) and the decision's own refusal. Proved by disabling the render-time predicate (the four render witnesses rendered 200, the device one fell through to the activation refusal) and the decision-time predicate (the withdrawn-authority decision approved). #2095: the decision completes access_denied (303 to the redirect URI) where it answered 403 approval_forbidden."
   },
   {
    "id": "core.approval-event.authority-source-trusted-establishment",
@@ -123098,7 +123100,7 @@
      "surface": "par"
     }
    ],
-   "notes": "On the Mission Record configuration expires_at is held to RFC 3339 date-time with a real date and time (a leap second is refused), purpose to an absolute URI, goal to 4096 code points, and goal_lang to a well-formed BCP 47 tag, each refused invalid_request (#2095). Missing members and the other forms are witnessed by the earlier citations through the same validator."
+   "notes": "On the Mission Record configuration expires_at is held to RFC 3339 date-time with a real date and time (a leap second is refused), purpose to an absolute URI, goal to 4096 code points, and goal_lang to a well-formed BCP 47 tag, each refused invalid_request (#2095). Missing members and the other forms are witnessed by the earlier citations through the same validator. Known limitation (#2095): an expires_at at second 60 is refused invalid_request. RFC 3339 Section 5.7 permits that value at an actual positive leap second, but the server's clock cannot represent one; it never moves the deadline to another instant. No row requires accepting such a value, so the gap is recorded here and in the issuance-only deployment's limitations."
   },
   {
    "id": "intent.ceiling.resources",
@@ -124218,12 +124220,18 @@
     },
     {
      "file": "src/demo/test/approval-resolution-identity.test.ts",
-     "name": "in its default mode, discovers before PAR and stops where the issuer advertises the base without Mission Intent, and pushes where it advertises Mission Intent (@spec intent#metadata)",
+     "name": "in its default mode, verifies Mission Intent support before PAR at every issuer, and skips that check only for an issuer the deployment configures as legacy that advertises no mission_supported member (@spec intent#metadata, #2095)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "the shipped deployment configuration names as legacy issuers exactly the shared demo's authorization server and the MAS pilot's MAS (@spec intent#metadata, #2095)",
      "level": "endpoint",
      "surface": "par"
     }
    ],
-   "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client discovers before every PAR: it requires the member, with Mission Authority Derivation where it omits authorization_details, when it requires the profile or the issuer advertises the base (#2095). Toward an issuer that does not advertise the base, the default configuration, the demo client still sends mission_intent without the member; that configuration advertises no layer member. Confirmation of each Mission is witnessed."
+   "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client discovers before every PAR and requires the member, with Mission Authority Derivation where it omits authorization_details, at every issuer (#2095). The one exception is legacy mode, set by the deployment (legacyIssuers in config/topology.json, or MISSION_LEGACY_ISSUERS): toward an issuer named there that advertises no mission_supported member, the reference's default configuration, the demo client sends mission_intent without the member. A missing member never skips the check, and an issuer that advertises the base without Mission Intent stops before PAR even when named. Migrating the default-mode callers to the Mission Record configuration retires legacy mode; it is a prerequisite of the Binding Profile round. Confirmation of each Mission is witnessed."
   },
   {
    "id": "approval-ceremony.confirming.first-response",
@@ -124356,7 +124364,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The Mission Record endpoint's DELETE admits an operator and the record's own client only; the Approver cannot end the Mission there."
+   "notes": "The Mission Record endpoint admits a client_credentials token of the record's client and an operator; no token there carries a person, and the interaction surface serves Mission requests only (#1259), so the Approver cannot end the Mission there. Meeting this needs a delegated token lane at that endpoint or an owner reading of the sentence (#2095)."
   },
   {
    "id": "approval-ceremony.activation.verify",
@@ -124587,7 +124595,7 @@
     "normative": "An Approver not authorized for the Subject cannot create a Mission for it; the approval is refused with access_denied."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
@@ -124606,9 +124614,21 @@
      "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 1a (approval authorization): an Approver not authorized to approve for the workload principal is refused before any Mission",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an Approver not authorized for the Subject or under policy is refused access_denied (@spec approval-ceremony#principals, approval-ceremony#errors, #2095) > completes the request access_denied when an Approver not authorized for the selected Subject decides, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an Approver not authorized for the Subject or under policy is refused access_denied (@spec approval-ceremony#principals, approval-ceremony#errors, #2095) > completes the request access_denied when the Approver self-approves write-bearing authority, which policy reserves to a distinct Approver, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "An Approver without approve-for authority creates no Mission, at the rendering and at the decision. The refusal is 403 approval_forbidden, not the access_denied the row states."
+   "notes": "An Approver not authorized for the selected Subject, or whom policy does not authorize for the authority (a write-bearing self-approval, which policy reserves to a distinct Approver), creates no Mission, code or grant. At the decision the request completes with the authorization error response access_denied (#2095); on the approval page that Approver sees a notice and the request stays pending for an Approver who may decide it (#1802)."
   },
   {
    "id": "approval-ceremony.principals.injective-mapping",
@@ -124618,7 +124638,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "approval-ceremony.external-subject"
    },
    "profiles": [],
    "surface": "approval-ceremony",
@@ -124627,9 +124648,16 @@
     "normative": "Two distinct external Subjects never receive the same local sub."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses a Subject selection the Approver may not approve for, and ignores a client's login_hint, before any Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Applies where an approval's Subject has a home issuer other than this authorization server. The reference approves only for principals the deployment knows: the direct approval path records the subject under this server's iss, and a Subject selection naming an unknown principal is refused access_denied before any Mission. No approval path maps an external Subject, so the reference does not claim approval-ceremony.external-subject (#2095). The cross-organization grant maps a foreign Mission's subject to a local sub at token issuance and approves nothing."
   },
   {
    "id": "approval-ceremony.principals.one-approver",
@@ -124648,9 +124676,22 @@
     "normative": "Every Mission Record names exactly one approver."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "The record names one consent principal (approval_basis.consent_principal) and has no approver member."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records one Approver, distinct from the Subject, and the acr and auth_time the approval surface verified, for an approval for another principal",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records the Subject as the Approver for a self-approval",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The record names one Approver as one iss and sub pair, the approval basis's consent principal, which the creation funnel commits on every path; witnessed on the Mission Record configuration (#2095)."
   },
   {
    "id": "approval-ceremony.authentication.from-surface",
@@ -124669,9 +124710,22 @@
     "normative": "The recorded approver and approver_authentication match the authentication at the approval surface, whatever the client sends."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "The decision takes the Approver from the approval surface, never from client input (principals.subject-not-from-client), but the Mission Record carries neither approver nor approver_authentication."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records one Approver, distinct from the Subject, and the acr and auth_time the approval surface verified, for an approval for another principal",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the recorded Approver and authentication come from the approval surface, never from client input (@spec approval-ceremony#authentication, #2095) > records the surface's Approver, acr and auth_time whatever login_hint and Approver-like members the client sends",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The recorded approver and approver_authentication are the approval surface's login (acr and auth_time as the trusted login recorded them), whatever login_hint or Approver-like members the request carries. The witnessing request carries neither acr_values nor max_age: the authorization server accepts them only with openid, which a delegated approval refuses (D305) (#2095)."
   },
   {
    "id": "approval-ceremony.authentication.floor-published",
@@ -125003,9 +125057,21 @@
      "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 1b at the decision: a source ceiling narrowed after the rendering is refused access_denied, creating no Mission (#1802)",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied when the governed policy the source resolves at the decision does not cover the rendered authority, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses authority the governed policy does not cover before rendering, and no decision on the request creates a Mission, code or grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Exceeding a user_delegated or service_owned source refuses access_denied. The organizational case shares the gate but has no witness."
+   "notes": "Authority exceeding a user_delegated or service_owned source, or an organizational source's governed policy, creates no Mission, code or grant. At the decision the request completes with access_denied; the organizational decision case is constructed by resolving, at the decision, a governed policy that no longer covers the rendered authority (#2095). On the approval page a refusal no Approver can lift answers the user agent 400 access_denied, and a decision on that request answers 409 rendering_required, so the request is never completed to the client (#1802). Whether a request never completed meets the errors section's authorization error response awaits an owner reading (#2095)."
   },
   {
    "id": "approval-ceremony.sources.refuse-unestablished",
@@ -125037,9 +125103,21 @@
      "name": "the Mission Record commits with its authorization code (@spec mission#approval-event, #1863, D1001) > a refused commit completes access_denied: an authority source withdrawn after the decision leaves no code, no Mission and a classified grant",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an authority source the decision cannot establish is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied when an unavailable source resolver answers the decision, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an authority source the decision cannot establish is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied when a source resolver that answers for another Subject answers the decision, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "The kernel refuses with access_denied when the source or the Approver's authorization cannot be established; the only HTTP witness injects the refusal, so the wire answer to an unestablished check is not exercised."
+   "notes": "A source the decision cannot establish (an unavailable resolver, or one that answers for another Subject) completes the request access_denied and creates no Mission, code or grant; the kernel refuses an Approver's authorization it cannot establish the same way (#2095). On the approval page a refusal no Approver can lift answers the user agent 400 access_denied, and a decision on that request answers 409 rendering_required, so the request is never completed to the client (#1802). Whether a request never completed meets the errors section's authorization error response awaits an owner reading (#2095)."
   },
   {
    "id": "approval-ceremony.sources.unknown-source",
@@ -125120,7 +125198,7 @@
     "normative": "A service_owned or organizational Mission never records a person as its subject."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
@@ -125133,9 +125211,21 @@
      "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > refuses a service_owned or organizational Mission that records a human Subject",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "a workload or organizational Mission never has a person as its Subject (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses a service_owned approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "a workload or organizational Mission never has a person as its Subject (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses an organizational approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "A human Subject under a workload or organizational source is refused access_denied with no code and no Mission. Not asserted: service_owned: an approval naming a person creates no Mission (no no-record assertion; only a thrown kernel refusal)."
+   "notes": "A service_owned or organizational approval whose Subject is a person is refused at the approval page and by the kernel, and the store holds no Mission (#2095)."
   },
   {
    "id": "approval-ceremony.presentation.client-identity",
@@ -125250,7 +125340,7 @@
     "normative": "The approval presentation shows which entries the client requested and which narrowing the server applied."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
@@ -125263,9 +125353,27 @@
      "name": "client-supplied text attributed to the client (@spec mission#rendering-safeguards, #1532) > attributes the Intent and the proposal to the requesting client, apart from the derived authority",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page distinguishes the client's request from the narrowing this authorization server applied on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows the proposal as submitted, the narrower derived authority and the statement that this authorization server narrowed the request",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page distinguishes the client's request from the narrowing this authorization server applied on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows no narrowing statement when the derived authority grants the proposal as requested",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page distinguishes the client's request from the narrowing this authorization server applied on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows the scope values of a request with no proposal as the client's request, attributed to it, and no narrowing statement when the derived authority grants them",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Same gap as core.approval-event.proposal-narrowing-distinguished: both sections render, but no witness compares them on a narrowed proposal."
+   "notes": "The page shows the client's request (the proposal as submitted, or the scope values of a request with none), attributed to the client, apart from the derived authority, and states that this authorization server narrowed the request only where the derived authority is narrower (#2095)."
   },
   {
    "id": "approval-ceremony.presentation.expiry",
@@ -125284,16 +125392,40 @@
     "normative": "The approval presentation shows the Mission's expiry, and the requested ceiling when the expiry is earlier."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
      "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > the Mission commits the effective expires_at its rendering showed: a lifetime measured from a later decision never moves it",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page shows the Approved expiry and the client's later requested ceiling on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows an Intent expires_at later than the deployment's maximum lifetime as the Requested deadline beside the Approved expiry, attributed to the client",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page shows the Approved expiry and the client's later requested ceiling on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows no Requested deadline when the Intent's expires_at equals the Approved expiry",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page shows the Approved expiry and the client's later requested ceiling on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows a mission_expires_in longer than the deployment's maximum lifetime as the Requested lifetime in seconds",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page shows the Approved expiry and the client's later requested ceiling on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows no Requested lifetime for a mission_expires_in shorter than the deployment's maximum lifetime, which sets the Approved expiry",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Same gap as core.approval-event.render-derived-set-with-intent-context: the effective expiry is witnessed, the requested ceiling beside it is not."
+   "notes": "The page shows the Mission's expiry as the Approved expiry and, where the client requested a later one, the Requested deadline (the Intent's expires_at) or the Requested lifetime (mission_expires_in) beside it, attributed to the client; neither appears when the request sets the Approved expiry (#2095)."
   },
   {
    "id": "approval-ceremony.presentation.no-false-bound",
@@ -125312,16 +125444,52 @@
     "normative": "No bound appears in the approval presentation as enforced unless a party enforces it."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
      "name": "approval page per-action limit wording (D284, #1328) > states that the limits apply to each action and impose no total spending cap when a derived entry carries max_amount",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page presents no bound as enforced that no party enforces on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > presents each bound a party enforces as a limit: the Approved expiry, the target resources, the derived limit, the per-action limit, the derivation limit and the child limits",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page presents no bound as enforced that no party enforces on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > states that a later change to a bound tool is refused only for tools of the payments resource, the one resource the trusted catalogs serve, whose resource server refuses a changed tool",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page presents no bound as enforced that no party enforces on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > labels the requested deadline and lifetime as the client's request that no party enforces, apart from the Approved expiry",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page presents no bound as enforced that no party enforces on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > labels task_bounds as the client's description that no party enforces, inside the element attributed to the client",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page presents no bound as enforced that no party enforces on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > shows the Intent's expires_at and requested_derivation_limit only as members the client submitted, inside the element attributed to the client",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-presentation.test.ts",
+     "name": "the approval page presents no bound as enforced that no party enforces on the Mission Record configuration (@spec approval-ceremony#presentation, #2095) > labels the proposal as the client's submission and its limits never as the derived authority's",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Same gap as core.rendering-safeguards.unenforced-bound-not-presented-enforced: one bound is witnessed."
+   "notes": "Each bound the page presents as a limit has an enforcer: the Approved expiry, the target resources, the derived and per-action limits, the derivation limit and the child limits are the authorization server's and the resource's, and a later change to a bound tool is refused by the payments resource server (capability_drift), the one resource the trusted catalogs serve. The authorization server does not check that a resource enforces tool bindings, so a catalog added for another resource would need that enforcement first. Task bounds, the requested deadline and lifetime, and the proposal's limits appear only as the client's request (#2095)."
   },
   {
    "id": "approval-ceremony.changes.recompute",
@@ -125448,7 +125616,7 @@
     "normative": "A Mission authorization code redeems only with the S256 code verifier of the request that obtained it."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -125461,9 +125629,27 @@
      "name": "deferred Mission approval front channel (@spec deferred-approval#front-channel) > binds the pending-request code to the client, its PKCE challenge, its redirect URI and the substrate's opt-in",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "the approval leg binds the authorization code to the client with PKCE S256 (@spec approval-ceremony#leg, #2095) > refuses a pushed request whose code_challenge_method is plain with invalid_request",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "the approval leg binds the authorization code to the client with PKCE S256 (@spec approval-ceremony#leg, #2095) > refuses a pushed request with no code_challenge with invalid_request",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "the approval leg binds the authorization code to the client with PKCE S256 (@spec approval-ceremony#leg, #2095) > refuses a code redeemed with the wrong verifier invalid_grant with no token, and a fresh code redeems with the right verifier",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Wrong-verifier refusal is witnessed on the fixture and on the reference AS's deferred pending-request code. The S256-only method rule has no witness."
+   "notes": "A pushed request with the plain method or without a code_challenge is refused invalid_request, and a Mission authorization code redeemed with another verifier is refused invalid_grant with no token; the deferred pending-request code is bound the same way (#2095)."
   },
   {
    "id": "approval-ceremony.leg.iss",
@@ -125501,7 +125687,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "approval-ceremony.codeless-creation"
    },
    "profiles": [],
    "surface": "deployment-documentation",
@@ -125510,9 +125697,16 @@
     "normative": "A creation path without a code binds its grant to the requesting client and documents the client's proof at redemption."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization session binding (@spec device-authorization#session-binding, #1202) > refuses a device access token request from another client than the bound one with invalid_grant",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "Applies where a creation path issues no authorization code. On the device path the device_code is bound to the requesting client and another client's redemption is refused invalid_grant; no document yet states the client's proof for each codeless path. Device authorization, template dispatch, child creation and Expansion create Missions without a code; the Mission Record configuration enables none of them, so it does not claim approval-ceremony.codeless-creation (#2095)."
   },
   {
    "id": "approval-ceremony.record.approver",
@@ -125531,9 +125725,34 @@
     "normative": "Every Mission Record carries approver as an iss and sub pair, equal to subject for self-approval."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "The reference Mission Record has no approver member: the Approver is kept as approval_basis.consent_principal, and the Mission Record endpoint does not serve it."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records one Approver, distinct from the Subject, and the acr and auth_time the approval surface verified, for an approval for another principal",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records the Subject as the Approver for a self-approval",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation.test.ts",
+     "name": "approval basis (@spec approval-governance#standing-consent-bases, child-delegation#child-creation) > records a policy_drawdown basis, root_commitment falling back to the parent's authority_hash (no child_creation_policy reference carried)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template.test.ts",
+     "name": "approval basis (@spec approval-governance#standing-consent-bases, mission-template#template-lineage) > records a template basis, round-tripped through the store, with the Dispatcher distinct from the consenting human",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Every Mission Record carries approver, the approval basis's consent principal: the creation funnel commits it in the NOT NULL approver_* columns and every read returns it. Witnessed for an approval for another principal (bob for alice) and a self-approval, where it equals subject, on the Mission Record configuration, and for child and template Missions read back from the store (#2095). Read from the kernel store, the Mission Record itself; the Mission Record endpoint's GET does not disclose it, which the document permits (disclosure: MAY)."
   },
   {
    "id": "approval-ceremony.record.subject",
@@ -125623,12 +125842,31 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Every Mission Record carries approver_authentication with acr and auth_time, and amr where recorded."
+    "normative": "Every Mission Record a direct approval creates carries approver_authentication with the acr and auth_time the approval surface verified; amr appears only where the surface supplies it."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "The reference Mission Record has no approver_authentication member; the achieved acr and auth_time reach only the optional Approval Governance Record."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records one Approver, distinct from the Subject, and the acr and auth_time the approval surface verified, for an approval for another principal",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records the Subject as the Approver for a self-approval",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the recorded Approver and authentication come from the approval surface, never from client input (@spec approval-ceremony#authentication, #2095) > records the surface's Approver, acr and auth_time whatever login_hint and Approver-like members the client sends",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "A direct approval records the acr and auth_time its approval surface verified, in a column written once at creation; the authorization-code and device decisions and the approval hold always supply them. The surface supplies no amr, so none is recorded. A Mission another path derives (child, Dispatch, Expansion, drawdown, carryover, governed policy) records none; none of those paths is enabled on the Mission Record configuration. A row that predates the column records none and nothing reconstructs it. On the issuance-only launcher a headless service approves, so the recorded acr and auth_time are its registration's, set at boot, not a person's login (#2095). Read from the kernel store, the Mission Record itself; the Mission Record endpoint's GET does not disclose it, which the document permits (disclosure: MAY)."
   },
   {
    "id": "approval-ceremony.record.unknown-source-opaque",
@@ -125792,6 +126030,12 @@
      "name": "authority source disclosure (@spec mission#introspection, mission#authority-sources) > the baseline mission claim carries no source: it is not on access tokens",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the recorded approval facts are not carried on tokens (@spec approval-ceremony#disclosure, #2095) > carries neither approver nor approver_authentication in the access token's mission claim, the token response or the introspection response",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "The access token's mission claim has exactly the keys id and issuer, so none of the four members rides it."
@@ -125813,7 +126057,7 @@
     "normative": "After any refusal in the approval refusals table, no Mission exists and no code or other grant for one is issued."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
@@ -125862,9 +126106,69 @@
      "name": "authority source on the approval surface (@spec mission#authority-sources) > refuses access_denied when the Approver may not activate the source",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an Approver not authorized for the Subject or under policy is refused access_denied (@spec approval-ceremony#principals, approval-ceremony#errors, #2095) > completes the request access_denied when an Approver not authorized for the selected Subject decides, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an Approver not authorized for the Subject or under policy is refused access_denied (@spec approval-ceremony#principals, approval-ceremony#errors, #2095) > completes the request access_denied when the Approver self-approves write-bearing authority, which policy reserves to a distinct Approver, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses authority the governed policy does not cover before rendering, and no decision on the request creates a Mission, code or grant",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied when the governed policy the source resolves at the decision does not cover the rendered authority, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an authority source the decision cannot establish is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied when an unavailable source resolver answers the decision, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an authority source the decision cannot establish is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied when a source resolver that answers for another Subject answers the decision, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "a workload or organizational Mission never has a person as its Subject (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses a service_owned approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "a workload or organizational Mission never has a person as its Subject (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses an organizational approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-standing-payment.test.ts",
+     "name": "a same-id floor tightened after consent is not met by the retained consent (@spec mission#approval-authentication, #2032) > refuses dispatch_prohibited_class when the bound floor keeps its id but no longer accepts the retained acr, committing no Mission, and dispatches a consent recorded at the stricter acr",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-standing-payment.test.ts",
+     "name": "a same-id floor tightened after consent is not met by the retained consent (@spec mission#approval-authentication, #2032) > refuses dispatch_prohibited_class when the bound floor keeps its id but lowers its maximum authentication age below the retained consent's age at the decision, committing no Mission",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Every direct-approval refusal leaves no Mission, with code absence asserted on all but the source-activation case. The Subject-authorization refusal answers approval_forbidden, and the activation refusal is not witnessed."
+   "notes": "Every row of the approval refusals table leaves no Mission and no code or grant: openid for another Subject (invalid_scope), a decline, a missed floor or requested strength, an Approver not authorized for the Subject or the source, an unrecognized or exceeded source, and a standing approval whose retained authentication no longer holds (refused through the dispatch path's own dispatch_prohibited_class) (#2095)."
   },
   {
    "id": "approval-ceremony.metadata.flag",
@@ -125885,7 +126189,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The reference does not advertise the member (#2095): the authorization server requirements of this document are not all met and verified, and its rows name what remains."
+   "notes": "The reference does not advertise the member (#2095): approval-ceremony.reading.approver-ends is unmet, and approval-ceremony.sources.authority-within and refuse-unestablished await an owner reading of a request the approval page refuses before rendering."
   },
   {
    "id": "anchors.anchors.envelope",
