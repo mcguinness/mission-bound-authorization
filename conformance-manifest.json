@@ -122767,7 +122767,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer. The independent fixture repeats one decision and gets the first outcome, but it recognizes the repeat by request_uri, which this document forbids, so it does not witness recognition by approval_event_id. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
+   "notes": "Requires an independent witness for this layer. The independent fixture recognizes a repeated or competing decision by its AS-allocated interaction (D1383 I) and returns the first outcome, the same Mission identifier and code, but does not assert that no second Mission exists, so the row stays todo. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
   },
   {
    "id": "commitments.approval-event.allocate-self",
@@ -122828,9 +122828,16 @@
     "normative": "A decision is recognized as a duplicate by its approval interaction, not by a request_uri or other client-supplied value."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Independent HTTP fixture (#2095, D1383 I): opening a pushed request consumes its request_uri and starts an interaction the AS allocates, with its approval_event_id. The approval helper asserts that a second open gets no interaction, that a decision naming the request_uri is refused access_denied, and that competing and retried decisions naming the interaction receive the first outcome, one Mission identifier and one code. Proved by leaving the request_uri unconsumed at open, and by dropping the interaction's recorded outcome."
   },
   {
    "id": "commitments.approval-event.late-decision",

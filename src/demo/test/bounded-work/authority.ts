@@ -284,14 +284,24 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     });
     return c.json({ request_uri: uri, expires_in: 60 }, 201);
   });
-  // The first outcome of each request: a retried delivery receives it again.
+  // Approval interactions the AS allocates: opening a pushed request consumes
+  // its request_uri, so each request has at most one interaction, and the
+  // approval event identifier is allocated with it, before any decision.
+  const interactions = new Map<string, { req: Proposal; approvalEventId: string }>();
+  // The first outcome of each interaction: a retried delivery receives it again.
   const decisions = new Map<string, { id: string; code: string } | { error: string }>();
-  // Trusted decision surface. The test principal reads the stored disclosure
-  // before approving. Only this principal can resolve a pending request.
+  // Trusted decision surface. The test principal opens the pushed request and
+  // reads the stored disclosure before approving. Only this principal can
+  // resolve a pending request.
   app.get('/authorize', (c) => {
-    const p = pending.get(c.req.query('request_uri') ?? '');
-    if (!auth(c, schema ? 'manager' : 'alice') || !p) return c.body(null, 403);
+    const uri = c.req.query('request_uri') ?? '',
+      p = pending.get(uri);
+    if (!auth(c, schema ? 'manager' : 'alice') || !p || clock() >= p.until) return c.body(null, 403);
+    pending.delete(uri);
+    const interaction = random();
+    interactions.set(interaction, { req: p, approvalEventId: random() });
     return c.json({
+      interaction,
       entry: p.entry,
       lifetime: p.lifetime,
       intent: p.intent,
@@ -303,13 +313,14 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     const who = schema ? 'manager' : 'alice';
     if (!auth(c, who)) return c.body(null, 403);
     const p = await parameters(c),
-      uri = p?.request_uri ?? '',
-      req = pending.get(uri);
-    const prior = decisions.get(uri);
+      interaction = p?.interaction ?? '',
+      opened = interactions.get(interaction),
+      req = opened?.req;
+    const prior = decisions.get(interaction);
     if (prior) return 'error' in prior ? c.json(prior, 403) : c.json(prior);
-    if (!req || clock() >= req.until) return c.json({ error: 'access_denied' }, 403);
+    if (!opened || !req || clock() >= req.until) return c.json({ error: 'access_denied' }, 403);
     const refuse = () => {
-      decisions.set(uri, { error: 'access_denied' });
+      decisions.set(interaction, { error: 'access_denied' });
       return c.json({ error: 'access_denied' }, 403);
     };
     if (p?.decision === 'deny') return refuse();
@@ -327,7 +338,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
           intent: req.intent,
           intent_hash: anchor('mission-intent', req.intent),
           authority_hash: anchor('mission-authority-set', [req.entry]),
-          approval_event_id: random(),
+          approval_event_id: opened.approvalEventId,
           approver: subject,
           subject,
           authority_source: { type: 'user_delegated' },
@@ -358,7 +369,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       deadline: Math.min(clock() + 60, deadline),
       grant: 'authorization_code',
     });
-    decisions.set(uri, { id, code });
+    decisions.set(interaction, { id, code });
     return c.json({ id, code });
   });
   // Client credentials: an ordinary token for an unclassified resource, or a

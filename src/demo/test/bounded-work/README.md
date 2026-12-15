@@ -23,8 +23,11 @@ returns it outside the entry. The RS compares the task reference with
 the authenticated value. A different or missing reference fails.
 
 The client is confidential. The test approval channel authenticates
-Alice directly, or her manager in the schema case. A retried approval
-receives the first outcome. The record reader holds a client
+Alice directly, or her manager in the schema case. Opening a pushed
+request consumes its `request_uri` and starts an interaction the AS
+allocates, with its approval event identifier. The decision names that
+interaction, and a retried or competing delivery receives the first
+outcome. The record reader holds a client
 credentials token for the Mission Record endpoint, with the endpoint
 URL as audience and `mission:read`. The operator ends work with client
 authentication and no access token, or with a token carrying

@@ -90,15 +90,24 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     });
     expect(request_uri).toBeTruthy();
     const person = basic(schema ? 'manager' : 'alice');
-    const shown = await wire(
-      `${meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`,
-      person,
-    );
+    const open = () =>
+      wire(`${meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`, person);
+    const shown = await open();
     expect(shown.entry).toEqual(JSON.parse(detail(limit))[0]);
     expect(shown.lifetime).toBe(lifetime);
+    // The AS's interaction, not the request_uri, keys the decision: a second
+    // open of the request gets no second interaction, and the request_uri
+    // decides nothing.
+    expect(await open()).toEqual({ status: 403 });
+    expect(await wire(meta.authorization_endpoint, person, { request_uri, decision: 'approve' })).toEqual({
+      status: 403,
+      error: 'access_denied',
+    });
     const decide = () =>
-      wire(meta.authorization_endpoint, person, { request_uri, decision: 'approve' });
-    const approved = await decide();
+      wire(meta.authorization_endpoint, person, { interaction: shown.interaction, decision: 'approve' });
+    // Two competing deliveries of the decision yield one outcome, one code.
+    const [approved, competing] = await Promise.all([decide(), decide()]);
+    expect(competing).toEqual(approved);
     expect(await decide()).toEqual(approved);
     const redeem = (code_verifier = verifier) =>
       send({ grant_type: 'authorization_code', code: approved.code, code_verifier });
@@ -477,16 +486,19 @@ it('refuses a Mission request without authorization_details with invalid_request
 it('returns the first outcome to a retried approval decision after the request expires', async () => {
   const f = await setup('local', false);
   try {
-    const decide = (request_uri: string, decision: string) =>
-      wire(f.meta.authorization_endpoint, basic('alice'), { request_uri, decision });
-    const approved = (await f.par({ code_challenge: digest('one') })).request_uri;
+    const opened = async (request_uri: string) =>
+      (await wire(`${f.meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`, basic('alice')))
+        .interaction as string;
+    const decide = (interaction: string, decision: string) =>
+      wire(f.meta.authorization_endpoint, basic('alice'), { interaction, decision });
+    const approved = await opened((await f.par({ code_challenge: digest('one') })).request_uri);
     const first = await decide(approved, 'approve');
     expect(first).toMatchObject({ status: 200 });
     expect(first.code).toBeTruthy();
     f.advance(61);
     expect(await decide(approved, 'approve')).toEqual(first);
     expect((await f.get(first.id)).state).toBe('active');
-    const declined = (await f.par({ code_challenge: digest('two') })).request_uri;
+    const declined = await opened((await f.par({ code_challenge: digest('two') })).request_uri);
     const refusal = await decide(declined, 'deny');
     expect(refusal).toEqual({ status: 403, error: 'access_denied' });
     expect(await decide(declined, 'deny')).toEqual(refusal);
@@ -767,8 +779,12 @@ it('starts the Mission lifetime at approval rather than at the request or redemp
     const { request_uri } = await f.par({ code_challenge: digest(verifier) });
     f.advance(7);
     const approvedAt = f.now();
+    const { interaction } = await wire(
+      `${f.meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`,
+      basic('alice'),
+    );
     const approved = await wire(f.meta.authorization_endpoint, basic('alice'), {
-      request_uri,
+      interaction,
       decision: 'approve',
     });
     f.advance(11);
