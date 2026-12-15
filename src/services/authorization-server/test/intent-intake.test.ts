@@ -449,6 +449,13 @@ describe("Intent member validation at PAR (@spec intent#envelope, intent#process
     }
   });
 
+  it("refuses an expires_at at second 60 with invalid_request: RFC 3339 permits it only at an actual leap second, which this server cannot represent, and it never moves the deadline (a stated limitation, #2095)", async () => {
+    // A positive leap second falls at 23:59:60 UTC at the end of June or December, and an offset moves it. date-literal: controlled-clock
+    for (const value of ["2026-12-31T23:59:60Z", "2027-01-01T00:59:60+01:00", "2026-11-09T12:00:60Z"]) { // date-literal: controlled-clock
+      expectRefused(await pushForm(JSON.stringify(withIntent({ expires_at: value }))), "invalid_request", value);
+    }
+  });
+
   it("accepts an expires_at with a numeric offset, fractional seconds, or a lowercase t and z, and approves the lowercase one", async () => {
     // Each value is after the controlled instant; 2028-02-29 is a leap day. date-literal: controlled-clock
     for (const value of ["2026-11-09T14:00:00+02:00", "2026-11-09T07:30:00-04:30", "2026-11-09T12:00:00.123456Z", "2028-02-29T12:00:00Z"]) {
