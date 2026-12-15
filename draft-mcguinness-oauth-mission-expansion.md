@@ -1809,11 +1809,13 @@ delivery-artifact metadata. A revalidated retry
   `mission_continuation` ({{interactive-handoff}}). The reservation is
   made at initiation, so a retry cannot start a second approval
   ceremony.
-- A completed operation whose delivery credential is still valid
-  returns that credential.
-- A completed operation whose delivery credential has expired is
-  recovered by minting a fresh delivery credential for the
-  already-created successor, provided that successor remains
+- A completed operation whose delivery credential is still valid, and
+  carries no authority the successor has since lost, returns that
+  credential.
+- A completed operation whose delivery credential has expired, or
+  carries authority the successor has since lost, is recovered by
+  minting a fresh delivery credential for the already-created
+  successor, provided that successor remains
   `active` and the requester re-establishes the recorded
   authorization context ({{creation-revalidation}}). The fresh
   credential is a delivery event with ordinary issuance accounting;
@@ -2511,7 +2513,9 @@ approved, not the predecessor's authority plus a delta.
   first refresh token; a recovered delivery to the successor's client
   carries a fresh one, which replaces none and which the recorded
   outcome does not hold. The deferred poll and an in-ceiling drawdown
-  response carry that first refresh token. Creation idempotency is
+  response carry that first refresh token. Recovery returns a still
+  valid delivery credential only while it carries no authority the
+  successor has since lost; otherwise it mints a fresh one. Creation idempotency is
   adopted by Child Delegation and Template, both of which create a
   Mission.
 

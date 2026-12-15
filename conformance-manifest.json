@@ -102626,6 +102626,84 @@
    "notes": "#1177."
   },
   {
+   "id": "expansion.creation-recovery.valid-credential-returned",
+   "spec": "draft-mcguinness-oauth-mission-expansion.md",
+   "anchor": "creation-recovery",
+   "text": "A completed operation whose delivery credential is still valid, and carries no authority the successor has since lost, returns that credential.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "expansion.interactive-completion",
+     "progressive.ceiling-drawdown"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "an exact retry of a completed expansion whose stored access token is unexpired and carries only authority the successor still holds returns that stored token, counting no derivation"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > a recovered delivery of the completed operation carries a fresh refresh token of the successor's lineage and stores none with the delivery: the stored access token is returned counting nothing, a fresh one once it has expired counts one, and each refresh token refreshes the successor (@spec expansion#creation-recovery, #2095, D1379, N-Q11)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/creation-idempotency.test.ts",
+     "name": "expansion idempotency (@spec expansion#creation-idempotency) > a retry after containment narrowed the successor mints a token carrying only the narrowed authority, never the stored one, and each completing body names the issued token type and what its token carries (@spec expansion#creation-recovery, #2095, D1383)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, D1383 (gap 11). The N-Q11 witness returns the stored token counting nothing; the containment witness returns it before containment. A mutant that replays without comparing the stored token's entries with the current set fails the containment witness."
+  },
+  {
+   "id": "expansion.creation-recovery.fresh-credential-when-expired-or-narrowed",
+   "spec": "draft-mcguinness-oauth-mission-expansion.md",
+   "anchor": "creation-recovery",
+   "text": "A completed operation whose delivery credential has expired, or carries authority the successor has since lost, is recovered by minting a fresh delivery credential for the already-created successor",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "expansion.interactive-completion",
+     "progressive.ceiling-drawdown"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "an exact retry of a completed expansion whose stored access token has expired, or carries authority containment has since removed from the successor, receives a newly minted access token for the same successor, carrying only the successor's current authority and counting one derivation"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > a recovered delivery of the completed operation carries a fresh refresh token of the successor's lineage and stores none with the delivery: the stored access token is returned counting nothing, a fresh one once it has expired counts one, and each refresh token refreshes the successor (@spec expansion#creation-recovery, #2095, D1379, N-Q11)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/creation-idempotency.test.ts",
+     "name": "expansion idempotency (@spec expansion#creation-idempotency) > a retry after containment narrowed the successor mints a token carrying only the narrowed authority, never the stored one, and each completing body names the issued token type and what its token carries (@spec expansion#creation-recovery, #2095, D1383)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, D1383 (gap 11). The N-Q11 witness covers expiry; the containment witness removes an action from the successor and asserts a new token without it, its body stating the token's entries, and one derivation counted. The body clause survives a mutant reporting the issuable set on replay, because the fixture's successor holds one resource."
+  },
+  {
    "id": "expansion.creation-recovery.fresh-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-expansion.md",
    "anchor": "creation-recovery",
