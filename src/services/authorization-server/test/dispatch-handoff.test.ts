@@ -5,7 +5,7 @@
  * The Dispatch Handoff over real HTTP. The Dispatcher (ap-agent) holds a
  * dispatched instance's token, bound to its own key; the instance's selected
  * Agent (subagent-invoice-extractor, its recorded client_id) is the approved
- * agent. The Dispatcher exchanges the token (`mission_dispatch_handoff=true`)
+ * agent. The Dispatcher exchanges the token (the mission-dispatch-handoff type)
  * for a single-use grant naming the Agent; the Agent redeems it under RFC 7523
  * with its own key for an access token whose audience the Mission Issuer
  * assigns from the handed-off authority (#2095, D1378), then narrows that
@@ -15,7 +15,7 @@
  *     within the presented token's and the current effective set, the
  *     continuation that follows, and refusals of the wrong recipient, wrong
  *     key, wrong audience and broader authority;
- *   - D361: the explicit selector, malformed and conflicting selectors refused
+ *   - D361, D1386: selection by the handoff token type, conflicting selectors refused
  *     without falling through, the grant's `aud` and `client_id`, single use,
  *     and the grant's own validation (typ, aud, exp);
  *   - the redeemed token's audience on an instance approved for two
@@ -39,12 +39,14 @@ import {
 } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
+  createLocalJWKSet,
   decodeJwt,
   decodeProtectedHeader,
   exportJWK,
   generateKeyPair,
   importJWK,
   type JWK,
+  jwtVerify,
   SignJWT,
 } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -64,8 +66,10 @@ import {
   JWT_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import {
   DISPATCH_HANDOFF_CONFLICTS,
+  DISPATCH_HANDOFF_TOKEN_TYPE,
   DISPATCH_HANDOFF_TYP,
   MAX_DISPATCH_HANDOFF_LIFETIME_S,
   verifyDispatchHandoffGrant,
@@ -288,8 +292,7 @@ async function handoff(
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: subjectToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: JWT_TOKEN_TYPE,
-    mission_dispatch_handoff: "true",
+    requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
     ...extra,
   });
 }
@@ -491,7 +494,7 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
     const h = await handoff(instance.token);
     const hb = (await h.json()) as { access_token: string; issued_token_type?: string; token_type?: string; expires_in?: number };
     expect(h.status, JSON.stringify(hb)).toBe(200);
-    expect(hb.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    expect(hb.issued_token_type).toBe(DISPATCH_HANDOFF_TOKEN_TYPE);
     expect(hb.token_type).toBe("N_A");
     // @spec mission-template#dispatch-handoff (#1589): the exchange returns the handoff grant and no refresh token.
     expect((hb as { refresh_token?: string }).refresh_token).toBeUndefined();
@@ -883,17 +886,21 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
   });
 });
 
-describe("Dispatch Handoff: the explicit selector (@spec mission-template#dispatch-handoff, D361)", () => {
-  it("a malformed selector value is refused invalid_request", async () => {
-    // An empty value is not a selector: RFC 6749 Section 3.1 treats a
-    // parameter sent without a value as omitted (oidc-provider drops it).
-    const instance = await dispatchInstance();
-    for (const value of ["false", "1", "TRUE", "yes"]) {
-      const res = await err(await handoff(instance.token, { mission_dispatch_handoff: value }));
-      expect(res.status, value).toBe(400);
-      expect(res.error, value).toBe("invalid_request");
-      expect(res.error_description, value).toContain("mission_dispatch_handoff must be true");
-    }
+describe("Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386)", () => {
+  it("the handoff token type is requested from an access token alone: any other subject_token_type is refused invalid_request, issuing and counting nothing", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const before = as.kernel.get(instance.missionId)?.derivation_count;
+      for (const type of [DESIGNATION_TOKEN_TYPE, JWT_TOKEN_TYPE, DISPATCH_HANDOFF_TOKEN_TYPE]) {
+        const res = await err(await handoff(instance.token, { subject_token_type: type }));
+        expect(res.status, type).toBe(400);
+        expect(res.error, type).toBe("invalid_request");
+        expect(res.error_description, type).toContain("requested with an access token as subject_token");
+        expect(res.mission_error, type).toBeUndefined();
+        expect(res.mission_refusal, type).toBeUndefined();
+      }
+      expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+    });
   });
 
   it("every conflicting selector is refused invalid_request and never falls through to its own exchange", async () => {
@@ -929,25 +936,54 @@ describe("Dispatch Handoff: the explicit selector (@spec mission-template#dispat
     expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before?.derivation_count);
   });
 
-  it("a selector sent without a value is treated as omitted (RFC 6749 Section 3.2), never as a malformed value", async () => {
-    // The other parameters select child creation, which refuses for its own
-    // missing parameters; nothing is created and nothing is counted.
-    const instance = await dispatchInstance();
-    const before = as.kernel.get(instance.missionId)?.derivation_count;
-    const res = await err(await handoff(instance.token, { mission_dispatch_handoff: "" }));
-    expect(res.status).toBe(400);
-    expect(res.error).toBe("invalid_request");
-    expect(res.error_description).not.toContain("mission_dispatch_handoff");
-    expect(res.error_description).toContain("creation_request_id");
-    expect(as.kernel.findChildren(instance.missionId)).toHaveLength(0);
-    expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+  it("the retired mission_dispatch_handoff parameter selects nothing: a jwt request carrying it is child creation's, refused for child creation's own missing parameters", async () => {
+    await atFixedInstant(async () => {
+      // @spec mission-template#handoff-request (#2095, D1386): the token type
+      // alone selects the handoff; the unregistered parameter is ignored
+      // (RFC 6749 Section 3.2), so nothing is created and nothing is counted.
+      const instance = await dispatchInstance();
+      const before = as.kernel.get(instance.missionId)?.derivation_count;
+      const res = await err(
+        await handoff(instance.token, { requested_token_type: JWT_TOKEN_TYPE, mission_dispatch_handoff: "true" }),
+      );
+      expect(res.status).toBe(400);
+      expect(res.error).toBe("invalid_request");
+      expect(res.error_description).not.toContain("mission_dispatch_handoff");
+      expect(res.error_description).toContain("creation_request_id");
+      expect(as.kernel.findChildren(instance.missionId)).toHaveLength(0);
+      expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+    });
   });
 
-  it("the selector requires the jwt requested_token_type", async () => {
-    const instance = await dispatchInstance();
-    const access = await err(await handoff(instance.token, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE }));
-    expect(access.error).toBe("invalid_request");
-    expect(access.error_description).toContain("requires the jwt requested_token_type");
+  it("a handoff grant is never a subject_token: presented under its own type, or as an access token, it is refused invalid_request and stays redeemable", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const grant = ((await (await handoff(instance.token)).json()) as { access_token: string }).access_token;
+      const asOwnType = await err(
+        await tokenRequest("agent", agentDpop, {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: grant,
+          subject_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+        }),
+      );
+      expect(asOwnType.error).toBe("invalid_request");
+      expect(asOwnType.error_description).toContain("never as a subject_token");
+      const asAccessToken = await err(
+        await tokenRequest("agent", agentDpop, {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: grant,
+          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+        }),
+      );
+      expect(asAccessToken.status).toBe(400);
+      expect(asAccessToken.error).toBe("invalid_request");
+      expect(asAccessToken.access_token).toBeUndefined();
+      expect((await redeem(grant)).status).toBe(200);
+    });
   });
 
   it("a requested scope is refused: the grant carries authority, not scope", async () => {
@@ -959,21 +995,25 @@ describe("Dispatch Handoff: the explicit selector (@spec mission-template#dispat
 });
 
 describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5)", () => {
-  it("wrong key: a DPoP proof under any key but the instance token's is refused invalid_grant", async () => {
+  it("wrong key: a DPoP proof under any key but the instance token's is refused invalid_request with neither Mission member (D1383 A)", async () => {
     const instance = await dispatchInstance();
     const res = await err(await handoff(instance.token, {}, "dispatcher", otherDpop));
-    expect(res.error).toBe("invalid_grant");
+    expect(res.error).toBe("invalid_request");
+    expect(res.mission_error).toBeUndefined();
+    expect(res.mission_refusal).toBeUndefined();
     expect(res.error_description).toContain("does not match the subject_token confirmation key");
   });
 
-  it("wrong client: a client other than the one the token was issued to is refused invalid_grant, even with the key", async () => {
+  it("wrong client: a client other than the one the token was issued to is refused invalid_request with neither Mission member, even with the key (D1383 A)", async () => {
     const instance = await dispatchInstance();
     const res = await err(await handoff(instance.token, {}, "agent", dispatcherDpop));
-    expect(res.error).toBe("invalid_grant");
+    expect(res.error).toBe("invalid_request");
+    expect(res.mission_error).toBeUndefined();
+    expect(res.mission_refusal).toBeUndefined();
     expect(res.error_description).toContain("not issued to the authenticated client");
   });
 
-  it("a Mission without template lineage is refused invalid_grant", async () => {
+  it("a Mission without template lineage is refused invalid_request with neither Mission member (D1383 A)", async () => {
     const plain = as.kernel.approve({
       intent: { goal: "plain", target_resources: [RESOURCE], expires_at: FAR_FUTURE } as never,
       subject: { iss: ISSUER, sub: "alice" },
@@ -994,7 +1034,9 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       "at+jwt",
     );
     const res = await err(await handoff(token));
-    expect(res.error).toBe("invalid_grant");
+    expect(res.error).toBe("invalid_request");
+    expect(res.mission_error).toBeUndefined();
+    expect(res.mission_refusal).toBeUndefined();
     expect(res.error_description).toContain("not a dispatched instance");
   });
 
@@ -1090,7 +1132,7 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
     },
   );
 
-  it("a subject token without readable authority is refused invalid_grant", async () => {
+  it("a subject token without readable authority is refused invalid_request (D1383 A)", async () => {
     const instance = await dispatchInstance();
     const token = await forge(
       {
@@ -1104,7 +1146,7 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       "at+jwt",
     );
     const res = await err(await handoff(token));
-    expect(res.error).toBe("invalid_grant");
+    expect(res.error).toBe("invalid_request");
     expect(res.error_description).toContain("no readable authorization_details");
   });
 
@@ -1519,8 +1561,7 @@ describe("Dispatch Handoff: complete, fresh DPoP proofs on both legs (@spec RFC 
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: instance.token,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      requested_token_type: JWT_TOKEN_TYPE,
-      mission_dispatch_handoff: "true",
+      requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
     };
     for (const { label, claims, description } of stale()) {
       const res = await err(
@@ -1724,8 +1765,7 @@ describe("Dispatch Handoff behind the templates capability (adapters/capabilitie
           grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
           subject_token: "not-a-token",
           subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          requested_token_type: JWT_TOKEN_TYPE,
-          mission_dispatch_handoff: "true",
+          requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
         }),
       );
       expect(exchange.error).toBe("invalid_request");
@@ -1868,8 +1908,7 @@ describe("the Dispatch Handoff at the DPoP replay cache's bound (@spec RFC 9449 
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: token,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      requested_token_type: JWT_TOKEN_TYPE,
-      mission_dispatch_handoff: "true",
+      requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
     });
     // While the cache is open: a grant for the redemption leg, and a proof it has seen.
     const h = await handoff((await dispatchInstance()).token);
@@ -1908,27 +1947,28 @@ describe("the Dispatch Handoff at the DPoP replay cache's bound (@spec RFC 9449 
 });
 
 describe("the Dispatch Handoff exchange's unconstrained subject_token (@spec mission-template#dispatch-handoff, #1210)", () => {
-  it("refuses a subject_token that is not sender-constrained with invalid_grant, the Template's code for steps 1 and 2", async () => {
+  it("refuses a subject_token that is not sender-constrained with invalid_request, the code for steps 1 and 2 (D1383 A)", async () => {
     const instance = await dispatchInstance();
     const res = await err(await handoff(await resignWithCnf(instance.token, tokenKey, undefined)));
     expect(res.status, JSON.stringify(res)).toBe(400);
-    expect(res.error).toBe("invalid_grant");
+    expect(res.error).toBe("invalid_request");
     expect(res.error_description).toContain("not sender-constrained");
   });
 });
 
-describe("the Dispatch Handoff keeps the Template's code for an invalid or unacceptable subject_token (@spec mission-template#dispatch-handoff, #1178)", () => {
-  // The shared possession check answers in its caller's contract: the
-  // generic exchanges' invalid_request never reaches the handoff's steps 1 and 2.
-  it.each(INVALID_SUBJECT_TOKENS)("refuses %s with invalid_grant and issues no handoff grant", async (_name, make, description) => {
+describe("the Dispatch Handoff refuses an invalid or unacceptable subject_token as a Token Exchange does (@spec mission-template#handoff-request, #1178, #2095 D1383 A)", () => {
+  // A failure of steps 1 or 2 is an unacceptable input at a Token Exchange:
+  // invalid_request, with neither Mission member.
+  it.each(INVALID_SUBJECT_TOKENS)("refuses %s with invalid_request and issues no handoff grant", async (_name, make, description) => {
     const instance = await dispatchInstance();
     const res = await handoff(await make(instance.token, tokenKey));
     const body = (await res.json()) as Record<string, unknown>;
     expect(res.status, JSON.stringify(body)).toBe(400);
-    expect(body.error).toBe("invalid_grant");
+    expect(body.error).toBe("invalid_request");
     expect(body.error_description).toContain(description);
     expect(body.access_token).toBeUndefined();
     expect(body.mission_error).toBeUndefined();
+    expect(body.mission_refusal).toBeUndefined();
   });
 });
 
@@ -2167,8 +2207,8 @@ describe("Dispatch Handoff: the exchange is one counted derivation (@spec deriva
   it("an exchange refused before admission counts nothing: a wrong key, a wrong client, a suspended instance", async () => {
     const instance = await dispatchInstance();
     const c0 = countOf(instance.missionId);
-    expect((await err(await handoff(instance.token, {}, "dispatcher", otherDpop))).error).toBe("invalid_grant");
-    expect((await err(await handoff(instance.token, {}, "agent", dispatcherDpop))).error).toBe("invalid_grant");
+    expect((await err(await handoff(instance.token, {}, "dispatcher", otherDpop))).error).toBe("invalid_request");
+    expect((await err(await handoff(instance.token, {}, "agent", dispatcherDpop))).error).toBe("invalid_request");
     as.kernel.transition(instance.missionId, "suspend");
     const suspended = await err(await handoff(instance.token));
     expect(suspended.error).toBe("invalid_request");
@@ -2388,5 +2428,88 @@ describe("a Dispatch handoff carries the template ceiling's resource contract re
     expect(hb.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_authorization_details");
     expect(body.access_token).toBeUndefined();
+  });
+});
+
+describe("the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386)", () => {
+  /** The instance token's claims, re-signed to expire at `exp`. */
+  const reissued = async (token: string, exp: number): Promise<string> => {
+    const { iat: _iat, exp: _exp, jti: _jti, nbf: _nbf, ...claims } = decodeJwt(token) as Record<string, unknown>;
+    return forge(claims, "at+jwt", exp);
+  };
+
+  it("source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(FIXED_NOW_MS);
+    try {
+      const instance = await dispatchInstance();
+      const sourceExp = Math.floor(FIXED_NOW_MS / 1000) + 60;
+      expect(sourceExp).toBeLessThan(Math.floor(FIXED_NOW_MS / 1000) + MAX_DISPATCH_HANDOFF_LIFETIME_S);
+      const res = await handoff(await reissued(instance.token, sourceExp));
+      const body = (await res.json()) as { access_token: string; expires_in: number; issued_token_type: string };
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      expect(body.issued_token_type).toBe(DISPATCH_HANDOFF_TOKEN_TYPE);
+      expect(decodeJwt(body.access_token).exp).toBe(sourceExp);
+      expect(body.expires_in).toBe(60);
+      // The grant's exp bounds only when it can be redeemed: a grant redeemed
+      // in time yields an access token under the instance's issuance rules,
+      // which can outlive the grant and its source (RFC 7523 Section 3).
+      const second = (await (await handoff(await reissued(instance.token, sourceExp))).json()) as { access_token: string };
+      const redeemed = await redeem(second.access_token);
+      const redeemedBody = (await redeemed.json()) as { access_token: string };
+      expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
+      expect(decodeJwt(redeemedBody.access_token).exp as number).toBeGreaterThan(sourceExp);
+      // One second after the source token: well within the handoff's own
+      // maximum lifetime, so only the source bound refuses it.
+      vi.setSystemTime(FIXED_NOW_MS + 61 * 1000);
+      const late = await err(await redeem(body.access_token));
+      expect(late.status).toBe(400);
+      expect(late.error).toBe("invalid_grant");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("redemption authenticates the client the grant names: the Agent's client_id with a DPoP proof and no client authentication is refused invalid_client, and the grant stays redeemable", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const grant = ((await (await handoff(instance.token)).json()) as { access_token: string }).access_token;
+      const send = async (extra: Record<string, unknown> = {}): Promise<Response> =>
+        fetch(TOKEN_ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(agentDpop, extra) },
+          body: new URLSearchParams({ grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant, client_id: AGENT_ID }).toString(),
+        });
+      let res = await send();
+      const nonce = res.headers.get("dpop-nonce");
+      if (res.status === 400 && nonce) res = await send({ nonce });
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, JSON.stringify(body)).toBe(401);
+      expect(body.error).toBe("invalid_client");
+      expect(body.access_token).toBeUndefined();
+      expect((await redeem(grant)).status).toBe(200);
+    });
+  });
+
+  it("resource use: a resource server validating a JWT access token rejects the handoff grant (RFC 9068 Section 4), and introspection reports it inactive with no Mission data", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const grant = ((await (await handoff(instance.token)).json()) as { access_token: string }).access_token;
+      const jwks = (await (await fetch(`${ISSUER}/jwks`)).json()) as { keys: never[] };
+      await expect(
+        jwtVerify(grant, createLocalJWKSet(jwks as never), { issuer: ISSUER, audience: RESOURCE, typ: "at+jwt" }),
+      ).rejects.toThrow();
+      const introspected = await fetch(`${ISSUER}/introspect`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          authorization: `Basic ${Buffer.from("rs-payments:dev-introspection-rs-payments").toString("base64")}`,
+        },
+        body: new URLSearchParams({ token: grant }).toString(),
+      });
+      expect(introspected.status).toBe(200);
+      expect(await introspected.json()).toEqual({ active: false });
+      expect((await redeem(grant)).status).toBe(200);
+    });
   });
 });

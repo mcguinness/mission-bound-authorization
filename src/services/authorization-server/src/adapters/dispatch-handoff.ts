@@ -4,8 +4,8 @@
  * The Dispatch Handoff conveys a dispatched instance to its selected Agent.
  * The Dispatcher holds the instance's access token, sender-constrained to its
  * own key; the instance's approved agent is the selected Agent (the Mission
- * Record's `client_id`). The Dispatcher exchanges the token (RFC 8693,
- * `mission_dispatch_handoff=true`, a DPoP proof of the token's own key) for a
+ * Record's `client_id`). The Dispatcher exchanges the token (RFC 8693, the
+ * mission-dispatch-handoff token type, a DPoP proof of the token's own key) for a
  * short-lived, single-use grant naming the Agent as its only redeemer; the
  * Agent redeems it under RFC 7523, authenticating as itself with its own key,
  * for a token of its own. The grant is validated apart from the child grant:
@@ -25,7 +25,6 @@ import { CHILD_JWT_BEARER_GRANT_TYPE } from "./child-grant.js";
 import { refuseTokenEndpointProof } from "./dpop-replay.js";
 import {
   authoritySource,
-  JWT_TOKEN_TYPE,
   presentedTokenAuthority,
   txError,
   verifySubjectPossession,
@@ -55,12 +54,17 @@ export const DISPATCH_HANDOFF_TYP = "mission-dispatch-handoff+jwt";
 /** The handoff grant is short-lived, and never outlasts the instance. */
 export const MAX_DISPATCH_HANDOFF_LIFETIME_S = 300;
 
-/** The token request parameter that selects the handoff (registered by the Template profile). */
-export const DISPATCH_HANDOFF_PARAM = "mission_dispatch_handoff";
+/**
+ * @spec mission-template#handoff-request, mission-base#exchange-types (#2095,
+ * D1386): the handoff grant's token type. As `requested_token_type` it selects
+ * the handoff; it is the response's `issued_token_type`. The grant is redeemed
+ * with the JWT bearer grant, never presented as a `subject_token`.
+ */
+export const DISPATCH_HANDOFF_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:mission-dispatch-handoff";
 
 /**
  * The parameters that select or shape another exchange: combined with the
- * handoff selector they are refused (`invalid_request`), never routed to that
+ * handoff token type they are refused (`invalid_request`), never routed to that
  * exchange. `request_refresh_token` asks for a refresh token, which no Token
  * Exchange issues (@spec mission-base#exchange, #2095); the rest are Child
  * Mission creation's (`actor_token` included: the handoff has no actor).
@@ -115,12 +119,20 @@ export async function mintDispatchHandoffGrant(
     missionClaim: unknown;
     authority: AuthorityEntry[];
     now: Date;
+    /** The presented subject token's `exp`, in epoch seconds. */
+    subjectExp: number;
     /** This process's boot identity ({@link AdapterOptions.processBootId}). */
     bootId?: string;
   },
 ): Promise<{ grant: string; jti: string; expiresIn: number }> {
   const nowS = Math.floor(input.now.getTime() / 1000);
-  const exp = Math.min(nowS + MAX_DISPATCH_HANDOFF_LIFETIME_S, Math.floor(Date.parse(input.instance.expires_at) / 1000));
+  // @spec mission-template#handoff-grant, mission-base#another-client (#2095,
+  // D1386): never outlasts the subject token or the instance.
+  const exp = Math.min(
+    nowS + MAX_DISPATCH_HANDOFF_LIFETIME_S,
+    Math.floor(Date.parse(input.instance.expires_at) / 1000),
+    input.subjectExp,
+  );
   const jti = handoffJti(input.bootId);
   const grant = await new SignJWT({
     mission: input.missionClaim,
@@ -194,8 +206,9 @@ export async function verifyDispatchHandoffGrant(
 
 /**
  * @spec mission-template#dispatch-handoff: the exchange. The router has
- * already checked the selector (`true`, no conflicting selector, the jwt
- * `requested_token_type`). Steps follow the Template profile; the response is
+ * already selected it by `requested_token_type` (the handoff token type, an
+ * access-token subject, no conflicting selector). Steps follow the Template
+ * profile; the response is
  * the handoff grant. A successful exchange is one derivation from the
  * instance, counted once, separately from the redemption (#1648, D764).
  */
@@ -207,20 +220,24 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   if (params.scope !== undefined) {
     throw new errors.InvalidScope("scope is not supported on this exchange", String(params.scope));
   }
-  // 1. The subject token, and possession of the key it is bound to. A failure
-  //    of step 1 or 2 is invalid_grant, the Template's own code.
-  const resolved = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_grant" });
+  // 1. The subject token, and possession of the key it is bound to. @spec
+  //    mission-template#handoff-request (#2095, D1383 A): a failure of step 1
+  //    or 2, or a Mission without the `template` member, is an unacceptable
+  //    input at a Token Exchange: invalid_request, with neither Mission member.
+  const resolved = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_request" });
   if (!resolved) return;
-  // 2. The authenticated client is the client the token was issued to.
+  // 2. The authenticated client is the client the token was issued to, the
+  //    Dispatcher: the check that replaces the base's Mission's-client check
+  //    (@spec mission-base#another-client).
   const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
   if (resolved.claims.client_id !== client.clientId) {
-    txError(ctx, 400, "invalid_grant", "subject_token was not issued to the authenticated client");
+    txError(ctx, 400, "invalid_request", "subject_token was not issued to the authenticated client");
     return;
   }
   // 3. A dispatched instance, active.
   const record = resolved.record;
   if (!record.template) {
-    txError(ctx, 400, "invalid_grant", "subject_token's Mission is not a dispatched instance");
+    txError(ctx, 400, "invalid_request", "subject_token's Mission is not a dispatched instance");
     return;
   }
   // @spec mission#issuance-gating (D369): an instance that is not active makes
@@ -236,7 +253,12 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   }
   const presented = presentedTokenAuthority(resolved.claims);
   if (!presented) {
-    txError(ctx, 400, "invalid_grant", "subject_token carries no readable authorization_details");
+    txError(ctx, 400, "invalid_request", "subject_token carries no readable authorization_details");
+    return;
+  }
+  const subjectExp = resolved.claims.exp;
+  if (typeof subjectExp !== "number") {
+    txError(ctx, 400, "invalid_request", "subject_token carries no expiry to bound the handoff grant");
     return;
   }
 
@@ -329,6 +351,7 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
       missionClaim: resolved.claims.mission,
       authority,
       now: kernel.nowDate(),
+      subjectExp,
       ...(opts.processBootId !== undefined ? { bootId: opts.processBootId } : {}),
     },
   );
@@ -359,7 +382,7 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   ctx.set("cache-control", "no-store");
   ctx.body = {
     access_token: grant,
-    issued_token_type: JWT_TOKEN_TYPE,
+    issued_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
     token_type: "N_A",
     expires_in: expiresIn,
   };

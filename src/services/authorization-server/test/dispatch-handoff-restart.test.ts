@@ -20,7 +20,8 @@ import { CANONICAL_RESOURCE, demoReconciliationTemplate, DEV_SERVICE_TOKEN, TOPO
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
-import { ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import { buildAuthorizationServer, type BuiltAs, initSigningKeyRing } from "../src/index.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
@@ -144,8 +145,7 @@ async function presentAcrossRestart(now?: () => Date): Promise<void> {
           grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
           subject_token: instance.access_token as string,
           subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          requested_token_type: JWT_TOKEN_TYPE,
-          mission_dispatch_handoff: "true",
+          requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
         });
         const body = await json(res);
         expect(res.status, JSON.stringify(body)).toBe(200);

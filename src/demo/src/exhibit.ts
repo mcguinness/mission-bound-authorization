@@ -57,9 +57,10 @@ const idem = (): string => `idem_${randomUUID()}`;
 const MISSION_DISPATCH_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:mission-dispatch";
 const TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const ACCESS_TOKEN_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
-// @spec mission-template#dispatch-handoff: the handoff requests a JWT (the
-// grant), which the selected Agent redeems with the RFC 7523 JWT bearer grant.
-const JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt";
+// @spec mission-template#handoff-request (#2095, D1386): the handoff requests
+// the handoff grant's token type, a JWT the selected Agent redeems with the
+// RFC 7523 JWT bearer grant.
+const DISPATCH_HANDOFF_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:mission-dispatch-handoff";
 const JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 /** A dispatched instance's selected Agent (the AAM template's recipient). */
 const AGENT_CLIENT_ID = "subagent-invoice-extractor";
@@ -689,15 +690,14 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     "the redemption starts the instance's grant lineage for the Agent; the narrowed token is one access token and no refresh token, for the same Mission, bound to the Agent's key, expiring no later than the Mission.",
   );
   const missionExp = Math.floor(Date.parse(dispatchedRecord.expires_at) / 1000);
-  hop("Scheduler (ap-agent)", "AS", "POST /token (RFC 8693, mission_dispatch_handoff=true)", "HTTP");
+  hop("Scheduler (ap-agent)", "AS", "POST /token (RFC 8693, the mission-dispatch-handoff token type)", "HTTP");
   httpReq("POST", `${asUrl}/token`, {
     headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof under the dispatched token's key>" },
     body: {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: "<dispatched mission access token>",
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      requested_token_type: JWT_TOKEN_TYPE,
-      mission_dispatch_handoff: "true",
+      requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
       client_assertion: "<private_key_jwt>",
     },
   });
@@ -705,8 +705,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: dispatchedAccessToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: JWT_TOKEN_TYPE,
-    mission_dispatch_handoff: "true",
+    requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
   });
   const handBody = handRes.body as { access_token?: string };
   httpRes(handRes.status, { ...handBody, ...(handBody.access_token ? { access_token: truncTok(handBody.access_token) } : {}) });

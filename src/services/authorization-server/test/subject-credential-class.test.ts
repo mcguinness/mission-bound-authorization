@@ -58,6 +58,7 @@ import {
   JWT_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
+import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
 import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import {
@@ -382,13 +383,13 @@ const PATHS: Path[] = [
   },
   {
     name: "the Dispatch Handoff",
-    refusal: "invalid_grant",
+    refusal: "invalid_request",
     legitimate: dispatchedInstance,
     send: (subjectToken) =>
-      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: JWT_TOKEN_TYPE, mission_dispatch_handoff: "true" })),
+      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE })),
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
-      expect(body.issued_token_type).toBe(JWT_TOKEN_TYPE);
+      expect(body.issued_token_type).toBe(DISPATCH_HANDOFF_TOKEN_TYPE);
       // The handoff grant is signed under the access-token role's active generation (#831 B2).
       expect(decodeProtectedHeader(body.access_token as string).kid).toBe(ring.asToken.kid);
     },
@@ -567,7 +568,7 @@ async function childGrant(): Promise<string> {
 /** A Dispatch Handoff grant naming the sub-agent, from a real dispatched instance. */
 async function handoffGrant(): Promise<string> {
   const instance = await dispatchedInstance();
-  const answer = await token("ap-agent", presenter, exchange(instance, { requested_token_type: JWT_TOKEN_TYPE, mission_dispatch_handoff: "true" }));
+  const answer = await token("ap-agent", presenter, exchange(instance, { requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE }));
   expect(answer.status, JSON.stringify(answer.body)).toBe(200);
   return answer.body.access_token as string;
 }

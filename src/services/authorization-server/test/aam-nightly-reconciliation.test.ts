@@ -73,9 +73,9 @@ import { ConsoleBff } from "../../console-bff/src/index.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
 import {
   ACCESS_TOKEN_TOKEN_TYPE,
-  JWT_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
+import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { capabilityPresentationFor } from "./capability-presentation.helper.js";
@@ -264,8 +264,7 @@ async function handoff(dispatchedToken: string): Promise<Response> {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: dispatchedToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: JWT_TOKEN_TYPE,
-    mission_dispatch_handoff: "true",
+    requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
   });
 }
 
@@ -630,7 +629,7 @@ d("AAM Nightly Reconciliation, realized on Missions", () => {
     const handed = await handoff(dispatchedAccessToken);
     const handedBody = (await handed.json()) as { access_token?: string; issued_token_type?: string };
     expect(handed.status, JSON.stringify(handedBody)).toBe(200);
-    expect(handedBody.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    expect(handedBody.issued_token_type).toBe(DISPATCH_HANDOFF_TOKEN_TYPE);
     const redeemed = await redeemHandoff(handedBody.access_token as string);
     const redeemedBody = (await redeemed.json()) as { access_token?: string; refresh_token?: string };
     expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);

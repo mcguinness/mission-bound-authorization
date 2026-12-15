@@ -116,7 +116,7 @@ import {
 import { mintChildGrant } from "./child-grant.js";
 import {
   DISPATCH_HANDOFF_CONFLICTS,
-  DISPATCH_HANDOFF_PARAM,
+  DISPATCH_HANDOFF_TOKEN_TYPE,
   handleDispatchHandoffExchange,
 } from "./dispatch-handoff.js";
 import {
@@ -497,28 +497,30 @@ export async function handleTokenExchangeGrant(
     }
   };
 
-  // @spec mission-template#dispatch-handoff (#1158, D361): the explicit
-  // handoff selector, checked FIRST: a malformed value, or one combined with
-  // another exchange's selector, is refused here and never falls through to
-  // that exchange (child creation included).
-  const handoff = params[DISPATCH_HANDOFF_PARAM];
-  if (handoff !== undefined) {
+  // @spec mission-template#handoff-request, mission-base#exchange-types
+  // (#2095, D1386): the handoff is selected by its token type, checked FIRST:
+  // combined with another exchange's selector, or requested from anything but
+  // an access token, it is refused here and never falls through to that
+  // exchange (child creation included). The handoff grant is redeemed with the
+  // JWT bearer grant and is never a subject token.
+  if (params.requested_token_type === DISPATCH_HANDOFF_TOKEN_TYPE) {
     singleResource();
-    if (handoff !== "true" && handoff !== true) {
-      txError(ctx, 400, "invalid_request", `${DISPATCH_HANDOFF_PARAM} must be true`);
-      return;
-    }
     const conflict = DISPATCH_HANDOFF_CONFLICTS.find((p) => params[p] !== undefined);
     if (conflict) {
-      txError(ctx, 400, "invalid_request", `${DISPATCH_HANDOFF_PARAM} cannot be combined with ${conflict}`);
+      txError(ctx, 400, "invalid_request", `the handoff token type cannot be combined with ${conflict}`);
       return;
     }
-    if (params.requested_token_type !== JWT_TOKEN_TYPE) {
-      txError(ctx, 400, "invalid_request", `${DISPATCH_HANDOFF_PARAM} requires the jwt requested_token_type`);
+    if (params.subject_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
+      txError(ctx, 400, "invalid_request", "a handoff grant is requested with an access token as subject_token");
       return;
     }
     if (profileDisabled("templates")) return;
     await handleDispatchHandoffExchange(opts, ctx);
+    return;
+  }
+  if (params.subject_token_type === DISPATCH_HANDOFF_TOKEN_TYPE) {
+    singleResource();
+    txError(ctx, 400, "invalid_request", "a handoff grant is redeemed with the JWT bearer grant, never as a subject_token");
     return;
   }
 

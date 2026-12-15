@@ -3733,8 +3733,6 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // @spec mission#scope-projection — declared so an exchange's requested
         // `scope` is honored or refused, never stripped unseen.
         "scope",
-        // @spec mission-template#dispatch-handoff: the handoff selector.
-        "mission_dispatch_handoff",
       ]),
       // @spec id-continuation-assertion — the ICA continuation exchange takes
       // zero or more `resource` (ICA -02 5.5.3 rule 1), so it is the one
