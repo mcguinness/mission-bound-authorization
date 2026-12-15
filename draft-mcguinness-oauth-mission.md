@@ -95,6 +95,7 @@ normative:
   RFC7493:
   RFC6749:
   RFC6750:
+  RFC6755:
   RFC7636:
   RFC7800:
   RFC8259:
@@ -3097,11 +3098,12 @@ An agent MAY present its own Mission-bound access token as the
 `subject_token` of a Token Exchange ({{RFC8693}}) with no actor, to
 obtain a narrowed token (for example, a single-audience one). Because
 it names no actor, such an exchange does not delegate: it re-scopes
-the agent's own authority downward. A designation ({{designation}})
-names a delegate, so it is not a self-exchange, and these rules do not
-apply to it. An exchange whose `subject_token` is a designation is a
-delegated exchange ({{delegated-exchange}}), not a no-actor exchange,
-even when it carries no `actor_token`. Issuance applies the issuance
+the agent's own authority downward. A designation request
+({{designation}}) names a delegate, so it is not a self-exchange, and
+these rules do not apply to it. An exchange whose `subject_token_type`
+is the designation token type is a delegated exchange
+({{delegated-exchange}}), not a no-actor exchange, even when it
+carries no `actor_token`. Issuance applies the issuance
 procedure of {{issuance-gating}} as it states for a self-exchange.
 {{mission-governed}} states a self-exchange request's exemption from
 `mission_intent` and the checks that still apply to it. A no-actor
@@ -3450,16 +3452,25 @@ Delegating party            AS                        Delegate
 ## Designation {#designation}
 
 A designation is the delegating party's authorization for one
-delegate to obtain delegated tokens. The holder of a Mission-bound
-access token obtains it by Token Exchange ({{RFC8693}}): it presents
-that token as the `subject_token`, proves possession of the token's
-confirmation key, and names another client's identifier as
-`audience`, with `requested_token_type`
-`urn:ietf:params:oauth:token-type:access_token`. Only a
+delegate to obtain delegated tokens. It is a grant for another client
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Grants for
+Another Client") of the token type
+`urn:ietf:params:oauth:token-type:mission-designation`
+({{oauth-uri-registration}}). The holder of a Mission-bound access
+token obtains it by Token Exchange ({{RFC8693}}): it presents that
+token as the `subject_token`, proves possession of the token's
+confirmation key, names the delegate's client identifier as
+`audience`, and sends the designation token type as
+`requested_token_type`, which selects this operation. Only a
 sender-constrained token can therefore be designated. The holder is
 the Mission's approved agent for a token that carries no `act` claim,
 and otherwise the delegate that the AS's accounting records as the
-token's outermost actor ({{delegation-constraints}}).
+token's outermost actor ({{delegation-constraints}}). This check
+replaces the base's check that the requesting client is the Mission's
+client ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Grants
+for Another Client"). An `audience` never selects designation; in a
+request for an access token it names the target of a self-exchange
+({{self-exchange}}).
 
 Issuing a designation applies the issuance procedure of
 {{issuance-gating}} as it states for a designation. A designation
@@ -3483,6 +3494,10 @@ A designation the AS issues:
 - MUST expire shortly after it is issued, and no later than the
   presented token or the Mission's `expires_at`.
 
+The response carries the designation as `access_token`, with
+`issued_token_type` set to the designation token type and
+`token_type` `N_A` ({{Section 2.2.1 of RFC8693}}).
+
 A designation's `aud` names its redeemer and reassigns no entry's
 original approved audience ({{transformation-capabilities}}). For a
 designation, the audience rules of {{token-response}} test the resource
@@ -3501,12 +3516,11 @@ of {{token-response}} unchanged.
 A designation names a delegate and adds none. Whether one may be
 redeemed more than once within its lifetime is the AS's policy; each
 redemption is a delegated exchange of its own ({{delegated-exchange}}).
-Its expiry bounds when it can be redeemed, not the lifetime of a
-delegated token issued from it ({{token-authentication-lifetime}}).
-That delegated token can outlive both the designation and the
-credential the designation was derived from. Revoking the grant state
-backing that credential still refuses every later redemption
-({{delegated-exchange}}).
+A delegated token issued at its redemption expires no later than the
+designation ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Token Exchange"), and so no later than the credential the designation
+was derived from. Revoking the grant state backing that credential
+refuses every later redemption ({{delegated-exchange}}).
 
 A designation authorizes no resource access. A designated client's
 identifier MUST NOT be an audience that any resource server accepts
@@ -3531,12 +3545,14 @@ AS issues the delegated token subject to all of the following:
 - **The exchange is explicit.** The `subject_token` is a designation
   this AS issued naming the authenticated requesting client
   ({{designation}}), with `subject_token_type`
-  `urn:ietf:params:oauth:token-type:access_token`, and the
+  `urn:ietf:params:oauth:token-type:mission-designation`, and the
   `requested_token_type` is
   `urn:ietf:params:oauth:token-type:access_token`. The AS MUST refuse
-  any other `subject_token` with `invalid_request`
-  ({{Section 2.2.2 of RFC8693}}); an access token issued for resource
-  access is never sufficient. The delegate is identified by its own
+  with `invalid_request` ({{Section 2.2.2 of RFC8693}}) any other
+  `subject_token`, a designation presented under another
+  `subject_token_type`, and any other `requested_token_type`; an
+  access token issued for resource access is never sufficient. The
+  delegate is identified by its own
   client authentication, and the AS asserts the actor itself
   ({{delegation-constraints}}).
 - **The delegate authenticates.** The AS MUST authenticate the
@@ -3549,12 +3565,13 @@ AS issues the delegated token subject to all of the following:
   `invalid_request` ({{Section 2.2.2 of RFC8693}}), issuing no token.
   A claimed `client_id`, possession of the designation, or proof of
   an independently chosen key, such as a DPoP key, does not
-  authenticate a client. This document does not
-  support a public client as a delegate: {{Section 2.3 of RFC6749}}
-  lets an AS establish a client authentication method with a public
-  client but not rely on it to identify the client. Only an extension
-  that defines an explicit binding of a designation to its delegate
-  admits one; deployment policy alone does not.
+  authenticate a client. A public client is never a delegate:
+  {{Section 2.3 of RFC6749}} lets an AS establish a client
+  authentication method with a public client but not rely on it to
+  identify the client, and the base requires that reliance when a
+  grant for another client is redeemed
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Grants for
+  Another Client").
 - **Subject is stable.** `sub` remains the Mission's Subject. The
   delegate is an actor, not the Subject.
 - **`client_id` keeps its ordinary meaning.** It names the client that
@@ -4593,7 +4610,7 @@ exchange rows of the third table.
 | Token exchange with no actor ({{self-exchange}}) at an AS that does not support self-exchange | `unsupported_grant_type` ({{Section 5.2 of RFC6749}}) if the AS does not support the Token Exchange grant type; otherwise `invalid_request` ({{Section 2.2.2 of RFC8693}}) |
 | Delegated token exchange ({{delegated-exchange}}): the AS does not authenticate the requesting client by a method it relies on to identify the client, which no public client meets | `invalid_client` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Delegated token exchange ({{delegated-exchange}}): the AS has authenticated the requesting client, and the request carries an `actor_token` | `invalid_request` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
-| Delegated token exchange ({{delegated-exchange}}): the `subject_token` is not a designation this AS issued naming the authenticated requesting client | `invalid_request` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
+| Delegated token exchange ({{delegated-exchange}}): the `subject_token` is not a designation this AS issued naming the authenticated requesting client, or its `subject_token_type` is not the designation token type | `invalid_request` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
 | Designation ({{designation}}): the AS cannot establish that no resource server accepts the named client's identifier as an audience for its access tokens, including an alias it never issues | `invalid_target` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
 | Delegated token exchange ({{delegation-constraints}}): narrowing leaves no entries for the delegate | `invalid_target` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
 | Token exchange using {{delegated-instance-context}}: required Client Attestation fails validation | `invalid_client_attestation`. Detail: no instance-identity disclosure |
@@ -5759,6 +5776,23 @@ The base and Binding Profile register the declarations used by
 ## OAuth Protected Resource Metadata Registration {#oauth-protected-resource-metadata-registration}
 
 The base registers `mission_required`.
+
+## OAuth URI Registration {#oauth-uri-registration}
+
+This document requests registration of the following value in the
+"OAuth URI" registry established by {{RFC6755}}:
+
+URN:
+: `urn:ietf:params:oauth:token-type:mission-designation`
+
+Common Name:
+: Mission Designation Token Type
+
+Change Controller:
+: IETF
+
+Specification Document:
+: this document, {{designation}}
 
 ## Mission Lifecycle States Registry {#iana-lifecycle-states}
 
