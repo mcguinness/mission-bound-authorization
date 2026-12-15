@@ -575,3 +575,40 @@ describe("Processing order at PAR (@spec intent#processing)", () => {
     expectRefused(await pushForm(JSON.stringify({ intent: INTENT, evidence: unsupported }), outside), "invalid_request", "outside the targets");
   });
 });
+
+describe("authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095)", () => {
+  const entry = `"type":"mission_resource_access","resource":${JSON.stringify(RESOURCE)},"actions":["payments:invoice.read"]`;
+  /** A push carrying the Submission envelope and this exact `authorization_details` text. */
+  const pushRaw = async (proposal: string, envelope = JSON.stringify(ENVELOPE)): Promise<Pushed> =>
+    postPar(
+      await formBody({ ...(await authorizationParams()), mission_intent: envelope, mission_expires_in: "600", authorization_details: proposal }),
+    );
+
+  it("accepts the proposal written without a fault, the control for the refusals below", async () => {
+    expectAccepted(await pushRaw(`[{${entry}}]`), "control");
+  });
+
+  it("refuses a proposal with a duplicate member name in an entry, or in an object an entry holds, and creates no request", async () => {
+    for (const proposal of [
+      `[{${entry},"type":"mission_resource_access"}]`,
+      `[{${entry},"constraints":{"max":1,"max":2}}]`,
+    ]) {
+      expectRefused(await pushRaw(proposal), "invalid_authorization_details", proposal);
+    }
+  });
+
+  it("refuses a proposal holding an unpaired surrogate or a noncharacter, in a member name or a string value", async () => {
+    for (const proposal of [
+      `[{${entry},"note":"\\ud800"}]`,
+      `[{${entry},"\\udfff":"x"}]`,
+      `[{${entry},"note":"\\ufdd0"}]`,
+    ]) {
+      expectRefused(await pushRaw(proposal), "invalid_authorization_details", proposal);
+    }
+  });
+
+  it("refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal", async () => {
+    const envelope = `{"intent":${JSON.stringify(INTENT)},"intent":${JSON.stringify(INTENT)}}`;
+    expectRefused(await pushRaw(`[{${entry},"type":"mission_resource_access"}]`, envelope), "invalid_request", "envelope duplicate");
+  });
+});
