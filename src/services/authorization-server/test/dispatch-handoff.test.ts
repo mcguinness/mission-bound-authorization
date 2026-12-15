@@ -2594,6 +2594,16 @@ describe("the handoff grant is a grant for another client (@spec mission-templat
         expect(expired.mission_error).toBeUndefined();
         expect(expired.mission_refusal).toBeUndefined();
       }
+      // Half a second before its exp: unexpired, with under one whole second left.
+      const lastSecond = await reissued(active, nowS + 1);
+      vi.setSystemTime(FIXED_NOW_MS + 500);
+      const tooLate = await err(await handoff(lastSecond));
+      vi.setSystemTime(FIXED_NOW_MS);
+      expect(tooLate.status, JSON.stringify(tooLate)).toBe(400);
+      expect(tooLate.error).toBe("invalid_request");
+      expect(tooLate.error_description).toBe("subject_token has expired");
+      expect(tooLate.mission_error).toBeUndefined();
+      expect(tooLate.mission_refusal).toBeUndefined();
       expect(as.kernel.get(active.missionId)?.derivation_count).toBe(count);
 
       const revoked = await dispatchInstance();

@@ -254,7 +254,7 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   if (active.state !== "active") {
     throw new MissionExchangeError(`dispatched instance is ${active.state}`, lifecycleMissionError(active));
   }
-  // The subject token itself, after the gate (@spec mission-base#exchange
+  // 4. The subject token itself, after the gate (@spec mission-base#exchange
   // step 5, #2095, D1383 P0 and A): a token of a revoked or lost grant, or one
   // that has expired, hands off nothing, refused invalid_request with neither
   // Mission member. No await follows before the grant is signed.
@@ -278,7 +278,7 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
     return;
   }
 
-  // 5. The handed-off authority: within the presented token's and the current
+  // 6. The handed-off authority: within the presented token's and the current
   //    effective set, the request (if any) a subset of both.
   let requested: AuthorityEntry[] | undefined;
   const requestedRaw = params.authorization_details;
@@ -352,7 +352,7 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
     return;
   }
 
-  // 4. The recipient is the instance's recorded client_id (its selected
+  // 5. The recipient is the instance's recorded client_id (its selected
   //    Agent), never a request parameter.
   if (!opts.childGrantKey || !opts.childGrantKid || !opts.childGrantAlg) {
     ctx.status = 501;
