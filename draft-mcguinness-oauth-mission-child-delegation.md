@@ -1039,8 +1039,6 @@ parent. The decoded child access token:
     "parent": {
       "id": "msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-",
       "issuer": "https://as.example.com",
-      "authority_hash":
-        "sha-256:w0XsO5uq3Llq9CfyNmFh5ENxJsi8walVugiCwWxeIEQ",
       "depth": 1,
       "delegation_id": "dlg_7pQ4m",
       "cascade_mode": "immediate"
@@ -1142,8 +1140,9 @@ the `mission` claim of tokens derived under the child:
     `issuer` MUST equal this value ({{cross-issuer}}).
 
   `authority_hash`:
-  : REQUIRED. The Parent Mission authority commitment the child was
-    derived under.
+  : REQUIRED in the Mission record, and absent from a token's
+    `mission` claim. The Parent Mission authority commitment the child
+    was derived under.
 
   `depth`:
   : REQUIRED. An integer. The child-generation depth of this Child
@@ -1180,8 +1179,6 @@ Example:
     "parent": {
       "id": "msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-",
       "issuer": "https://as.example.com",
-      "authority_hash":
-        "sha-256:w0XsO5uq3Llq9CfyNmFh5ENxJsi8walVugiCwWxeIEQ",
       "depth": 1,
       "delegation_id": "dlg_7pQ4m",
       "cascade_mode": "immediate",
@@ -2560,6 +2557,9 @@ apply unchanged.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- A token's `parent` member omits `authority_hash`, which the Child
+  Mission's record keeps.
 
 - The child client checks any independently expected account.
   The `parent` member is registered for the record and claim.

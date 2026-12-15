@@ -535,7 +535,8 @@ Chain, it MUST:
   `resource_contract` of its tool's `mission_constraints` value, and
   a restriction of either layer that the local token cannot
   represent, or its consumer cannot enforce, refuses the exchange;
-* preserve the `mission` claim invariants, including `subject`;
+* carry the `mission` claim's `id`, `issuer` and `subject` unchanged,
+  and omit `authority_hash`;
 * restart the local `act` chain at the local delegate (the
   cross-domain rule;
   {{I-D.draft-mcguinness-oauth-mission-cross-domain}});
@@ -790,8 +791,8 @@ disclosure is bounded by the root's audience set.
 
 This document requests that the "OAuth Mission Members" registry
 ({{I-D.draft-mcguinness-oauth-mission-base}}) include the projected
-token's `mission` claim as a location for `subject` and
-`authority_hash` ({{projection}}). The Change Controller is the IETF.
+token's `mission` claim as a location for `subject`
+({{projection}}). The Change Controller is the IETF.
 
 ## OAuth URI Registration
 
@@ -827,6 +828,9 @@ the Mission family's existing attenuation substrate.
 {:numbered="false"}
 
 \[\[ To be removed from the final specification ]]
+
+- A local token projected from a Chain omits `authority_hash`, which
+  stays on the Chain's tokens as their lineage anchor.
 
 - Distinguished direct invocation from local issuance and
   registered the open claim members used at projection.
