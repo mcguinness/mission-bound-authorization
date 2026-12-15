@@ -285,8 +285,9 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     expect(r.rendered.html).not.toContain("Reconcile Acme invoices");
     expect(r.rendered.html).not.toContain(WORKLOAD);
     expect(r.rendered.html).not.toContain("payments:invoice.read");
-    // And at the decision, by the decision's own check.
-    expect(r.decideStatus).toBe(403);
+    // And at the decision, by the decision's own check, which completes the request access_denied.
+    expect(r.decideStatus).toBe(303);
+    expect(r.error).toBe("access_denied");
     expect(r.code).toBeUndefined();
     expect(as.kernel.allMissions()).toHaveLength(before);
   });

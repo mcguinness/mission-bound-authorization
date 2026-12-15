@@ -8649,11 +8649,17 @@ async function decide(
   // selected, or the Approver for a self-approval; never `login_hint`, which
   // concerns the Approver. An approval for another principal still needs the
   // Approver's local approve-for authorization.
+  // @spec approval-ceremony#principals, approval-ceremony#errors (#2095): a
+  // decision by an Approver not authorized for the Subject is refused. The
+  // refusal completes the authorization request `access_denied`, as a
+  // decline does, and creates no Mission, code or grant.
   const approver = principal.sub;
   const subject = principal.subject ?? approver;
   if (!opts.knownSubjects.has(subject) || (subject !== approver && !opts.approverApprovesFor.get(approver)?.has(subject))) {
-    ctx.status = 403;
-    ctx.body = { error: "approval_forbidden" };
+    await finish({
+      error: "access_denied",
+      error_description: "the Approver is not authorized to approve for the selected Subject",
+    });
     return;
   }
 
@@ -8757,10 +8763,12 @@ async function decide(
   }
   // Governance (D37): write-bearing missions require subject != approver
   // with the approver role; read-only may self-approve.
+  // @spec approval-ceremony#principals, approval-ceremony#errors (#2095): an
+  // Approver this policy does not authorize is refused `access_denied`
+  // through the authorization response, and nothing is created.
   const writeBearing = authority.some((e) => e.actions.some((a) => WRITE_ACTIONS.has(a)));
   if (writeBearing && (approver === subject || !opts.approverRoleSubs.has(approver))) {
-    ctx.status = 403;
-    ctx.body = { error: "approval_forbidden", error_description: "write-bearing missions require a distinct approver" };
+    await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;
   }
 

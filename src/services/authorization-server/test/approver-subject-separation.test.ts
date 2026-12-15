@@ -668,9 +668,13 @@ describe("Approver and Subject stay separate identities (@spec mission#approval-
   it("refuses a Subject selection the Approver may not approve for, and ignores a client's login_hint, before any Mission", async () => {
     const before = as.kernel.allMissions().length;
     const tampered = await authorize({ approval: { headless: { sub: "alice", subject: "bob" } } });
-    expect(tampered.decideStatus).toBe(403);
+    expect(tampered.decideStatus).toBe(303);
+    expect(tampered.error).toBe("access_denied");
+    expect(tampered.code).toBeUndefined();
     const unknown = await authorize({ approval: { headless: { sub: "bob", subject: "mallory" } } });
-    expect(unknown.decideStatus).toBe(403);
+    expect(unknown.decideStatus).toBe(303);
+    expect(unknown.error).toBe("access_denied");
+    expect(unknown.code).toBeUndefined();
     expect(as.kernel.allMissions()).toHaveLength(before);
     // The header is the headless service's channel only: on a browser
     // session it selects nothing, and the session's own selection stands.
