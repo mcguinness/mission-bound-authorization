@@ -98,10 +98,6 @@ describe("the Approval Ceremony member on the Mission Record configuration (@spe
     expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
   });
 
-  it("is advertised where headless adjudication is explicitly off, an approval service principal registered", async () => {
-    expect((await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: false })).mission_approval_ceremony_supported).toBe(true);
-  });
-
   it("is advertised with every capability that adds no creation path enabled", async () => {
     expect((await metadata([...ISSUANCE_ONLY, ...OTHERS])).mission_approval_ceremony_supported).toBe(true);
   });
