@@ -325,5 +325,11 @@ describe("approval_event_id is bound to the approval interaction, never to a req
     const missionId = await redeem(code as string);
     expect(eventOf(missionId)).toBe(firstEvent);
     expect(missionCount()).toBe(missions + 1);
+
+    // The second interaction yields no code once the first has completed on the one request_uri, so
+    // that request_uri commits no second Mission.
+    const secondOutcome = await second.outcome(decidedSecond);
+    expect(secondOutcome, JSON.stringify(secondOutcome)).toEqual({ code: null, error: "invalid_request_uri" });
+    expect(missionCount()).toBe(missions + 1);
   });
 });
