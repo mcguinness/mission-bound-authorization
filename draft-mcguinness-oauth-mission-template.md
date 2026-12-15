@@ -364,8 +364,10 @@ that later sections continue.
    token to the Dispatcher, bound to the Dispatcher's key.
 3. **Handoff.** The Dispatcher exchanges that access token for a
    handoff grant naming the selected Agent as its only redeemer, and
-   passes the grant to the Agent ({{dispatch-handoff}}) over a channel
-   this document does not define, such as a job queue.
+   passes the grant to the Agent ({{dispatch-handoff}}), with the
+   instance's submitted Intent and expected local Subject, over an
+   authenticated channel this document does not define, such as a job
+   queue.
 4. **Redemption.** The Agent redeems the handoff grant, authenticating
    as itself and proving its own key, and receives an access token for
    the instance and the first refresh token of the instance's grant
@@ -1397,6 +1399,14 @@ refresh is bounded by the instance's Approved Authority
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The Subset
 Rule").
 
+The Dispatcher provides the Agent with the instance's submitted Intent
+and expected local Subject through their authenticated channel, bound
+to the handoff grant. Each redemption response carries
+`mission_intent_hash` and `mission_subject`, so an Agent that missed an
+earlier response confirms both from a later one. The Agent verifies
+both confirmations against what the Dispatcher provided before using
+the result. Missing or mismatched input prevents use.
+
 In the scenario, `s6BhdRkqt3` redeems the grant under its own DPoP
 key. Its client authentication is omitted:
 
@@ -1420,6 +1430,10 @@ The response starts the instance's grant lineage:
   "refresh_token": "rt_q7Zt2hW9mK4xN8pB3vR6yL1c",
   "mission_id": "msn_lDL9bWUSlLGl_dxI_WL_nwrTZPlm0RtA",
   "mission_expires_at": "2026-11-04T10:00:07Z",
+  "mission_intent_hash":
+    "sha-256:esXRmmBZrdaGoX-jv-pVEz5J--awdpsqIADek5mdnAs",
+  "mission_subject": { "iss": "https://as.example.com",
+    "sub": "user_3p2q8mN1a0kV7tR" },
   "authorization_details": [
     { "type": "mission_resource_access",
       "resource": "https://erp.example.com",
@@ -1945,6 +1959,16 @@ IANA action. Following the restraint of the sibling profiles:
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- The handoff is requested by the `mission-dispatch-handoff` token
+  type, which replaces the `mission_dispatch_handoff` parameter. The
+  handoff grant is a grant for another client under the base, never
+  outlasts its subject token, and its `exp` bounds only redemption. A
+  handoff exchange refused at its first two steps answers
+  `invalid_request` with neither Mission member. Every redemption
+  response carries `mission_intent_hash` and `mission_subject`, which
+  the Agent checks against the Intent and Subject the Dispatcher
+  provides over an authenticated channel.
 
 - The Dispatch Handoff redemption issues an access token for the
   instance, and the first redemption, the first token response under
