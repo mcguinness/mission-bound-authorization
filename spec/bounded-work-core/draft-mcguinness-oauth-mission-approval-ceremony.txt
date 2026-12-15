@@ -189,9 +189,9 @@ Table of Contents
    is authenticated, narrows the authority, and is presented it; the
    base's sub names the Subject; and approver names the Approver
    (Section 8).  When the Approver is the Subject, the two coincide.
-   The authorization server authorizes the Approver, as it does the
-   resource owner, to end the Mission at the base's Mission Record
-   endpoint.
+   Where the authorization server authorizes the resource owner to end a
+   Mission through the Mission Record endpoint, it MUST also authorize
+   the Approver to end that Mission.
 
 1.3.  Activation under Standing Approval
 

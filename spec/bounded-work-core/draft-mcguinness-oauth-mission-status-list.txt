@@ -228,9 +228,9 @@ Normative References
    [I-D.draft-ietf-oauth-status-list]
               Looker, T., Bastian, P., and C. Bormann, "Token Status
               List (TSL)", Work in Progress, Internet-Draft, draft-ietf-
-              oauth-status-list-21, 21 June 2026,
+              oauth-status-list-22, 15 December 2026,
               <https://datatracker.ietf.org/doc/html/draft-ietf-oauth-
-              status-list-21>.
+              status-list-22>.
 
    [I-D.draft-mcguinness-oauth-mission]
               McGuinness, K., "Mission-Bound Authorization for OAuth

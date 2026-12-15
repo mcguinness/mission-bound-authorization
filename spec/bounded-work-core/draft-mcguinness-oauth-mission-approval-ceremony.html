@@ -1365,9 +1365,10 @@ named by <code>sub</code>, unless a specification defines approval by another
 party. This document is such a specification: the Approver approves,
 is authenticated, narrows the authority, and is presented it; the
 base's <code>sub</code> names the Subject; and <code>approver</code> names the Approver
-(<a href="#record" class="auto internal xref">Section 8</a>). When the Approver is the Subject, the two coincide. The
-authorization server authorizes the Approver, as it does the resource
-owner, to end the Mission at the base's Mission Record endpoint.<a href="#section-1.2-1" class="pilcrow">¶</a></p>
+(<a href="#record" class="auto internal xref">Section 8</a>). When the Approver is the Subject, the two coincide.
+Where the authorization server authorizes the resource owner to end a
+Mission through the Mission Record endpoint, it <span class="bcp14">MUST</span> also authorize the
+Approver to end that Mission.<a href="#section-1.2-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="activation">
