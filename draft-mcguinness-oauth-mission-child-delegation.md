@@ -839,8 +839,8 @@ consistent with the rule that child credentials never transit the
 parent ({{child-client-identity}}).
 
 The parent provides the child client with the submitted Intent
-and expected local Subject through their authenticated task channel,
-bound to the child identifier. Each token response to the child on
+and any independently expected local Subject through their authenticated
+task channel, bound to the child identifier, issuer and child client. Each token response to the child on
 redemption includes a refresh token, `mission_intent_hash` and
 `mission_subject`, so a child that missed an earlier response confirms
 the Intent and Subject from a later one. The first such response is
@@ -848,9 +848,15 @@ the first token response under the Child Mission to its client, so it
 starts the Child Mission's grant lineage
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
 Lineage" and "Other Creation Paths"); a later redemption issues another
-refresh token of that lineage, which replaces none. The child verifies
-both confirmations against the bound task before using the result.
-Missing or mismatched input prevents use.
+refresh token of that lineage, which replaces none.
+
+The child client MUST verify `mission_intent_hash` against the submitted
+Intent and `mission_subject` against any independently expected local
+account (`iss`, `sub`). Relaying the issuer's confirmation establishes
+no independent expectation. Only a flow that lets the Approver choose
+the account may use the returned pair when no account was expected.
+A missing confirmation, a lost expectation or a mismatch prevents
+use.
 
 ## Request Processing {#request-processing}
 
@@ -2433,12 +2439,10 @@ this document, {{discovery}}.
 
 - `mission_child_delegation_supported`
 
-Consistent with the issuance profile, which registers the `mission`
-claim as an open object with no registry of its members, this document
-defines the `parent` member of the `mission` claim
-({{parent-member}}) without a separate claim registration: it is a
-member defined by this profile, carried inside the already-registered
-`mission` claim.
+This document requests registration of `parent` on the Mission
+Record and the `mission` claim in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
+Controller is the IETF and the reference is {{parent-member}}.
 
 This document defines one closed set of symbolic codes: the child
 creation denial reasons ({{denial-reasons}}). They ride the shared
@@ -2555,6 +2559,9 @@ apply unchanged.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- The child client checks any independently expected account.
+  The `parent` member is registered for the record and claim.
 
 - An ancestor whose state the Mission Issuer cannot read ends no
   descendant: where no readable state ends the descendant or refuses

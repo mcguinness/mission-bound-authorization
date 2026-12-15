@@ -28,6 +28,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   RFC8414:
   RFC8693:
   RFC9396:
@@ -1047,6 +1055,12 @@ record of offline derivations and protect it accordingly.
 
 # IANA Considerations {#iana}
 
+This document requests that the "OAuth Mission Members" registry
+({{I-D.draft-mcguinness-oauth-mission-base}}) include the `mission`
+claim on attenuation chains as a location for `authority_hash`
+({{attenuation}}) and `expires_at` ({{edge-validation}}).
+The Change Controller is the IETF.
+
 A Mission-bound attenuation root carries the `mission` claim, which the
 issuance profile registers as an open object, and the
 `attenuating_agent_token` authorization detail, which the attenuation
@@ -1068,6 +1082,8 @@ this document, {{request-discovery}}.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Recorded the claim locations used on attenuation chains.
 
 - Mission Constraints Member: a Mission entry's `constraints` and
   `resource_contract` ride the profile-defined `mission_constraints`

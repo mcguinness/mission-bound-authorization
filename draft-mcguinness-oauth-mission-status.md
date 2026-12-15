@@ -1937,13 +1937,19 @@ profile's privacy considerations.
 
 # IANA Considerations {#iana}
 
+This document requests registration of `fresh_until` for introspection
+and `version` for `termination` in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
+Controller is the IETF. The references are {{introspection-projection}}
+and {{mission-status-response}}.
+
 This document requests permanent HTTP Field Name registrations
 for `Mission-Nonce` and `Mission-Audience`. Both fields are defined
 in {{mission-status-request}}. The change controller is the IETF.
 
 This document requests IANA actions for OAuth AS metadata members,
 OAuth extensions error codes, a media type, and one entry in each of
-two registries of {{I-D.draft-mcguinness-oauth-mission-base}}. It
+two further registries of {{I-D.draft-mcguinness-oauth-mission-base}}. It
 defines no registry of its own:
 endpoint authentication methods are values of the existing OAuth Token
 Endpoint Authentication Methods registry {{RFC7591}}
@@ -2131,6 +2137,8 @@ Termination Reasons registry
 \[\[ To be removed from the final specification ]]
 
 -01
+
+- Registered `fresh_until` and the termination version.
 
 - Signed reporting is an authenticated `GET` on the base's Mission
   Record endpoint, advertised by `mission_status_supported`, with the

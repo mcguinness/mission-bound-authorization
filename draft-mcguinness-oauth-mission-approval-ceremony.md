@@ -536,6 +536,8 @@ Subject already permits.
 
 # IANA Considerations {#iana}
 
+The Change Controller for the registrations in this section is the IETF.
+
 This document requests registration of:
 
 - `mission_approval_ceremony_supported` in the "OAuth Authorization

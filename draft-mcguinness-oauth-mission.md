@@ -2001,11 +2001,10 @@ JWT names (`iss`, `exp`, `iat`) belong to a signed artifact's own
 envelope or to an `{iss, sub}` party object, not the Mission.
 
 Like the `mission` claim ({{mission-claim}}), the record is open
-({{extensibility}}): a companion profile of this document MAY record
-additional members set at creation using short names coordinated with
-it (for example, a lineage member linking the Mission to a
-predecessor or parent); any other extension MUST use
-collision-resistant names. A consumer does not interpret a member it
+({{extensibility}}). A specification MAY define additional members
+set at creation. It registers them in the OAuth Mission Members
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
+A consumer does not interpret a member it
 does not recognize, and does not remove it from a record it retains
 or commits.
 
@@ -3333,13 +3332,9 @@ can receive `authority_hash` and `approval_basis.type`
 ({{caller-authorization-and-minimization}}).
 
 The `mission` claim is an open object ({{extensibility}}): additional
-members MAY appear alongside the members above. This document defines no
-registry of `mission` members. A companion profile of this document MAY
-use short member names coordinated with it; any other extension member
-MUST use a collision-resistant name (for example, a name in a namespace
-the extension controls, per the Collision-Resistant Name guidance of
-{{Section 4.2 of RFC7519}}) and is defined by the profile that
-introduces it.
+members MAY appear alongside the members above. The defining
+specification registers each member in the OAuth Mission Members
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 A consumer MUST ignore members it does not understand and MUST NOT
 use any additional member to grant or widen authority; the
@@ -4787,13 +4782,10 @@ This document's extension points are:
   extended with collision-resistantly named members, and is never
   authority-bearing on its own. An AS without such a profile produces
   and verifies none of its commitments.
-- **The `mission` claim.** It is an open object: additional,
-  collision-resistantly named members can be carried in it, under the
-  consumer rules of {{mission-claim}}.
-- **Mission Record members.** The Mission Record is open to
-  additional members set at creation, under short names a companion
-  profile coordinates with this document or under collision-resistant
-  names, as {{mission-record}} states.
+- **The `mission` claim and Mission Record.** A specification registers
+  the members it adds to either object in the OAuth Mission Members
+  registry. The creation and consumer rules of {{mission-record}}
+  and {{mission-claim}} apply.
 - **Lifecycle state and termination reason.** The lifecycle state
   space ({{lifecycle}}) is open to additional states that companion
   profiles register in the Mission Lifecycle States registry
@@ -5779,6 +5771,12 @@ not collide in that registry.
 The base registers the introspection member. This binding adds the
 authorized projection in {{introspection}}.
 
+This document requests registration of `approval_basis` for the
+Mission Record and introspection in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
+Controller is the IETF. The references are {{record-principal-members}}
+and {{introspection}}.
+
 ## OAuth Authorization Server Metadata Registration {#oauth-authorization-server-metadata-registration}
 
 The base and Binding Profile register the declarations used by
@@ -6511,6 +6509,9 @@ resolve before interoperating.
 -03
 
 **Behavior changes**
+
+- The OAuth Mission Members registry coordinates record and claim
+  extensions, including the binding's `approval_basis`.
 
 - Composition: the binding applies OAuth 2.0 Mission and the Binding
   Profile's layers, and a rule it restates yields to its source. The

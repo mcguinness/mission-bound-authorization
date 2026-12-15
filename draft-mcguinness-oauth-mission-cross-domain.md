@@ -989,9 +989,9 @@ entitlement step carries the `principal_mapping_failed` extension
 denial reason, which this profile registers per that binding's
 extension rule.
 
-This is the profile's conformance
-bar: deployments not claiming it keep the issuance profile's
-lifetime-bounded baseline.
+The Origin Principal profile adds these checks. Every Resource AS
+issuing a local Mission-bound token still coordinates release with
+the Mission authority ({{cross-domain-revocation}}).
 
 ## Disclosure and Evidence {#origin-principal-disclosure}
 
@@ -1343,6 +1343,11 @@ sees Authority Set entries addressed to other audiences.
 
 # IANA Considerations
 
+This document requests that the "OAuth Mission Members" registry
+({{I-D.draft-mcguinness-oauth-mission-base}}) include the `mission`
+claim as a location for `expires_at` ({{cross-domain-grant}}) and
+`subject` ({{mission-subject}}). The Change Controller is the IETF.
+
 This document requests the OAuth URI registration
 `urn:ietf:params:oauth:token-type:mission-carrying-token` for the
 Mission carrying token ({{cross-domain-grant}}). The change
@@ -1647,6 +1652,9 @@ exceeds the Mission's `expires_at`. The carrying token carried identity
 \[\[ To be removed from the final specification ]]
 
 -01
+
+- The release check applies with or without the Origin Principal
+  profile. Registered the claim locations of `expires_at` and `subject`.
 
 - Relationship to Mission Continuation names Identity Continuation as
   the transport within the trust boundary, and drops async delegation.

@@ -1633,6 +1633,7 @@
    "normative_references": [
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-resource-access"
    ],
    "adoption_requires": [
@@ -1643,6 +1644,7 @@
     "draft-mcguinness-mission-harness",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-containment",
     "draft-mcguinness-oauth-mission-cross-domain",
@@ -1949,6 +1951,7 @@
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-status"
    ],
@@ -1974,6 +1977,7 @@
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-expansion",
@@ -2193,6 +2197,7 @@
     "draft-mcguinness-mission-approval-governance",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-derivation-limits",
     "draft-mcguinness-oauth-mission-expansion"
    ],
@@ -2230,6 +2235,7 @@
     "draft-mcguinness-mission-security-model",
     "draft-mcguinness-mission-shaping",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-containment",

@@ -29,6 +29,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   RFC8693:
   RFC8705:
   RFC9396:
@@ -136,7 +144,8 @@ An agent in one organization sometimes delegates a narrower part of
 its approved authority to an agent in another organization, which can
 delegate again, while the relying party verifies the complete
 narrowing chain without calling the originating issuer on the request
-path.  This document profiles Mission Offline Attenuation across
+path. A destination issuing a local token coordinates its release
+with the originating issuer. This document profiles Mission Offline Attenuation across
 organizational trust domains: the attenuation chain is the portable
 authority proof, each hop carries its own actor under an explicit
 identity-binding rule, the originally approved agent and the
@@ -446,9 +455,9 @@ deployment dependency the workload-identity architecture leaves out
 of scope ({{I-D.ietf-wimse-arch}}).  Cached issuer metadata, key
 status, and Mission state follow the substrate's Bounded Reliance
 floor ({{I-D.draft-mcguinness-mission-substrate}}): maximum age
-declared, missing or stale required state failing closed.  This meets
-"no callback to the origin on the request path"; it does not claim
-instantaneous revocation.
+declared, missing or stale required state failing closed. Direct
+invocation can use this bounded observation. Local token issuance
+also requires the release check in {{projection}}.
 
 # Destination Verification {#verification}
 
@@ -513,6 +522,13 @@ In the substrate's transition classification
 When a Resource AS mints a conventional local token from a verified
 Chain, it MUST:
 
+* establish with the Mission Issuer that the Mission is active at
+  redemption and each later issuance, ordering the decision to release
+  the local token with the issuer's revocation commit
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other Issuers",
+  and {{I-D.draft-mcguinness-oauth-mission-cross-domain}}, Section
+  "Cross-Domain Revocation Latency"). If that decision cannot be
+  established, the Resource AS refuses issuance;
 * carry only the locally permitted subset;
 * preserve the restrictions of both layers of the leaf's capability
   entry: each local entry carries the `constraints` and
@@ -595,7 +611,8 @@ names for a path whose minter is not the Mission's issuer
    mints a hop with no state check; the destination establishes that
    the Mission is `active` from a locally available state source,
    within the deployment's declared freshness bound, before it relies
-   on the Chain or projects from it ({{verification}}).
+   on the Chain ({{verification}}). Projection also requires the
+   release check in {{projection}}.
 4. **Consumer checks.** A chain-verifying resource server performs
    {{verification}}. A resource server consuming the local token
    applies the issuance profile's resource-server requirements; the
@@ -750,24 +767,12 @@ cross-organizational surface.
   verification cost is linear in hops.  A verifier declares and
   enforces maximum hops, maximum artifact size, and a
   verification-cost ceiling, refusing above them.
-- **State staleness.**  Cached state substitutes bounded staleness
-  for a synchronous origin dependency; the bound is declared and
-  exceeded state fails closed ({{trust-model}}).
-
-This profile's minimum required check is step 9 of {{verification}}:
-establish that the Mission is active from a locally available state
-source within the declared freshness bound.  It answers a different
-exposure than Mission Cross-Domain Projection for OAuth 2.0's lease
-({{I-D.draft-mcguinness-oauth-mission-cross-domain}}): a recursive
-chain with no issuer mediation past the root mint, not a single
-issuer-mediated hop already bounded by a grant and local-token
-lifetime.  For a cross-domain grant redeemed at the same Resource AS,
-that document's minimum required control differs: the bounded
-credential lifetime, its 300-second grant cap and short local-token
-lifetimes, with no state query required there.  A Resource AS
-accepting both artifact types applies whichever minimum the artifact
-redeemed there requires; an ordinary local access token minted on
-either path does not carry its provenance in its type.
+- **State staleness.** Direct invocation can rely on an observation
+  within the declared freshness bound ({{verification}}). A cached
+  observation cannot authorize the release of a local token.
+  Revocation can commit between verification and release. Both
+  Chain projection and cross-domain grant redemption require the
+  Resource AS to refuse release in that case ({{projection}}).
 
 # Privacy Considerations
 
@@ -782,6 +787,11 @@ audience-narrowed by construction; a hop's `aud` never widens, so
 disclosure is bounded by the root's audience set.
 
 # IANA Considerations {#iana}
+
+This document requests that the "OAuth Mission Members" registry
+({{I-D.draft-mcguinness-oauth-mission-base}}) include the projected
+token's `mission` claim as a location for `subject` and
+`authority_hash` ({{projection}}). The Change Controller is the IETF.
 
 ## OAuth URI Registration
 
@@ -812,3 +822,11 @@ The cross-organizational deployment class and its verification
 requirements were articulated by the WIMSE cross-organization
 delegation work, whose problem statement this profile answers with
 the Mission family's existing attenuation substrate.
+
+# Document History {#document-history}
+{:numbered="false"}
+
+\[\[ To be removed from the final specification ]]
+
+- Distinguished direct invocation from local issuance and
+  registered the open claim members used at projection.

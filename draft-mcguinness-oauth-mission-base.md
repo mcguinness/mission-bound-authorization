@@ -516,6 +516,8 @@ entry of `authorization_details` MUST meet three conditions:
    Approved Authority: a refresh can ask for any authority the
    Mission's grant lineage holds, as a refresh under
    {{Section 6 of RFC6749}} can ask for any scope originally granted.
+   At any redemption of a grant for another client, the additional
+   bounds of {{another-client}} apply.
    At Token Exchange, the bound is the subject token's
    `authorization_details`, so an exchange never restores authority
    the subject token does not carry, and a chain of exchanges only
@@ -691,6 +693,32 @@ Token Exchange replaces the holder rules and steps 2 and 3 of
 token type ({{exchange-types}}), its lifetime and replay handling, and
 how the client redeems it. Issuance gating ({{gating}}) applies at
 both requests, and so do the limits of {{extension-points}}.
+
+At each redemption, including the first, each entry of
+`authorization_details` in an access token the authorization
+server issues MUST satisfy {{subset}} against both the authority
+the grant conveys and the authority currently available under
+the Mission for that audience. A refresh under the Mission's grant
+lineage remains subject to the bound for refresh in {{subset}}.
+
+The grant MUST be valid when redeemed. At redemption by Token
+Exchange, the issued token expires no later than the subject token
+({{exchange}}). At redemption by another grant type at the Mission's
+issuer, the grant's expiry bounds when it can be redeemed.
+Credentials issued at redemption follow the Mission's lifetime
+limits and any stricter limits the defining specification imposes.
+
+At a JWT bearer grant redemption, after the checks that establish
+the grant's validity and its presenter's entitlement, a refusal
+because the Mission has ended returns `invalid_grant` with
+`mission_error`. A refusal because of the Mission while it continues
+returns `mission_refused` with `mission_refusal` and MUST leave an
+otherwise usable grant unconsumed with its original expiry. A
+redemption by Token Exchange follows {{gating}}.
+
+In response to an authorized introspection request from a resource
+server for a grant for another client, the authorization server MUST
+return only `{"active":false}`.
 
 ### Other Issuers {#other-issuers}
 
@@ -1491,7 +1519,9 @@ The token claim, response parameters, `mission_error`, and the
 Mission Lifecycle States and Mission Termination Reasons registries
 below keep the names and fields Mission-Bound Authorization for OAuth
 2.0 {{I-D.draft-mcguinness-oauth-mission}} gave them. This document is
-their one registration; that document uses them.
+their one registration; that document uses them. The Change Controller
+for each registration and initial registry entry in this section is
+the IETF.
 
 ## OAuth Parameters {#iana-oauth-parameters}
 
@@ -1573,11 +1603,13 @@ This document requests a new "OAuth Mission Members" registry, under
 Specification Required, for the names of members of the Mission Record
 and its `termination` object, of the `mission` claim and introspection
 member, and of the Mission Record endpoint's responses. Each
-registration gives the name, where it appears, and the specification
-that defines it; a name means one thing wherever it appears. The initial
+registration gives the name, where it appears, the Change Controller
+and the defining specification. An additional use of a name updates
+its entry and preserves its meaning. The initial
 values, all defined in {{record}}, are `id` and `issuer` (record, claim,
-introspection, endpoint); `expires_at`, `authority_set`, `state`, and
-`termination` (record, endpoint); `client_id`, `sub`, and `created_at`
+introspection, endpoint); `expires_at` and `authority_set` (record,
+endpoint); `state` and `termination` (record, endpoint, introspection
+where disclosed); `client_id`, `sub`, and `created_at`
 (record); and `reason` and `terminated_at` (`termination`).
 
 ## OAuth Mission Refusal Reasons {#iana-refusals}

@@ -1221,14 +1221,11 @@ that already receive that entry's projection.
 
 # IANA Considerations {#iana}
 
-This document requests IANA actions for a registration in the Mission
-Resource Access Profile's Mission Common Constraints registry and for
-one media type ({{iana-receipt}}). It establishes no registry of its
-own. `discharge_selectors` is a member
-of the introspection `mission` member, under an extension point of
-the OAuth binding that has no IANA registry
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission State via
-Token Introspection"), so it requires no registration.
+In addition to the constraint and media type below, this document
+requests registration of `discharge_selectors` for introspection in
+the "OAuth Mission Members" registry
+({{I-D.draft-mcguinness-oauth-mission-base}}). The Change Controller
+is the IETF and the reference is {{condition-selectors}}.
 
 ## Common Constraints Registry: terminal_when {#iana-terminal-when}
 
@@ -1341,6 +1338,8 @@ entry carrying a `terminal_when` constraint it does not understand
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Registered the introspection member `discharge_selectors`.
 
 - A `nonce` retransmission is compared on its request members, as in
   the Status profile, not on its bytes (#705).

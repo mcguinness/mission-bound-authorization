@@ -329,6 +329,8 @@ of them correlate Missions; the same disclosure rule bounds that.
 
 # IANA Considerations {#iana}
 
+The Change Controller for the registrations in this section is the IETF.
+
 This document requests registration of `mission_commitments_supported`
 in the "OAuth Authorization Server Metadata" registry, Reference
 {{metadata}}.

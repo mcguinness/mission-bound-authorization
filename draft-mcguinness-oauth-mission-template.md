@@ -755,6 +755,10 @@ instance with:
   never-authority rules and those of
   {{I-D.draft-mcguinness-oauth-mission-submission-evidence}}.
 
+`scope`:
+: OPTIONAL. The requested scope. The issuance profile's scope
+  projection rules apply.
+
 `authorization_details`:
 : OPTIONAL. The Dispatcher's authority proposal: the standard
   {{RFC9396}} parameter carried on the same token request, itself
@@ -826,6 +830,10 @@ the instance, sender-constrained to the Dispatcher's key:
   ({{I-D.draft-mcguinness-oauth-mission}}). `expires_in` above
   describes only the access token.
 
+`mission_intent_hash` and `mission_subject`:
+: REQUIRED on each delivery, including recovery. They confirm the
+  submitted Intent and the issuer-local Subject of the instance.
+
 `authorization_details`:
 : REQUIRED. The instance's committed Authority Set.
 
@@ -878,6 +886,10 @@ an access token bound to `erp-scheduler`'s key:
   "expires_in": 300,
   "mission_id": "msn_lDL9bWUSlLGl_dxI_WL_nwrTZPlm0RtA",
   "mission_expires_at": "2026-11-04T10:00:07Z",
+  "mission_intent_hash":
+    "sha-256:esXRmmBZrdaGoX-jv-pVEz5J--awdpsqIADek5mdnAs",
+  "mission_subject": { "iss": "https://as.example.com",
+    "sub": "user_3p2q8mN1a0kV7tR" },
   "authorization_details": [
     { "type": "mission_resource_access",
       "resource": "https://erp.example.com",
@@ -1074,7 +1086,11 @@ Dispatcher's verified presenter confirmation, the DPoP proof key's
 `jkt` or the mTLS certificate's `x5t#S256`; `intent` and `evidence`
 are the parsed `mission_intent` Submission envelope's members
 ({{grant-type}}); `proposal` is the parsed `authorization_details`
-array, when present. `actor`, `child_actor`, `requested_token_type`,
+array, when present. The fingerprint's `scope` is the array of
+distinct requested scope values in ASCII order, preserving case,
+or the empty array when omitted. A retained fingerprint that cannot
+establish the requested scope or its omission fails comparison.
+`actor`, `child_actor`, `requested_token_type`,
 and `cross_check` are absent: a Dispatch carries no acting-agent
 token, no child actor, no token-exchange requested token type, and no
 predecessor or parent cross-check to compare against a resolved
@@ -1404,13 +1420,20 @@ refresh is bounded by the instance's Approved Authority
 Rule").
 
 The Dispatcher provides the Agent with the instance's submitted Intent
-and expected local Subject through their authenticated channel,
-together with the handoff grant. Each redemption response carries
+and any independently expected local Subject through their authenticated
+channel, bound to the instance, issuer and selected Agent, together
+with the handoff grant. Each redemption response carries
 `mission_intent_hash` and `mission_subject`, so an Agent that missed an
 earlier response confirms both from the redemption of a later handoff
-grant. The Agent verifies
-both confirmations against what the Dispatcher provided before using
-the result. Missing or mismatched input prevents use.
+grant.
+
+The Agent MUST verify `mission_intent_hash` against the submitted
+Intent and `mission_subject` against any independently expected local
+account (`iss`, `sub`). Relaying the issuer's confirmation establishes
+no independent expectation. Only a flow that lets the Approver choose
+the account may use the returned pair when no account was expected.
+A missing confirmation, a lost expectation or a mismatch prevents
+use.
 
 In the scenario, `s6BhdRkqt3` redeems the grant under its own DPoP
 key. Its client authentication is omitted:
@@ -1937,6 +1960,11 @@ the name rather than
 reusing the expansion profile's own registered parameter under
 `op: dispatch`.
 
+This document requests registration of `template` on the Mission
+Record and the `mission` claim in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
+Controller is the IETF and the reference is {{template-member}}.
+
 Beyond these registrations, this document requests no further
 IANA action. Following the restraint of the sibling profiles:
 
@@ -1944,9 +1972,6 @@ IANA action. Following the restraint of the sibling profiles:
   `mission-template`, follows the issuance profile's collision-resistant
   `typ` convention ({{I-D.draft-mcguinness-oauth-mission}}) and requires
   no registration;
-- the `template` member of the `mission` claim ({{template-member}}) is
-  carried inside the already-open `mission` claim and needs no separate
-  registration;
 - `out_of_template_ceiling` and `dispatch_prohibited_class` are
   requested as registrations in the expansion profile's
   Mission Denial Reasons registry
@@ -1963,6 +1988,10 @@ IANA action. Following the restraint of the sibling profiles:
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Dispatch recovery compares requested scope sets. The Agent checks
+  any independently expected account. The `template` member is
+  registered for the record and claim.
 
 - The handoff is requested by the `mission-dispatch-handoff` token
   type, which replaces the `mission_dispatch_handoff` parameter. The

@@ -321,9 +321,8 @@ both exceptions.
 
 ## Mission Record Member {#record-member}
 
-This document defines one Mission Record member, under a short name
-coordinated with the OAuth binding's open record
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission Record"):
+This document defines one Mission Record member, registered in the
+OAuth Mission Members registry:
 
 `derivation_limit`:
 : REQUIRED when an effective derivation ceiling is established for
@@ -693,6 +692,8 @@ the condition under that Mission.
 It requests registration of `derivation_limit` for the Mission
 Record and `derivations_remaining` for introspection in the "OAuth
 Mission Members" registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
+The Change Controller is the IETF. The references are
+{{record-member}} and {{introspection}}.
 
 --- back
 

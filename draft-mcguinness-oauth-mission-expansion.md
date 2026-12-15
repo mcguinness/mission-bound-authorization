@@ -1823,6 +1823,12 @@ delivery-artifact metadata. A revalidated retry
   lifecycle event, no second evidence emission, no second count
   against any creation budget.
 
+Recovery of an access token MUST preserve its original audience.
+If no authority remains for that audience, the issuer refuses with
+`invalid_target`. The response's `authorization_details` are the
+entries of the delivered token. A replay counts no derivation. The
+issuer records a replacement as the delivery for subsequent retries.
+
 A recovered delivery to the successor's client also carries a fresh
 refresh token of the successor's grant lineage: another token of that
 lineage, which replaces none. The operation's recorded outcome holds
@@ -2281,13 +2287,12 @@ treatment of consent disclosure.
 
 # IANA Considerations {#iana}
 
-The `predecessor` member of the `mission` claim ({{predecessor-member}})
-is not registered in a dedicated registry: it is carried inside the
-already-registered `mission` claim, an open object for which the
-issuance profile establishes no member registry. No new claim or
-token-introspection registration is required for the lineage link;
-the `predecessor` request parameter is registered in
-{{iana-parameters}}.
+This document requests registration in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}) of `predecessor`
+(record and claim), `related_to` (record) and `successor`
+(`termination`). The Change Controller is the IETF and the reference
+is {{predecessor-member}}. The request parameter `predecessor` is
+registered in {{iana-parameters}}.
 
 This document defines two sets of symbolic codes: the expansion
 reconciliation status codes ({{reconciliation}}), a closed set conveyed
@@ -2487,6 +2492,9 @@ approved, not the predecessor's authority plus a delta.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Recovery preserves the delivery audience and reports only the
+  delivered entries. The three lineage members are registered.
 
 - `superseded` is registered in the Mission Termination Reasons
   registry of OAuth 2.0 Mission, and its `mission_error` follows that

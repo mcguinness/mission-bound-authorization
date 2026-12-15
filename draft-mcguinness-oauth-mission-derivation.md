@@ -258,6 +258,8 @@ predictable proposal can be reversed by guessing it.
 
 # IANA Considerations {#iana}
 
+The Change Controller for the registrations in this section is the IETF.
+
 This document requests registration of `mission_derivation_supported`
 in the "OAuth Authorization Server Metadata" registry, Reference
 {{metadata}}, and of `proposed_authority`, `proposal_hash`, and

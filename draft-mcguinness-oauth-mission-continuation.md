@@ -272,7 +272,13 @@ State gating:
 Lifetime:
 : A continued credential's expiry MUST NOT exceed the Mission's
   `expires_at`. Where a transport defines its own maximum lifetime, that
-  maximum MUST be clamped to the Mission's expiry.
+  maximum MUST be clamped to the Mission's expiry. An ID-JAG issued
+  from an Identity Continuation Assertion MUST also expire no later
+  than the assertion's `exp`. Clock tolerance cannot extend this
+  bound. If less than one whole second remains under these limits
+  while the Mission is active, the issuer refuses the exchange with
+  `invalid_request` and neither Mission member before reserving the
+  assertion, recording a hop or counting a derivation.
 
 Termination:
 : When a Mission reaches a terminal state, continuation under it MUST
@@ -280,7 +286,8 @@ Termination:
   transport state (a continuation handle) MUST be invalidated.
   Termination does not shorten an already-issued credential; a continued
   credential retains its own expiry, and revocation acts on future
-  issuance, not on tokens already in flight.
+  issuance. Redemption of a previously issued assertion for a local
+  access token is such an issuance and requires an active Mission.
 
 Continuation is bounded in time by the Mission's expiry; that expiry is
 the continuity ceiling. The Mission's `derivation_limit`
@@ -597,6 +604,8 @@ constrains their use and introduces none of its own.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- The presented assertion's expiry also bounds the ID-JAG.
 
 - The profile has two transports, the Identity Continuation Assertion
   and cross-domain projection. Async delegation is refused under a

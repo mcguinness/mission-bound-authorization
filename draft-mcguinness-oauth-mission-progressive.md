@@ -28,6 +28,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-mission-approval-governance:
     title: "Mission Approval Governance"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-mission-approval-governance.html
@@ -1375,12 +1383,14 @@ records SHOULD be scoped to parties with a governance need.
 
 # IANA Considerations {#iana}
 
-This document requests one registration ({{iana-denial-reason}}).
-`authority_ceiling`, `drawdown_policy`, `ceiling_consent_hash`,
-`drawdown_count`, and `resource_declaration_digest` are Mission record
-members defined by this profile, and the `mission-authority-ceiling`
-anchor `typ` follows the issuance profile's collision-resistant `typ`
-convention; none of these requires registration.
+This document requests registration of `authority_ceiling`,
+`drawdown_policy`, `ceiling_consent_hash`, `drawdown_count` and
+`resource_declaration_digest` for the Mission Record in the "OAuth
+Mission Members" registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
+The Change Controller is the IETF. The references are
+{{progressive-authorization}} and {{audit-linkage}}.
+The `mission-authority-ceiling` anchor follows the issuance
+profile's collision-resistant `typ` convention.
 
 ## Mission Denial Reasons Registration {#iana-denial-reason}
 
@@ -1401,6 +1411,8 @@ Denial Reasons Registry"):
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Registered the ceiling and drawdown record members.
 
 - A drawdown response starts the successor's grant lineage and carries
   its first refresh token; an exact retry carries a fresh one, which

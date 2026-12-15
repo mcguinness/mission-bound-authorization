@@ -497,6 +497,8 @@ discloses each anchor only to a caller authorized for it
 
 # IANA Considerations {#iana}
 
+The Change Controller for the registrations in this section is the IETF.
+
 This document requests registration of:
 
 - `mission_intent` in the "OAuth Parameters" registry, usage location
