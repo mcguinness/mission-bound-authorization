@@ -180,6 +180,7 @@ async function dispatch(params: {
   templateId: string;
   intent: string;
   dispatchEventId: string;
+  scope?: string;
   /** @spec mission#authority-proposal — the dispatcher's proposal on the
    *  standard authorization_details parameter of the dispatch grant. */
   authorizationDetails?: string;
@@ -193,6 +194,7 @@ async function dispatch(params: {
       template_id: params.templateId,
       mission_intent: params.intent,
       dispatch_event_id: params.dispatchEventId,
+      ...(params.scope ? { scope: params.scope } : {}),
       ...(params.authorizationDetails ? { authorization_details: params.authorizationDetails } : {}),
     },
     params.makeProof,
@@ -905,6 +907,23 @@ describe("Dispatch idempotency at /token (@spec mission-template#dispatch, missi
     const created = await createTemplateAdmin(readOnlyTemplateBody());
     return ((await created.json()) as { template_id: string }).template_id;
   };
+
+  it("binds Dispatch recovery to the requested scope including omission", async () => {
+    const input = { templateId: await newTemplate(), intent: readOnlyIntent(), dispatchEventId: "evt-scope" };
+    const first = await dispatch(input);
+    const delivered = await first.json() as { mission_id: string; mission_intent_hash: string; mission_subject: { iss: string; sub: string } };
+    expect(delivered.mission_intent_hash).toMatch(/^sha-256:/);
+    expect(delivered.mission_subject).toMatchObject({ iss: ISSUER, sub: expect.any(String) });
+    expect(first.status, JSON.stringify(delivered)).toBe(200);
+    const retry = await dispatch({ ...input, scope: "invoice.read" });
+    expect(retry.status).toBe(400);
+    expect(await retry.json()).toMatchObject({ error: "invalid_request" });
+    expect(await (await dispatch(input)).json()).toMatchObject({
+      mission_id: delivered.mission_id,
+      mission_intent_hash: delivered.mission_intent_hash,
+      mission_subject: delivered.mission_subject,
+    });
+  });
 
   it("a completed Dispatch recovers before evidence re-verification; a new Dispatch still verifies", async () => {
     failVerification = false;

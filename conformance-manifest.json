@@ -35,60 +35,60 @@
     "content_sha256": "f2b396959fa4779fe264efc023daab2313f5939d09590c060b452b2593aadf56"
    },
    "draft-mcguinness-oauth-mission-cross-org-delegation.md": {
-    "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
-    "content_sha256": "d7965c2ede61672d610ded5498b6afe3c57a6d9230a903e51713d765e79975cf"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "d3373c076a33cb1d7986b9d0219307e07e2b92ade6fb616f24ff122878b108bc"
    },
    "draft-mcguinness-oauth-mission-cross-domain.md": {
-    "revision": "9defb657c562f4055cf855d8eba29f0217ca8e83",
-    "content_sha256": "a1c3bfa2cab0d79a6c8c242f177face529a2543aace34feb681d047e22780db0"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "580c6cbbc65a5b85179042433945bc7411cd42430caa48dc3a5031e63978cf98"
    },
    "draft-mcguinness-oauth-mission-continuation.md": {
-    "revision": "040d142c2d835322daf2eb4ff90730bb8746c00a",
-    "content_sha256": "b598063a87eab46451ba2e9f68229d9e17270abaf6661ff938f17870725f616f"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "250580bdb5e96620e49a5d24fac684503b01b46db820fffb9b56cc9c891e7e80"
    },
    "draft-mcguinness-oauth-mission-signals.md": {
     "revision": "414cab3b308a32538d256ced5b18a2231dd1f9a4",
     "content_sha256": "25f344685260fbf8b54502eafeb8c61bd68c447d60928da48b86f7ba1dcafd07"
    },
    "draft-mcguinness-oauth-mission-discharge.md": {
-    "revision": "5c4d2afd1994edddf6515d512011773aeb5e056a",
-    "content_sha256": "d6ee1ec2c5454018383183a721c71c760bff3abb0b4c4e02a2d286b9e2a33f23"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "b83eec26f3409b409f76bd4b9acd1ca686fdabe55ab975e2ba830d24fc67a0c0"
    },
    "draft-mcguinness-oauth-mission-status.md": {
-    "revision": "5c4d2afd1994edddf6515d512011773aeb5e056a",
-    "content_sha256": "c95cbc70acd88890103d7e55935ca6bc6f0503ef5f4fd1aebaf5e3d7789e5852"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "11d18616d360fb4ec1bc990d4e7a53224086966e4afb5f20c88bde4557d584a3"
    },
    "draft-mcguinness-oauth-mission-management.md": {
     "revision": "097f5950cfb05d9a2101fdb3a16d45ee0423cc44",
     "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
    },
    "draft-mcguinness-oauth-mission-template.md": {
-    "revision": "d699770efd9f82064c48756df2839bf9563f6903",
-    "content_sha256": "ac310c79fe1d759b82fd49caf397a4faa3f07c763a4ebe4e3ad2bccae26651db"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "04a1ba2ab094d67bec728a2c485e1e48b82610b2bd2b7509c60e67ddc31e1a3d"
    },
    "draft-mcguinness-oauth-mission-transaction-authorization.md": {
     "revision": "b7c28f65dae86c9d9810630597e0ca0575520181",
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "b5db8b5aa0eb63ae2dd5c6fd2c1b6509d27b1cad",
-    "content_sha256": "2c6c8147587f151ccd8a72e2da3dfec772af132c1012ccf3696ba6b667427313"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "1578fa8ec1e028aac8b1b46736e412de06655cd6bb45fcff96fbb59376f147fb"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
     "content_sha256": "1fb7b5002c503d599109496260c8f05d38a381542b7143ac593a035068057067"
    },
    "draft-mcguinness-oauth-mission-attenuation.md": {
-    "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
-    "content_sha256": "abc3c981207cb62dc26b217b7d56d6dbcd7954754ac1508fb110c2a424c30a1e"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "f57d94f28584b3e97ab1bae130e82ad12622e879dbef57239ebcb5f2be4098fa"
    },
    "draft-mcguinness-oauth-mission-issuance-grant.md": {
     "revision": "ba5aed760cdfa3ce7852aa8894792972f2702180",
     "content_sha256": "4c7cde1e48ea5af5054111b4b8fd5b51da44978733f11bd6c6ca82965e89ef3f"
    },
    "draft-mcguinness-oauth-mission-progressive.md": {
-    "revision": "62f8020393dadc2295029cbb114b5708bf352aea",
-    "content_sha256": "6b294e30fe3dff0cc20d0db1cbefd9854c0556f2b56cf3fbe750f5cfc656b186"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "1be94abcb26c8ce71f180858cbfdff2093b2f76fd132f5cd465f0cd228e36c70"
    },
    "draft-mcguinness-mission-orchestration.md": {
     "revision": "93ddfec802d40e45a92c84e5c31fc458e70b3c6f",
@@ -107,16 +107,16 @@
     "content_sha256": "8d6e1fc8d592bc6bf512865fea875b50c02cbf58de81835ec55e40ab8766d31e"
    },
    "draft-mcguinness-oauth-mission-expansion.md": {
-    "revision": "9050f98baf3f5474994d9a82693c6a903a35c47c",
-    "content_sha256": "2e20f121147a4930fe9d731890e238cc642605e1f4a84514468236821a53b3fa"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "b18ccd1ecc9ddb4ed9d600cac6d46788fa3e03b6d17f5b66707b8e89da086d86"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "efac63b31f90ec6903d35df03c3d799b1a6aac1f",
-    "content_sha256": "2e0665490b4d7dee2e742ad4fd69082428de614dd5bcb85e71792357986002ea"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "6227bb9b93cad729e1291c3696994fa98b8237365f37e44cc33d1cdaf2107fea"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
-    "revision": "d540e2f203779475997f6e458ec5f72289571404",
-    "content_sha256": "fabb153eaed4cbae02342ea230e8c033bbf307c480bafcff8620078f2122d9e8"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "e44141dfdca832d466b3bcf90762dcf53ab949437fc99ea24872e37265f4e30d"
    },
    "draft-mcguinness-oauth-mission-approved-set-verification.md": {
     "revision": "65037204039a9db7a234ed095700bf63461827fd",
@@ -171,28 +171,28 @@
     "content_sha256": "fe159a5625c69346e976a1592312ef1244cb1da114b70cc193f8618ee5aad646"
    },
    "draft-mcguinness-oauth-mission-approval-ceremony.md": {
-    "revision": "040d142c2d835322daf2eb4ff90730bb8746c00a",
-    "content_sha256": "11f71523d811be692391be251f1ce8f31b6fc00a2520028155862a7cfbc8f836"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "03a656fa1df71e0e76051774b350111ea45fed08c369db50f0d069b8c4928cef"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "207acb84125754cf794298fe107745514a8a173e",
-    "content_sha256": "444a841480efd75e4f97d464b4a71385d41c698dc564c1b72cdf88ba87da6bec"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "7f2b0da98f34878db25d012488924914c3f1be0f0f897414767365bc5d60ae9c"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "040d142c2d835322daf2eb4ff90730bb8746c00a",
     "content_sha256": "b9a39831119e3632bc9ad05d546bd0cdfe27ac4e6c8f14c0d9e3d9338d8b1ae1"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
-    "revision": "040d142c2d835322daf2eb4ff90730bb8746c00a",
-    "content_sha256": "62e5ae8df77c5a4e256a5f4ffe97f7757fea38ff227f7b5957edfff9a8035120"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "499c3c5a4ab06017dc203cfac0f307febce439c7ae9e98e062d39512c2f48cd7"
    },
    "draft-mcguinness-oauth-mission-derivation.md": {
-    "revision": "2ef6e20eed86df64a2a18aea406584c33b3c9dda",
-    "content_sha256": "3de67a39aaf0fd13d3247a211b804db104b8ff033535596c72c9dcc050d7c721"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "74d350d238da4e16c3b21753150049bd639a38e37bd1011e9a5723b909ac60a5"
    },
    "draft-mcguinness-oauth-mission-intent.md": {
-    "revision": "5c4d2afd1994edddf6515d512011773aeb5e056a",
-    "content_sha256": "07932dc77aad012ea50b018fba727a55259e29215072eb43cab329f7a4299be0"
+    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
+    "content_sha256": "a1bba0a6f66ba88825722f0e3f38b4f5794315f1a3d01986a2fd012adeebcfe6"
    }
   }
  },
@@ -15224,7 +15224,20 @@
    "profiles": [],
    "surface": "token-endpoint",
    "level": "endpoint",
-   "tests": [],
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > signals the ended Mission on a retained sibling and reveals nothing for an unknown token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling refreshes, issuing one revoking none; RFC 7009 revocation of one ends the Mission revoked and the other is then refused invalid_grant, issuing nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
    "id": "base.gating.ended-unreplaced-mission-error",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
@@ -15233,8 +15246,8 @@
    "observation": {
     "normative": "a refresh presenting an unreplaced refresh token of an ended Mission that the authorization server still recognizes, including one revoked when the Mission ended, is refused with mission_error"
    },
-   "coverage": "todo",
-   "notes": "#2095 (cold-read finding 1): the sentence existed as \"the current refresh token\" with no row of its own. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client."
+   "coverage": "partial",
+   "notes": "The endpoint distinguishes a recognized sibling from one discarded at revocation. Revoked but individually retained tokens are not separately exercised."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
@@ -32027,6 +32040,35 @@
     }
    ],
    "notes": "#1759 (D932, D941 rulings 1 to 3): a leaf tool projects only where the destination's operations map its entry to exactly its argument constraints (the root mapping, mapAuthorityToCeiling) and the destination's own resource-contract declarations, the ones its kernel reads, resolve its resource_contract (carriedViolation); any other leaf tool refuses the whole exchange with the projection exchange's invalid_target. Ordinary local-policy narrowing is separate, and an empty intersection after it stays invalid_grant (cross-org-grant-endpoint.test.ts: refuses a chain whose authority does not intersect the local ceiling). Proved by skipping the argument comparison, by dropping resource_contract, by projecting an entry the destination does not map, and by skipping the contract check: each test fails."
+  },
+  {
+   "id": "cross-org.projection.release-order",
+   "spec": "draft-mcguinness-oauth-mission-cross-org-delegation.md",
+   "anchor": "projection",
+   "text": "establish with the Mission Issuer that the Mission is active at redemption and each later issuance, ordering the decision to release the local token with the issuer's revocation commit",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-org.delegation"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "A revocation committed after the chain observation prevents local issuance and success evidence."
+   },
+   "level": "concurrency",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
+     "name": "both layers' restrictions in the local token (@spec cross-org-delegation#projection, #1759) > refuses projection after revocation during signing despite an active observation",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The origin revokes the Mission after the active observation. Later issuance is not exercised."
   },
   {
    "id": "cross-org.verification.direct-invocation",
@@ -63181,7 +63223,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a dispatch_event_id reused with a different operation fingerprint (a changed template_id, intent, evidence, proposal, or cnf) is refused with invalid_request rather than recovered"
+    "normative": "A changed template, Intent, proposal, evidence, scope set or presenter on the same Dispatch key fails with invalid_request without creating another instance."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -63197,9 +63239,85 @@
      "name": "approval_event_id per Dispatch reservation (@spec mission-template#dispatch, approval-governance#standing-consent-bases) > the same Dispatcher's dispatch_event_id with a different fingerprint is refused, never recovered",
      "level": "unit",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
+     "name": "Dispatch idempotency at /token (@spec mission-template#dispatch, mission#intent-submission-evidence) > binds Dispatch recovery to the requested scope including omission",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template.test.ts",
+     "name": "approval_event_id per Dispatch reservation (@spec mission-template#dispatch, approval-governance#standing-consent-bases) > compares requested Dispatch scope as a case-sensitive set",
+     "level": "unit",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Every named fingerprint member is asserted: intent and evidence changes at the token endpoint (invalid_request with an error_description and no mission_denial_reason, and the unchanged retry still recovers); template_id, proposal and cnf changes at kernel level (refused, nothing committed). Proved by skipping the fingerprint comparison (both tests fail) and by restoring a mission_denial_reason on the mismatch response (the endpoint test fails)."
+   "notes": "The endpoint compares scope omission, Intent and evidence. Kernel tests cover the template, presenter, proposal and case-sensitive requested scope set."
+  },
+  {
+   "id": "template.dispatch.delivery-confirmations",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "grant-type",
+   "text": "REQUIRED on each delivery, including recovery. They confirm the submitted Intent and the issuer-local Subject of the instance.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Dispatch includes the two confirmation members on first and repeated delivery."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
+     "name": "Dispatch idempotency at /token (@spec mission-template#dispatch, mission#intent-submission-evidence) > binds Dispatch recovery to the requested scope including omission",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The retry carries the same digest and local account. The separate client test verifies the comparisons."
+  },
+  {
+   "id": "template.dispatch.scope-set",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "dispatch-idempotency",
+   "text": "The fingerprint's `scope` is the array of distinct requested scope values in ASCII order, preserving case, or the empty array when omitted.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "The same set in a different order recovers. Different scope or omission fails without creating a Mission."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/template.test.ts",
+     "name": "approval_event_id per Dispatch reservation (@spec mission-template#dispatch, approval-governance#standing-consent-bases) > compares requested Dispatch scope as a case-sensitive set",
+     "level": "unit",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
+     "name": "Dispatch idempotency at /token (@spec mission-template#dispatch, mission#intent-submission-evidence) > binds Dispatch recovery to the requested scope including omission",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The endpoint tests omission. Comparison of explicit values is exercised in the kernel only."
   },
   {
    "id": "template.dispatch.completed-recovery-survives-retirement",
@@ -64627,7 +64745,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1371): the base leaves the code of a non-ending refusal at a re-presentable grant to the path; Template names mission_refused at redemption. The suspended and exhausted witnesses assert mission_refused with mission_refusal and that the same grant then redeems. Partial: the ended case is witnessed only through the release fence (a revocation committed after the gate, invalid_grant with mission_error revoked); a redemption presented under an instance already ended is not asserted, and no witness asserts the absence of mission_error on the non-ending refusals. Not proved by mutation in this round."
+   "notes": "The base specifies both JWT bearer signals. The ended case is witnessed at the release fence. Suspension and limit refusal preserve the grant."
   },
   {
    "id": "template.handoff.single-use",
@@ -64774,7 +64892,7 @@
    "id": "template.handoff.dispatcher-provides-inputs",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "The Dispatcher provides the Agent with the instance's submitted Intent and expected local Subject through their authenticated channel, together with the handoff grant.",
+   "text": "The Dispatcher provides the Agent with the instance's submitted Intent and any independently expected local Subject through their authenticated channel",
    "role": "client",
    "strength": "stated",
    "applicability": {
@@ -64785,20 +64903,20 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The Dispatcher passes the Agent the instance's submitted Intent and expected local Subject with the handoff grant over an authenticated channel."
+    "normative": "The Dispatcher binds the submitted Intent and any independently expected account to the instance, issuer and selected Agent."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2095, D1383 D. Requires an independent witness for this layer: the Dispatcher-to-Agent channel is outside the authorization server."
+   "notes": "The authenticated task channel is outside the AS."
   },
   {
    "id": "template.handoff.agent-verifies-confirmations",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "The Agent verifies both confirmations against what the Dispatcher provided before using the result.",
+   "text": "MUST verify `mission_intent_hash` against the submitted Intent and `mission_subject` against any independently expected local account (`iss`, `sub`).",
    "role": "client",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
     "kind": "capability",
     "capability": "template.dispatch"
@@ -64807,18 +64925,25 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The Agent compares mission_intent_hash and mission_subject from a redemption response with the Intent and Subject the Dispatcher provided before it uses the issued tokens."
+    "normative": "The Agent checks the Intent and any independently expected account before use."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, D1383 D. Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "requires an independent expected account unless the task explicitly permits Approver selection",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The independent client checks Intent and the expected issuer-local account, including explicit account selection and loss of the expectation. The authenticated task channel is not exercised."
   },
   {
    "id": "template.handoff.agent-no-use-on-mismatch",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "Missing or mismatched input prevents use.",
+   "text": "A missing confirmation, a lost expectation or a mismatch prevents use.",
    "role": "client",
    "strength": "stated",
    "applicability": {
@@ -64829,12 +64954,19 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "An Agent missing the Dispatcher's Intent or Subject, or receiving confirmations that do not match them, makes no request for the work with the issued tokens."
+    "normative": "Neither absent confirmations nor a lost expectation nor mismatches permit use."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095, D1383 D. Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "requires an independent expected account unless the task explicitly permits Approver selection",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The independent client checks Intent and the expected issuer-local account, including explicit account selection and loss of the expectation. The authenticated task channel is not exercised."
   },
   {
    "id": "template.handoff.redemption-audience",
@@ -71062,7 +71194,7 @@
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
-     "name": "Resource AS issues no renewal authority on the grant (#1180) > delayed redemption: a grant redeemed just before its exp, after the Mission was revoked, yields a local token that expires no later than the grant",
+     "name": "Resource AS issues no renewal authority on the grant (#1180) > delayed redemption while active clamps local expiry to the grant",
      "level": "cross-component",
      "surface": "token-endpoint"
     },
@@ -71643,14 +71775,14 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "after the Mission is revoked and the issuer refuses new grants, an outstanding grant redeemed just before its exp yields a local token that expires no later than the grant, so exposure measured from revocation can exceed one local token lifetime but ends by the grant's exp"
+    "normative": "A grant redeemed just before expiry under an active Mission yields a local token that expires no later than the grant."
    },
    "level": "cross-component",
    "coverage": "partial",
    "tests": [
     {
      "file": "src/services/mcp-saas/test/cross-domain.test.ts",
-     "name": "Resource AS issues no renewal authority on the grant (#1180) > delayed redemption: a grant redeemed just before its exp, after the Mission was revoked, yields a local token that expires no later than the grant",
+     "name": "Resource AS issues no renewal authority on the grant (#1180) > delayed redemption while active clamps local expiry to the grant",
      "level": "cross-component",
      "surface": "token-endpoint"
     }
@@ -72352,9 +72484,80 @@
     "normative": "a Resource Authorization Server issues a local token on a continuation ID-JAG only after the origin confirms the Mission active at that issuance, and the local token's exp is no later than the ID-JAG's"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1376, #2095. Minted for the replacement clause; it replaces the retired continuation.ica-transport.refresh-family-lifetime, whose clause (a Resource AS refresh family's lifetime) is gone. No witness yet."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "continuation lifecycle invariants (@spec id-continuation-assertion) > an ID-JAG retains its signed expiry but revocation prevents both redemption and another continuation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > end-to-end: the continuation ID-JAG redeems at the RAS (trusted as-continuation key) into a local token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The RAS refuses a signed ID-JAG after termination and caps active redemption. No downstream renewal path is exercised."
+  },
+  {
+   "id": "continuation.ica-transport.no-positive-lifetime",
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "authorization-continuity",
+   "text": "If less than one whole second remains under these limits while the Mission is active, the issuer refuses the exchange with `invalid_request` and neither Mission member before reserving the assertion, recording a hop or counting a derivation.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An assertion admitted only by tolerance yields no spend or credential."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > an assertion inside the clock tolerance but past its exp is refused invalid_request, reserving nothing, recording no hop and counting no derivation (@spec mission-base#exchange, #2095, D1383)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The tolerance case checks the refusal and counters. The test does not assert absence of both Mission members."
+  },
+  {
+   "id": "continuation.ica-transport.assertion-expiry",
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "authorization-continuity",
+   "text": "An ID-JAG issued from an Identity Continuation Assertion MUST also expire no later than the assertion's `exp`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The continued ID-JAG cannot outlive the input assertion."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > an assertion expiring inside the grant lifetime gets a continuation ID-JAG that expires no later than it (@spec mission-base#exchange, #2095, D1383)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The assertion expires before the transport cap and Mission deadline."
   },
   {
    "id": "continuation.ica-transport.hop-record-not-lineage",
@@ -90281,6 +90484,34 @@
    "notes": "D1379 item 1 (#2095). N-Q9 asserts the first redemption's refresh token of the child's lineage (stored under the child's grant, bound to the child's DPoP key), mission_intent_hash and mission_subject; #61 refreshes that lineage as the child. Mutants killed: no refresh token, no jkt, refresh token on the first redemption only, refresh token minted under the parent's grant. D1383 D: a later redemption carries both confirmations too; a mutant dropping them from the redemption response fails N-Q9."
   },
   {
+   "id": "child-delegation.grant-type.child-confirmations",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "grant-type",
+   "text": "MUST verify `mission_intent_hash` against the submitted Intent and `mission_subject` against any independently expected local account (`iss`, `sub`).",
+   "role": "client",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The child verifies the submitted Intent and any independently expected local account."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "requires an independent expected account unless the task explicitly permits Approver selection",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The independent client checks Intent and the expected issuer-local account, including explicit account selection and loss of the expectation. The authenticated task channel is not exercised."
+  },
+  {
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -102701,9 +102932,81 @@
      "name": "expansion idempotency (@spec expansion#creation-idempotency) > a retry after containment narrowed the successor mints a token carrying only the narrowed authority, never the stored one, and each completing body names the issued token type and what its token carries (@spec expansion#creation-recovery, #2095, D1383)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > keeps the delivered audience and its entries across recovery, replacement and containment",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "#2095, D1383 (gap 11). The N-Q11 witness returns the stored token counting nothing; the containment witness returns it before containment. A mutant that replays without comparing the stored token's entries with the current set fails the containment witness."
+  },
+  {
+   "id": "expansion.creation-recovery.delivered-entries",
+   "spec": "draft-mcguinness-oauth-mission-expansion.md",
+   "anchor": "creation-recovery",
+   "text": "The response's `authorization_details` are the entries of the delivered token.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "expansion.interactive-completion",
+     "progressive.ceiling-drawdown"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The response echoes the delivered token entries, excluding a second approved resource. A repeated retry reuses the replacement without charging again."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > keeps the delivered audience and its entries across recovery, replacement and containment",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Returning the entire issuable set fails the two-resource endpoint test."
+  },
+  {
+   "id": "expansion.creation-recovery.target",
+   "spec": "draft-mcguinness-oauth-mission-expansion.md",
+   "anchor": "creation-recovery",
+   "text": "Recovery of an access token MUST preserve its original audience.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "expansion.interactive-completion",
+     "progressive.ceiling-drawdown"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A second resource cannot replace the original audience. Its loss refuses recovery without another derivation."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > keeps the delivered audience and its entries across recovery, replacement and containment",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The fixture reverses the resource order, narrows the first delivery and then removes all authority for its target."
   },
   {
    "id": "expansion.creation-recovery.fresh-credential-when-expired-or-narrowed",
@@ -102738,6 +103041,12 @@
     {
      "file": "src/services/authorization-server/test/creation-idempotency.test.ts",
      "name": "expansion idempotency (@spec expansion#creation-idempotency) > a retry after containment narrowed the successor mints a token carrying only the narrowed authority, never the stored one, and each completing body names the issued token type and what its token carries (@spec expansion#creation-recovery, #2095, D1383)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > keeps the delivered audience and its entries across recovery, replacement and containment",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -119620,9 +119929,15 @@
      "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > resource use: a resource server validating a JWT access token rejects the handoff grant (RFC 9068 Section 4), and introspection reports it inactive with no Mission data",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "a dispatched instance's token is sender-constrained at introspection too (@spec mission-template#grant-type, mission#introspection, #825 D402) > returns only active false to a resource server introspecting an unspent handoff grant",
+     "level": "endpoint",
+     "surface": "introspection"
     }
    ],
-   "notes": "#2095 (D1386). The handoff grant's aud is the token endpoint and its typ mission-dispatch-handoff+jwt, so an RFC 9068 validator rejects it; the designation's aud is a client no resource server accepts (core.designation.audience-separation)."
+   "notes": "Resource use and introspection are tested separately for both the designation and the handoff grant."
   },
   {
    "id": "base.another-client.bound-to-client",
@@ -119807,6 +120122,182 @@
     }
    ],
    "notes": "#2095 (D1386)."
+  },
+  {
+   "id": "base.another-client.ended-refusal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "a refusal because the Mission has ended returns `invalid_grant` with `mission_error`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A valid handoff presented under an ended Mission receives invalid_grant with the ending reason."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, so a retry is refused as already redeemed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial."
+  },
+  {
+   "id": "base.another-client.continuing-refusal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "returns `mission_refused` with `mission_refusal` and MUST leave an otherwise usable grant unconsumed with its original expiry.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A continuing Mission refusal at JWT bearer redemption preserves the usable grant and reports the reason."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a suspended instance refuses redemption without consuming the grant; after resume it redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: a redemption that issues no token leaves the grant redeemable (#1163 review) > a derivation refused after the grant is taken releases it; once derivable again, the same grant redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The handoff can be retried. Unchanged expiry is not separately observed."
+  },
+  {
+   "id": "base.another-client.access-token-authority",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "MUST satisfy {{subset}} against both the authority the grant conveys and the authority currently available under the Mission for that audience.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The access token stays within the grant and currently available authority on each redemption."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > after a narrower handoff, the redeemed token carries only the handed-off authority, while a refresh of the lineage is issued the instance's whole Approved Authority, asked for or not, and is refused beyond it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > the redeemed authority is narrowed by the effective set at redemption; fully contained, it is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The handoff tests cover both bounds. Repeated narrowing of the same designation remains partial."
+  },
+  {
+   "id": "base.another-client.lifetime",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "At redemption by another grant type at the Mission's issuer, the grant's expiry bounds when it can be redeemed.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Exchange caps the delegated token at designation expiry. At the same issuer a handoff grant expires independently of tokens already issued."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "a delegated token expires no later than its designation (@spec mission#designation, mission-base#exchange, #1503 finding 11, #2095, D1386) > a designation pinned to its presented token's expiry is redeemed for a delegated token that ends with it, never later than the designation or the presented token (owner review P0, #2095, D1386)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The two redemption paths exercise their respective expiry rules."
+  },
+  {
+   "id": "base.another-client.introspection",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "the authorization server MUST return only `{\"active\":false}`.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "introspection",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A resource server receives only active false for an unspent designation or handoff grant."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "a dispatched instance's token is sender-constrained at introspection too (@spec mission-template#grant-type, mission#introspection, #825 D402) > returns only active false to a resource server introspecting an unspent handoff grant",
+     "level": "endpoint",
+     "surface": "introspection"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "a designation authorizes no resource access (@spec mission#designation, mission#composite-active) > introspection reports a designation inactive with no Mission data, even to a resource server that starts accepting the designated client's identifier during its life",
+     "level": "endpoint",
+     "surface": "introspection"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-accounting-restart.test.ts",
+     "name": "delegation accounting across a restart on the same kernel file and key ring (@spec mission#delegation-constraints, #869, #250) > keeps a designation minted before the restart bare inactive, with no Mission data, once its Mission is not active, to a resource server it is not an audience of; the origin token minted before the restart, which that resource server is an audience of, has no issuance record and is bare inactive too (#1531, D741)",
+     "level": "endpoint",
+     "surface": "introspection"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-accounting-restart.test.ts",
+     "name": "delegation accounting across a restart on the same kernel file and key ring (@spec mission#delegation-constraints, #869, #250) > a caller that accepts the designated client's identifier is answered bare inactive for a designation minted before the restart, whose issuance record is gone, once its Mission is not active (#1531, D741)",
+     "level": "endpoint",
+     "surface": "introspection"
+    }
+   ],
+   "notes": "Both grant forms are tested before redemption."
   },
   {
    "id": "base.exchange.unbound-subject-confidential",
@@ -120304,9 +120795,21 @@
      "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/mcp-saas/test/cross-domain.test.ts",
+     "name": "Resource AS issues no renewal authority on the grant (#1180) > refuses a still-valid grant after the issuer commits revocation",
+     "level": "cross-component",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "continuation lifecycle invariants (@spec id-continuation-assertion) > an ID-JAG retains its signed expiry but revocation prevents both redemption and another continuation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: redemption after the Mission ends is refused; later issuance is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+   "notes": "The independent fixture, RAS and continuation tests refuse redemption after termination. Later issuance remains outside these witnesses."
   },
   {
    "id": "base.receiving-issuer.release-order",
@@ -120342,9 +120845,21 @@
      "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
      "level": "concurrency",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/ras/test/mapping-entitlement.test.ts",
+     "name": "orders RAS release after entitlement and signing without consuming a refused grant",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
+     "name": "both layers' restrictions in the local token (@spec cross-org-delegation#projection, #1759) > refuses projection after revocation during signing despite an active observation",
+     "level": "concurrency",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: an ending and a narrowing committed before release refuse the result, and a lost reply is recovered against the recorded decision. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+   "notes": "The HTTP fixture orders redemption with a committed ending. The RAS and cross-organization tests invalidate an earlier observation before release. Distributed recovery across separate authorities remains partial."
   },
   {
    "id": "base.receiving-issuer.fail-closed",
@@ -120367,9 +120882,22 @@
     "normative": "A receiving issuer that cannot establish the Mission's state or the release order issues nothing."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/ras/test/mapping-entitlement.test.ts",
+     "name": "orders RAS release after entitlement and signing without consuming a refused grant",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
+     "name": "both layers' restrictions in the local token (@spec cross-org-delegation#projection, #1759) > refuses projection after revocation during signing despite an active observation",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Negative and throwing origin decisions release no token. A transport partition during distributed commit is not exercised."
   },
   {
    "id": "base.receiving-issuer.no-refresh-token",

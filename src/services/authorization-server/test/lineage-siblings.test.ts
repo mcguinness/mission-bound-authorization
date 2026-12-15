@@ -207,7 +207,22 @@ describe("a grant lineage holds several live refresh tokens and ends as one (@sp
     }
     expect(await revoke(first)).toBe(200);
     expectEndedRevoked(missionId);
-    expectRefusedRevoked(await refresh(second));
+    expect(await as.provider.RefreshToken.find(second)).toBeUndefined();
+    const forgotten = await refresh(second);
+    expectRefusedRevoked(forgotten);
+    expect(forgotten.body).not.toHaveProperty("mission_error");
+  });
+
+  it("signals the ended Mission on a retained sibling and reveals nothing for an unknown token", async () => {
+    const { missionId, second } = await siblings();
+    as.kernel.transition(missionId, "revoke");
+    expect(await as.provider.RefreshToken.find(second)).toBeDefined();
+    const retained = await refresh(second);
+    expectRefusedRevoked(retained);
+    expect(retained.body.mission_error).toBe("revoked");
+    const unknown = await refresh(crypto.randomUUID());
+    expectRefusedRevoked(unknown);
+    expect(unknown.body).not.toHaveProperty("mission_error");
   });
 
   it("each sibling rotates on its own; presenting a refresh token that rotation replaced ends the Mission revoked, and every other refresh token of the lineage, rotated or not, is then refused", async () => {

@@ -2077,6 +2077,15 @@ describe("a dispatched instance's token is sender-constrained at introspection t
     return (await res.json()) as Record<string, unknown>;
   };
 
+  it("returns only active false to a resource server introspecting an unspent handoff grant", async () => {
+    const instance = await dispatchInstance();
+    const response = await handoff(instance.token);
+    const grant = (await response.json() as { access_token: string }).access_token;
+    expect(response.status).toBe(200);
+    expect(await introspect(grant)).toEqual({ active: false });
+    expect((await redeem(grant)).status).toBe(200);
+  });
+
   it("answers a dispatched token re-signed without cnf with a bare active:false, while the token as issued introspects active as DPoP", async () => {
     const instance = await dispatchInstance();
     expect(await introspect(instance.token)).toMatchObject({ active: true, token_type: "DPoP", cnf: { jkt: dispatcherJkt } });

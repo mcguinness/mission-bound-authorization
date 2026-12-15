@@ -59,6 +59,7 @@ import {
   isSubsetSetIgnoringCapabilitySources,
   isSubsetEntry,
   isSubsetSetUnderIgnoringCapabilitySources,
+  projectScope,
   narrowingPermits,
 } from "@mission/core";
 import { UniqueViolationError } from "@mission/store";
@@ -1515,6 +1516,7 @@ async function mintMissionAccessToken(
   mission: MissionRecord,
   tokenRar: AuthorityEntry[],
   jkt: string,
+  recoveryAudience?: string,
 ): Promise<boolean> {
   const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
   if (client.clientId !== mission.client_id) {
@@ -1522,7 +1524,7 @@ async function mintMissionAccessToken(
     return false;
   }
   const effective = opts.kernel.issuableAuthoritySet(mission);
-  const resource = tokenRar[0]?.resource ?? effective[0]?.resource ?? opts.issuer;
+  const resource = recoveryAudience ?? tokenRar[0]?.resource ?? effective[0]?.resource ?? opts.issuer;
   let grantId: string;
   if (mission.grant_id) {
     // @spec mission-base#gating (#2095, D1383 P0): a lineage revoked or lost
@@ -3137,23 +3139,34 @@ async function recoverExpansion(
     txError(ctx, 400, "invalid_grant", "the successor mission's grant is no longer valid");
     return;
   }
-  // What a token minted now would carry, as mintMissionAccessToken computes it.
+  // Keep the original target even if a different resource is now first.
+  // The delivery is the server's own retained response, never caller input.
   const tokenRar = opts.kernel.issuableAuthoritySet(successor);
-  const carriedNow = audienceCarriedEntries(successor, [tokenRar[0]?.resource ?? opts.issuer], tokenRar);
+  const prior = stored?.access_token ? decodeJwt(stored.access_token) : undefined;
+  const audience = prior?.aud;
+  if (prior && typeof audience !== "string") {
+    txError(ctx, 400, "invalid_target", "the original delivery audience cannot be established");
+    return;
+  }
+  const target = typeof audience === "string" ? audience : tokenRar[0]?.resource ?? opts.issuer;
+  const carriedNow = audienceCarriedEntries(successor, [target], tokenRar);
+  if (!carriedNow.length) {
+    txError(ctx, 400, "invalid_target", "no remaining authority for the original delivery audience");
+    return;
+  }
+  const entries = prior?.authorization_details;
   if (
-    stored?.access_token &&
-    typeof stored.exp === "number" &&
-    stored.exp > nowS &&
-    lineage &&
-    // @spec expansion#creation-recovery (#2095, D1383): the stored token is
-    // replayed only while it carries what a token issued now would; after
-    // containment narrows the successor, the retry mints under the current set.
-    JSON.stringify(decodeJwt(stored.access_token).authorization_details) === JSON.stringify(carriedNow)
+    stored?.access_token && typeof stored.exp === "number" && stored.exp > nowS && lineage &&
+    typeof prior?.exp === "number" && prior.exp > nowS &&
+    (prior.cnf as { jkt?: string } | undefined)?.jkt === presenterJkt &&
+    Array.isArray(entries) && entries.length &&
+    isSubsetSetUnderIgnoringCapabilitySources(opts.kernel.narrowingDeclaration(), entries, carriedNow) &&
+    replayScopeAllowed(opts, target, entries, prior.scope)
   ) {
     // @spec expansion#creation-recovery, progressive#in-ceiling-expansion
     // (#2095, D1379): the stored access token, with a fresh refresh token of
     // the successor's lineage; neither the replay nor the refresh token counts.
-    const storedScope = decodeJwt(stored.access_token).scope;
+    const storedScope = prior.scope;
     const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
       record: successor,
       grantId: lineage,
@@ -3170,22 +3183,20 @@ async function recoverExpansion(
       refresh_token: refreshToken,
       // @spec mission#scope-projection — a replay returns the stored token's
       // own projected `scope` (the claim save() wrote), never a fixed value.
-      ...(typeof decodeJwt(stored.access_token).scope === "string"
-        ? { scope: decodeJwt(stored.access_token).scope as string }
-        : {}),
+      ...(typeof storedScope === "string" ? { scope: storedScope } : {}),
       // @spec mission#grant-binding — a creation replay returns the COMMITTED
       // effective value unchanged: read back off the successor record, never
       // recomputed for this response.
       mission_id: successor.id,
       mission_expires_at: successor.expires_at,
-      authorization_details: carriedNow,
+      authorization_details: entries,
       // The first delivery's confirmations, as that response carried them.
       ...firstIssuanceConfirmations(successor),
     };
     ctx.set("cache-control", "no-store");
     return;
   }
-  const minted = await mintMissionAccessToken(opts, provider, ctx, successor, tokenRar, presenterJkt);
+  const minted = await mintMissionAccessToken(opts, provider, ctx, successor, tokenRar, presenterJkt, target);
   if (minted) {
     const body = ctx.body as { access_token?: string; expires_in?: number };
     if (typeof body?.access_token === "string") {
@@ -3214,4 +3225,18 @@ export function cancelExpansionDeferralOnRevocation(store: ExpansionDeferralStor
       store.cancel(token, clientId);
     }
   };
+}
+
+/** Every scope in a recovered token must still project from its own entries. */
+function replayScopeAllowed(opts: AdapterOptions, audience: string, entries: AuthorityEntry[], scope: unknown): boolean {
+  const projection = projectScope({
+    mapping: opts.scopeProjection,
+    audiences: [audience],
+    entries,
+    projectionDeclared: (type) => opts.kernel.projectionDeclared(type),
+  });
+  if (projection.outcome === "refuse") return false;
+  if (scope === undefined) return true;
+  return typeof scope === "string" && projection.outcome === "emit" &&
+    scope.split(" ").every((value) => projection.values.includes(value));
 }

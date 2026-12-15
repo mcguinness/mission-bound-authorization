@@ -89,6 +89,7 @@ async function rasConfig(config: Partial<RasConfig> = {}): Promise<RasConfig> {
     issuer: RAS_ISS,
     trustedIssuers: { [AS_ISS]: { keys: [asPub as never] } },
     signKey: rasKeys.privateKey,
+    authorizeRelease: () => true,
     signKid: "ras-token",
     localTokenAudience: AUDIENCE,
     registeredClients: { [clientJkt]: CLIENT_ID },

@@ -63,6 +63,12 @@ const FRESHNESS_SKEW_TOLERANCE_MS = 5_000;
 export type { LocalPrincipalMapping as PrincipalMappingEntry } from "@mission/core";
 
 export interface CrossOrgOptions {
+  /**
+   * The origin's synchronous release decision, serialized with revocation.
+   * The last authoritative read is the decision point. A cached observation
+   * cannot implement this contract. Return true only for this active Mission.
+   */
+  authorizeRelease: (issuer: string, id: string) => boolean;
   federation: FederationConfig;
   stateSource: (missionId: string, issuer: string) => { state: string; observedAtS: number } | undefined;
   mappingPolicy: LocalMappingPolicy;
@@ -448,6 +454,20 @@ export async function handleCrossOrgChainExchange(
     .setJti(jti)
     .sign(opts.tokenKey);
 
+  // @spec mission-base#receiving-issuer: the chain observation is only
+  // preliminary. Order release after signing and before recording success.
+  const releaseS = Math.floor(opts.now().getTime() / 1000);
+  let authorized = false;
+  try {
+    authorized = crossOrg.authorizeRelease(verified.missionIssuer, verified.missionId);
+  } catch {
+    // Do not disclose the origin's verification failure.
+  }
+  if (authorized !== true || exp <= releaseS) {
+    fail(ctx, "invalid_grant", "chain verification failed");
+    return;
+  }
+
   crossOrg.evidence.push({
     chain_digest: chainDigest(presentation.aat_chain),
     leaf_jti: verified.lineage[verified.lineage.length - 1]?.jti ?? "",
@@ -476,7 +496,7 @@ export async function handleCrossOrgChainExchange(
     access_token: accessToken,
     issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
     token_type: "DPoP",
-    expires_in: exp - nowS,
+    expires_in: exp - releaseS,
     ...(projectedScope ? { scope: projectedScope } : {}),
     authorization_details: outputAuthority,
   };

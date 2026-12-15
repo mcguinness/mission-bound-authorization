@@ -2668,6 +2668,53 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     });
   });
 
+  it("keeps the delivered audience and its entries across recovery, replacement and containment", async () => {
+    const { pred, code, creationRequestId } = await openDeferral();
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      approveDeferral(code);
+      const first = await read(await pollExpansion(code));
+      expect(first.status).toBe(200);
+      const id = first.mission_id as string;
+      const a = as.kernel.get(id)!;
+      const count = () => as.kernel.get(id)?.derivation_count;
+      const recover = () => initiate(pred.accessToken, creationRequestId, "deferred");
+      const payload = decodeJwt(first.access_token as string);
+      expect(payload.aud).toBe(RESOURCE);
+      // Seed an independent second approved resource in the fixture. The
+      // original access token is audience A only. Recovery must stay there.
+      const other = "https://other.example/ledger";
+      const b = { ...a.authority_set[0], resource: other };
+      const set = (otherFirst: boolean) => {
+        const refs = a.approved_audiences ?? a.authority_set.map(() => [RESOURCE]);
+        as.kernel.db.prepare("UPDATE missions SET authority_set_json = ?, authority_hash = NULL, approved_audiences_json = ? WHERE id = ?").run(
+          JSON.stringify(otherFirst ? [b, ...a.authority_set] : [...a.authority_set, b]),
+          JSON.stringify(otherFirst ? [[other], ...refs] : [...refs, [other]]), id,
+        );
+      };
+      for (const otherFirst of [false, true]) {
+        set(otherFirst);
+        const retry = await recover();
+        expect(retry).toMatchObject({ status: 200, access_token: first.access_token, authorization_details: payload.authorization_details });
+        expect(count()).toBe(a.derivation_count);
+      }
+      const remove = (action: string) => as.kernel.contain(id, {
+        event: containEvent(crypto.randomUUID()), remove: [{ resource: RESOURCE, actions: [action] }],
+      });
+      remove("payments:remittance.send");
+      const narrowed = await recover();
+      expect(narrowed.status, JSON.stringify(narrowed)).toBe(200);
+      const replacement = decodeJwt(narrowed.access_token as string);
+      expect(replacement.aud).toBe(RESOURCE);
+      expect(narrowed).toMatchObject({ authorization_details: replacement.authorization_details });
+      expect(JSON.stringify(replacement.authorization_details)).not.toContain("remittance.send");
+      expect((await recover()).access_token).toBe(narrowed.access_token);
+      expect(count()).toBe(a.derivation_count + 1);
+      remove("payments:invoice.read");
+      expect(await recover()).toMatchObject({ status: 400, error: "invalid_target" });
+      expect(count()).toBe(a.derivation_count + 1);
+    });
+  });
+
   it("a recovered delivery of the completed operation carries a fresh refresh token of the successor's lineage and stores none with the delivery: the stored access token is returned counting nothing, a fresh one once it has expired counts one, and each refresh token refreshes the successor (@spec expansion#creation-recovery, #2095, D1379, N-Q11)", async () => {
     const { pred, creationRequestId, code } = await openDeferral();
     // The approval fixture's session runs on the real clock; the completion

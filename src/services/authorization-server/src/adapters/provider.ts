@@ -7938,7 +7938,13 @@ async function handleMissionDispatchGrant(
   // establishes it. The template carries the consenting human (approver); the
   // subject is established from it (decide() defaults subject to approver, and
   // read-only missions may self-approve, D37). Recipient comes from the template.
+  // Scope-token grammar from RFC 6749 Section 3.3. Empty means omitted.
+  const requestedScope = params.scope;
+  if (requestedScope && (typeof requestedScope !== "string" || !/^[\x21\x23-\x5b\x5d-\x7e]+(?: [\x21\x23-\x5b\x5d-\x7e]+)*$/.test(requestedScope))) {
+    throw new errors.InvalidScope("invalid Dispatch scope", String(requestedScope));
+  }
   const dispatchInput: DispatchInput = {
+    ...(typeof requestedScope === "string" && requestedScope ? { requestedScope } : {}),
     templateId,
     dispatchEventId,
     dispatcher: client.clientId,

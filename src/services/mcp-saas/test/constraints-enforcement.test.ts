@@ -71,6 +71,7 @@ beforeAll(async () => {
   });
   // The RAS knows the keys SaaS enforces, as its metadata advertises them.
   ras = new ResourceAuthorizationServer({
+    authorizeRelease: (issuer, id) => kernel.gateActive(id).issuer === issuer,
     resourceConstraintsSupported: { [SAAS_RESOURCE]: SAAS_ENFORCED_CONSTRAINTS },
     localCeiling: POLICY.ceiling.map((e) => ({ ...e, actions: [...e.actions] })),
     localPolicyVersion: POLICY.policy_version,

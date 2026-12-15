@@ -116,12 +116,18 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
   const intentHash = `sha-256:${digest(JSON.stringify({ iss: as.url, typ: 'mission-intent', value: intent }))}`;
   // The client's check before it uses a first token response for the work:
   // the Mission it requested, and under the profile the Intent and Subject.
-  function accept(t: Record<string, unknown>) {
+  // Capture the expectation from the authenticated task, independently of
+  // the response. Only explicit account selection permits an unknown sub.
+  type Expectation = { kind: 'known'; account: { iss: string; sub: string } | undefined } | { kind: 'approver-selects' };
+  function accept(t: Record<string, unknown>, expected: Expectation = { kind: 'known', account: { iss: as.url, sub: 'alice' } }) {
     if (typeof t.mission_id !== 'string' || !t.mission_id) throw Error('no Mission');
     const subject = t.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
     if (
       profile &&
-      (t.mission_intent_hash !== intentHash || subject?.iss !== as.url || subject?.sub !== 'alice')
+      (t.mission_intent_hash !== intentHash || subject?.iss !== as.url ||
+        typeof subject.sub !== 'string' || !subject.sub ||
+        (expected.kind === 'known' && (!expected.account ||
+          subject.iss !== expected.account.iss || subject.sub !== expected.account.sub)))
     )
       throw Error('unconfirmed');
     return t;
@@ -860,6 +866,22 @@ it('answers a repeated DELETE with 204 and keeps the first termination', async (
     await f.close();
   }
 });
+it('requires an independent expected account unless the task explicitly permits Approver selection', async () => {
+  const f = await setup('local', false, true);
+  try {
+    const t = await f.start();
+    const selected = { kind: 'approver-selects' } as const;
+    expect(f.accept(t, selected).mission_subject).toEqual({ iss: f.as.url, sub: 'alice' });
+    expect(() => f.accept(t, { kind: 'known', account: undefined })).toThrow('unconfirmed');
+    expect(() => f.accept(t, { kind: 'known', account: { iss: f.as.url, sub: 'bob' } })).toThrow('unconfirmed');
+    expect(() => f.accept({ ...t, mission_intent_hash: undefined }, selected)).toThrow('unconfirmed');
+    for (const mission_subject of [undefined, { iss: f.as.url, sub: '' }, { iss: 'https://other.example', sub: 'alice' }])
+      expect(() => f.accept({ ...t, mission_subject }, selected)).toThrow('unconfirmed');
+  } finally {
+    await f.close();
+  }
+});
+
 it('refuses to use a first token response without mission_id or without a consistent confirmation', async () => {
   for (const profile of [false, true]) {
     const f = await setup('local', false, profile);

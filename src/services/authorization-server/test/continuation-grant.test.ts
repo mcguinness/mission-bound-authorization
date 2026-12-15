@@ -699,6 +699,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
 
     const rasKeys = await generateKeyPair("ES256", { extractable: true });
     const ras = new ResourceAuthorizationServer({
+      authorizeRelease: (issuer, id) => as.kernel.gateActive(id).issuer === issuer,
       localCeiling: DERIVATION_POLICY.ceiling,
       localPolicyVersion: DERIVATION_POLICY.policy_version,
       issuer: RAS_AUD,
@@ -761,6 +762,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     // would also oblige it to advertise jwt-dpop (ICA -02 7.2).
     const rasKeys = await generateKeyPair("ES256", { extractable: true });
     const ras = new ResourceAuthorizationServer({
+      authorizeRelease: (issuer, id) => as.kernel.gateActive(id).issuer === issuer,
       localCeiling: DERIVATION_POLICY.ceiling,
       localPolicyVersion: DERIVATION_POLICY.policy_version,
       issuer: RAS_AUD,
@@ -2058,7 +2060,7 @@ describe("continuation lifecycle invariants (@spec id-continuation-assertion)", 
     expect(body.error_description).toMatch(/terminal continuation handle/);
   });
 
-  it("already-issued keeps its exp: an ID-JAG minted BEFORE revoke still verifies + redeems with its ORIGINAL exp; only NEW continuations are refused after", async () => {
+  it("an ID-JAG retains its signed expiry but revocation prevents both redemption and another continuation", async () => {
     const { missionId, handle } = approveLineage("apev-life-keepexp");
 
     // Issue a continuation ID-JAG while the Mission is active.
@@ -2077,14 +2079,12 @@ describe("continuation lifecycle invariants (@spec id-continuation-assertion)", 
     const { payload } = await jwtVerify(idJag, remoteJwks, { issuer: ISSUER, audience: RAS_AUD });
     expect(payload.exp).toBe(issuedExp);
 
-    // (1b) It still REDEEMS at a RAS (which consults the AS signing key, not the
-    //      continuation store) — the strongest form of "the issued token is
-    //      untouched by revocation". This ID-JAG has never been redeemed, so the
-    //      RAS one-time-jti check is satisfied.
+    // Its signature and unused identifier alone cannot authorize issuance.
     const serverJwks = (await (await fetch(`${ISSUER}/jwks`)).json()) as { keys: Record<string, unknown>[] };
     const asContinuationPub = serverJwks.keys.find((k) => k.kid === CONTINUATION_KID);
     const rasKeys = await generateKeyPair("ES256", { extractable: true });
     const ras = new ResourceAuthorizationServer({
+      authorizeRelease: (issuer, id) => as.kernel.gateActive(id).issuer === issuer,
       localCeiling: DERIVATION_POLICY.ceiling,
       localPolicyVersion: DERIVATION_POLICY.policy_version,
       issuer: RAS_AUD,
@@ -2097,11 +2097,8 @@ describe("continuation lifecycle invariants (@spec id-continuation-assertion)", 
       entitlement: ALWAYS_ENTITLED,
       entitlementStalenessBoundSeconds: ENTITLEMENT_BOUND_S,
     });
-    const { expires_in } = await ras.redeem(idJag, agentJkt);
-    expect(expires_in).toBeGreaterThan(0);
+    await expect(ras.redeem(idJag, agentJkt)).rejects.toMatchObject({ code: "invalid_grant" });
 
-    // (2) A NEW continuation over the same lineage IS refused after revoke —
-    //     revocation is live; it only blocks fresh issuance.
     const res2 = await tokenExchange({ subjectToken: await mintICA(handle) });
     const body2 = (await res2.json()) as { error?: string; error_description?: string };
     expect(res2.status, JSON.stringify(body2)).toBe(400);

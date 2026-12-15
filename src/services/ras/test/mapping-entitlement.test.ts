@@ -144,6 +144,7 @@ async function rasConfig(config: Partial<RasConfig> = {}): Promise<RasConfig> {
     issuer: RAS_ISS,
     trustedIssuers: { [AS_ISS]: { keys: [asPub as never] } },
     signKey: rasKeys.privateKey,
+    authorizeRelease: () => true,
     signKid: "ras-token",
     localTokenAudience: AUDIENCE,
     registeredClients: { [clientJkt]: REGISTERED_CLIENT_ID },
@@ -154,6 +155,23 @@ async function rasConfig(config: Partial<RasConfig> = {}): Promise<RasConfig> {
     ...config,
   };
 }
+
+it("orders RAS release after entitlement and signing without consuming a refused grant", async () => {
+  let active = true;
+  let revoke = true;
+  const server = await ras({
+    entitlement: { resolve: async () => {
+      if (revoke) active = false;
+      return { entitled: true, observed_at: new Date().toISOString() };
+    } },
+    authorizeRelease: (issuer, id) => active && issuer === AS_ISS && id === "mission-1",
+  });
+  const grant = await mintGrant();
+  await expect(server.redeem(grant, clientJkt)).rejects.toMatchObject({ code: "invalid_grant" });
+  active = true;
+  revoke = false;
+  await expect(server.redeem(grant, clientJkt)).resolves.toHaveProperty("access_token");
+});
 
 describe("RAS grant client_id match (@spec cross-domain#validation-at-resource-as, #1166, D510; ID-JAG -04 Section 4.4.1)", () => {
   const clientIdOf = (token: string) =>

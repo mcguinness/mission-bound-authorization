@@ -1615,7 +1615,12 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const ring = join(dir, "keys", "ring.json");
     await initSigningKeyRing(ring, issuer, roles);
     const store = rasStore();
-    const env = { MISSION_KEY_RING: ring, MISSION_KEY_BINDINGS: await bindingsFor(ring), MISSION_RAS_REDEMPTIONS: store };
+    const kernelFile = join(dir, "state", "kernel.db");
+    const env = {
+      MISSION_KEY_RING: ring, MISSION_KEY_BINDINGS: await bindingsFor(ring), MISSION_RAS_REDEMPTIONS: store,
+      MISSION_KERNEL_STORE: kernelFile,
+      MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+    };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
     // A continuation ID-JAG under the ring's as-continuation key, the ID-JAG
     // key the ring keeps across a restart (the cross-domain key is per boot).
@@ -1624,12 +1629,12 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const jkt = await calculateJwkThumbprint(await exportJWK(client.publicKey));
     const clientId = "ledgercloud-redeemer";
     const saas = TOPOLOGY.resources.saas;
-    const grant = () => {
+    const grant = (id: string) => {
       const now = Math.floor(Date.now() / 1000);
       return new SignJWT({
         mission: {
           issuer,
-          id: "mission-1767",
+          id,
           authority_hash: "sha-256:test",
           subject: { iss: issuer, sub: "alice" },
           expires_at: new Date(Date.now() + 86_400_000).toISOString(),
@@ -1648,8 +1653,8 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
         .setJti(`jag_${randomUUID()}`)
         .sign(continuation.privateKey);
     };
-    const redeemedBefore = await grant();
-    const neverRedeemed = await grant();
+    let redeemedBefore: string;
+    let neverRedeemed: string;
 
     const first = await launchAsNative(launchOptions(env, files));
     try {
@@ -1657,6 +1662,16 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       const ras = first.stack.authServer?.ras;
       if (!ras) throw new Error("the as-native target runs the RAS");
       ras.registerClient(jkt, clientId);
+      const mission = first.stack.kernel.approve({
+        intent: { goal: "Read vendors", target_resources: [saas], expires_at: FIXTURE_EXPIRES_AT },
+        proposedAuthority: [{ type: "mission_resource_access", resource: saas, actions: ["ledger:vendor.read"] }],
+        subject: { iss: issuer, sub: "alice" },
+        approver: { iss: issuer, sub: "bob" },
+        clientId: "ap-agent",
+        approvalEventId: "apev-1767",
+      });
+      redeemedBefore = await grant(mission.id);
+      neverRedeemed = await grant(mission.id);
       await expect(ras.redeem(redeemedBefore, jkt)).resolves.toMatchObject({ access_token: expect.any(String) });
     } finally {
       await first.close();

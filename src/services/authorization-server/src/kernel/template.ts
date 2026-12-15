@@ -691,6 +691,8 @@ function establishTemplateAuthoritySource(
 }
 
 export interface DispatchInput {
+  /** Requested scope, before projection onto the issued token. */
+  requestedScope?: string;
   /** The Mission Template to instantiate from. */
   templateId: string;
   /**
@@ -865,6 +867,7 @@ function dispatchIdempotency(kernel: MissionKernel, store: TemplateStore, input:
     op: "dispatch",
     iss: template.issuer,
     client: input.dispatcher,
+    ...(input.requestedScope ? { requestedScope: input.requestedScope } : {}),
     source: template.id,
     cnf: { jkt: presenterJkt },
     intent: input.intent,

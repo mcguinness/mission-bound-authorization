@@ -333,6 +333,7 @@ beforeAll(async () => {
   evidence = [];
   crossOrgOptions = {
     federation,
+    authorizeRelease: (issuer, id) => originKernel.gateActive(id).issuer === issuer,
     stateSource: () => ({ state: "active", observedAtS: Math.floor(Date.now() / 1000) }),
     mappingPolicy: {
       id: "xorg-map",
@@ -524,6 +525,24 @@ describe("audience validation (@spec cross-org-delegation#projection-exchange)",
 });
 
 describe("both layers' restrictions in the local token (@spec cross-org-delegation#projection, #1759)", () => {
+  it("refuses projection after revocation during signing despite an active observation", async () => {
+    const { chain, leafKeys, missionId } = await buildChain();
+    const authorize = crossOrgOptions.authorizeRelease;
+    const before = evidence.length;
+    try {
+      crossOrgOptions.authorizeRelease = (issuer, id) => {
+        originKernel.transition(missionId, "revoke");
+        return authorize(issuer, id);
+      };
+      const response = await exchange({ subjectToken: present(chain), leafKeys });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+      expect(evidence).toHaveLength(before);
+    } finally {
+      crossOrgOptions.authorizeRelease = authorize;
+    }
+  });
+
   it("carries the Mission entry's resource_contract and constraints into the local token", async () => {
     const { chain, leafKeys } = await buildChain({ resourceContract: V2 });
     const before = evidence.length;

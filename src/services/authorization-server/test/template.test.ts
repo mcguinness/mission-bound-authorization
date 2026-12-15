@@ -879,6 +879,19 @@ describe("approval_event_id per Dispatch reservation (@spec mission-template#dis
     expect(reused.approval_event_id).not.toBe(first.approval_event_id);
   });
 
+  it("compares requested Dispatch scope as a case-sensitive set", () => {
+    const t = mkTemplate();
+    const input = { dispatchEventId: "evt-scope", requestedScope: "read write" };
+    const first = dispatch(t.id, input).mission;
+    const committed = kernel.allMissions().length;
+    for (const requestedScope of ["Read write", "write", "read write extra"]) {
+      expectMismatch(() => dispatch(t.id, { ...input, requestedScope }));
+    }
+    expectMismatch(() => dispatch(t.id, { dispatchEventId: input.dispatchEventId }));
+    expect(dispatch(t.id, { ...input, requestedScope: "write read read" }).mission.id).toBe(first.id);
+    expect(kernel.allMissions()).toHaveLength(committed);
+  });
+
   it("the same Dispatcher's dispatch_event_id with a different fingerprint is refused, never recovered", () => {
     const t = mkTemplate();
     const other = mkTemplate();

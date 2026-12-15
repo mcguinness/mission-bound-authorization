@@ -163,6 +163,7 @@ export interface MissionCreationFingerprintInput {
  */
 export interface DispatchFingerprintInput {
   op: "dispatch";
+  requestedScope?: string;
   iss: string;
   client: string;
   source: string;
@@ -180,6 +181,8 @@ export function creationFingerprint(input: CreationFingerprintInput): string {
       op: input.op,
       iss: input.iss,
       client: input.client,
+      // Always present. Legacy fingerprints cannot prove even omission.
+      scope: input.requestedScope ? [...new Set(input.requestedScope.split(" "))].sort() : [],
       source: input.source,
       cnf: input.cnf,
       intent: input.intent,

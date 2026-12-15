@@ -56,6 +56,12 @@ export type RasTrustAnchor =
   | { resolveKey: (header: JWSHeaderParameters) => Promise<KeyObject | CryptoKey> };
 
 export interface RasConfig {
+  /**
+   * The origin's synchronous release decision, serialized with revocation.
+   * The last authoritative read is the decision point. A cached observation
+   * cannot implement this contract. Return true only for this active Mission.
+   */
+  authorizeRelease: (issuer: string, id: string) => boolean;
   issuer: string;
   /**
    * @spec #1767 (D887): the durable store of single-use claims
@@ -430,19 +436,8 @@ export class ResourceAuthorizationServer {
     // produce a token that is already expired on mint.
     if (exp <= nowS) throw new RasError("invalid_grant", "clamped expiry already elapsed");
 
-    // One-time use (jti). Replay -> invalid_grant. Checked only after the
-    // dual-axis check and the expiry-clamp check both succeed, alongside
-    // the existing client-registration check above (@spec
-    // cross-domain#origin-principal-mapping: run mapping, entitlement, and
-    // the expiry clamp before consuming the grant's one-time use).
-    // @spec #1767 (D887): the claim is scoped to the grant's issuer, made
-    // atomically before the token is released, and kept, in a durable store
-    // where one is configured, through the grant's acceptance period.
     const jti = payload.jti;
     if (typeof jti !== "string" || !jti) throw new RasError("invalid_grant", "grant replay or missing jti");
-    if (!claimRedemption(this.db, issuer, jti, grantExp, nowS)) {
-      throw new RasError("invalid_grant", "grant replay or missing jti");
-    }
 
     // Mint a short-lived local token preserving the mission anchors
     // (including the unchanged origin `mission.subject`). Its iss is the
@@ -464,7 +459,20 @@ export class ResourceAuthorizationServer {
       .setIssuedAt(nowS)
       .setExpirationTime(exp)
       .sign(this.cfg.signKey);
-    return { access_token: token, expires_in: exp - nowS };
+    // @spec mission-base#receiving-issuer: all asynchronous work, including
+    // signing, precedes the origin's decision. Never spend a refused grant.
+    const releaseS = Math.floor(this.now().getTime() / 1000);
+    let authorized = false;
+    try {
+      authorized = this.cfg.authorizeRelease(issuer, mission.id);
+    } catch {
+      // The origin could not establish an active Mission.
+    }
+    if (authorized !== true || exp <= releaseS) throw new RasError("invalid_grant", "grant unavailable at release");
+    if (!claimRedemption(this.db, issuer, jti, grantExp, releaseS)) {
+      throw new RasError("invalid_grant", "grant replay or missing jti");
+    }
+    return { access_token: token, expires_in: exp - releaseS };
   }
 
   /**

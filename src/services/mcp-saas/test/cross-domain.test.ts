@@ -109,6 +109,7 @@ beforeAll(async () => {
   rasKeys = await generateKeyPair("ES256", { extractable: true });
   const rasPub = { ...(await exportJWK(rasKeys.publicKey)), kid: "ras-token", alg: "ES256" };
   ras = new ResourceAuthorizationServer({
+    authorizeRelease: (issuer, id) => kernel.gateActive(id).issuer === issuer,
     localCeiling: POLICY.ceiling.map(e => ({ ...e, actions: [...e.actions] })),
     localPolicyVersion: POLICY.policy_version,
     issuer: RAS_ISS,
@@ -400,6 +401,7 @@ describe("M9 scenario 12: cross-domain via EMA/ID-JAG", () => {
       resourceToAs: RESOURCE_TO_AS,
     });
     const narrowingRas = new ResourceAuthorizationServer({
+      authorizeRelease: (issuer, id) => kernel.gateActive(id).issuer === issuer,
       localCeiling: POLICY.ceiling.map(e => ({ ...e, actions: [...e.actions] })),
       localPolicyVersion: POLICY.policy_version,
       issuer: RAS_ISS,
@@ -502,22 +504,20 @@ describe("Resource AS issues no renewal authority on the grant (#1180)", () => {
     expect(ras.metadata().grant_types_supported).not.toContain("refresh_token");
   });
 
-  it("delayed redemption: a grant redeemed just before its exp, after the Mission was revoked, yields a local token that expires no later than the grant", async () => {
+  it("refuses a still-valid grant after the issuer commits revocation", async () => {
     const mission = approve(12);
     const { grant } = await grantFor(mission.id);
-    const grantExp = claimsOf(grant).exp as number;
-
     kernel.transition(mission.id, "revoke");
-    const revokedAtS = Math.floor(Date.now() / 1000);
-    // The issuer refuses every further grant, so the outstanding one is the
-    // only remaining path to local authority.
     await expect(grantFor(mission.id)).rejects.toBeInstanceOf(GateError);
+    await expect(ras.redeem(grant, agentJkt)).rejects.toMatchObject({ code: "invalid_grant" });
+  });
 
+  it("delayed redemption while active clamps local expiry to the grant", async () => {
+    const mission = approve(120);
+    const { grant } = await grantFor(mission.id);
+    const grantExp = claimsOf(grant).exp as number;
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      // Redeem five seconds before the grant's exp. The Resource AS's local
-      // token lifetime (120 s default) would outlive the grant, so only the
-      // grant bound can hold the local token's exp.
       const redeemedAtS = grantExp - 5;
       vi.setSystemTime(redeemedAtS * 1000);
       const { access_token, expires_in } = await ras.redeem(grant, agentJkt);
@@ -525,9 +525,6 @@ describe("Resource AS issues no renewal authority on the grant (#1180)", () => {
       expect(redeemedAtS + 120).toBeGreaterThan(grantExp);
       expect(local.exp).toBeLessThanOrEqual(grantExp);
       expect(expires_in).toBeLessThanOrEqual(grantExp - redeemedAtS);
-      // Exposure from revocation outlasts one local token lifetime but not
-      // the grant's remaining lifetime at revocation.
-      expect(local.exp - revokedAtS).toBeGreaterThan(120);
 
       const call = async () =>
         saas.callTool("post_journal_entry", { vendor_id: "acme", amount: "1" }, access_token, await dpopProof(SAAS_RESOURCE));

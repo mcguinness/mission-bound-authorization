@@ -37,8 +37,8 @@ const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const AGENT = "ap-agent";
 const CHILD = "subagent-invoice-extractor";
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** This deployment's Mission lifetime cap: 40 days. */
-const MAX_LIFETIME_S = 40 * 24 * 60 * 60;
+/** This deployment's Mission lifetime cap: 800 days. */
+const MAX_LIFETIME_S = 800 * 24 * 60 * 60;
 
 type DpopKeys = { privateKey: CryptoKey; jwk: JWK };
 type Reply = { status: number; body: Record<string, unknown> };
@@ -262,11 +262,11 @@ async function grantOf(missionId: string): Promise<Stored | undefined> {
 
 describe("a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379)", () => {
   it("under the deployment's lifetime cap, with the decision committed four minutes after it is made, an approval's grant ends no earlier than the Mission's expires_at and no later than the approval interaction's lifetime after it", async () => {
-    const requested = halfSecondExpiry(50 * 24 * 60 * 60);
+    const requested = halfSecondExpiry(810 * 24 * 60 * 60);
     const issued = await issueMission("Pay Acme invoices (capped lifetime)", requested, () => controlledClock.advance(4 * 60 * 1000));
     const record = as.kernel.get(issued.missionId);
-    // The cap binds: the Mission ends 40 days after its approval at most,
-    // well before the 50 days requested.
+    // The cap binds: the Mission ends 800 days after its approval at most,
+    // well before the 810 days requested.
     const expiresAt = Date.parse(record?.expires_at as string) / 1000;
     expect(expiresAt).toBeLessThanOrEqual(Date.parse(record?.created_at as string) / 1000 + MAX_LIFETIME_S);
     expect(expiresAt).toBeLessThan(Date.parse(requested) / 1000 - 9 * 24 * 60 * 60);
@@ -274,6 +274,30 @@ describe("a Mission's provider grant lives as long as the Mission (@spec mission
     expect(grant.exp).toBeGreaterThanOrEqual(Math.ceil(expiresAt));
     expect(grant.exp).toBeLessThanOrEqual(Math.ceil(expiresAt) + INTERACTION_TTL_S);
   });
+
+  it.each([[365, 256, true], [450, 316, true], [730, 512, false]] as const)(
+    "a %i-day lineage at day %i applies the rotation cutoff to elapsed age (rotate %s)",
+    async (days, elapsed, rotate) => {
+      const { missionId, refreshToken, keys } = await issueMission("Pay Acme invoices", halfSecondExpiry(days * 86400));
+      const original = (await as.provider.RefreshToken.find(refreshToken)) as unknown as Stored;
+      expect(original.exp - original.iat).toBeGreaterThan(days * 86400 - 3);
+      controlledClock.advance(elapsed * DAY_MS);
+      const request = { grant_type: "refresh_token", refresh_token: refreshToken };
+      // Confidential clients are constrained by authenticated identity.
+      // Even the same DPoP key cannot redeem across client identities.
+      const wrong = await tokenAs(CHILD, keys, request);
+      expect(wrong.status).toBe(400);
+      expect(wrong.body).not.toHaveProperty("access_token");
+      const result = await tokenAs(AGENT, keys, request);
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      expect(typeof result.body.refresh_token).toBe("string");
+      expect(result.body.refresh_token !== refreshToken).toBe(rotate);
+      as.kernel.transition(missionId, "revoke");
+      const ended = await tokenAs(AGENT, keys, { ...request, refresh_token: result.body.refresh_token as string });
+      expect(ended.status).toBe(400);
+      expect(ended.body).not.toHaveProperty("access_token");
+    },
+  );
 
   it("lineage refresh lifetime (D1384): a refresh token of a 30-day Mission's lineage lives to its expires_at, past the 14-day refresh, Grant and session defaults; it refreshes on day 15 without rotating, a rotation on day 22 keeps the same end, and after expires_at it is refused invalid_grant (#48 re-home)", async () => {
     const { missionId, refreshToken, keys } = await issueMission("Pay Acme invoices (a 30-day lineage)", halfSecondExpiry(30 * 24 * 60 * 60));
