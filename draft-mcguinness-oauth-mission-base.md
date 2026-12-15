@@ -534,7 +534,11 @@ entry of `authorization_details` MUST meet three conditions:
    applies to that audience. Only for a carrying token or direct
    grant can the issuer relationship define how an entry applies
    to the receiving issuer ({{other-issuers}}). An entry with none
-   of these applies nowhere.
+   of these applies nowhere. For a grant issued under
+   {{another-client}}, the authorization server determines the
+   applicability of each entry using its approved resource audiences,
+   not the grant's own audience; the recipient of the grant does not
+   replace or expand those audiences.
 
 Where the request carries no `authorization_details`, the
 authorization server issues the entries of the bound that apply to the
@@ -573,12 +577,14 @@ issues anything, a request that selects more than one operation it
 recognizes, or one operation it recognizes but does not support. An
 audience alone never selects delegation or a new approval.
 
-A client exchanges a Mission-bound access token for another with a
-Token Exchange request ({{Section 2.1 of RFC8693}}) whose
-`subject_token` is that access token, with `subject_token_type`
-`urn:ietf:params:oauth:token-type:access_token`. Only the Mission's
-client exchanges, unless a specification defines delegation
-({{delegation-exchange}}), and only a subject token it shows it holds:
+A client exchanges a Mission-bound access token, or a token of a type
+defined under {{exchange-types}}, using a Token Exchange request
+({{Section 2.1 of RFC8693}}). The `subject_token_type` MUST identify
+the type of the presented credential,
+`urn:ietf:params:oauth:token-type:access_token` for an access token.
+Only the Mission's client exchanges, unless a specification defines
+delegation ({{delegation-exchange}}) or a grant for another client
+({{another-client}}), and only a subject token it shows it holds:
 
 - a refresh token is never a subject token;
 - for a sender-constrained subject token, the request's proof of
@@ -591,16 +597,17 @@ client exchanges, unless a specification defines delegation
 
 The issued token is an access token (the response's
 `issued_token_type` is `urn:ietf:params:oauth:token-type:access_token`),
-except the distinct token type an issuer relationship names
-({{other-issuers}}).
+unless a specification defines another token type ({{exchange-types}}).
 It carries the same `mission` claim, meets the subset rule
-({{subset}}), has an expiry no later than the subject token's, is bound
-to the key of the request's proof of possession where there is one,
-and is gated on the same Mission ({{gating}}). The authorization server
+({{subset}}), has an expiry no later than the subject token's, and is
+gated on the same Mission ({{gating}}). A token issued for the
+requesting client's own use is bound to the key of the request's proof
+of possession where there is one; a grant for another client is bound
+to that client instead ({{another-client}}). The authorization server
 MUST refuse, with `invalid_request`, an exchange whose
-`requested_token_type` names another token type, except the distinct
-token type an issuer relationship names ({{other-issuers}}), and MUST
-NOT include a
+`subject_token_type` or `requested_token_type` names a token type that
+is neither an access token nor one it supports under {{exchange-types}},
+and MUST NOT include a
 `refresh_token` in its response, although {{Section 2.2.1 of RFC8693}}
 permits one: the Mission's grant lineage ({{lineage}}) is its only
 refresh path.
@@ -614,8 +621,11 @@ nonce it requires (`use_dpop_nonce` with a `DPoP-Nonce` header,
 order, and MUST refuse it at the first failure with `invalid_request`
 ({{Section 2.2.2 of RFC8693}}) unless a step names another code:
 
-1. that the subject token is a Mission-bound access token the
+1. that the subject token is a Mission-bound access token, or a token
+   of a type a specification defines ({{exchange-types}}), that the
    authorization server issued, by its signature or its own record;
+   that it is of the type its `subject_token_type` names; and that
+   this exchange accepts that type as its subject token;
 2. that the client is that Mission's client: by its authentication,
    or, for a public client, by the `client_id` it presents together
    with the proof of the subject token's key, which only the Mission's
@@ -638,6 +648,17 @@ expires with its Mission. A token revoked on its own under an active
 Mission is refused at step 5, with `invalid_request` and no
 `mission_error`.
 
+### Other Token Types {#exchange-types}
+
+A specification can define a token type for the subject token or the
+issued token of an exchange under a Mission. It MUST define the
+token's purpose, who presents it and to whom, the proof its presenter
+gives, its authority, lifetime and replay handling, and how it follows
+the Mission's lifecycle. Every rule of {{exchange}} applies to such an
+exchange, except where {{delegation-exchange}}, {{another-client}} or
+{{other-issuers}} lets the specification replace it, and so do the
+limits of {{extension-points}}.
+
 ### Delegation {#delegation-exchange}
 
 A specification that defines delegation can admit a party other than
@@ -647,6 +668,29 @@ rules above and steps 2 and 3 with how each party it admits shows that
 it holds what it presents, and states how the issued token identifies
 the party, such as in the `act` claim. Every other rule of this
 section applies, and so do the limits of {{extension-points}}.
+
+### Grants for Another Client {#another-client}
+
+A specification can define an exchange that issues a grant for a
+client other than the requesting client to redeem. At issuance of the
+grant, the specification defines how the authorization server
+establishes that the requesting client is entitled to obtain the
+grant; this check replaces step 2 of {{exchange}}. The requesting
+client MUST demonstrate possession of the subject token as that
+section requires. The grant names exactly one client that can redeem
+it and MUST NOT authorize access to a protected resource. It is bound
+to that client, not to the key of the request's proof of possession.
+
+At redemption, the authorization server MUST authenticate the
+redeeming client by a method it relies on to identify the client
+({{Section 2.3 of RFC6749}}), verify that it is the client the grant
+names, and verify the client's proof of possession. It MUST bind each
+access token it issues to the key of that proof. A redemption by
+Token Exchange replaces the holder rules and steps 2 and 3 of
+{{exchange}} with these checks. The specification defines the grant's
+token type ({{exchange-types}}), its lifetime and replay handling, and
+how the client redeems it. Issuance gating ({{gating}}) applies at
+both requests, and so do the limits of {{extension-points}}.
 
 ### Other Issuers {#other-issuers}
 
@@ -659,7 +703,8 @@ recipient, the holder, the authority, and the expiry.
 #### Exchange at the Mission's Issuer {#carrying-token}
 
 For Token Exchange, the specification names a distinct token type
-that carries the Mission to the receiving issuer. Each carrying
+({{exchange-types}}) that carries the Mission to the receiving issuer.
+Each carrying
 token has one presented Mission-bound access token as its source.
 Its audience is the receiving issuer. Its authority and expiry
 are bounded by the source token ({{exchange}}). To carry authority
@@ -1276,8 +1321,9 @@ several attach: a description of the work or a completion criterion,
 as request parameters and record members ({{decision}}); approval by
 another party or with no person at the decision ({{approval}}); other
 creation paths ({{creation-paths}}); derived authority
-({{derivation}}); delegation ({{delegation-exchange}}); and other
-issuers ({{other-issuers}}).
+({{derivation}}); token types for an exchange ({{exchange-types}});
+delegation ({{delegation-exchange}}); grants for another client
+({{another-client}}); and other issuers ({{other-issuers}}).
 
 An extension using the exchange envelope to create a different
 Mission MUST authenticate the source holder and independently
@@ -1288,7 +1334,8 @@ rechecks the predecessor and how retries recover one decision.
 
 A specification replaces a rule of this document only where this
 document says it can ({{approval}}, {{creation-paths}}, {{derivation}},
-{{delegation-exchange}}, {{other-issuers}}). Whatever it adds or
+{{exchange-types}}, {{delegation-exchange}}, {{another-client}},
+{{other-issuers}}). Whatever it adds or
 replaces, a specification that extends Missions MUST NOT let any issuer,
 including another issuer under {{other-issuers}}:
 
@@ -1310,7 +1357,8 @@ including another issuer under {{other-issuers}}:
   shown, as this document or that specification defines, that it
   holds that token;
 - leave such a token unbound to the key of the party's proof of
-  possession, where the request carries one; or
+  possession, where the request carries one, unless it is a grant for
+  another client, bound to the client it names ({{another-client}}); or
 - create a Mission without recording what decided it: an
   authenticated party, a named policy, or a standing approval that one
   of them gave.
