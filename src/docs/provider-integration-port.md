@@ -558,11 +558,26 @@ the store.
      continuation and drawdown mint) bind a Mission's first grant through
      `kernel.bindFirstGrant`: a concurrent
      loser mints under the winner's grant rather than moving the binding.
-  5. For an Intent-only request, `details.save()` of the marked
-     `authorization_details` (§7).
-  6. `interactionFinished`: a 303 to the resume URL (`lib/provider.js`
-     L229-233). oidc-provider issues the authorization code on that later
-     request.
+  5. For an Intent-only request, the marked `authorization_details` (§7),
+     saved in step 6 onto the interaction as read there.
+  6. In the interaction's section (`withinInteractionSection`,
+     `adapters/decision-outcome.ts`, in-process): a fresh read of the
+     interaction and the first-decision check, the save of step 5, then
+     `interactionFinished`, whose result carries the decision mark
+     (decision, Approver, Subject and channel): a 303 to the resume URL
+     (`lib/provider.js` L229-233). oidc-provider issues the authorization
+     code on that later request. The section is never held across the
+     resume or steps 1 to 4.
+
+  The first decision on an interaction is final (#2095). `decisionStanding`
+  checks the mark on the interaction as the decision read it, again before
+  step 1's `findByApprovalEvent` and step 2, and again in step 6. A contrary
+  decision is refused as an unknown interaction before it writes. A repeat
+  of a decision that completed as a refusal receives the first redirect to
+  the resume and decides nothing again. At the resume, the response the
+  client received is recorded on the approval event's row
+  (`kernel.recordApprovalOutcome`), and a repeat that finds the interaction
+  consumed receives it (`recoveredOutcome`).
 
   At the code save on the resume request, the fenced `AuthorizationCode`
   adapter (`adapters/approval-hold.ts`, §7) handles a code whose `grantId` is
