@@ -12946,9 +12946,21 @@
      "name": "Child Mission Carryover: a replayed completion and the child approval event (@spec mission#approval-idempotency, #1915) > a completion replayed after release is refused invalid_grant, and one replayed in the window before release recovers the same successor and replacement; one replacement exists, under the one deterministic child event (@spec mission#approval-idempotency, #1915)",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a repeated approval by the same Approver receives the identical Location, with the same code, state, iss and redirect_uri, and stores no second Mission, grant or code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "deliveries racing the completion receive the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > two deliveries arriving after the resume consumed the interaction and before it answered wait for it and receive its Location: no 400, one code, one Mission",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
     }
    ],
-   "notes": "#1608. The witness posts the same decision twice to /interaction/{uid}/decide and counts the store's Missions for the approval_event_id. The AS deduplicates at two points: the decision's findByApprovalEvent lookups (adapters/provider.ts, committedEarlier and commitApproval's existing) and the store key `missions.approval_event_id ... UNIQUE` with kernel.approve's UniqueViolationError recovery (kernel/kernel.ts). Mutation proof: setting both lookups to undefined and dropping UNIQUE from the missions DDL commits a second Mission, and the witness fails on its count assertion (\"a second Mission was created for the approval event: expected [ Array(2) ] to deeply equal [ ... ]\"). Either point alone keeps the witness passing, as it should, since each still deduplicates; bypassing the lookups and the recovery with the key in place answers the repeat 500. Only the direct approval decision is witnessed; a retried standing-consent activation is not cited here. Strength is MUST NOT, the clause's keyword. Partial (#1614 review): this row's witness covers the direct approval decision only. Of the standing-consent types, a retried Template Dispatch and a retried Progressive ceiling drawdown are witnessed by template.dispatch.approval-event-id-per-dispatch and progressive.in-ceiling.approval-event-id-per-drawdown, each citing a retry that recovers the committed instance. A retried Child Delegation policy_drawdown activation is not witnessed: child-delegation.record.policy-drawdown-approval-event-id checks only the identifier on a single creation. #1912 (D1047): the rule moved, with its wording and keyword, to Implementation Considerations, Approval Idempotency, naming the record's `approval_event_id` as its key; the Mission Record keeps the invariant that one approval event creates at most one Mission. Re-quoted; observation and witnesses unchanged. #1915 (D1056): each path keeps its own response to a repeated delivery. Added witnesses: a kernel decision replayed after its Mission was revoked returns that Mission; Deferred Mission Approval repeats (policy, direct, governed re-activation) yield one Mission; an expansion deferral approved under an event that created another predecessor's successor is refused access_denied (mutation: removing that check reaches the missions uniqueness and answers 500). Stays partial for the row's existing reasons. #1915 gap witnesses (event-identity-gaps.test.ts), each mutation-proven except the library-held device re-entry guard: concurrent device decisions on one session (the session claim refuses the second); two polls completing one expansion deferral (the second is invalid_grant); a second kernel over one database (the missions uniqueness resolves to the first Mission); approveDirect delivered twice (not_pending); a carryover completion replayed in the release window (same successor and replacement)."
+   "notes": "#1608. The witness posts the same decision twice to /interaction/{uid}/decide and counts the store's Missions for the approval_event_id. The AS deduplicates at two points: the decision's findByApprovalEvent lookups (adapters/provider.ts, committedEarlier and commitApproval's existing) and the store key `missions.approval_event_id ... UNIQUE` with kernel.approve's UniqueViolationError recovery (kernel/kernel.ts). Mutation proof: setting both lookups to undefined and dropping UNIQUE from the missions DDL commits a second Mission, and the witness fails on its count assertion (\"a second Mission was created for the approval event: expected [ Array(2) ] to deeply equal [ ... ]\"). Either point alone keeps the witness passing, as it should, since each still deduplicates; bypassing the lookups and the recovery with the key in place answers the repeat 500. Only the direct approval decision is witnessed; a retried standing-consent activation is not cited here. Strength is MUST NOT, the clause's keyword. Partial (#1614 review): this row's witness covers the direct approval decision only. Of the standing-consent types, a retried Template Dispatch and a retried Progressive ceiling drawdown are witnessed by template.dispatch.approval-event-id-per-dispatch and progressive.in-ceiling.approval-event-id-per-drawdown, each citing a retry that recovers the committed instance. A retried Child Delegation policy_drawdown activation is not witnessed: child-delegation.record.policy-drawdown-approval-event-id checks only the identifier on a single creation. #1912 (D1047): the rule moved, with its wording and keyword, to Implementation Considerations, Approval Idempotency, naming the record's `approval_event_id` as its key; the Mission Record keeps the invariant that one approval event creates at most one Mission. Re-quoted; observation and witnesses unchanged. #1915 (D1056): each path keeps its own response to a repeated delivery. Added witnesses: a kernel decision replayed after its Mission was revoked returns that Mission; Deferred Mission Approval repeats (policy, direct, governed re-activation) yield one Mission; an expansion deferral approved under an event that created another predecessor's successor is refused access_denied (mutation: removing that check reaches the missions uniqueness and answers 500). Stays partial for the row's existing reasons. #1915 gap witnesses (event-identity-gaps.test.ts), each mutation-proven except the library-held device re-entry guard: concurrent device decisions on one session (the session claim refuses the second); two polls completing one expansion deferral (the second is invalid_grant); a second kernel over one database (the missions uniqueness resolves to the first Mission); approveDirect delivered twice (not_pending); a carryover completion replayed in the release window (same successor and replacement). #2095 (round 10 completion): a decision repeated after its interaction completed receives the first authorization response and creates no Mission, also when two deliveries race the resume (approval-decision-replay.test.ts)."
   },
   {
    "id": "core.mission-record.approval-event-id-allocation",
@@ -119403,9 +119415,81 @@
      "name": "returns the first outcome to a retried approval decision after the request expires",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a repeated approval by the same Approver receives the identical Location, with the same code, state, iss and redirect_uri, and stores no second Mission, grant or code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > after the code was redeemed, the repeated approval receives the same code, which the token endpoint refuses, and the Mission count is unchanged",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a declined first decision: the repeated decline receives the identical refusal Location, with error, state and iss, and nothing is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval refused at the decision: the repeated approval receives the identical refusal Location, and nothing is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval through the trusted approval service, repeated by the same service as the same Approver, receives the identical Location and stores no Mission, grant, code or outcome",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval refused at its commit when the authorization code is saved: the repeated approval receives the identical refusal Location, and no Mission, grant or code is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision receives the first form_post response on the Mission Record configuration (@spec mission-base#approval, #2095) > a form_post approval repeated by the same Approver receives the identical page, with the same code, state, iss and form action and the same Content-Security-Policy, and stores no second Mission, grant or code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision receives the first form_post response on the Mission Record configuration (@spec mission-base#approval, #2095) > a form_post decline repeated by the same Approver receives the identical refusal page, posting error, state and iss to the redirect_uri, and nothing is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "deliveries racing the completion receive the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > two deliveries arriving after the resume consumed the interaction and before it answered wait for it and receive its Location: no 400, one code, one Mission",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "deliveries racing the completion receive the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a delivery that read the interaction before the resume consumed it, completing after the resume answered, receives its Location, and the consumed interaction is not stored again",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response never outlives its code or its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > the recovered code expires when the original does: the recovery leaves its stored exp unchanged, and past it the token endpoint refuses the code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response never outlives its code or its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > the outcome is kept no longer than the interaction: before its expiry the repeated approval receives the Location, and at it the repeat is refused 400 invalid_request as an unknown interaction",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, also after the request expires; a repeated decision and a contrary one after a refusal return the first refusal. The reference AS (#2095): before the code is saved, a retried or concurrent delivery receives the first response (303 to the same resume URL) and one Mission and one code result; after the first decision has completed, a repeated delivery is refused 400 invalid_request, because the provider no longer finds the interaction session, not the first outcome. No second Mission, grant or code results, so the row stays partial for the reference until it replays the first outcome or the owner rules."
+   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. A contrary decision delivered before the resume can still replace the result, and a later repeat then receives the response that decision produced. Partial: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code."
   },
   {
    "id": "base.approval.duplicate-delivery-no-second",
@@ -127050,7 +127134,7 @@
     "normative": "A repeated delivery of one approval decision receives the first outcome, and no second Mission or code exists."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/approval-grant-binding.test.ts",
@@ -127081,9 +127165,117 @@
      "name": "returns the first outcome to a retried approval decision after the request expires",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a repeated approval by the same Approver receives the identical Location, with the same code, state, iss and redirect_uri, and stores no second Mission, grant or code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > after the code was redeemed, the repeated approval receives the same code, which the token endpoint refuses, and the Mission count is unchanged",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a declined first decision: the repeated decline receives the identical refusal Location, with error, state and iss, and nothing is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval refused at the decision: the repeated approval receives the identical refusal Location, and nothing is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval through the trusted approval service, repeated by the same service as the same Approver, receives the identical Location and stores no Mission, grant, code or outcome",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval refused at its commit when the authorization code is saved: the repeated approval receives the identical refusal Location, and no Mission, grant or code is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision receives the first form_post response on the Mission Record configuration (@spec mission-base#approval, #2095) > a form_post approval repeated by the same Approver receives the identical page, with the same code, state, iss and form action and the same Content-Security-Policy, and stores no second Mission, grant or code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision receives the first form_post response on the Mission Record configuration (@spec mission-base#approval, #2095) > a form_post decline repeated by the same Approver receives the identical refusal page, posting error, state and iss to the redirect_uri, and nothing is created",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "deliveries racing the completion receive the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > two deliveries arriving after the resume consumed the interaction and before it answered wait for it and receive its Location: no 400, one code, one Mission",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "deliveries racing the completion receive the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a delivery that read the interaction before the resume consumed it, completing after the resume answered, receives its Location, and the consumed interaction is not stored again",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response never outlives its code or its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > the recovered code expires when the original does: the recovery leaves its stored exp unchanged, and past it the token endpoint refuses the code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response never outlives its code or its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > the outcome is kept no longer than the interaction: before its expiry the repeated approval receives the Location, and at it the repeat is refused 400 invalid_request as an unknown interaction",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > a decline after a completed approval is refused 400 invalid_request as an unknown interaction and changes nothing",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval after a completed decline is refused 400 invalid_request as an unknown interaction and changes nothing",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > the same Approver selecting another Subject on the same interaction is refused 400 invalid_request as an unknown interaction",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > another Approver's session on the same interaction, a trusted approval service acting as another Approver, and the service acting as the first Approver after his browser approval are refused 400 invalid_request as an unknown interaction",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > after an approval through the trusted approval service, the same Approver's browser session on the same interaction is refused 400 invalid_request as an unknown interaction",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > a request carrying only the interaction uid, and the Approver's session for another interaction, are refused 401; the Approver's session without the interaction's cookie is refused 400 invalid_request",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
     }
    ],
-   "notes": "Before the code is saved, a retried or concurrent delivery of one decision receives the first response (303 to the same resume URL), and one Mission and one code result. Once the first decision has completed and its code was delivered, a repeated delivery is refused 400 invalid_request (the provider no longer finds the interaction session), not the first outcome; no second Mission, grant or code results (#2095). The base requires the outcome of the first, so the row stays partial until the reference replays it or the owner rules. The independent fixture returns an equal outcome to every repeat, after expiry too."
+   "notes": "#2095 (round 10 completion). Before the code is saved, a retried or concurrent delivery receives the first response (303 to the same resume URL), and one Mission and one code result. After the interaction completed, a repeated delivery receives the first authorization response: the identical Location (code, state, iss) or form_post page, the same refusal for a decline or an approval refused at the decision or at the commit, and the same code after its redemption, which the token endpoint refuses. The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. A contrary decision delivered before the resume can still replace the result, and a later repeat then receives the response that decision produced. Proved by mutants: the decision, Approver, Subject and channel comparisons dropped; a second code minted, or the code re-saved, restored or extended, at recovery; no wait for the resume; the consumed interaction stored again; the cookie unchecked; the outcome outliving the interaction; refusals or form_post pages not recorded. The paths that answer differently (device decisions, Deferred Mission Approval, template proposals, expansion deferrals) withhold mission_commitments_supported. The independent fixture returns an equal outcome to every repeat, after expiry too, and its first refusal to a contrary decision."
   },
   {
    "id": "commitments.approval-event.allocate-self",
@@ -127406,7 +127598,7 @@
     "normative": "An authorization server implementing Commitments advertises mission_commitments_supported true."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/commitments-metadata.test.ts",
@@ -127469,7 +127661,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication. Partial until approval-event.idempotency is met."
+   "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
