@@ -872,7 +872,7 @@ describe("governed policy activation (@spec approval-governance#governed-policy-
     const kernel = makeKernel({ doc: rootDoc({ rules: { max_entries: 3, require_purpose: true } }) });
     const c = consent(kernel);
     expect(outcome(() => activate(kernel, c.consent_id))).toBe("policy_refused");
-    const { mission } = activate(kernel, c.consent_id, { intent: intent({ purpose: "Quarter-end close" }) });
+    const { mission } = activate(kernel, c.consent_id, { intent: intent({ purpose: "urn:example:purpose:quarter-end-close" }) });
     const recheck = recheckGovernedActivation(kernel, mission.id);
     expect(recheck.reproduced).toBe(true);
     expect(recheck.decision).toEqual({ decision: "approve", authority: mission.authority_set });
@@ -1264,7 +1264,7 @@ describe("re-checking an evaluation (@spec approval-governance#re-check)", () =>
 
   it("step 5: refuses a replay that does not approve, approves another Authority Set, or counts other than contributing", () => {
     const denied = makeKernel({ doc: rootDoc({ rules: { max_entries: 3, require_purpose: true } }) });
-    const d = activate(denied, consent(denied).consent_id, { intent: intent({ purpose: "Quarter-end close" }) }).mission;
+    const d = activate(denied, consent(denied).consent_id, { intent: intent({ purpose: "urn:example:purpose:quarter-end-close" }) }).mission;
     denied.db
       .prepare("UPDATE governed_policy_activations SET inputs_json = json_set(inputs_json, '$.purpose_present', json('false'))")
       .run();

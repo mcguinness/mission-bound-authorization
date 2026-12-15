@@ -149,6 +149,93 @@ function isWellFormedBcp47(tag: string): boolean {
   return i === subs.length;
 }
 
+/**
+ * @spec intent#intent-hash, intent#processing (step 1): why a parsed
+ * Submission envelope is not I-JSON (RFC 7493 Section 2.1), or undefined. A
+ * member name or string value that holds an unpaired surrogate or a Unicode
+ * noncharacter is refused, never adapted. Number values are not checked: the
+ * number rules of RFC 7493 Section 2.2 are SHOULD NOT.
+ */
+function iJsonViolation(value: JsonValue): string | undefined {
+  const pending: JsonValue[] = [value];
+  while (pending.length > 0) {
+    const v = pending.pop() as JsonValue;
+    if (typeof v === "string") {
+      const fault = textFault(v);
+      if (fault) return `a string value ${fault}`;
+    } else if (Array.isArray(v)) {
+      for (const item of v) pending.push(item);
+    } else if (v !== null && typeof v === "object") {
+      for (const [name, member] of Object.entries(v)) {
+        const fault = textFault(name);
+        if (fault) return `a member name ${fault}`;
+        pending.push(member);
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Why `s` is not I-JSON text: an unpaired surrogate, or a noncharacter (U+FDD0 to U+FDEF, U+nFFFE, U+nFFFF). */
+function textFault(s: string): string | undefined {
+  for (let i = 0; i < s.length; i += 1) {
+    const unit = s.charCodeAt(i);
+    let cp = unit;
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = s.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return "holds an unpaired surrogate";
+      cp = 0x10000 + ((unit - 0xd800) << 10) + (next - 0xdc00);
+      i += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      return "holds an unpaired surrogate";
+    }
+    if ((cp >= 0xfdd0 && cp <= 0xfdef) || (cp & 0xfffe) === 0xfffe) {
+      return `holds the noncharacter U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * @spec intent#envelope (`expires_at`): an RFC 3339 Section 5.6 `date-time`.
+ * `T` and `Z` match case-insensitively; the fraction is optional and of any
+ * length; the offset is `Z` or `+hh:mm` / `-hh:mm`.
+ */
+const RFC3339_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))$/;
+
+/**
+ * Whether `value` is an RFC 3339 `date-time` naming a real calendar date and
+ * time. A leap second (second 60) is refused: this server's clock and its
+ * Date arithmetic cannot represent one.
+ */
+function isRfc3339DateTime(value: string): boolean {
+  const m = RFC3339_DATE_TIME.exec(value);
+  if (m === null) return false;
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number) as [number, number, number, number, number, number];
+  const offsetHour = m[7] === undefined ? 0 : Number(m[7]);
+  const offsetMinute = m[8] === undefined ? 0 : Number(m[8]);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return (
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= (monthDays[month - 1] as number) &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59 &&
+    offsetHour <= 23 &&
+    offsetMinute <= 59
+  );
+}
+
+/** The number of Unicode code points in `s`. */
+function codePointLength(s: string): number {
+  let n = 0;
+  for (const _ of s) n += 1;
+  return n;
+}
+
 /** @spec mission#submission-via-par — the envelope's own closed top level. */
 const SUBMISSION_TOP_LEVEL = new Set(["intent", "evidence"]);
 
@@ -521,6 +608,14 @@ export function validateMissionIntentSubmission(
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new IntentError("invalid_request", "mission_intent must be a JSON object");
+  }
+  // @spec intent#intent-hash, intent#processing (step 1): an envelope that is
+  // not I-JSON is refused rather than adapted, so what is recorded can be
+  // committed. Both carriages reach this check: a Request Object claim is
+  // re-serialized, and an unpaired surrogate survives as its escape.
+  const notIJson = iJsonViolation(parsed);
+  if (notIJson) {
+    throw new IntentError("invalid_request", `mission_intent is not I-JSON: ${notIJson}`);
   }
   const obj = parsed as Record<string, JsonValue>;
 
@@ -1003,8 +1098,9 @@ function validateMissionIntentObject(
     }
   }
 
+  // @spec intent#envelope: at most 4096 characters, counted as code points.
   const goal = obj.goal;
-  if (typeof goal !== "string" || goal.length === 0 || goal.length > MAX_GOAL_CHARS) {
+  if (typeof goal !== "string" || goal.length === 0 || codePointLength(goal) > MAX_GOAL_CHARS) {
     throw new IntentError("invalid_request", "goal is required (string, <= 4096 chars)");
   }
   // @spec mission#mission-intent — a malformed `goal_lang` is refused
@@ -1025,8 +1121,11 @@ function validateMissionIntentObject(
   for (const r of targetResources) {
     if (!isAbsoluteUri(r)) throw new IntentError("invalid_request", `resource is not an absolute URI: ${r}`);
   }
+  // @spec intent#envelope, intent#processing (step 2): an RFC 3339
+  // `date-time`, not whatever Date.parse accepts (a bare date, a space for
+  // `T`, a missing offset, or a day the month does not have).
   const expiresAt = obj.expires_at;
-  if (typeof expiresAt !== "string" || Number.isNaN(Date.parse(expiresAt))) {
+  if (typeof expiresAt !== "string" || !isRfc3339DateTime(expiresAt) || Number.isNaN(Date.parse(expiresAt))) {
     throw new IntentError("invalid_request", "expires_at is required (RFC 3339 date-time)");
   }
   // @spec mission#mission-intent — at submission acceptance the AS MUST refuse
@@ -1047,8 +1146,10 @@ function validateMissionIntentObject(
   ) {
     throw new IntentError("invalid_request", "task_bounds must be a string array");
   }
-  if (obj.purpose !== undefined && typeof obj.purpose !== "string") {
-    throw new IntentError("invalid_request", "purpose must be a string");
+  // @spec intent#envelope: `purpose` is a URI, held to the absolute-URI check
+  // `target_resources` uses.
+  if (obj.purpose !== undefined && !isAbsoluteUri(obj.purpose)) {
+    throw new IntentError("invalid_request", "purpose must be an absolute URI");
   }
 
   // @spec mission#derivation-issuance-policy — the client-requested ceiling
@@ -1134,8 +1235,26 @@ function validateProposedEntry(entry: JsonValue, targetResources: string[], depl
         `authorization_details entry fails the definition of its type: ${violation}`,
       );
     }
-    if (typeof e.resource === "string" && !targetResources.includes(e.resource)) {
-      throw new IntentError("invalid_request", `authorization_details resource not among Intent target_resources: ${e.resource}`);
+    // @spec intent#ceiling (Resources): the entry names a resource through
+    // each value of its `locations` member (RFC 9396 Section 2.2) and
+    // through `resource`. Each value is among `target_resources` by exact
+    // string equality, and an entry naming no resource cannot be bounded.
+    // Both refuse invalid_request.
+    const { locations, resource } = e;
+    if (locations !== undefined && !isStringArray(locations)) {
+      throw new IntentError("invalid_authorization_details", "authorization_details locations must be an array of strings");
+    }
+    if (resource !== undefined && typeof resource !== "string") {
+      throw new IntentError("invalid_request", "authorization_details entry names its resource by a value that is not a string, so it cannot be bounded");
+    }
+    const named = [...(locations ?? []), ...(resource === undefined ? [] : [resource])];
+    if (named.length === 0) {
+      throw new IntentError("invalid_request", "authorization_details entry names no resource, so the Intent's target_resources cannot bound it");
+    }
+    for (const r of named) {
+      if (!targetResources.includes(r)) {
+        throw new IntentError("invalid_request", `authorization_details resource not among Intent target_resources: ${r}`);
+      }
     }
     return;
   }

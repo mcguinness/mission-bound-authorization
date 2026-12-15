@@ -45,7 +45,7 @@
  */
 
 import type { IncomingMessage } from "node:http";
-import { parse as parseForm } from "node:querystring";
+import { parse as parseForm, unescape as unescapeForm } from "node:querystring";
 import { DuplicateMemberError, type JsonValue, parseStrictJson } from "@mission/core";
 import { errors, type KoaContextWithOIDC } from "oidc-provider";
 import { SubmissionAdmission } from "../kernel/intent.js";
@@ -72,6 +72,35 @@ const intakes = new WeakMap<IncomingMessage, ParIntake>();
 
 /** Requests that split a Mission parameter across a form and a Request Object. */
 const outsideRequestObject = new WeakSet<IncomingMessage>();
+
+/** Requests whose form `mission_intent` value does not decode as UTF-8. */
+const notUtf8 = new WeakSet<IncomingMessage>();
+
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/**
+ * @spec intent#intent-hash, intent#processing (step 1): whether each value of
+ * the form parameter `name` in the raw body percent-decodes to UTF-8. The
+ * form parser replaces a byte sequence that is not UTF-8 with U+FFFD, which
+ * would adapt the Submission envelope instead of refusing it.
+ */
+function formValuesAreUtf8(raw: string, name: string): boolean {
+  for (const pair of raw.split("&")) {
+    const eq = pair.indexOf("=");
+    const key = eq < 0 ? pair : pair.slice(0, eq);
+    if (unescapeForm(key.replace(/\+/g, " ")) !== name) continue;
+    const parts = (eq < 0 ? "" : pair.slice(eq + 1)).replace(/\+/g, " ").split(/(%[0-9A-Fa-f]{2})/);
+    const bytes = Buffer.concat(
+      parts.map((p) => (/^%[0-9A-Fa-f]{2}$/.test(p) ? Buffer.from([Number.parseInt(p.slice(1), 16)]) : Buffer.from(p, "utf8"))),
+    );
+    try {
+      UTF8.decode(bytes);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** What the hook read from this request's client-signed Request Object. */
 interface RequestObjectIntake {
@@ -105,6 +134,9 @@ export async function pushedRequestIntake(ctx: KoaContextWithOIDC, next: () => P
     return;
   }
   const form = parseForm(raw);
+  if (single(form.mission_intent) !== undefined && !present(form.request) && !formValuesAreUtf8(raw, "mission_intent")) {
+    notUtf8.add(ctx.req);
+  }
   const proposal = single(form.authorization_details);
   if (single(form.mission_intent) !== undefined && proposal !== undefined && !present(form.request)) {
     delete form.authorization_details;
@@ -155,10 +187,20 @@ export function pushedRequestAdmissionFor(req: IncomingMessage): SubmissionAdmis
   return admissions.get(req);
 }
 
-/** The proposal the intake lifted off this request, removed once read. */
+/**
+ * The proposal the intake lifted off this request, removed once read. The
+ * `mission_intent` validator reads it after client authentication, before it
+ * parses the Submission envelope, so a form `mission_intent` the intake found
+ * not UTF-8 is refused `invalid_request` here, as step 1 of the processing
+ * order (@spec intent#processing), rather than parsed with its bytes replaced.
+ */
 export function takeParIntake(req: IncomingMessage): ParIntake | undefined {
   const intake = intakes.get(req);
   intakes.delete(req);
+  if (notUtf8.has(req)) {
+    notUtf8.delete(req);
+    throw new errors.InvalidRequest("mission_intent is not I-JSON: its value is not UTF-8");
+  }
   return intake;
 }
 
