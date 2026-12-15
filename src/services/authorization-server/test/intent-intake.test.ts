@@ -646,4 +646,100 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     const envelope = `{"intent":${JSON.stringify(INTENT)},"intent":${JSON.stringify(INTENT)}}`;
     expectRefused(await pushRaw(`[{${entry},"type":"mission_resource_access"}]`, envelope), "invalid_request", "envelope duplicate");
   });
+
+  /** The text of a Request Object payload for the client: its claims, then each member written as given, in order. */
+  const objectPayload = async (...members: string[]): Promise<string> => {
+    const claims = await requestObjectClaims({ iss: CLIENT, aud: ISSUER, exp: Math.floor(Date.now() / 1000) + 60 });
+    return `${JSON.stringify(claims).slice(0, -1)}${members.map((m) => `,${m}`).join("")}}`;
+  };
+  /** A push of a Request Object signed over exactly this payload text, with the client's registered key unless another is given. */
+  const pushObjectText = async (payload: string, key: CryptoKey = agentKey): Promise<Pushed> => {
+    const request = await new CompactSign(new TextEncoder().encode(payload))
+      .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+      .sign(key);
+    return postPar(await formBody({ request }));
+  };
+  /** The push was refused with this error, and its description names the repeated member's place. */
+  const expectRefusedAt = (res: Pushed, error: string, at: string, label: string): void => {
+    expectRefused(res, error, label);
+    expect(res.body.error_description, label).toContain(`duplicate JSON member name`);
+    expect(res.body.error_description, label).toMatch(new RegExp(` at ${at.replace(/[/]/g, "\\/")}$`));
+  };
+  const intentClaim = `"mission_intent":${JSON.stringify(ENVELOPE)}`;
+  const proposalClaim = (...entries: string[]) => `"authorization_details":[${entries.map((e) => `{${e}}`).join(",")}]`;
+  const intentTwice = `"mission_intent":{"intent":${JSON.stringify(INTENT)},"intent":${JSON.stringify(INTENT)}}`;
+  const entryTwice = proposalClaim(`${entry},"type":"mission_resource_access"`);
+  const stateTwice = [`"state":"s1"`, `"state":"s1"`];
+
+  it("refuses a signed Request Object whose authorization_details entry repeats a member name, at the entry's top level or nested, with invalid_authorization_details and creates no request; each is accepted written once", async () => {
+    for (const entries of [[entry], [`${entry},"delegation":{"max_depth":1}`], [entry, entry]]) {
+      expectAccepted(await pushObjectText(await objectPayload(intentClaim, proposalClaim(...entries))), `control: ${entries.join(" | ")}`);
+    }
+    for (const [entries, at] of [
+      [[`${entry},"type":"mission_resource_access"`], "/authorization_details/0/type"],
+      [[`${entry},"delegation":{"max_depth":1,"max_depth":1}`], "/authorization_details/0/delegation/max_depth"],
+      [[entry, `${entry},"actions":["payments:invoice.read"]`], "/authorization_details/1/actions"],
+    ] as const) {
+      expectRefusedAt(await pushObjectText(await objectPayload(intentClaim, proposalClaim(...entries))), "invalid_authorization_details", at, at);
+    }
+  });
+
+  it("refuses a signed Request Object that repeats a claim, or a member inside a claim other than mission_intent and authorization_details, with invalid_request as a malformed Request Object", async () => {
+    expectAccepted(await pushObjectText(await objectPayload(intentClaim, `"state":"s1"`, `"x_extension":{"k":1}`)), "control");
+    for (const [members, at] of [
+      [[intentClaim, ...stateTwice], "/state"],
+      [[intentClaim, intentClaim], "/mission_intent"],
+      [[intentClaim, proposalClaim(entry), proposalClaim(entry)], "/authorization_details"],
+      [[intentClaim, `"x_extension":{"k":1,"k":1}`], "/x_extension/k"],
+    ] as const) {
+      expectRefusedAt(await pushObjectText(await objectPayload(...members)), "invalid_request", at, at);
+    }
+  });
+
+  it("refuses a signed Request Object whose mission_intent claim repeats a member name, at the envelope's top level or nested, with invalid_request at Intent step 1", async () => {
+    const goalTwice = `"mission_intent":{"intent":${JSON.stringify(INTENT).slice(0, -1)},"goal":${JSON.stringify(INTENT.goal)}}}`;
+    for (const [claim, at] of [
+      [intentTwice, "/mission_intent/intent"],
+      [goalTwice, "/mission_intent/intent/goal"],
+    ] as const) {
+      expectRefusedAt(await pushObjectText(await objectPayload(claim, proposalClaim(entry))), "invalid_request", at, at);
+    }
+  });
+
+  it("refuses a Request Object that repeats member names in several places by their places, whatever their order in its text: the Request Object first, then the Submission envelope, then authorization_details", async () => {
+    const purposeNotUri = `"mission_intent":${JSON.stringify(withIntent({ purpose: "Quarter-end close" }))}`;
+    for (const [label, members, at] of [
+      ["the envelope, then an entry", [intentTwice, entryTwice], "/mission_intent/intent"],
+      ["an entry, then the envelope", [entryTwice, intentTwice], "/mission_intent/intent"],
+      ["a claim, then an entry", [...stateTwice, intentClaim, entryTwice], "/state"],
+      ["an entry, then a claim", [intentClaim, entryTwice, ...stateTwice], "/state"],
+      ["a claim, then the envelope", [...stateTwice, intentTwice], "/state"],
+      ["the envelope, then a claim", [intentTwice, ...stateTwice], "/state"],
+    ] as const) {
+      expectRefusedAt(await pushObjectText(await objectPayload(...members)), "invalid_request", at, label);
+    }
+    // An Intent member failing validation (step 2) also precedes a repeat in an entry (step 3).
+    for (const members of [[entryTwice, purposeNotUri], [purposeNotUri, entryTwice]]) {
+      const res = await pushObjectText(await objectPayload(...members));
+      expectRefused(res, "invalid_request", members.join(" | "));
+      expect(res.body.error_description, members.join(" | ")).not.toContain("duplicate JSON member name");
+    }
+  });
+
+  it("refuses a Request Object whose signature fails with invalid_request_object, its signature error, when it also repeats a member name in an entry, in the envelope or among its claims", async () => {
+    const other = (await generateKeyPair("ES256")).privateKey;
+    // Control: the signature alone fails a payload without a repeat.
+    expectRefused(await pushObjectText(await objectPayload(intentClaim, proposalClaim(entry)), other), "invalid_request_object", "no repeat");
+    for (const [label, payload, wellSigned] of [
+      ["an entry", await objectPayload(intentClaim, entryTwice), "invalid_authorization_details"],
+      ["the envelope", await objectPayload(intentTwice, proposalClaim(entry)), "invalid_request"],
+      ["a claim", await objectPayload(intentClaim, proposalClaim(entry), ...stateTwice), "invalid_request"],
+    ] as const) {
+      // Control: signed with the client's key, the repeat refuses it.
+      expectRefused(await pushObjectText(payload), wellSigned, `${label}, signed with the client's key`);
+      const res = await pushObjectText(payload, other);
+      expectRefused(res, "invalid_request_object", label);
+      expect(res.body.error_description, label).toBe("could not validate Request Object");
+    }
+  });
 });
