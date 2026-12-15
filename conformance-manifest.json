@@ -71558,7 +71558,7 @@
     "normative": "A cross-domain grant's mission claim carries no authority_hash, and a local token a Resource AS mints from one carries none, even when a grant wrongly carries it."
    },
    "level": "unit",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-domain-continuation.test.ts",
@@ -71579,7 +71579,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The Mission issuer's grant carries id, issuer, expires_at and subject, on the legacy and the continuation path, and the reference Resource AS neither requires authority_hash nor relays one onto its local token (#2095). Proved by restoring the member on the grant, by relaying the grant's whole claim, and by refusing a grant without it."
+   "notes": "The Mission issuer's grant carries id, issuer, expires_at and subject, on the legacy and the continuation path, and the reference Resource AS neither requires authority_hash nor relays one onto its local token (#2095). Proved by restoring the member on the grant, by relaying the grant's whole claim, and by refusing a grant without it. The old transport exercises a constituent check: the reference grant is typed oauth-id-jag+jwt, not mission-carrying-token+jwt. The carrying-token exchange needs an integrated witness."
   },
   {
    "id": "cross-domain.resource-as.expiry-extends-no-lifetime",
@@ -119348,7 +119348,7 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, also after the request expires; a repeated decision and a contrary one after a refusal return the first refusal."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, also after the request expires; a repeated decision and a contrary one after a refusal return the first refusal. The reference AS (#2095): before the code is saved, a retried or concurrent delivery receives the first response (303 to the same resume URL) and one Mission and one code result; after the first decision has completed, a repeated delivery is refused 400 invalid_request, because the provider no longer finds the interaction session, not the first outcome. No second Mission, grant or code results, so the row stays partial for the reference until it replays the first outcome or the owner rules."
   },
   {
    "id": "base.approval.duplicate-delivery-no-second",
@@ -126593,7 +126593,7 @@
     "normative": "authorization_details that is not I-JSON or has duplicate member names is refused with invalid_authorization_details."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
@@ -126609,12 +126609,18 @@
     },
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a Request Object whose authorization_details claim holds an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, and accepts it without the fault",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
      "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal",
      "level": "endpoint",
      "surface": "par"
     }
    ],
-   "notes": "At PAR on the Mission Record configuration, a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. A duplicate in the Submission envelope stays invalid_request at Intent step 1. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion). A Request Object's payload is strict-parsed first, so a duplicate there is refused invalid_request as a Request Object before its authorization_details is read, and authorization_details at the token endpoint narrows a token without being recorded; both are my classifications (#2095). Proved by dropping the I-JSON check, by adapting duplicates (last member wins), and by refusing them invalid_request."
+   "notes": "At PAR on the Mission Record configuration, a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. A duplicate in the Submission envelope stays invalid_request at Intent step 1. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion). A Request Object whose authorization_details holds an unpaired surrogate or a noncharacter is refused invalid_authorization_details the same way. A Request Object's payload is strict-parsed first, so a duplicate member name there is refused invalid_request as a malformed Request Object before its authorization_details is read: the code differs from this row's, and the row stays partial until the owner rules whether that refusal satisfies it. authorization_details at the token endpoint narrows a token without being recorded, so it is outside the row. Both are my classifications (#2095). Proved by dropping the I-JSON check, by adapting duplicates (last member wins), and by refusing them invalid_request."
   },
   {
    "id": "commitments.authority-commitment.hash-matches",
@@ -127096,7 +127102,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "On the Mission Record configuration a decision delivered twice, in sequence or concurrently, names the one approval event the first delivery reserved before any Mission existed, and the code commits one Mission recording it. The identical Request Object pushed twice, state included, and one request_uri opened twice each start two interactions holding two approval events, neither containing the request_uri or the state (#2095). Proved by allocating per delivery, from the client's state, from the request_uri's digest, from the pushed request's jti, and at the commit. Allocating the interaction's identifier at the decision is an equivalent mutant: the browser decision is held until the code is saved, so it is allocated before the commit either way. The reference lets one request_uri open two interactions (RFC 9126 permits a repeated request); the independent fixture consumes it at open."
+   "notes": "On the Mission Record configuration a decision delivered twice, in sequence or concurrently, names the one approval event the first delivery reserved before any Mission existed, and the code commits one Mission recording it. The identical Request Object pushed twice, state included, and one request_uri opened twice each start two interactions holding two approval events, neither containing the request_uri or the state (#2095). Proved by allocating per delivery, from the client's state, from the request_uri's digest, from the pushed request's jti, and at the commit. Allocating the interaction's identifier at the decision is an equivalent mutant: the browser decision is held until the code is saved, so it is allocated before the commit either way. The reference lets one request_uri open two interactions, as Section 4 of RFC 9126 lets an authorization server allow a duplicate request from a user agent reload; once the first completes, a decision on the second yields no code (invalid_request_uri) and no second Mission. The independent fixture consumes the request_uri at open."
   },
   {
    "id": "commitments.approval-event.late-decision",
@@ -127170,7 +127176,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Classification (#2095, mine): the rule covers access tokens and every token or grant presented to another issuer. The code-path, child, dispatch and delegation tokens carry the mission claim {id, issuer}; the cross-domain grant carries id, issuer, expires_at and subject, and no authority_hash (fixed in #2095). The cross-organization local access token carries authority_hash, as the cross-organization delegation profile requires of the mission claim on every hop and local token; it is served only under the cross-org capability, and the conflict awaits an owner decision. Attenuation roots carry it as that profile requires and are minted by the kernel library only; no endpoint serves them. Outside the rule: the Join Assertion (mission-join+jwt to a consuming PDP), Status and introspection responses (disclosure responses) and signed records and evidence. No token carries approval_event_id or an entry commitment."
+   "notes": "Classification (#2095, mine): the rule covers access tokens and every token or grant presented to another issuer. Code-path and delegation-mint tokens carry the mission claim {id, issuer}, and a successor's adds the predecessor identifier. A Child Mission's tokens add the parent member, which carries the Parent Mission's authority_hash, as the child delegation profile requires of the parent member in the mission claim of tokens derived under the child; they are served only under the child-delegation capability, and the conflict awaits an owner decision. The dispatch handoff grant relays the inbound access token's mission claim unchanged, so it carries what that token carries. The cross-domain grant carries id, issuer, expires_at and subject, and no authority_hash (fixed in #2095). The cross-organization local access token carries authority_hash, as the cross-organization delegation profile requires of the mission claim on every hop and local token; it is served only under the cross-org capability, and the conflict awaits an owner decision. Attenuation roots carry it as that profile requires and are minted by the kernel library only; no endpoint serves them. Outside the rule: the Join Assertion (mission-join+jwt to a consuming PDP), Status and introspection responses (disclosure responses) and signed records and evidence. No token carries approval_event_id or an entry commitment."
   },
   {
    "id": "commitments.confirming.read",
@@ -127233,7 +127239,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The reference does not advertise the member (#2095). Open: approval-event.idempotency (a repeated delivery after completion is refused, not answered with the first outcome) and disclosure.not-on-tokens (the cross-organization local token carries authority_hash, pending an owner decision); and no surface discloses approval_event_id for a client to confirm the facts."
+   "notes": "The reference does not advertise the member (#2095). Open: approval-event.idempotency (a repeated delivery after completion is refused, not answered with the first outcome), construction.reject-non-ijson (a duplicate member name in a Request Object is refused invalid_request) and disclosure.not-on-tokens (the cross-organization local token and a Child Mission's tokens carry an authority_hash, as their profiles require, pending an owner decision); and no surface discloses approval_event_id for a client to confirm the facts."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
