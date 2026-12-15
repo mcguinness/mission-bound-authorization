@@ -184,6 +184,8 @@ interface Instance {
   authority: AuthorityEntry[];
   /** The Dispatch response's refresh token: present only when the Dispatcher is the selected Agent (D1379). */
   refreshToken?: string;
+  /** The Intent the Dispatch submitted, which the Dispatcher passes the Agent (D1383 D). */
+  intent?: Record<string, unknown>;
 }
 
 /**
@@ -214,12 +216,11 @@ async function dispatchInstance(
     consented?.mockRestore();
   }
   const { template_id } = (await created.json()) as { template_id: string };
+  const intent = { goal: "reconcile Acme invoices", target_resources: [RESOURCE], expires_at: FAR_FUTURE };
   const res = await tokenRequest("dispatcher", dispatcherDpop, {
     grant_type: MISSION_DISPATCH_GRANT_TYPE,
     template_id,
-    mission_intent: JSON.stringify({
-      intent: { goal: "reconcile Acme invoices", target_resources: [RESOURCE], expires_at: FAR_FUTURE },
-    }),
+    mission_intent: JSON.stringify({ intent }),
     dispatch_event_id: `handoff-evt-${seq++}`,
   });
   const body = (await res.json()) as {
@@ -234,6 +235,7 @@ async function dispatchInstance(
     token: body.access_token,
     authority: body.authorization_details,
     ...(body.refresh_token ? { refreshToken: body.refresh_token } : {}),
+    intent,
   };
 }
 
@@ -952,11 +954,12 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
       const later = await redeemed(instance);
       expect(later.refresh_token).not.toBe(first.refresh_token);
       // @spec mission-template#dispatch-handoff (D1383 D): each redemption
-      // confirms the instance's Intent and Subject, so an Agent that missed
-      // the first response confirms both from the later one.
+      // confirms the Intent the Dispatch submitted and the instance's
+      // Subject, so an Agent that missed the first response confirms both
+      // from the later one.
       const record = as.kernel.get(instance.missionId) as MissionRecord;
       for (const body of [first, later]) {
-        expect(body.mission_intent_hash).toBe(intentHash(ISSUER, record.intent as unknown as JsonValue));
+        expect(body.mission_intent_hash).toBe(intentHash(ISSUER, instance.intent as JsonValue));
         expect(body.mission_subject).toEqual({ iss: ISSUER, sub: record.subject.sub });
       }
       // The handoff exchange and the redemption each count once.

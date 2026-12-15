@@ -64715,7 +64715,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the first and every later Dispatch Handoff redemption response carries mission_intent_hash over the instance's Intent with this issuer and mission_subject naming the instance's Subject"
+    "normative": "the first and every later Dispatch Handoff redemption response carries mission_intent_hash over the Intent the Dispatch submitted, with this issuer, and mission_subject naming the instance's Subject"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64727,7 +64727,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, D1383 D. The witness compares both members on a first and a later redemption of one instance with intentHash over the stored Intent and the stored Subject."
+   "notes": "#2095, D1383 D. The witness compares both members on a first and a later redemption of one instance with intentHash over the Intent the Dispatch submitted, with this issuer, and with the instance's Subject. A mutant dropping the confirmations from the redemption response fails it."
   },
   {
    "id": "template.handoff.dispatcher-provides-inputs",
