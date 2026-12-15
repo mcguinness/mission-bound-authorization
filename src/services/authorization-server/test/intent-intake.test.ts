@@ -589,9 +589,11 @@ describe("authorization_details that is not I-JSON or has duplicate member names
   });
 
   it("refuses a proposal with a duplicate member name in an entry, or in an object an entry holds, and creates no request", async () => {
+    // Each is accepted written once: the duplicate alone refuses it.
+    expectAccepted(await pushRaw(`[{${entry},"delegation":{"max_depth":1}}]`), "control: the nested object written once");
     for (const proposal of [
+      `[{${entry},"delegation":{"max_depth":1,"max_depth":1}}]`,
       `[{${entry},"type":"mission_resource_access"}]`,
-      `[{${entry},"constraints":{"max":1,"max":2}}]`,
     ]) {
       expectRefused(await pushRaw(proposal), "invalid_authorization_details", proposal);
     }
