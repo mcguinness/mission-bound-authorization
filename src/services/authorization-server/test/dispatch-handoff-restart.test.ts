@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CANONICAL_RESOURCE, demoReconciliationTemplate, DEV_SERVICE_TOKEN, TOPOLOGY } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
@@ -186,5 +186,102 @@ describe("Dispatch Handoff single use across a restart with durable signing keys
   it("refuses them when the restart lands in the same clock second as the grants: the check is the issuing process, not its start time", async () => {
     const sameSecond = new Date();
     await presentAcrossRestart(() => sameSecond);
+  }, 60_000);
+});
+
+describe("a lineage revocation whose commit failed holds across a restart (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0)", () => {
+  it("the Agent revokes the lineage while the revoke commit fails; after a restart on the same kernel file the instance reads revoked, and the Dispatcher's delivered token, of its own delivery grant, is refused a handoff with mission_error revoked", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "revoke-restart-"));
+    const ring = join(dir, "keys", "ring.json");
+    const kernelFile = join(dir, "kernel.db");
+    await initSigningKeyRing(ring, ISSUER, ROLES);
+    const dispatcherDpop = await generateKeyPair("ES256", { extractable: true });
+    const agentDpop = await generateKeyPair("ES256", { extractable: true });
+    const pinned = new Date();
+    const dispatchParams = (templateId: string) => ({
+      grant_type: MISSION_DISPATCH_GRANT_TYPE,
+      template_id: templateId,
+      mission_intent: JSON.stringify({
+        intent: { goal: "reconcile Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: FAR_FUTURE },
+      }),
+      dispatch_event_id: "revoke-restart-evt",
+    });
+
+    const first = await boot(ring, kernelFile, () => pinned);
+    let missionId: string;
+    let delivered: string;
+    try {
+      const created = await fetch(`${ISSUER}/templates`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+        body: JSON.stringify({ ...demoReconciliationTemplate(ISSUER), approval_event_id: "revoke-restart-tmpl" }),
+      });
+      const templateId = ((await created.json()) as { template_id: string }).template_id;
+      const dispatched = await tokenRequest(first, "dispatcher", dispatcherDpop, dispatchParams(templateId));
+      const instance = await json(dispatched);
+      expect(dispatched.status, JSON.stringify(instance)).toBe(200);
+      missionId = instance.mission_id as string;
+      delivered = instance.access_token as string;
+      const handedOff = await tokenRequest(first, "dispatcher", dispatcherDpop, {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: instance.access_token as string,
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: JWT_TOKEN_TYPE,
+        mission_dispatch_handoff: "true",
+      });
+      const grant = await json(handedOff);
+      expect(handedOff.status, JSON.stringify(grant)).toBe(200);
+      const redeemed = await tokenRequest(first, "agent", agentDpop, { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant.access_token as string });
+      const lineage = await json(redeemed);
+      expect(redeemed.status, JSON.stringify(lineage)).toBe(200);
+      const transition = vi.spyOn(first.as.kernel, "transition").mockImplementationOnce(() => {
+        throw new Error("injected: the revoke commit cannot be written");
+      });
+      try {
+        const revoked = await fetch(`${ISSUER}/token/revocation`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            token: lineage.refresh_token as string,
+            token_type_hint: "refresh_token",
+            client_assertion: await new SignJWT({})
+              .setProtectedHeader({ alg: "ES256", kid: `${AGENT_ID}-auth` })
+              .setIssuer(AGENT_ID)
+              .setSubject(AGENT_ID)
+              .setAudience(ISSUER)
+              .setIssuedAt()
+              .setExpirationTime("2m")
+              .setJti(crypto.randomUUID())
+              .sign(first.clientKeys.agent),
+            client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+          }).toString(),
+        });
+        expect(revoked.status).toBe(200);
+        expect(transition).toHaveBeenCalledTimes(1);
+      } finally {
+        transition.mockRestore();
+      }
+      expect(first.as.kernel.get(missionId)?.state).toBe("active");
+    } finally {
+      await shutdown(first);
+    }
+
+    const second = await boot(ring, kernelFile, () => pinned);
+    try {
+      const retried = await tokenRequest(second, "dispatcher", dispatcherDpop, {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: delivered,
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: JWT_TOKEN_TYPE,
+        mission_dispatch_handoff: "true",
+      });
+      const body = await json(retried);
+      expect(retried.status, JSON.stringify(body)).toBe(400);
+      expect(body.mission_error).toBe("revoked");
+      expect(body).not.toHaveProperty("access_token");
+      expect(second.as.kernel.currentRecord(missionId)?.termination?.reason).toBe("revoked");
+    } finally {
+      await shutdown(second);
+    }
   }, 60_000);
 });

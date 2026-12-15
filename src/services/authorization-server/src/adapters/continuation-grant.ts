@@ -132,6 +132,8 @@ import {
   childErrorCode,
   firstIssuanceConfirmations,
   gateErrorToMissionError,
+  grantEndedUnderActiveMission,
+  isGrantLive,
   refusalMembers,
   intentErrorToOidc,
   InvalidAuthorizationDetails,
@@ -1377,6 +1379,27 @@ export async function verifySubjectPossession(
 }
 
 /**
+ * @spec mission-base#gating (#2095, D1383 P0): the subject token's own
+ * standing, decided after its Mission's gate: its issuance is recorded for
+ * that Mission under a grant still live, so a token of a revoked or lost
+ * grant selects no further issuance. Undefined when it stands or when the
+ * Mission does not read active (its gate refuses then); otherwise the
+ * refusal's description.
+ */
+export async function subjectTokenRefusal(
+  opts: AdapterOptions,
+  provider: Provider,
+  resolved: ResolvedSubject,
+): Promise<string | undefined> {
+  const { record, claims } = resolved;
+  if (opts.kernel.observedRecord(record.id)?.state !== "active") return undefined;
+  const issuance = typeof claims.jti === "string" ? opts.tokenIssuanceStore?.resolve(opts.issuer, claims.jti) : undefined;
+  if (!issuance || issuance.missionId !== record.id) return "the subject_token's issuance is not recorded for its Mission";
+  if (!(await isGrantLive(opts, provider, issuance.grantId))) return "the presented token's grant is no longer valid";
+  return undefined;
+}
+
+/**
  * @spec expansion / child-delegation — AS verification order step 4: identify the
  * acting agent. The acting agent is the authenticated client (client auth ran
  * before this handler). Phase 1 CARRIES `actor_token`; it does NOT restructure the
@@ -1466,6 +1489,12 @@ async function mintMissionAccessToken(
   const resource = tokenRar[0]?.resource ?? effective[0]?.resource ?? opts.issuer;
   let grantId: string;
   if (mission.grant_id) {
+    // @spec mission-base#gating (#2095, D1383 P0): a lineage revoked or lost
+    // issues nothing further.
+    if (await grantEndedUnderActiveMission(opts, provider, mission, mission.grant_id)) {
+      txError(ctx, 400, "invalid_grant", "the mission's grant is no longer valid");
+      return false;
+    }
     grantId = mission.grant_id;
   } else {
     const grant = new provider.Grant({
@@ -1702,7 +1731,7 @@ async function retrieveCarryoverResult(
 
 export async function handleChildCreationExchange(
   opts: AdapterOptions,
-  _provider: Provider,
+  provider: Provider,
   ctx: KoaContextWithOIDC,
 ): Promise<void> {
   const params = ctx.oidc.params as Record<string, unknown>;
@@ -1849,6 +1878,13 @@ export async function handleChildCreationExchange(
   const existing = idem.find(client.clientId, creationRequestId);
   if (existing) {
     await recoverChildCreation(opts, ctx, existing, fingerprint, resolved.jkt, presentedAuthority);
+    return;
+  }
+  // @spec mission-base#gating (#2095, D1383 P0): a token of a revoked or
+  // lost grant creates no child; an inactive parent is refused by its gate.
+  const unstanding = await subjectTokenRefusal(opts, provider, resolved);
+  if (unstanding) {
+    txError(ctx, 400, "invalid_request", unstanding);
     return;
   }
 
@@ -2369,6 +2405,13 @@ export async function handleExpansionExchange(
       } else {
         txError(ctx, 400, "invalid_request", "predecessor mission is not active");
       }
+      return;
+    }
+    // @spec mission-base#gating (#2095, D1383 P0): a token of a revoked or
+    // lost grant expands nothing.
+    const unstanding = await subjectTokenRefusal(opts, provider, resolved);
+    if (unstanding) {
+      txError(ctx, 400, "invalid_request", unstanding);
       return;
     }
 
@@ -3048,6 +3091,12 @@ async function recoverExpansion(
   const stored = op.delivery as { access_token?: string; exp?: number } | undefined;
   const nowS = Math.floor(opts.kernel.nowDate().getTime() / 1000);
   const lineage = opts.kernel.get(successor.id)?.grant_id;
+  // @spec mission-base#gating (#2095, D1383 P0): a successor whose grant
+  // lineage was revoked or lost redelivers nothing under it.
+  if (lineage && (await grantEndedUnderActiveMission(opts, provider, successor, lineage))) {
+    txError(ctx, 400, "invalid_grant", "the successor mission's grant is no longer valid");
+    return;
+  }
   if (stored?.access_token && typeof stored.exp === "number" && stored.exp > nowS && lineage) {
     // @spec expansion#creation-recovery, progressive#in-ceiling-expansion
     // (#2095, D1379): the stored access token, with a fresh refresh token of

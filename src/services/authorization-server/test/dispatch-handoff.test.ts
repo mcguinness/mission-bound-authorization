@@ -370,6 +370,24 @@ async function forge(claims: Record<string, unknown>, typ: string, exp?: number,
 }
 
 /**
+ * Record a forged `token`'s issuance as `instance`'s delivered token records
+ * its own, under the same live grant, so the token reaches the checks after
+ * its standing (@spec mission-base#gating, #2095, D1383 P0).
+ */
+function issuedAsInstance(token: string, instance: Instance): string {
+  const delivered = as.tokenIssuanceStore.resolve(ISSUER, decodeJwt(instance.token).jti as string);
+  expect(delivered?.missionId).toBe(instance.missionId);
+  as.tokenIssuanceStore.record({
+    iss: ISSUER,
+    jti: decodeJwt(token).jti as string,
+    grantId: delivered?.grantId as string,
+    authorizationDetails: [],
+    missionId: instance.missionId,
+  });
+  return token;
+}
+
+/**
  * A `jti` naming this AS process (#831): a handoff grant carries its issuing
  * process's boot identity, and the redemption refuses any other, so a forged
  * grant that is to reach a later check takes the prefix of a real one.
@@ -714,6 +732,56 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
       expect(after.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_grant");
       expect(body.access_token).toBeUndefined();
+    });
+  });
+
+  it("the Agent's revocation of the lineage whose revoke commit fails still ends the instance under every grant bound to it: the Dispatcher's delivered token, under its own delivery grant, hands off nothing further, a handoff grant issued before the revocation redeems nothing, and the lineage refresh token refreshes nothing; nothing is counted, and the next read commits the instance revoked (D1383 P0)", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const deliveryGrant = as.tokenIssuanceStore.resolve(ISSUER, decodeJwt(instance.token).jti as string)?.grantId as string;
+      expect(as.kernel.missionBoundGrants.resolve(deliveryGrant)?.kind).toBe("dispatch-delivery");
+      const rb = await redeemed(instance);
+      expect(as.kernel.get(instance.missionId)?.grant_id).not.toBe(deliveryGrant);
+      const earlier = await grantFor(instance);
+      const count = countOf(instance.missionId);
+      const transition = vi.spyOn(as.kernel, "transition").mockImplementationOnce(() => {
+        throw new Error("injected: the revoke commit cannot be written");
+      });
+      try {
+        expect(await revokeAtAdvertisedEndpoint(rb.refresh_token as string)).toBe(200);
+        expect(transition).toHaveBeenCalledTimes(1);
+      } finally {
+        transition.mockRestore();
+      }
+      expect(await as.provider.Grant.find(deliveryGrant)).toBeDefined();
+
+      const again = await err(await handoff(instance.token));
+      expect(again.status).toBe(400);
+      expect(again.mission_error).toBe("revoked");
+      const late = await err(await redeem(earlier));
+      expect(late.status).toBe(400);
+      expect(late.mission_error).toBe("revoked");
+      const after = await err(await refresh(rb.refresh_token as string));
+      expect(after.status).toBe(400);
+      expect(after.error).toBe("invalid_grant");
+      expect(countOf(instance.missionId)).toBe(count);
+      expect(as.kernel.currentRecord(instance.missionId)?.termination?.reason).toBe("revoked");
+      expect(as.kernel.get(instance.missionId)?.state).toBe("terminated");
+    });
+  });
+
+  it("a Dispatcher's delivered token whose delivery grant no longer exists hands off nothing while the instance is active: refused invalid_grant with neither Mission member (D1383 P0)", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const deliveryGrant = as.tokenIssuanceStore.resolve(ISSUER, decodeJwt(instance.token).jti as string)?.grantId as string;
+      await as.provider.Grant.adapter.destroy(deliveryGrant);
+      const refused = await err(await handoff(instance.token));
+      expect(refused.status).toBe(400);
+      expect(refused.error).toBe("invalid_grant");
+      expect(refused.error_description).toBe("the presented token's grant is no longer valid");
+      expect(refused.mission_error).toBeUndefined();
+      expect(refused.mission_refusal).toBeUndefined();
+      expect(as.kernel.currentRecord(instance.missionId)?.state).toBe("active");
     });
   });
 
@@ -1103,7 +1171,7 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       },
       "at+jwt",
     );
-    const res = await err(await handoff(token));
+    const res = await err(await handoff(issuedAsInstance(token, instance)));
     expect(res.error).toBe("invalid_grant");
     expect(res.error_description).toContain("no readable authorization_details");
   });
@@ -1124,6 +1192,7 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       },
       "at+jwt",
     );
+    issuedAsInstance(narrowToken, instance);
     const res = await err(await handoff(narrowToken, { authorization_details: JSON.stringify(instance.authority) }));
     expect(res.error).toBe("invalid_authorization_details");
     expect(res.error_description).toContain("exceed the presented token's authority");

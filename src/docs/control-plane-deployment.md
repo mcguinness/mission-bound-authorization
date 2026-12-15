@@ -507,6 +507,7 @@ a check at the next guarded transaction, after that write committed.
 |---|---|---|
 | `missions` | `kernel.ts` | managed (insert, transitions, containment, discharge latch, schedule, status-list slot, supersession, carryover's version check); statement (`bindGrant`, `bindFirstGrant`, the derivation count and its refund) |
 | `approval_reservations` | `kernel.ts` | statement (`reserveApproval`, with its bounded prune of lapsed reservations; the full prune at open) |
+| `lineage_revocations` | `kernel.ts` | statement (`requestLineageRevocation`, before the `revoked` transition it ends the Mission with) |
 | `authority_source_bindings` | `source-binding-store.ts` | managed (with the Mission insert; boot reconciliation) |
 | `continuation_anchors`, `continuation_handles` | `continuation-store.ts` | managed (rooting, termination); statement (a continuation hop's `mint`) |
 | `mission_tombstones` | `tombstones.ts` | managed (with the terminal transition); boot (detail pruning) |

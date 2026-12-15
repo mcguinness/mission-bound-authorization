@@ -293,6 +293,27 @@ describe("a Dispatcher that is the selected Agent starts the instance's grant li
       expect(countOf(missionId)).toBe(2 + n);
     }
   });
+  it("a retry of a Dispatch whose instance lineage grant no longer exists delivers nothing while the instance is active, the recovered delivery and a re-mint alike: refused invalid_grant with neither Mission member, issuing and counting nothing (#2095, D1383 P0)", async () => {
+    const templateId = await newTemplate(DISPATCHER);
+    const evt = `delivery-evt-${seq++}`;
+    const first = await dispatch(templateId, evt);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const missionId = first.body.mission_id as string;
+    await as.provider.Grant.adapter.destroy(as.kernel.get(missionId)?.grant_id as string);
+    const recovered = await issuedDuring(() => dispatch(templateId, evt));
+    lapse(first.body.access_token as string, missionId);
+    const reminted = await issuedDuring(() => dispatch(templateId, evt));
+    for (const [refused, issued] of [recovered, reminted]) {
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("invalid_grant");
+      expect(refused.body.error_description).toBe("the instance's grant is no longer valid");
+      expect(refused.body).not.toHaveProperty("mission_error");
+      expect(refused.body).not.toHaveProperty("mission_refusal");
+      expect(refused.body).not.toHaveProperty("access_token");
+      expect(issued).toBe(0);
+    }
+    expect(countOf(missionId)).toBe(1);
+  });
 });
 
 describe("each grant a Dispatch makes lives as long as the instance (@spec mission#mission-bound-tokens, mission-template#grant-type, #2095, D1379)", () => {

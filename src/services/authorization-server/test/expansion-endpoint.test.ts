@@ -641,6 +641,28 @@ describe("expansion wire: NON-WIDENING request is REFUSED (@spec expansion#verif
   });
 });
 
+describe("expansion wire: a subject token whose grant no longer exists (@spec mission-base#gating, #2095, D1383 P0)", () => {
+  it("expands nothing while the predecessor is active: refused invalid_request with neither Mission member, creating, reserving and counting nothing", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    await as.provider.Grant.adapter.destroy(as.kernel.get(pred.missionId)?.grant_id as string);
+    const before = as.kernel.get(pred.missionId)?.derivation_count;
+    const missions = as.kernel.allMissions().length;
+    const crid = crypto.randomUUID();
+    const res = await expandViaExchange(pred.accessToken, "Pay Acme invoices (its grant lost)", ["payments:invoice.read", "payments:remittance.send"], crid);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_request");
+    expect(body.error_description).toBe("the presented token's grant is no longer valid");
+    expect(body).not.toHaveProperty("mission_error");
+    expect(body).not.toHaveProperty("mission_denial_reason");
+    expect(body).not.toHaveProperty("deferral_code");
+    expect(as.kernel.allMissions().length).toBe(missions);
+    expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+    expect(as.kernel.get(pred.missionId)?.derivation_count).toBe(before);
+    expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+  });
+});
+
 describe("expansion wire: Submission envelope (@spec mission#submission-via-par, issue #506)", () => {
   it("refuses the retired bare-Intent mission_intent shape (the exchange carries the Submission envelope)", async () => {
     const pred = await issuePredecessor(["payments:invoice.read"]);

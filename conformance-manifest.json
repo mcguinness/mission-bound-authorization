@@ -119840,9 +119840,33 @@
      "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > the client ends its Mission while it is active, past the 14-day default (D1384): on day 20 of a 30-day Mission, RFC 7009 revocation of the refresh token its creation issued is accepted and ends the Mission revoked",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "a lineage revocation whose commit fails still ends the Mission (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > the parent's revoke commit fails inside the revocation: no later issuance succeeds under the parent or its Child Mission through any grant (the child's own lineage refresh, an unredeemed child grant, a new child from the parent's access token), nothing is counted, and the end then commits revoked, cascading to the child",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "a lineage revocation whose commit fails still ends the Mission (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > while the end cannot be committed either, every request under the revoked lineage is refused with the Mission stored active, and once the store writes again the next read commits the parent revoked and its child parent_terminated",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > the Agent's revocation of the lineage whose revoke commit fails still ends the instance under every grant bound to it: the Dispatcher's delivered token, under its own delivery grant, hands off nothing further, a handoff grant issued before the revocation redeems nothing, and the lineage refresh token refreshes nothing; nothing is counted, and the next read commits the instance revoked (D1383 P0)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff-restart.test.ts",
+     "name": "a lineage revocation whose commit failed holds across a restart (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > the Agent revokes the lineage while the revoke commit fails; after a restart on the same kernel file the instance reads revoked, and the Dispatcher's delivered token, of its own delivery grant, is refused a handoff with mission_error revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed)."
+   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed). Durable under failure (D1383 P0): the AS records the accepted revocation (`lineage_revocations`) before the `revoked` transition, so a revoke commit that fails still ends the Mission at every later read, under every grant bound to it and through its descendants, and across a restart; mutation: dropping the recorded request lets the child refresh and the second handoff issue."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",

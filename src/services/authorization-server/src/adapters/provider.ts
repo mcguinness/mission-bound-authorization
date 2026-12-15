@@ -3337,9 +3337,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // revocation route when the client revokes a refresh token (RFC 7009).
   // Only the Mission's own approval grant ends it, so the grant resolves by
   // `grant_id` (`kernel.findByGrant`), never through the bound-grant index
-  // the save-time gate also reads. A Mission already
+  // the save-time gate also reads. A Mission whose stored state is
   // terminated keeps its recorded reason. The replay refusal stays the
-  // provider's own `invalid_grant`, which carries no Mission member. Logout
+  // provider's own `invalid_grant`, which carries no Mission member.
+  // @spec mission-base#lifecycle (#2095, D1383 P0): the revocation is
+  // recorded before its transition, so the end holds when the transition
+  // cannot commit: every later read observes the Mission `revoked` and
+  // commits it then (`kernel.applyExpiry`). A request the AS cannot record
+  // throws, and the revocation is not answered as done. Logout
   // (end_session) revokes only a session's grants that do not persist
   // logout, and a Mission's grant persists it (`expiresWithSession` above,
   // owner ruling D1379 (4)); a logout revocation is never a lineage
@@ -3349,14 +3354,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
     (ctx: unknown, grantId: unknown) => {
       const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
       if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
+      const record = kernel.findByGrant(grantId);
+      if (!record || record.state === "terminated") return;
+      kernel.requestLineageRevocation(grantId);
       try {
-        const record = kernel.findByGrant(grantId);
-        if (!record || kernel.observedRecord(record.id)?.state === "terminated") return;
         kernel.transition(record.id, "revoke");
       } catch {
-        // A read or transition that cannot complete leaves the refusal as it
-        // is: the destroyed Grant already refuses every credential of the
-        // lineage.
+        // The recorded request already ends the Mission at every read, and
+        // the next read commits it; a Mission that expired first keeps
+        // `expired`.
       }
     },
   );
@@ -4551,6 +4557,24 @@ export async function isGrantLive(opts: AdapterOptions, provider: Provider, gran
   const bound = opts.kernel.missionBoundGrants.resolve(grantId);
   if (bound && RETIRED_DELEGATION_KINDS.has(bound.kind)) return false;
   return !!(await provider.Grant.find(grantId).catch(() => undefined));
+}
+
+/**
+ * @spec mission-base#gating (#2095, D1383 P0): whether `grantId`, the grant a
+ * request for `record` presents a token of or issues under, is no longer
+ * live while the Mission reads active. The Mission's own gate comes first: a
+ * Mission that does not read active is refused by that gate, with its
+ * `mission_error`, so this answers only for a grant revoked or lost under an
+ * active Mission.
+ */
+export async function grantEndedUnderActiveMission(
+  opts: AdapterOptions,
+  provider: Provider,
+  record: MissionRecord,
+  grantId: string,
+): Promise<boolean> {
+  if (opts.kernel.observedRecord(record.id)?.state !== "active") return false;
+  return !(await isGrantLive(opts, provider, grantId));
 }
 
 /**
@@ -8062,6 +8086,14 @@ async function handleMissionDispatchGrant(
   // instance's client, so its Dispatch starts the instance's grant lineage.
   const selfDispatch = record.client_id === client.clientId;
   const lineage = selfDispatch ? record.grant_id : undefined;
+  // @spec mission-base#gating (#2095, D1383 P0): an instance whose grant
+  // lineage was revoked or lost delivers nothing further under it.
+  if (lineage && (await grantEndedUnderActiveMission(opts, provider, record, lineage))) {
+    ctx.status = 400;
+    ctx.body = { error: "invalid_grant", error_description: "the instance's grant is no longer valid" };
+    ctx.set("cache-control", "no-store");
+    return;
+  }
   if (recovery) {
     const replayed = await replayDispatchDelivery(
       ctx,

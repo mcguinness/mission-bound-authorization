@@ -27,6 +27,7 @@ import {
   authoritySource,
   JWT_TOKEN_TYPE,
   presentedTokenAuthority,
+  subjectTokenRefusal,
   txError,
   verifySubjectPossession,
   verifyTokenEndpointDpop,
@@ -233,6 +234,13 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   const active = readableLifecycle(kernel, record);
   if (active.state !== "active") {
     throw new MissionExchangeError(`dispatched instance is ${active.state}`, lifecycleMissionError(active));
+  }
+  // @spec mission-base#gating (#2095, D1383 P0): a token of a revoked or lost
+  // grant hands off nothing.
+  const unstanding = await subjectTokenRefusal(opts, ctx.oidc.provider, resolved);
+  if (unstanding) {
+    txError(ctx, 400, "invalid_grant", unstanding);
+    return;
   }
   const presented = presentedTokenAuthority(resolved.claims);
   if (!presented) {
