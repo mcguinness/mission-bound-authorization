@@ -19,7 +19,7 @@ const controlledClock = await vi.hoisted(async () => {
 });
 
 import { type Server } from "node:http";
-import { DERIVATION_POLICY } from "@mission/demo-data";
+import { DERIVATION_POLICY, TRUSTED_TOOL_CATALOGS } from "@mission/demo-data";
 import { importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
@@ -293,6 +293,21 @@ describe("the approval page presents no bound as enforced that no party enforces
     expect(html).toContain(`<p class="per-action-limits">${PER_ACTION_LIMIT_NOTICE}</p>`);
     expect(html).toContain('<li>Derivation limit (established): at most 3 token derivations from this Mission.</li>');
     expect(html).toContain("<li>Concurrent children: at most 5 concurrently non-terminal child Missions");
+  });
+
+  // The payments resource server refuses a call to a tool whose served
+  // definition changed after approval (capability_drift,
+  // services/mcp-payments/test/capability-binding.test.ts); its catalog is the
+  // one the trusted catalogs serve, so it is the only resource a binding names.
+  it("states that a later change to a bound tool is refused only for tools of the payments resource, the one resource the trusted catalogs serve, whose resource server refuses a changed tool", () => {
+    const bindings = html.match(/<li class="capability-binding"[\s\S]*?<\/li>/g) ?? [];
+    expect(bindings.length).toBeGreaterThan(0);
+    expect(TRUSTED_TOOL_CATALOGS.map((c) => new URL(c.source_uri).origin)).toEqual([new URL(RESOURCE).origin]);
+    for (const binding of bindings) {
+      expect(binding).toContain(` on <code>${RESOURCE}</code> invokes the tool `);
+      expect(binding).toContain(`<p class="binding-drift">A later change to this tool's definition is refused.</p>`);
+    }
+    expect(html.match(/class="binding-drift"/g)?.length).toBe(bindings.length);
   });
 
   it("labels the requested deadline and lifetime as the client's request that no party enforces, apart from the Approved expiry", () => {

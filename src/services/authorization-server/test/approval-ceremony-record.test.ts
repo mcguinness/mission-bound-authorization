@@ -17,7 +17,7 @@ const controlledClock = await vi.hoisted(async () => {
 });
 
 import { type Server } from "node:http";
-import { DERIVATION_POLICY } from "@mission/demo-data";
+import { DERIVATION_POLICY, INTROSPECTION_PRINCIPALS, type IntrospectionPrincipal } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
@@ -32,6 +32,8 @@ const RESOURCE = DERIVATION_POLICY.ceiling[0].resource;
 const SESSIONS = new ApprovalSessionStore();
 const ISSUANCE_ONLY = new Set<ProviderCapability>(["introspection", "revocation-propagation", "derivation-limits"]);
 const PKCE_VERIFIER = "approval-ceremony-record-verifier-0123456789-0123456789";
+/** The resource's introspecting principal, with the widest disclosure the shipped registry grants. */
+const RS_PAYMENTS = INTROSPECTION_PRINCIPALS.find((p) => p.principal_id === "rs-payments") as IntrospectionPrincipal;
 const INTENT = {
   goal: "Reconcile the Q3 invoices",
   target_resources: [RESOURCE],
@@ -229,7 +231,7 @@ describe("the recorded Approver and authentication come from the approval surfac
 });
 
 describe("the recorded approval facts are not carried on tokens (@spec approval-ceremony#disclosure, #2095)", () => {
-  it("carries neither approver nor approver_authentication in the access token's mission claim or in the token response", async () => {
+  it("carries neither approver nor approver_authentication in the access token's mission claim, the token response or the introspection response", async () => {
     const { record, code } = await approve(await push(), { sub: "bob", acr: "mfa", auth_time: nowS() - 10, subject: "alice" });
     expect(record.approver_authentication).toBeDefined();
     const res = await redeem(code);
@@ -241,5 +243,24 @@ describe("the recorded approval facts are not carried on tokens (@spec approval-
       expect(res.body).not.toHaveProperty(name);
     }
     expect(JSON.stringify(res.body)).not.toContain('"auth_time"');
+    // This server discloses neither member through introspection, which the
+    // document permits but does not require.
+    const introspected = await fetch(`${ISSUER}/introspect`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: `Basic ${Buffer.from(`${RS_PAYMENTS.principal_id}:${RS_PAYMENTS.secret}`).toString("base64")}`,
+      },
+      body: new URLSearchParams({ token: String(res.body.access_token) }).toString(),
+    });
+    const body = (await introspected.json()) as Record<string, unknown>;
+    expect(introspected.status, JSON.stringify(body)).toBe(200);
+    expect(body.active, JSON.stringify(body)).toBe(true);
+    const member = body.mission as Record<string, unknown>;
+    expect(member).toMatchObject({ id: record.id });
+    for (const name of ["approver", "approver_authentication"]) {
+      expect(member).not.toHaveProperty(name);
+      expect(body).not.toHaveProperty(name);
+    }
   });
 });
