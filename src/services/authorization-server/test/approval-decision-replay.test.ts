@@ -9,17 +9,24 @@
  * These tests cover the deliveries after it, once the resume has answered and
  * consumed the interaction:
  *
- * - The same decision by the same Approver receives the identical Location
- *   the client received: the same code, `state`, `iss` and `redirect_uri`, or
- *   the same refusal. Nothing is stored: no Mission, grant or code, and the
- *   code's stored `exp` and consumption are left as they are, so a redeemed
- *   or expired code fails at the token endpoint.
- * - A contrary decision, another Approver, another interaction's session, a
- *   request without the interaction's cookie, and an outcome past the
- *   interaction's lifetime are refused as an unknown interaction is. A
- *   request carrying only the interaction uid is refused 401.
+ * - The same decision by the same Approver, on the same channel (his browser
+ *   approval session or the trusted approval service), receives the
+ *   identical response the client received: the Location with the same code,
+ *   `state`, `iss` and `redirect_uri`, or the same `form_post` page, or the
+ *   same refusal, including a refusal at the commit. Nothing is stored: no
+ *   Mission, grant or code, and the code's stored `exp` and consumption are
+ *   left as they are, so a redeemed or expired code fails at the token
+ *   endpoint.
+ * - A contrary decision, another Approver, the same Approver on the other
+ *   channel, another interaction's session, a request without the
+ *   interaction's cookie, and an outcome past the interaction's lifetime are
+ *   refused as an unknown interaction is. A request carrying only the
+ *   interaction uid is refused 401. An approval racing a completed decline
+ *   is refused at its reservation: the decline's outcome row names no grant.
  * - A delivery racing the resume receives the resume's Location, never a 400
  *   window or a second code.
+ * - A store whose approval reservations predate the recorded outcome gains
+ *   its columns when the kernel opens it.
  *
  * The Mission Record configuration with the issuance-only capability set.
  * The file runs on a controlled clock (D1091).
@@ -29,13 +36,21 @@ const controlledClock = await vi.hoisted(async () => {
   return installControlledClock(CONTROLLED_CLOCK_MS);
 });
 
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DERIVATION_POLICY } from "@mission/demo-data";
+import { openStore } from "@mission/store";
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey } from "jose";
 import MemoryAdapter from "oidc-provider/lib/adapters/memory_adapter.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, MissionKernel, type ProviderCapability } from "../src/index.js";
+import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
+import { IntentError } from "../src/kernel/intent.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
+import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 
 const PORT = 15043;
 const ISSUER = `http://localhost:${PORT}`;
@@ -57,6 +72,8 @@ const READ = [{ type: "mission_resource_access", resource: RESOURCE, actions: ["
 let as: BuiltAs;
 let server: Server;
 let agentKey: CryptoKey;
+/** A Content-Security-Policy the resume is sent with, while a test sets one. */
+let resumePolicy: string | undefined;
 
 beforeAll(async () => {
   as = await buildAuthorizationServer({
@@ -69,6 +86,12 @@ beforeAll(async () => {
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
     capabilities: ISSUANCE_ONLY,
+  });
+  // A deployment's Content-Security-Policy on the resume, which a form_post
+  // page extends with its inline script's hash.
+  as.provider.use(async (ctx, next) => {
+    if (resumePolicy && ctx.path.startsWith("/auth/")) ctx.set("content-security-policy", resumePolicy);
+    await next();
   });
   server = as.provider.listen(PORT);
   agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
@@ -92,10 +115,11 @@ async function clientAssertion(): Promise<string> {
 }
 
 /**
- * Push a signed Request Object carrying the Intent and `state`, and the
- * proposal unless `intentOnly`; returns its `request_uri`.
+ * Push a signed Request Object carrying the Intent and `state`, the proposal
+ * unless `intentOnly`, and any `extra` request parameters; returns its
+ * `request_uri`.
  */
-async function push(intentOnly = false): Promise<string> {
+async function push(intentOnly = false, extra: Record<string, unknown> = {}): Promise<string> {
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PKCE_VERIFIER))).toString("base64url");
   const request = await new SignJWT({
     client_id: CLIENT,
@@ -108,6 +132,7 @@ async function push(intentOnly = false): Promise<string> {
     mission_expires_in: 600,
     mission_intent: { intent: INTENT },
     ...(intentOnly ? {} : { authorization_details: READ }),
+    ...extra,
   })
     .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
     .setIssuer(CLIENT)
@@ -135,10 +160,12 @@ type Decision = "approve" | "deny";
 
 /**
  * Open a pushed request in a user agent of its own, where Bob is logged in on
- * the browser approval surface to approve for `subject`. An approval submits
- * the page rendered to him once, before anything completes.
+ * the browser approval surface to approve for `subject`, or, with `service`,
+ * where the trusted approval service acts as Bob for `subject`. An approval
+ * submits the page rendered to him once, before anything completes. `request`
+ * adds request parameters (`response_mode`, `max_age`).
  */
-async function open(options: { intentOnly?: boolean; subject?: string } = {}) {
+async function open(options: { intentOnly?: boolean; subject?: string; service?: boolean; request?: Record<string, unknown> } = {}) {
   const cookies = new Map<string, string>();
   const cookieHeader = () => [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
   const keep = (res: Response) => {
@@ -148,7 +175,7 @@ async function open(options: { intentOnly?: boolean; subject?: string } = {}) {
       cookies.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
     }
   };
-  const requestUri = await push(options.intentOnly);
+  const requestUri = await push(options.intentOnly, options.request);
   const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, { redirect: "manual" });
   keep(res);
   const location = res.headers.get("location") ?? "";
@@ -162,7 +189,13 @@ async function open(options: { intentOnly?: boolean; subject?: string } = {}) {
     ...browserApprovalHeaders(SESSIONS, uid, login(sub, subject), withInteractionCookies ? interactionCookies : ""),
     "content-type": "application/json",
   });
-  const bob = session();
+  /** The trusted approval service acting as `sub` for `subject`, with the interaction's cookies. */
+  const service = (sub = "bob", subject = options.subject ?? "alice") => ({
+    ...trustedApprovalHeaders(sub, {}, subject),
+    cookie: interactionCookies,
+    "content-type": "application/json",
+  });
+  const bob = options.service ? service() : session();
   const rendering = renderedRevision(ISSUER, uid, bob).catch(() => undefined);
   /** Deliver `decision` on this interaction, as Bob unless other headers are given. */
   const decide = async (decision: Decision, headers: Record<string, string> = bob) => {
@@ -175,17 +208,18 @@ async function open(options: { intentOnly?: boolean; subject?: string } = {}) {
     keep(res);
     return res;
   };
-  /** Follow a decision's redirect through the resume: the Location the client receives. */
-  const resume = async (decided: Response): Promise<string> => {
-    let next = decided.headers.get("location") ?? "";
-    while (next.startsWith(ISSUER)) {
-      const r = await fetch(next, { redirect: "manual", headers: { cookie: cookieHeader() } });
-      keep(r);
-      next = r.headers.get("location") ?? "";
+  /** Follow a decision's redirect through the resume: the response the client's user agent receives. */
+  const answer = async (decided: Response): Promise<Response> => {
+    let res = decided;
+    while ((res.headers.get("location") ?? "").startsWith(ISSUER)) {
+      res = await fetch(res.headers.get("location") as string, { redirect: "manual", headers: { cookie: cookieHeader() } });
+      keep(res);
     }
-    return next;
+    return res;
   };
-  return { uid, approvalEventId: `apev_${uid}`, interactionCookies, session, decide, resume };
+  /** Follow a decision's redirect through the resume: the Location the client receives. */
+  const resume = async (decided: Response): Promise<string> => (await answer(decided)).headers.get("location") ?? "";
+  return { uid, approvalEventId: `apev_${uid}`, interactionCookies, session, service, decide, answer, resume };
 }
 
 /** Redeem a code at the token endpoint: its status and body. */
@@ -249,6 +283,20 @@ const codeOf = (location: string): string | null => new URL(location).searchPara
 /** The stored authorization code, read from the provider's storage. */
 const storedCode = async (code: string) =>
   (await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })) as unknown as { exp?: number; consumed?: number } | undefined;
+
+/** The provider grant an approval on interaction `uid` saves. */
+const approvalGrantOf = (uid: string): string => createHash("sha256").update(`mission-approval-grant:${uid}`).digest("base64url");
+const reservationCount = (): number =>
+  (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM approval_reservations").get() as { n: number }).n;
+
+/** A form_post page's form action and the hidden fields it posts. */
+function formPost(html: string): Record<string, string> {
+  const fields: Record<string, string> = { action: /<form method="post" action="([^"]*)">/.exec(html)?.[1] ?? "" };
+  for (const [, name, value] of html.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"\/>/g)) {
+    fields[name as string] = value as string;
+  }
+  return fields;
+}
 
 /** A 400 `invalid_request`, as oidc-provider answers a decision on an interaction it does not find. */
 async function expectUnknownInteraction(res: Response): Promise<void> {
@@ -340,6 +388,141 @@ describe("a repeated delivery of an approval decision after its interaction comp
     expect(missionCount()).toBe(missions);
     expect(missionsFor(flow.approvalEventId)).toEqual([]);
   });
+
+  it("an approval through the trusted approval service, repeated by the same service as the same Approver, receives the identical Location and stores no Mission, grant, code or outcome", async () => {
+    const flow = await open({ service: true });
+    const missions = missionCount();
+    const location = await flow.resume(await flow.decide("approve"));
+    expect(codeOf(location), location).toEqual(expect.any(String));
+    expect(new URL(location).searchParams.get("state")).toBe(STATE);
+    expect(missionCount()).toBe(missions + 1);
+    const reservations = reservationCount();
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      const repeated = await flow.decide("approve", flow.service());
+      expect(repeated.status, await repeated.clone().text()).toBe(303);
+      expect(repeated.headers.get("location")).toBe(location);
+      expect(codes.count(), "the repeat stored an authorization code").toBe(0);
+      expect(grants.count(), "the repeat saved a grant").toBe(0);
+    } finally {
+      codes.restore();
+      grants.restore();
+    }
+    expect(reservationCount()).toBe(reservations);
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+  });
+
+  it("an approval refused at its commit when the authorization code is saved: the repeated approval receives the identical refusal Location, and no Mission, grant or code is created", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const decided = await flow.decide("approve");
+    expect(decided.status, await decided.clone().text()).toBe(303);
+    expect(await as.provider.Grant.find(approvalGrantOf(flow.uid)), "the decision saved no grant").toBeDefined();
+    // The authority source is withdrawn after the decision: the commit at the
+    // code save refuses the approval.
+    const resolver = (as.kernel as unknown as { sourceResolver: AuthoritySourceResolver }).sourceResolver;
+    const withdrawn = vi.spyOn(resolver, "resolveForApproval").mockImplementation(() => {
+      throw new IntentError("access_denied", "the authority source was withdrawn");
+    });
+    let location: string;
+    try {
+      location = await flow.resume(decided);
+    } finally {
+      withdrawn.mockRestore();
+    }
+    const params = new URL(location).searchParams;
+    expect(params.get("error"), location).toBe("access_denied");
+    expect(params.get("state")).toBe(STATE);
+    expect(params.get("iss")).toBe(ISSUER);
+    expect(params.get("code")).toBeNull();
+    expect(missionCount()).toBe(missions);
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      const repeated = await flow.decide("approve");
+      expect(repeated.status, await repeated.clone().text()).toBe(303);
+      expect(repeated.headers.get("location")).toBe(location);
+      expect(codes.count(), "the repeat stored an authorization code").toBe(0);
+      expect(grants.count(), "the repeat saved a grant").toBe(0);
+    } finally {
+      codes.restore();
+      grants.restore();
+    }
+    expect(await as.provider.Grant.find(approvalGrantOf(flow.uid)), "the approval's grant was kept").toBeUndefined();
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+  });
+});
+
+describe("a repeated delivery of an approval decision receives the first form_post response on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
+  it("a form_post approval repeated by the same Approver receives the identical page, with the same code, state, iss and form action and the same Content-Security-Policy, and stores no second Mission, grant or code", async () => {
+    const flow = await open({ request: { response_mode: "form_post" } });
+    const missions = missionCount();
+    let first: Response;
+    resumePolicy = "default-src 'none'; script-src 'self'";
+    try {
+      first = await flow.answer(await flow.decide("approve"));
+    } finally {
+      resumePolicy = undefined;
+    }
+    const html = await first.text();
+    expect(first.status, html).toBe(200);
+    expect(first.headers.get("content-type")).toMatch(/^text\/html/);
+    const fields = formPost(html);
+    expect(fields.action).toBe(REDIRECT_URI);
+    expect(fields.code).toEqual(expect.any(String));
+    expect(fields.state).toBe(STATE);
+    expect(fields.iss).toBe(ISSUER);
+    const policy = first.headers.get("content-security-policy");
+    expect(policy).toMatch(/script-src 'self' 'sha256-/);
+    expect(missionCount()).toBe(missions + 1);
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      const repeated = await flow.decide("approve");
+      const body = await repeated.text();
+      expect(repeated.status, body).toBe(200);
+      expect(repeated.headers.get("content-type")).toBe(first.headers.get("content-type"));
+      expect(repeated.headers.get("cache-control")).toBe("no-store");
+      expect(repeated.headers.get("content-security-policy")).toBe(policy);
+      expect(body).toBe(html);
+      expect(formPost(body)).toEqual(fields);
+      expect(codes.count(), "the repeat stored an authorization code").toBe(0);
+      expect(grants.count(), "the repeat saved a grant").toBe(0);
+    } finally {
+      codes.restore();
+      grants.restore();
+    }
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+  });
+
+  it("a form_post decline repeated by the same Approver receives the identical refusal page, posting error, state and iss to the redirect_uri, and nothing is created", async () => {
+    const flow = await open({ request: { response_mode: "form_post" } });
+    const missions = missionCount();
+    const first = await flow.answer(await flow.decide("deny"));
+    const html = await first.text();
+    expect(first.status, html).toBe(400);
+    const fields = formPost(html);
+    expect(fields).toMatchObject({ action: REDIRECT_URI, error: "access_denied", state: STATE, iss: ISSUER });
+    expect(fields.code).toBeUndefined();
+    const codes = codeWrites();
+    try {
+      const repeated = await flow.decide("deny");
+      const body = await repeated.text();
+      expect(repeated.status, body).toBe(400);
+      expect(repeated.headers.get("content-type")).toBe(first.headers.get("content-type"));
+      expect(repeated.headers.get("cache-control")).toBe("no-store");
+      expect(body).toBe(html);
+      expect(codes.count()).toBe(0);
+    } finally {
+      codes.restore();
+    }
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+  });
 });
 
 describe("the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
@@ -392,21 +575,71 @@ describe("the recovered authorization response is bound to the first decision, i
     expect((await flow.decide("approve")).headers.get("location")).toBe(location);
   });
 
-  it("another Approver's session on the same interaction, and a trusted approval service acting as another Approver, are refused 400 invalid_request as an unknown interaction, while the service acting as the first Approver receives the Location", async () => {
+  it("another Approver's session on the same interaction, a trusted approval service acting as another Approver, and the service acting as the first Approver after his browser approval are refused 400 invalid_request as an unknown interaction", async () => {
     const flow = await open();
     const location = await flow.resume(await flow.decide("approve"));
     const missions = missionCount();
     await expectUnknownInteraction(await flow.decide("approve", flow.session("dana", "alice")));
-    const service = (sub: string) => ({
-      ...trustedApprovalHeaders(sub, {}, "alice"),
-      cookie: flow.interactionCookies,
-      "content-type": "application/json",
-    });
-    await expectUnknownInteraction(await flow.decide("approve", service("dana")));
-    const same = await flow.decide("approve", service("bob"));
-    expect(same.status, await same.clone().text()).toBe(303);
-    expect(same.headers.get("location")).toBe(location);
+    await expectUnknownInteraction(await flow.decide("approve", flow.service("dana")));
+    await expectUnknownInteraction(await flow.decide("approve", flow.service("bob")));
     expect(missionCount()).toBe(missions);
+    // The first Approver on his own channel still receives the Location.
+    expect((await flow.decide("approve")).headers.get("location")).toBe(location);
+  });
+
+  it("after an approval through the trusted approval service, the same Approver's browser session on the same interaction is refused 400 invalid_request as an unknown interaction", async () => {
+    const flow = await open({ service: true });
+    const location = await flow.resume(await flow.decide("approve"));
+    const missions = missionCount();
+    await expectUnknownInteraction(await flow.decide("approve", flow.session()));
+    expect(missionCount()).toBe(missions);
+    expect((await flow.decide("approve", flow.service())).headers.get("location")).toBe(location);
+  });
+
+  it("an approval that read the interaction before a decline completed it is refused 403 approval_forbidden at its reservation, the decline's outcome row is never taken for one, and no grant, code or Mission is stored", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    const declined = await flow.decide("deny");
+    expect(declined.status).toBe(303);
+    let reached = false;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const verify = as.kernel.verifySubmissionEvidence.bind(as.kernel);
+    const paused = vi.spyOn(as.kernel, "verifySubmissionEvidence").mockImplementationOnce(async (...args: Parameters<typeof verify>) => {
+      reached = true;
+      await gate;
+      return verify(...args);
+    });
+    let location: string;
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      const late = flow.decide("approve");
+      for (let i = 0; i < 400 && !reached; i++) await new Promise((r) => setTimeout(r, 5));
+      expect(reached, "the approval did not read the interaction").toBe(true);
+      location = await flow.resume(declined);
+      expect(new URL(location).searchParams.get("error")).toBe("access_denied");
+      release();
+      const res = await late;
+      expect(grants.count(), "the approval saved a grant").toBe(0);
+      expect(codes.count(), "the approval stored an authorization code").toBe(0);
+      expect(res.status, await res.clone().text()).toBe(403);
+      expect(await res.json()).toEqual({
+        error: "approval_forbidden",
+        error_description: "this interaction's approval is reserved for another Approver, Subject or client",
+      });
+    } finally {
+      release();
+      paused.mockRestore();
+      codes.restore();
+      grants.restore();
+    }
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+    // The decline stands.
+    expect((await flow.decide("deny")).headers.get("location")).toBe(location);
   });
 
   it("a request carrying only the interaction uid, and the Approver's session for another interaction, are refused 401; the Approver's session without the interaction's cookie is refused 400 invalid_request", async () => {
@@ -550,5 +783,105 @@ describe("the recovered authorization response never outlives its code or its in
     expect(before.headers.get("location")).toBe(location);
     controlledClock.advance(5_000);
     await expectUnknownInteraction(await flow.decide("approve", flow.session()));
+  });
+});
+
+/** The approval_reservations table as stores created before the outcome columns hold it. */
+const LEGACY_APPROVAL_RESERVATIONS = `
+CREATE TABLE IF NOT EXISTS approval_reservations (
+  approval_event_id TEXT PRIMARY KEY,
+  approver_iss TEXT NOT NULL,
+  approver_sub TEXT NOT NULL,
+  subject_iss TEXT NOT NULL,
+  subject_sub TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  grant_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS approval_reservations_created_at ON approval_reservations (created_at);
+`;
+
+describe("a store whose approval reservations predate the recorded outcome opens with the outcome columns (@spec mission-base#approval, #2095)", () => {
+  it("a kernel opening a store whose approval_reservations has the earlier columns and a reservation adds the outcome columns; the earlier reservation reports no outcome, and an outcome records and reads back, again after a second open", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "approval-outcome-migration-"));
+    const file = join(dir, "kernel.sqlite");
+    const statusKey = (await generateKeyPair("ES256")).privateKey;
+    const kernelOn = () =>
+      new MissionKernel({
+        issuer: ISSUER,
+        policy: DERIVATION_POLICY as never,
+        authoritySourceCatalog: testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, [CLIENT], ["bob"]),
+        statusKey,
+        statusKid: "as-status",
+        store: { file },
+      });
+    const columnsOf = (k: MissionKernel) =>
+      new Set((k.db.prepare("PRAGMA table_info(approval_reservations)").all() as Array<{ name: string }>).map((c) => c.name));
+    const approver = { iss: ISSUER, sub: "bob" };
+    const subject = { iss: ISSUER, sub: "alice" };
+    const response = { status: 303, location: `${REDIRECT_URI}?code=legacy-code&state=${STATE}&iss=${encodeURIComponent(ISSUER)}` };
+    const expiresAt = new Date(Date.now() + 600_000).toISOString();
+    // A store the kernel created, which records its issuer, whose
+    // approval_reservations is then put back to the earlier columns.
+    kernelOn().db.close();
+    const legacy = openStore(`DROP TABLE approval_reservations;${LEGACY_APPROVAL_RESERVATIONS}`, { file });
+    try {
+      expect([...columnsOf({ db: legacy } as MissionKernel)].sort()).toEqual(
+        ["approval_event_id", "approver_iss", "approver_sub", "client_id", "created_at", "grant_id", "subject_iss", "subject_sub"],
+      );
+      legacy
+        .prepare("INSERT INTO approval_reservations VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run("apev_legacy", ISSUER, "bob", ISSUER, "alice", CLIENT, "grant-legacy", new Date().toISOString());
+    } finally {
+      legacy.close();
+    }
+    try {
+      const upgraded = kernelOn();
+      let columns: Set<string>;
+      try {
+        columns = columnsOf(upgraded);
+        for (const column of ["decision", "channel", "outcome_json", "outcome_expires_at"]) {
+          expect(columns.has(column), `no ${column} column`).toBe(true);
+        }
+        expect(upgraded.approvalOutcome("apev_legacy")).toBeUndefined();
+        // The earlier reservation still reserves its approval event.
+        expect(
+          upgraded.reserveApproval({ approvalEventId: "apev_legacy", approver, subject, clientId: CLIENT, grantId: "grant-legacy" }),
+        ).toBe(true);
+        expect(
+          upgraded.recordApprovalOutcome({
+            approvalEventId: "apev_legacy",
+            approver,
+            subject,
+            clientId: CLIENT,
+            decision: "approve",
+            channel: "interactive",
+            response,
+            expiresAt,
+          }),
+        ).toBe(true);
+        expect(upgraded.approvalOutcome("apev_legacy")).toEqual({
+          decision: "approve",
+          channel: "interactive",
+          approver,
+          subject,
+          clientId: CLIENT,
+          response,
+          expiresAt,
+        });
+      } finally {
+        upgraded.db.close();
+      }
+      // A second open finds the columns and adds none.
+      const reopened = kernelOn();
+      try {
+        expect(columnsOf(reopened)).toEqual(columns);
+        expect(reopened.approvalOutcome("apev_legacy")?.response).toEqual(response);
+      } finally {
+        reopened.db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
