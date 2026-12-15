@@ -124472,7 +124472,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The Mission Record has no approver or approver_authentication member; an activated instance records approval_basis instead."
+   "notes": "Every record carries approver, the approval basis's consent principal, written by the creation funnel (#2095); for an activated instance that is the principal of the standing consent it activates under, and no witness checks it on an activation. An activated instance records no approver_authentication: the activation does not carry the ceremony's authentication forward. The row applies under core.standing-consent, which the reference does not claim."
   },
   {
    "id": "approval-ceremony.activation.auth-time",
@@ -126360,7 +126360,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The reference advertises the member on the Mission Record configuration only where the authorization-code approval is its sole creation path: any of template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval (APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES), or a Progressive ceiling on the approval page, withholds it (#2095). Each creation path the reference implements outside the authorization-code approval either records no approver_authentication or carries no Intent, so the restriction keeps the member off every configuration where a Mission could be created without the Approval Ceremony's record, page and error rules. The issuance-only launcher advertises it."
+   "notes": "The reference advertises the member on the Mission Record configuration only where the authorization-code approval is its sole creation path (#2095). Every creating caller of the Mission funnel is gated: the authorization-code decision and its approval hold's replay; the device decision (device-authorization); Deferred Mission Approval and its governed-policy activation (deferred-approval); template and standing-payment dispatch (templates, standing-payment-dispatch); child creation (child-delegation); Expansion and its carryover (expansion); and drawdown (Progressive). Any of those capabilities, or a Progressive ceiling, withholds the member (APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES and the Progressive check). The cross-organization, delegation, continuation and jwt-bearer exchanges create no Mission at this server. The Approval Ceremony's record, page and error rules are witnessed on the authorization-code approval, so the restriction keeps the member to that path. The minimal baseline advertises it with an Approver authenticated at an upstream provider. The issuance-only launcher advertises it with the demo's trusted approval input, whose acr and auth_time come from a service registration set at boot: a stated limitation of that input, not evidence of a person's login."
   },
   {
    "id": "anchors.anchors.envelope",
@@ -127605,7 +127605,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The reference advertises neither the profile member nor the Intent, Approval Ceremony and Commitments members (#2095). The independent fixture serves all of them and asserts mission_supported and the profile member."
+   "notes": "The reference advertises mission_supported, the Intent member and the Approval Ceremony member on the Mission Record configuration, and neither the Commitments member nor the profile member (#2095). The independent fixture serves all of them and asserts mission_supported and the profile member."
   },
   {
    "id": "binding-profile.conformance.client-relies",
