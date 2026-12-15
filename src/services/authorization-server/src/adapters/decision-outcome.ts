@@ -66,15 +66,67 @@ function decisionOf(result: unknown): DecisionRecord | undefined {
 }
 
 /**
- * @spec mission-base#approval, commitments#approval-event (#2095): whether
- * `decision` contradicts the first decision made on an interaction, as the
- * interaction's stored result marks it. The first decision is final. An
- * interaction no decision has completed, or one no longer stored,
- * contradicts nothing.
+ * @spec mission-base#approval, commitments#approval-event (#2095): how a
+ * decision stands against the first decision completed on its interaction,
+ * as the interaction's stored result marks it. The first decision is final.
+ *
+ * - `refused`: the first is the other decision, or it completed as a refusal
+ *   (a decline, or an approval completed with an error) by another Approver,
+ *   for another Subject or on another channel. The decision is refused as an
+ *   unknown interaction is.
+ * - `answered`: the first is this decision, completed as a refusal by the
+ *   same Approver for the same Subject on the same channel. A repeat does not
+ *   decide again: it receives the redirect to the resume the first received.
+ * - `open`: no decision completed, the interaction is no longer stored, or
+ *   the first is an approval that completed without an error, whose held
+ *   retry proceeds.
  */
-export function contradictsFirstDecision(interaction: { result?: unknown } | undefined, decision: DecisionRecord["decision"]): boolean {
-  const first = decisionOf(interaction?.result);
-  return first !== undefined && first.decision !== decision;
+export type DecisionStanding = "open" | "refused" | "answered";
+
+export function decisionStanding(interaction: { result?: unknown } | undefined, decision: DecisionRecord): DecisionStanding {
+  const result = interaction?.result as Record<string, unknown> | undefined;
+  const first = decisionOf(result);
+  if (!first) return "open";
+  if (first.decision !== decision.decision) return "refused";
+  if (first.decision === "approve" && !("error" in (result as Record<string, unknown>))) return "open";
+  const same =
+    first.approver.iss === decision.approver.iss &&
+    first.approver.sub === decision.approver.sub &&
+    first.subject.iss === decision.subject.iss &&
+    first.subject.sub === decision.subject.sub &&
+    first.channel === decision.channel;
+  return same ? "answered" : "refused";
+}
+
+const sections = new WeakMap<Provider, Map<string, Promise<void>>>();
+
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): run
+ * `section` alone among the decisions on interaction `uid`: the read of the
+ * interaction's result, the check on it and the write of the interaction.
+ * In-process, as the AS is one process (D663). It is never held across a
+ * resume, an approval's preparation, its reservation or its grant save.
+ */
+export async function withinInteractionSection<T>(provider: Provider, uid: string, section: () => Promise<T>): Promise<T> {
+  let tails = sections.get(provider);
+  if (!tails) {
+    tails = new Map();
+    sections.set(provider, tails);
+  }
+  const prior = tails.get(uid) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((r) => {
+    release = r;
+  });
+  const tail = prior.then(() => mine);
+  tails.set(uid, tail);
+  await prior;
+  try {
+    return await section();
+  } finally {
+    release();
+    if (tails.get(uid) === tail) tails.delete(uid);
+  }
 }
 
 /** The resumes of one provider in flight, by interaction uid. */

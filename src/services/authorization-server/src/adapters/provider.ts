@@ -31,14 +31,15 @@ import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
 import {
   consumedInteractionGuard,
-  contradictsFirstDecision,
   DECISION_RESULT,
+  decisionStanding,
   type DecisionRecord,
   recordResumeOutcome,
   recoveredOutcome,
   registerResumeTracker,
   ResumeTracker,
   resumeTrackerOf,
+  withinInteractionSection,
 } from "./decision-outcome.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
@@ -8732,29 +8733,60 @@ async function decide(
     channel: interactive ? "interactive" : "service",
   };
   // @spec mission-base#approval, commitments#approval-event (#2095): the
-  // first decision on an interaction is final. A decision contrary to the one
-  // the interaction records, as this decision read it and as it is read again
-  // just before this decision's first write (its reservation, or the
-  // interaction result), is refused as an unknown interaction is. The route's
-  // recovery then answers it as it answers a contrary decision after the
-  // resume, 400 `invalid_request`, a resume landing meanwhile included. A
-  // repeat of the same decision proceeds. The device path keeps its own
-  // pending-session check.
-  const contrary = (interaction: { result?: unknown } | undefined): boolean =>
-    !deviceJti && contradictsFirstDecision(interaction, decisionRecord.decision);
-  if (contrary(details)) throw new errors.SessionNotFound("interaction session not found");
-  const refuseContraryDecision = async (): Promise<void> => {
-    if (contrary(await provider.Interaction.find(details.uid))) {
-      throw new errors.SessionNotFound("interaction session not found");
-    }
+  // first decision on an interaction is final (decisionStanding). It is
+  // checked on the interaction as this decision read it, and read again
+  // before this decision's first write: before its reservation, and in the
+  // interaction's section (withinInteractionSection) that writes the
+  // interaction result. A contrary or mismatched decision is refused as an
+  // unknown interaction is: the route's recovery answers it 400
+  // `invalid_request`, as after the resume, a resume landing meanwhile
+  // included. A repeat of a decision completed as a refusal decides nothing
+  // again and writes nothing: it receives the redirect to the resume the
+  // first received. A held approval's retry proceeds. The device path keeps
+  // its own pending-session check.
+  const standing = (interaction: { result?: unknown } | undefined) =>
+    deviceJti ? "open" : decisionStanding(interaction, decisionRecord);
+  const unknownInteraction = () => new errors.SessionNotFound("interaction session not found");
+  /** The redirect to the resume, as oidc-provider's interactionFinished answers it. */
+  const answerAsFirst = (interaction: { returnTo: string }) => {
+    ctx.res.statusCode = 303;
+    ctx.res.setHeader("Location", interaction.returnTo);
+    ctx.res.setHeader("Content-Length", "0");
+    ctx.res.end();
   };
-  const finish = async (result: Record<string, unknown>) => {
+  const asRead = standing(details);
+  if (asRead === "refused") throw unknownInteraction();
+  if (asRead === "answered") {
+    answerAsFirst(details);
+    return;
+  }
+  /**
+   * Complete the interaction with `result`, in its section, on the
+   * interaction as stored now: `derivedDetails` (an Intent-only approval's
+   * marked authorization_details) are saved onto it there, never onto the
+   * interaction as this decision first read it.
+   */
+  const finish = async (result: Record<string, unknown>, derivedDetails?: string) => {
     if (deviceJti) {
       await finishDevice(deviceJti, result);
       return;
     }
-    await refuseContraryDecision();
-    await completeAuthorization(provider, ctx, details, isolated, result, decisionRecord);
+    await withinInteractionSection(provider, details.uid, async () => {
+      const current = await provider.Interaction.find(details.uid);
+      if (!current) throw unknownInteraction();
+      const now = standing(current);
+      if (now === "refused") throw unknownInteraction();
+      if (now === "answered") {
+        answerAsFirst(current);
+        return;
+      }
+      if (derivedDetails !== undefined) {
+        current.params.authorization_details = derivedDetails;
+        current.params[DERIVED_AUTHORIZATION_DETAILS_MARKER] = true;
+        await current.save(Math.max(1, (current.exp ?? 0) - Math.floor(Date.now() / 1000)));
+      }
+      await completeAuthorization(provider, ctx, current, isolated, result, decisionRecord);
+    });
   };
   // @spec mission#grant-binding-resolution (#1259): no Mission approval is
   // pending on an interaction for a request carrying no `mission_intent`, so a
@@ -9252,7 +9284,15 @@ async function decide(
   const commitApproval = (mode: "commit" | "hold"): Promise<
     { record: MissionRecord | undefined; effective: ReturnType<typeof opts.kernel.effectiveAuthoritySet> } | undefined
   > => serializeApprovalEvent(provider, approvalEventId, async () => {
-    await refuseContraryDecision();
+    if (!deviceJti) {
+      const fresh = await withinInteractionSection(provider, details.uid, () => provider.Interaction.find(details.uid));
+      const now = standing(fresh);
+      if (now === "refused") throw unknownInteraction();
+      if (now === "answered" && fresh) {
+        answerAsFirst(fresh);
+        return undefined;
+      }
+    }
     const existing = opts.kernel.findByApprovalEvent(approvalEventId);
     // A retry recovers the committed approval only when it is the same decision:
     // the same Approver, Subject and client as the committed record. Anything
@@ -9510,11 +9550,12 @@ async function decide(
   // reader of the stored parameters as a client proposal (the approval render
   // and a repeated decision on this interaction) treats it as absent, and the
   // anchors never commit a proposal the client did not send.
-  if (typeof params.authorization_details !== "string" || params[DERIVED_AUTHORIZATION_DETAILS_MARKER] === true) {
-    params.authorization_details = JSON.stringify(withoutCapabilitySources(effective));
-    params[DERIVED_AUTHORIZATION_DETAILS_MARKER] = true;
-    await details.save(Math.max(1, (details.exp ?? 0) - Math.floor(Date.now() / 1000)));
-  }
+  // @spec mission-base#approval (#2095): saved in the interaction's section,
+  // onto the interaction as stored then (`finish`).
+  const derivedDetails =
+    typeof params.authorization_details !== "string" || params[DERIVED_AUTHORIZATION_DETAILS_MARKER] === true
+      ? JSON.stringify(withoutCapabilitySources(effective))
+      : undefined;
 
   // @spec mission#approval-authentication (#826): the login is the
   // Approver's own, with its achieved `acr` and authentication time, never a
@@ -9523,10 +9564,13 @@ async function decide(
   // a login, which on an isolated approval is the code's account and nothing
   // more: the resume leaves this user agent the session it held, and no
   // other (`finish` and the isolated-resume middleware).
-  await finish({
-    login: { accountId: approver, acr: principal.acr, ts: principal.auth_time, remember: interactive },
-    consent: { grantId },
-  });
+  await finish(
+    {
+      login: { accountId: approver, acr: principal.acr, ts: principal.auth_time, remember: interactive },
+      consent: { grantId },
+    },
+    derivedDetails,
+  );
 }
 
 /**
