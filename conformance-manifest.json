@@ -122444,9 +122444,15 @@
      "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a later redemption issues another refresh token of the same lineage, never a second lineage, confirms the instance's Intent and Subject as the first did, and both refresh the instance",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. Every redemption of a child-bound grant carries both members, a later one and one of a re-minted grant included, so a child that missed an earlier response confirms both from a later one; a refused redemption carries neither (#2095, D1383 D, replacing D1378 ruling 4's first-only rule). The Dispatch Handoff redemption carries both members on every redemption too (template.handoff.redemption-confirmations). Mutants killed: never stamp the child redemption, never stamp the handoff redemption."
+   "notes": "The default-mode citations run the same firstIssuanceConfirmations (provider.ts:474-482). The missionRecords redemption is witnessed directly in request-object-submission."
   },
   {
    "id": "intent.request.par-carriage",
@@ -122486,9 +122492,16 @@
     "normative": "A pushed request that carries a Request Object and a mission_intent outside it is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a push that carries a mission_intent outside its Request Object with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Witnessed in missionRecords mode; the refusal is raised in par-intake.ts:199."
   },
   {
    "id": "intent.request.front-channel-refused",
@@ -122507,9 +122520,16 @@
     "normative": "A front-channel authorization request carrying mission_intent without a pushed request_uri is refused with invalid_request; a mission_intent on the request that redeems a request_uri changes nothing."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/authorization-endpoint.test.ts",
+     "name": "authorization endpoint: mission_intent requires a PAR-issued request_uri > rejects a front-channel mission_intent with invalid_request, delivered via the registered redirect_uri",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "The default-mode citation is admissible: the refusal comes from the global PAR requirement at provider.ts:2681, which both modes configure. The redeem-time clause is implemented by oidc-provider but unwitnessed."
   },
   {
    "id": "intent.request.non-mission-refused",
@@ -122528,9 +122548,16 @@
     "normative": "A request that carries mission_intent but is not a Mission request is refused with invalid_request and creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Refusal is witnessed in missionRecords mode; the no-Mission clause needs its own assertion."
   },
   {
    "id": "intent.other-paths.path-definition",
@@ -122570,9 +122597,28 @@
     "normative": "A client submits an envelope on another creation path only to a server that advertises that path with Intent support."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/device-mission-client.test.ts",
+     "name": "the reference device client's discovery (@spec device-authorization#discovery, #1202) > against RFC 8628 device-grant metadata alone, sends no request carrying mission_intent and no ordinary device authorization request, and reports the inability",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/demo/test/device-mission-client.test.ts",
+     "name": "the reference device client's discovery (@spec device-authorization#discovery, #1202) > against the OAuth binding's member without the profile's, sends no request carrying mission_intent and no ordinary device authorization request, and reports the inability",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/demo/test/device-mission-client.test.ts",
+     "name": "the reference device client's discovery (@spec device-authorization#discovery, #1202) > against an AS advertising both members and naming the endpoint the client uses, sends one device authorization request carrying mission_intent",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "Client code under test is device-mission-client.ts against a stub AS. mission_device_authorization_supported is the member that advertises Intent at the device endpoint."
   },
   {
    "id": "intent.other-paths.same-rules",
@@ -122591,9 +122637,40 @@
     "normative": "An envelope submitted on another creation path is processed, bounded, presented, recorded and confirmed as on the authorization-code path."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization request (@spec device-authorization#request, #1202) > validates the whole submission before issuing a device_code, refusing with the code PAR assigns",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization request (@spec device-authorization#request, #1202) > refuses a submission failing two checks with the earliest step's error, as PAR does, issuing no device_code",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization request (@spec device-authorization#request, #1202) > creates the Mission from the whole submission: the bound Intent, evidence and proposal, and a Mission-bound token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization session binding (@spec device-authorization#session-binding, #1202) > ignores mission_intent, authorization_details and scope presented at the verification URI",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-redemption.test.ts",
+     "name": "the first device delivery confirms the Intent and the Subject (@spec device-authorization#issuance, mission-intent#confirming, mission-approval-ceremony#confirming, #2095) > carries mission_intent_hash over the submitted Intent and mission_subject on the first delivery, and neither on a refresh",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Device tests boot default mode with the device capability; the shared validator and kernel.approve are the same functions missionRecords runs. Lifetime and ceiling presentation on this path are unwitnessed."
   },
   {
    "id": "intent.envelope.closed-members",
@@ -122612,9 +122689,22 @@
     "normative": "An envelope or Intent carrying a member that neither this document nor an implemented profile defines is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > refuses a malformed Submission envelope alone with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > without Derivation Limits a requested_derivation_limit is refused invalid_request under Closed top levels, while the identical Intent without it is accepted (#2018; @spec mission#submission-via-par, derivation-limits#introduction)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Both clauses are witnessed in missionRecords mode."
   },
   {
    "id": "intent.envelope.size-bounds",
@@ -122633,9 +122723,16 @@
     "normative": "A submission whose envelope, Intent or arrays exceed the server's size bounds is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a submission over a size bound together with a malformed proposal is refused at step 1, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Default-mode witness runs the shared mission_intent validator (provider.ts:2926 into kernel.validateSubmission). The total-byte bound is implemented but unexercised."
   },
   {
    "id": "intent.envelope.evidence-refused",
@@ -122654,9 +122751,28 @@
     "normative": "A presented evidence entry of an unsupported type, or one that fails its type's verification, is refused with invalid_mission_intent_evidence; a server supporting no evidence type refuses any presented entry."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > an evidence entry of a type the AS does not support is refused invalid_mission_intent_evidence, and one without a type invalid_request (@spec mission#intent-submission-evidence, mission#conformance-roles)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a proposed entry outside target_resources together with a presented evidence entry that fails verification is refused at step 3, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/submission-envelope.test.ts",
+     "name": "stage-2 verification (@spec mission#intent-submission-evidence) > maps EVERY verification failure to invalid_mission_intent_evidence",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "The minimal configuration supports no evidence type, so its refusal witnesses the third clause. Verification failure is witnessed in default mode through the shared verifySubmissionEvidence."
   },
   {
    "id": "intent.processing.earliest-step",
@@ -122675,9 +122791,34 @@
     "normative": "A request failing several Intent checks receives the error of the earliest failing step: envelope shape, member validation, ceiling, then evidence."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a proposed entry outside target_resources together with a presented evidence entry that fails verification is refused at step 3, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a structurally invalid evidence entry, or evidence over a size bound, together with a missing required evidence type is refused at step 1, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > a structurally invalid evidence entry together with a malformed proposal is refused at step 1, with invalid_request, and an unsupported evidence type waits for step 6",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization request (@spec device-authorization#request, #1202) > refuses a submission failing two checks with the earliest step's error, as PAR does, issuing no device_code",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Default-mode witnesses run the same validator (provider.ts:2856-3005) missionRecords runs. Member validation over evidence is the one observable ordering left untested."
   },
   {
    "id": "intent.processing.envelope-shape",
@@ -122696,9 +122837,40 @@
     "normative": "An envelope that is not I-JSON, has duplicate member names, carries an undefined member, exceeds a size bound, or has an evidence entry that is not an object with type is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name, inside the envelope or among its claims, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > refuses a malformed Submission envelope alone with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a submission over a size bound together with a malformed proposal is refused at step 1, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a structurally invalid evidence entry together with a malformed proposal is refused at step 1, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > an evidence entry of a type the AS does not support is refused invalid_mission_intent_evidence, and one without a type invalid_request (@spec mission#intent-submission-evidence, mission#conformance-roles)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Finding: the AS accepts a Submission envelope that is not I-JSON. The other clauses are witnessed, mostly in missionRecords mode."
   },
   {
    "id": "intent.processing.member-validation",
@@ -122717,9 +122889,52 @@
     "normative": "An envelope without intent, or an Intent missing goal, target_resources or expires_at, with a member of the wrong form, a malformed goal_lang, or an expires_at that is malformed or past, is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/submission-envelope.test.ts",
+     "name": "Submission envelope parse (@spec mission#submission-via-par) > refuses the retired bare-Intent parameter shape explicitly",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > an intent object that fails validation together with a malformed proposal is refused at step 2, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > refuses an Intent whose target_resources value is not an RFC 3986 absolute URI with invalid_request, creating no Mission",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "intent validation (@spec mission#submission-via-par) > accepts well-formed goal_lang, refuses malformed with invalid_request, and commits it in intent_hash (@spec mission#mission-intent)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > refuses an unparseable requested expires_at at submission acceptance (invalid_request)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > refuses an already-past requested expires_at at submission acceptance (invalid_request)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "intent validation (@spec mission#submission-via-par) > rejects missing required members and bad expires_at",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Finding: expires_at and purpose forms are under-validated (intent.ts:1029, 1050-1052). Default-mode citations run kernel.validateSubmission, the same intake missionRecords calls at provider.ts:2926."
   },
   {
    "id": "intent.ceiling.resources",
@@ -122738,9 +122953,28 @@
     "normative": "Every requested, candidate and approved entry names, through locations and type-defined resource members, only resources byte-equal to a value of target_resources."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > refuses a proposal entry whose resource is not among the Intent resources",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > refuses a proposal entry carrying locations, whatever its value, before any interaction, creating no Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > accepts a valid envelope with a valid proposal through PAR, approval, code redemption and token issuance",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The reference bounds the resource member and refuses locations. Candidate filtering is implemented at derive.ts:556-560 but only its all-fail case is tested."
   },
   {
    "id": "intent.ceiling.resource-refusal",
@@ -122759,9 +122993,22 @@
     "normative": "A request with a requested entry naming a resource outside target_resources, or naming no resource, is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > refuses a proposal entry whose resource is not among the Intent resources",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a proposed entry outside target_resources together with a presented evidence entry that fails verification is refused at step 3, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Finding: the intent layer asks invalid_request for an entry naming no resource, while the reference and the derivation layer treat it as a malformed entry (invalid_authorization_details). The outside-resource clause is witnessed through the shared kernel.validateProposal (provider.ts:2940)."
   },
   {
    "id": "intent.ceiling.candidate-omitted",
@@ -122780,9 +123027,16 @@
     "normative": "A derived candidate outside target_resources is never presented or approved; when every candidate fails, the request is refused as one whose mapping yields no candidates."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "derivation refusal at the authorization decision (@spec mission#error-mapping) > configured-mapping mode (no proposal) that derives nothing is access_denied",
+     "level": "endpoint",
+     "surface": "derivation"
+    }
+   ],
+   "notes": "kernel.derive runs at render (provider.ts:5302) and decide (provider.ts:8687) in both modes. Only the all-fail case is witnessed."
   },
   {
    "id": "intent.ceiling.lifetime",
@@ -122801,9 +123055,34 @@
     "normative": "The Mission's expires_at and mission_expires_at are no later than the Intent's expires_at."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "mission record expiry ceiling (@spec mission#mission-record) > insertRecord refuses a record whose expires_at is later than intent.expires_at",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "end-to-end issuance under the new carriage > derives issuer-side, echoes the granted set, surfaces proposal_hash issuer-only",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Both members are witnessed in missionRecords mode. The kernel test adds the storage guard."
   },
   {
    "id": "intent.ceiling.late-approval",
@@ -122822,9 +123101,16 @@
     "normative": "An approval decided at or after the Intent's expires_at returns access_denied and no Mission or code exists."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "a pushed request that no longer validates is refused, never a 500 (@spec mission#approval-event, mission#error-mapping, #1610) > a decision after the request's expires_at passed completes the request access_denied, with no Mission, grant or code (@spec mission#approval-commit, #1721)",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "The decide handler and decisionRefusal are shared by both modes. Only the exact boundary is untested."
   },
   {
    "id": "intent.ceiling.audience",
@@ -122843,9 +123129,16 @@
     "normative": "No resource token under an Intent-bound Mission, on any path, carries an audience that is neither in target_resources nor a recipient a member of an approved entry names, and a named recipient is an audience only for the entries that name it."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > takes the resource selected at the token endpoint and refuses one the pending request cannot honor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Witnessed on the deferred-approval redemption. On direct code redemption, refresh and Token Exchange the reference checks the mapping-approved audiences; no test shows each audience is among target_resources or a recipient an approved entry names."
   },
   {
    "id": "intent.ceiling.audience-refusal",
@@ -122864,9 +123157,16 @@
     "normative": "A token request naming an audience outside the Intent's audience bound is refused with invalid_target."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > takes the resource selected at the token endpoint and refuses one the pending request cannot honor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Witnessed only on the deferred-approval path. Elsewhere invalid_target comes from the mapping-approved audience check, a different rule."
   },
   {
    "id": "intent.ceiling.audience-at-code",
@@ -122885,9 +123185,16 @@
     "normative": "After an out-of-bound audience is refused at code redemption, the Mission stays active and the same code redeems for an in-bound audience."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > takes the resource selected at the token endpoint and refuses one the pending request cannot honor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The deferred-approval redemption refuses invalid_target and leaves the code usable. No test exercises the bound on the direct code path."
   },
   {
    "id": "intent.ceiling.audience-at-refresh",
@@ -122908,7 +123215,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "No test refreshes an Intent-bound Mission for an audience outside target_resources that no approved entry names."
   },
   {
    "id": "intent.ceiling.audience-at-exchange",
@@ -122929,7 +123236,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "No test exercises the bound at Token Exchange."
   },
   {
    "id": "intent.ceiling.both-failures",
@@ -122950,7 +123257,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "No test pairs the audience bound with a subset failure."
   },
   {
    "id": "intent.approval.presents-ceiling",
@@ -122990,9 +123297,22 @@
     "normative": "goal and task_bounds appear beside the authority as inert, client-attributed text, distinct from the authority and never shown as an enforced bound."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "client-supplied text attributed to the client (@spec mission#rendering-safeguards, #1532) > attributes the Intent and the proposal to the requesting client, apart from the derived authority",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "client-supplied text attributed to the client (@spec mission#rendering-safeguards, #1532) > takes the attribution from the AS's identification of the client, not from a name the client supplies",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Default-mode tests run the same renderApprovalPage missionRecords uses. Inert rendering and task_bounds are unwitnessed."
   },
   {
    "id": "intent.approval.unicode",
@@ -123032,9 +123352,22 @@
     "normative": "The Mission Record's intent equals the submitted envelope's intent member."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization request (@spec device-authorization#request, #1202) > creates the Mission from the whole submission: the bound Intent, evidence and proposal, and a Mission-bound token",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > accepts a mission_intent claim that is the Submission envelope as a JSON object, with the intent_hash of the equivalent form submission",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Witnessed on the device path; kernel.approve is shared. On the code path, request-object-submission.test.ts:231 binds the recorded intent_hash to the submitted Intent."
   },
   {
    "id": "intent.record.hash-matches",
@@ -123053,9 +123386,28 @@
     "normative": "A recorded intent_hash equals the anchor computed over the recorded intent."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "approval basis (@spec mission#record-principal-members) > records a direct basis, round-tripped through the store, with approver == consent_principal == activation_actor",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "recorded anchors: a match resolves to itself, a mismatch is refused and never replaced (@spec mission#integrity-anchors, #1917) > a recorded intent_hash altered in storage is refused, and the stored value is never replaced",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > accepts a mission_intent claim that is the Submission envelope as a JSON object, with the intent_hash of the equivalent form submission",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Kernel tests exercise the shared record store; the missionRecords citation checks the recorded value against intentHash of the submitted Intent."
   },
   {
    "id": "intent.record.retention",
@@ -123074,9 +123426,22 @@
     "normative": "The recorded intent is readable, unchanged, by an authorized caller while the Mission is active and after it ends for the documented period."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "Mission Record immutability (@spec mission#mission-record) > every member but state and termination keeps its persisted value across a derivation, suspend, resume and revoke; termination is written only at revoke",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "approved context commitment (@spec mission-substrate#approved-context) > all three Approved Context components (intent, proposal, derived authority_set) and their anchors survive successive state transitions unchanged",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Storage retention is witnessed at the kernel. The reference serves no reader of intent, so the readability clause cannot be met as written."
   },
   {
    "id": "intent.record.verification",
@@ -123116,16 +123481,28 @@
     "normative": "intent_hash is the sha-256 anchor over the JCS envelope with typ mission-intent, the issuer, and the recorded intent."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "stable construction (@spec mission#integrity-anchors, #1917) > each implied value equals an independent sha-256 reference over the same object with the fixed typ values",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/core-standalone-fixture.test.ts",
+     "name": "core-standalone fixture record (vectors/core-standalone) > computes the same anchors from the record's objects when the record omits them",
+     "level": "endpoint",
+     "surface": "commitment"
     }
    ],
-   "notes": "Independent test fixture, not the reference AS (#2095): the profile run checks the first response's value against the anchor computed over the submitted Intent; an Intent whose members need JCS reordering or escaping is not exercised."
+   "notes": "The independent reference sorts keys like JCS; string escaping and number forms rely on the fixture vector. The bounded-work fixture is an independent AS."
   },
   {
    "id": "intent.intent-hash.reject-non-ijson",
@@ -123144,9 +123521,22 @@
     "normative": "A Submission envelope that is not I-JSON or has duplicate member names is refused, never normalized and recorded."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission envelope inside a Request Object pushed through PAR (@spec mission#submission-via-par, #1503) > refuses a Request Object whose payload repeats a member name, inside the envelope or among its claims, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/submission-envelope.test.ts",
+     "name": "Submission envelope parse (@spec mission#submission-via-par) > strict parse: duplicate member names in the envelope are refused",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Finding shared with intent.processing.envelope-shape. Duplicates are witnessed in missionRecords mode."
   },
   {
    "id": "intent.confirming.client-recomputes",
@@ -123165,9 +123555,16 @@
     "normative": "The client recomputes the anchor over its submitted Intent and compares it with mission_intent_hash."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Rule 1 counts only src/demo/src client code. The fixture's test-local accept() compares a different value (independent.test.ts:958); count it and this row is tested."
   },
   {
    "id": "intent.confirming.no-use",
@@ -123186,9 +123583,16 @@
     "normative": "A client whose first token response lacks mission_intent_hash, or carries a different value, makes no request for the work with the issued tokens."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Same gap as the recompute row. The fixture's test-local client (independent.test.ts:958) covers the different value; count it and this row is tested."
   },
   {
    "id": "intent.confirming.end-mission",
@@ -123207,9 +123611,16 @@
     "normative": "On a missing or mismatched mission_intent_hash the client revokes the refresh token, ending the Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Client revocation is witnessed; the Mission-ending effect is not asserted."
   },
   {
    "id": "intent.disclosure.no-claim",
@@ -123228,9 +123639,22 @@
     "normative": "A JWT access token's mission claim carries no intent, intent_hash or submission_evidence."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "end-to-end issuance under the new carriage > derives issuer-side, echoes the granted set, surfaces proposal_hash issuer-only",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "approval basis (@spec mission#record-principal-members) > keeps the baseline mission claim to exactly {id, issuer}, with no authority_hash/approval_basis (#702)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The default-mode witness decodes a real JWT; missionRecords issues through the same kernel.missionClaim."
   },
   {
    "id": "intent.metadata.flag",
@@ -123251,7 +123675,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The reference does not advertise the member (#2095): the authorization server requirements of this document are not all met and verified, and its rows name what remains."
   },
   {
    "id": "intent.metadata.client-advertised",
@@ -123270,9 +123694,22 @@
     "normative": "A client omits mission_intent toward a server that does not advertise mission_intent_supported, and confirms each Mission where it sends one."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "stops before PAR where the issuer advertises the profile without Mission Intent, or without Mission Authority Derivation for a request that omits authorization_details, and pushes otherwise (@spec intent#metadata, derivation#metadata)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "The demo client checks mission_intent_supported before sending mission_intent only when it requires the profile; by default it submits without discovery. Confirmation of each Mission is witnessed."
   },
   {
    "id": "approval-ceremony.confirming.first-response",
@@ -123425,9 +123862,58 @@
     "normative": "An activation whose standing approval no longer applies, whose actor cannot activate it for the client and Subject, whose entries or end conditions fall outside the disclosed class, or that current policy forbids creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/template.test.ts",
+     "name": "dispatch gates (@spec mission-template#dispatch-refusals) > refuses dispatch once the template's approval is older than review_cadence, allows it exactly at the bound, and commits nothing on refusal",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
+     "name": "mission-dispatch grant at /token (@spec mission-template#dispatch) > dispatcher_not_allowed: ap-agent is not on the template's dispatchers list",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
+     "name": "mission-dispatch grant at /token (@spec mission-template#dispatch) > recipient_not_allowed: the established Subject (the template's approver) is not in recipients.subjects (@spec mission-template#the-mission-template)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template.test.ts",
+     "name": "dispatch gates (@spec mission-template#dispatch-refusals) > refuses dispatch_policy_changed when the held policy's content, version, or presence changes, committing nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "child Mission creation on the AS surface (@spec child-delegation#child-creation) > a parent that is not active refuses the child-creation exchange with invalid_request and parent_not_active, creating no child (@spec child-delegation#denial-reasons, mission#issuance-gating, #1154)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "a child created and redeemed over the wire carries its parent entry's resource contract reference exactly, and one under a parent approved without a reference gains none (@spec resource-access#resource-contract, child-delegation#child-creation, #249, D1104) > refuses, creating no child, a proposal that restates the current reference under a parent approved without one: a proposal never adds it (invalid_request, not_strict_subset)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > a source narrowed since the predecessor's approval refuses the drawdown at its commit: no successor, nothing superseded, nothing reserved",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion) > a predecessor revoked between adjudication and the commit refuses the drawdown at its commit: nothing created, superseded or reserved",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Template dispatch, child creation and ceiling drawdown refuse a lapsed approval, an unauthorized actor, out-of-class entries and changed policy, each creating no Mission. End conditions outside the class are clamped, never refused, so that clause has no witness."
   },
   {
    "id": "approval-ceremony.activation.approver-recorded",
@@ -123491,9 +123977,22 @@
     "normative": "An activation whose relied-on authentication misses the requested strength, the maximum age, the account selection or the high-risk floor does not create a Mission on that authentication."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/template-standing-payment.test.ts",
+     "name": "a same-id floor tightened after consent is not met by the retained consent (@spec mission#approval-authentication, #2032) > refuses dispatch_prohibited_class when the bound floor keeps its id but no longer accepts the retained acr, committing no Mission, and dispatches a consent recorded at the stricter acr",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-standing-payment.test.ts",
+     "name": "a same-id floor tightened after consent is not met by the retained consent (@spec mission#approval-authentication, #2032) > refuses dispatch_prohibited_class when the bound floor keeps its id but lowers its maximum authentication age below the retained consent's age at the decision, committing no Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Only the high-risk floor is evaluated at activation, and only for standing-payment templates, where a retained consent below the floor commits no Mission. No activation path evaluates a requested strength, maximum age or account selection."
   },
   {
    "id": "approval-ceremony.activation.fresh-or-refuse",
@@ -123534,9 +124033,28 @@
     "normative": "A Subject named only in unauthenticated client input is never the recorded Subject."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "approval resolution establishes identity from the surface (#759, #761) > refuses every identity-bearing body member loudly, even with a valid approver credential",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "approval resolution establishes identity from the surface (#759, #761) > the Subject is the approval surface's selection, authorized for the Approver, never the client's login_hint",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses a Subject selection the Approver may not approve for, and ignores a client's login_hint, before any Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The decision refuses identity-bearing body members invalid_request and records the approval surface's Subject selection, never the client's login_hint. Both modes run the same decide()."
   },
   {
    "id": "approval-ceremony.principals.approver-authorized",
@@ -123555,9 +124073,28 @@
     "normative": "An Approver not authorized for the Subject cannot create a Mission for it; the approval is refused with access_denied."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses a Subject selection the Approver may not approve for, and ignores a client's login_hint, before any Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-page-render-gate.test.ts",
+     "name": "the approval page renders only after steps 1 to 3 (@spec mission#direct-approval-steps, mission#approval-preparation, #1802) > refuses at the decision an Approver whose approve-for authority is withdrawn after the rendering, creating nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 1a (approval authorization): an Approver not authorized to approve for the workload principal is refused before any Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "An Approver without approve-for authority creates no Mission, at the rendering and at the decision. The refusal is 403 approval_forbidden, not the access_denied the row states."
   },
   {
    "id": "approval-ceremony.principals.injective-mapping",
@@ -123639,9 +124176,16 @@
     "normative": "The deployment publishes its minimum approval-authentication strength for high-risk authority and the scope it applies to."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the deployment publishes its approval-authentication floor (@spec mission#approval-authentication, #1503, D620) > the published statement (config/approval-floor.json, the AS's default floor) declares its deployment scope and, for every high-risk class, a minimum Approver authentication: a browser surface, accepted acr values and an age bound",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "The shipped floor statement declares its deployment scope and, for each high-risk class, a surface, accepted acr values and an age bound. The draft requires no serialization, so the configuration file is the publication."
   },
   {
    "id": "approval-ceremony.authentication.floor-enforced",
@@ -123660,9 +124204,22 @@
     "normative": "An approval of high-risk authority below the published floor is refused with access_denied and creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the published approval-authentication floor at the approval decision (@spec mission#approval-authentication, #826, D425) > refuses high-risk authority, with no client request, from a browser Approver whose achieved acr the floor does not accept: no Mission, Grant, code or Subject session",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the floor and the client's requested strength are conjunctive (@spec mission#approval-authentication, #826, D425) > a satisfied weaker request does not relax the floor: Alice requests and achieves password, and the floor refuses",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "A browser Approver below the published floor is refused access_denied with no Mission, grant, code or Subject session. Both modes run decide()."
   },
   {
    "id": "approval-ceremony.authentication.requested-binds",
@@ -123681,9 +124238,28 @@
     "normative": "An approval whose authentication misses the requested acr_values or max_age is refused with access_denied and creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the floor and the client's requested strength are conjunctive (@spec mission#approval-authentication, #826, D425) > a satisfied floor does not satisfy a stronger unmet request: Alice achieves mfa, requests passkey, and the request check refuses",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-page-render-gate.test.ts",
+     "name": "the approval page renders only after steps 1 to 3 (@spec mission#direct-approval-steps, mission#approval-preparation, #1802) > refuses at the decision a login that ages past the client's requested max_age after the rendering, creating nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-code-atomicity.test.ts",
+     "name": "the Mission Record commits with its authorization code (@spec mission#approval-event, #1863, D1001) > the client's requested max_age is measured again at the commit: a browser login that ages past it before the code save completes access_denied with no Mission and no released code",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Witnessed on self-approvals that carry openid. A delegated request cannot carry acr_values or max_age at all, since PAR refuses them without openid, so the draft's administrator example is not reachable on the reference AS."
   },
   {
    "id": "approval-ceremony.authentication.floor-and-request",
@@ -123702,9 +124278,22 @@
     "normative": "A request asking for less than the floor, or for nothing, still gets an approval at or above the floor or a refusal."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the floor and the client's requested strength are conjunctive (@spec mission#approval-authentication, #826, D425) > a satisfied weaker request does not relax the floor: Alice requests and achieves password, and the floor refuses",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the published approval-authentication floor at the approval decision (@spec mission#approval-authentication, #826, D425) > refuses high-risk authority, with no client request, from a browser Approver whose achieved acr the floor does not accept: no Mission, Grant, code or Subject session",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "A satisfied weaker request and an absent request both leave the floor in force, refusing access_denied with no Mission. Both modes run decide()."
   },
   {
    "id": "approval-ceremony.authentication.openid-refused",
@@ -123723,9 +124312,22 @@
     "normative": "A request with openid in scope where the Approver is not the Subject gets invalid_scope."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses openid invalid_scope when the Approver is not the Subject, leaving no Mission, grant, code or session for the Subject",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "Approver Authentication Strength (@spec mission#approval-authentication, issue #636) > split-principal: the Approver's authentication never becomes the Subject's: openid refuses, and the token carries the Subject and none of the Approver's authentication",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "openid on an approval for another principal is refused invalid_scope with no code, Mission or grant. Both modes run decide()."
   },
   {
    "id": "approval-ceremony.authentication.no-subject-session",
@@ -123744,9 +124346,22 @@
     "normative": "An approval by another party yields no ID Token, UserInfo response or session for the Subject."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > approves for another principal without openid: the token and introspection carry the Subject, the record the Approver, and the provider account and session the Approver",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses openid invalid_scope when the Approver is not the Subject, leaving no Mission, grant, code or session for the Subject",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Bob's approval for Alice yields no ID Token, a refused UserInfo call and a session that stays Bob's. The openid refusal leaves no session for Alice either."
   },
   {
    "id": "approval-ceremony.authentication.claims-describe-subject",
@@ -123765,9 +124380,16 @@
     "normative": "When the Approver is not the Subject, acr, amr and auth_time on a Mission-bound token never carry the Approver's authentication."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "Approver Authentication Strength (@spec mission#approval-authentication, issue #636) > split-principal: the Approver's authentication never becomes the Subject's: openid refuses, and the token carries the Subject and none of the Approver's authentication",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "On a split-principal approval the access token's sub is the Subject and it carries none of acr, amr and auth_time, nor an acr in the mission claim."
   },
   {
    "id": "approval-ceremony.sources.from-trusted-state",
@@ -123786,9 +124408,28 @@
     "normative": "The recorded authority_source follows trusted configuration or governance state, whatever the client sends."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > establishes the source from configuration alone: ApproveInput carries no source member",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source intake (@spec mission#submission-via-par, mission#authority-sources) > refuses a client-supplied authority_source in the submission envelope with invalid_request",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source intake (@spec mission#submission-via-par, mission#authority-sources) > refuses a client-supplied authority_source inside the Mission Intent with invalid_request",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The kernel records the configured source whatever the caller passes, and intake refuses a client-supplied authority_source in the envelope or the Intent with invalid_request."
   },
   {
    "id": "approval-ceremony.sources.approver-may-activate",
@@ -123807,9 +124448,16 @@
     "normative": "An Approver not authorized to activate the source cannot create a Mission under it."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "authority source on the approval surface (@spec mission#authority-sources) > refuses access_denied when the Approver may not activate the source",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "An Approver the source does not name as activator is refused access_denied at the decision and no Mission is created. Both modes run decide() and the kernel gate."
   },
   {
    "id": "approval-ceremony.sources.authority-within",
@@ -123828,9 +124476,22 @@
     "normative": "An approval whose authority exceeds the source, or the governed policy for organizational, is refused with access_denied."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > refuses access_denied when the derived Authority Set exceeds the source ceiling",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 1b at the decision: a source ceiling narrowed after the rendering is refused access_denied, creating no Mission (#1802)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Exceeding a user_delegated or service_owned source refuses access_denied. The organizational case shares the gate but has no witness."
   },
   {
    "id": "approval-ceremony.sources.refuse-unestablished",
@@ -123849,9 +124510,22 @@
     "normative": "When either source check cannot be established, the approval is refused with access_denied and no Mission exists."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "principal-specific source resolution (@spec mission#authority-sources, mission#approval-event, #827) > refuses an absent root, an undeclared client, an overlapping selection, another deployment's catalog, an unavailable resolver and an inconsistent one, before any record or commit",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-code-atomicity.test.ts",
+     "name": "the Mission Record commits with its authorization code (@spec mission#approval-event, #1863, D1001) > a refused commit completes access_denied: an authority source withdrawn after the decision leaves no code, no Mission and a classified grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The kernel refuses with access_denied when the source or the Approver's authorization cannot be established; the only HTTP witness injects the refusal, so the wire answer to an unestablished check is not exercised."
   },
   {
    "id": "approval-ceremony.sources.unknown-source",
@@ -123870,9 +124544,16 @@
     "normative": "An approval under an unrecognized source creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "unrecognized authority source type (@spec mission#mission-record, #1503) > refuses an approval whose resolver answers an unrecognized type, creating no Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "A resolver answering an unrecognized type is refused access_denied and no Mission is created."
   },
   {
    "id": "approval-ceremony.sources.subject-follows",
@@ -123891,9 +124572,22 @@
     "normative": "A service_owned or organizational Mission records the workload or organizational principal as its subject."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 2 (record): the Mission records the workload principal as Subject, the agent as client, the administrator as consent principal, and the service_owned source",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/organizational-principal-agent.test.ts",
+     "name": "an agent acting for an organizational principal (@spec mission#authority-sources, mission#mission-bound-tokens, mission#designation, #1313) > step 1 (record): the administrator's headless approval records the organizational principal as Subject, the Agent as client and the organizational source",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Read from the kernel record. The Mission Record endpoint GET serves neither subject nor authority_source."
   },
   {
    "id": "approval-ceremony.sources.no-human-subject",
@@ -123912,9 +124606,22 @@
     "normative": "A service_owned or organizational Mission never records a person as its subject."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "authority source on the approval surface (@spec mission#authority-sources) > refuses access_denied at the decision when the subject discipline fails",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > refuses a service_owned or organizational Mission that records a human Subject",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "A human Subject under a workload or organizational source is refused access_denied with no code and no Mission. Not asserted: service_owned: an approval naming a person creates no Mission (no no-record assertion; only a thrown kernel refusal)."
   },
   {
    "id": "approval-ceremony.presentation.client-identity",
@@ -123933,9 +124640,22 @@
     "normative": "The approval presentation names the client from the server's trusted client information, not from client-supplied display text alone."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "receiving client on the approval surface (@spec mission#approval-event, #1503) > names the receiving client by its registered client_id and name, labeled as the AS's registration",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "receiving client on the approval surface (@spec mission#approval-event, #1503) > keeps the registered identification when the request carries a different client-supplied name",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The page names the client by registered client_id and name, and a different client-supplied name never replaces them. Both modes run renderApprovalPage()."
   },
   {
    "id": "approval-ceremony.presentation.subject",
@@ -123954,9 +124674,16 @@
     "normative": "An approval for another principal shows that Subject."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-page-render-gate.test.ts",
+     "name": "the approval page renders only after steps 1 to 3 (@spec mission#direct-approval-steps, mission#approval-preparation, #1802) > names the Subject the authority is granted for when the Approver is not the Subject, from the authenticated approval surface's selection",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The page names the Subject the surface selected when the Approver is not the Subject, and never the login_hint."
   },
   {
    "id": "approval-ceremony.presentation.source",
@@ -123975,9 +124702,22 @@
     "normative": "The approval presentation shows the authority source and, for organizational, the governed policy."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "authority source on the approval surface (@spec mission#authority-sources) > renders the user-delegated source and approves",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "authority source on the approval surface (@spec mission#authority-sources) > renders the organizational source with the governed policy it draws on",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The page shows user_delegated and organizational sources, the latter with the governed policy id and version."
   },
   {
    "id": "approval-ceremony.presentation.narrowing",
@@ -123996,9 +124736,22 @@
     "normative": "The approval presentation shows which entries the client requested and which narrowing the server applied."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "end-to-end issuance under the new carriage > derives issuer-side, echoes the granted set, surfaces proposal_hash issuer-only",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "client-supplied text attributed to the client (@spec mission#rendering-safeguards, #1532) > attributes the Intent and the proposal to the requesting client, apart from the derived authority",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Same gap as core.approval-event.proposal-narrowing-distinguished: both sections render, but no witness compares them on a narrowed proposal."
   },
   {
    "id": "approval-ceremony.presentation.expiry",
@@ -124017,9 +124770,16 @@
     "normative": "The approval presentation shows the Mission's expiry, and the requested ceiling when the expiry is earlier."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > the Mission commits the effective expires_at its rendering showed: a lifetime measured from a later decision never moves it",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Same gap as core.approval-event.render-derived-set-with-intent-context: the effective expiry is witnessed, the requested ceiling beside it is not."
   },
   {
    "id": "approval-ceremony.presentation.no-false-bound",
@@ -124038,9 +124798,16 @@
     "normative": "No bound appears in the approval presentation as enforced unless a party enforces it."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "approval page per-action limit wording (D284, #1328) > states that the limits apply to each action and impose no total spending cap when a derived entry carries max_amount",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Same gap as core.rendering-safeguards.unenforced-bound-not-presented-enforced: one bound is witnessed."
   },
   {
    "id": "approval-ceremony.changes.recompute",
@@ -124059,9 +124826,28 @@
     "normative": "A change to a presented fact between presentation and decision yields recomputed values before any Mission is created."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > a narrower ceiling between rendering and decision creates nothing; a fresh decision on the page rendered again commits exactly the narrower context",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > a wider ceiling between rendering and decision creates nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > an authority source change between rendering and decision creates nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "A narrower or wider ceiling, or a source change, between rendering and decision creates nothing, and the page rendered again commits exactly the recomputed set."
   },
   {
    "id": "approval-ceremony.changes.consent-to-change",
@@ -124080,9 +124866,22 @@
     "normative": "A decision made on a presentation whose facts changed creates no Mission until the Approver consents to the changed context."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > a narrower ceiling between rendering and decision creates nothing; a fresh decision on the page rendered again commits exactly the narrower context",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > a wider ceiling between rendering and decision creates nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "A stale decision answers 409 approval_context_changed and creates nothing, its revision is retired, and only a decision on the page rendered again commits."
   },
   {
    "id": "approval-ceremony.changes.consented-subject",
@@ -124101,9 +124900,22 @@
     "normative": "The recorded subject is the one the Approver consented to."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > approves for another principal without openid: the token and introspection carry the Subject, the record the Approver, and the provider account and session the Approver",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > a headless approval service renders before deciding, and its revision binds to the Subject it named",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The revision binds to the Subject the page named, a decision naming another refuses with nothing created, and the record carries the consented Subject."
   },
   {
    "id": "approval-ceremony.leg.pkce",
@@ -124129,9 +124941,15 @@
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval front channel (@spec deferred-approval#front-channel) > binds the pending-request code to the client, its PKCE challenge, its redirect URI and the substrate's opt-in",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent test fixture, not the reference AS (#2095): the profile run redeems with a wrong verifier and gets invalid_grant; a request using another code challenge method, or none, is not exercised."
+   "notes": "Wrong-verifier refusal is witnessed on the fixture and on the reference AS's deferred pending-request code. The S256-only method rule has no witness."
   },
   {
    "id": "approval-ceremony.leg.iss",
@@ -124150,9 +124968,16 @@
     "normative": "The approval's authorization response carries iss."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > defers a PAR-submitted Mission to a deferral code, creates no Mission while pending, and delivers the Mission-bound token on the resolving poll",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "Witnessed on the deferred front channel's response only. The direct approval redirect, built by oidc-provider, has no assertion."
   },
   {
    "id": "approval-ceremony.leg.codeless-binding",
@@ -124213,9 +125038,22 @@
     "normative": "Every Mission Record carries subject as the Subject's home iss and sub; for a local Subject sub equals the base's sub."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > approves for another principal without openid: the token and introspection carry the Subject, the record the Approver, and the provider account and session the Approver",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 2 (record): the Mission records the workload principal as Subject, the agent as client, the administrator as consent principal, and the service_owned source",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The kernel record carries subject and agrees with the token's sub, but the Mission Record GET omits it. The row needs an independent witness, which the fixture GET can give."
   },
   {
    "id": "approval-ceremony.record.authority-source",
@@ -124234,9 +125072,28 @@
     "normative": "Every Mission Record carries authority_source with a type, and with policy exactly when the type is organizational."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > records the established source on the direct approval path",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > records the organizational policy reference with its digest",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 2 (record): the Mission records the workload principal as Subject, the agent as client, the administrator as consent principal, and the service_owned source",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The kernel record carries all three types, with policy {id, version, digest} only on organizational, but the Mission Record GET omits the member. The fixture GET can give the independent witness."
   },
   {
    "id": "approval-ceremony.record.approver-authentication",
@@ -124297,9 +125154,16 @@
     "normative": "A client that began for a known account compares mission_subject with that account's pair at this authorization server."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Client code: a missing member and a sub that differs from the expected account both reject. An iss-only mismatch has no case."
   },
   {
    "id": "approval-ceremony.confirming.no-attach",
@@ -124318,9 +125182,16 @@
     "normative": "On a missing or mismatched mission_subject the client neither attaches the Mission to the account nor uses its tokens for the work."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Client code: redeemMissionApproval rejects with 'Unconfirmed Mission response' on a missing member or account mismatch, returning no tokens."
   },
   {
    "id": "approval-ceremony.confirming.end-mission",
@@ -124339,9 +125210,16 @@
     "normative": "On a missing or mismatched mission_subject the client ends the Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Client code sends refresh-token and access-token revocations on an unconfirmed response. No assertion shows the Mission ended."
   },
   {
    "id": "approval-ceremony.confirming.chosen-subject",
@@ -124381,9 +125259,28 @@
     "normative": "A JWT access token's mission claim carries no approver, subject, authority_source or approver_authentication."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "end-to-end issuance under the new carriage > derives issuer-side, echoes the granted set, surfaces proposal_hash issuer-only",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "approval basis (@spec mission#record-principal-members) > keeps the baseline mission claim to exactly {id, issuer}, with no authority_hash/approval_basis (#702)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source disclosure (@spec mission#introspection, mission#authority-sources) > the baseline mission claim carries no source: it is not on access tokens",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The access token's mission claim has exactly the keys id and issuer, so none of the four members rides it."
   },
   {
    "id": "approval-ceremony.errors.no-mission",
@@ -124402,9 +125299,58 @@
     "normative": "After any refusal in the approval refusals table, no Mission exists and no code or other grant for one is issued."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses openid invalid_scope when the Approver is not the Subject, leaving no Mission, grant, code or session for the Subject",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > Bob's browser act for Alice in her user agent ending in a denial leaves her session untouched and creates no Mission or Grant",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the published approval-authentication floor at the approval decision (@spec mission#approval-authentication, #826, D425) > refuses high-risk authority, with no client request, from a browser Approver whose achieved acr the floor does not accept: no Mission, Grant, code or Subject session",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the floor and the client's requested strength are conjunctive (@spec mission#approval-authentication, #826, D425) > a satisfied floor does not satisfy a stronger unmet request: Alice achieves mfa, requests passkey, and the request check refuses",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 1a (approval authorization): an Approver not authorized to approve for the workload principal is refused before any Mission",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "unrecognized authority source type (@spec mission#mission-record, #1503) > refuses an approval whose resolver answers an unrecognized type, creating no Mission",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 1b at the decision: a source ceiling narrowed after the rendering is refused access_denied, creating no Mission (#1802)",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "authority source on the approval surface (@spec mission#authority-sources) > refuses access_denied when the Approver may not activate the source",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "Every direct-approval refusal leaves no Mission, with code absence asserted on all but the source-activation case. The Subject-authorization refusal answers approval_forbidden, and the activation refusal is not implemented."
   },
   {
    "id": "approval-ceremony.metadata.flag",
@@ -124425,7 +125371,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The reference does not advertise the member (#2095): the authorization server requirements of this document are not all met and verified, and its rows name what remains."
   },
   {
    "id": "anchors.anchors.envelope",
@@ -124577,9 +125523,28 @@
     "normative": "Only the approved array contributes to the authority commitment."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "authoritative inputs (@spec mission#integrity-anchors, #1917) > a contained Mission resolves authority_hash over its approved authority_set, the creation-time value, never its effective set",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "stable construction (@spec mission#integrity-anchors, #1917) > each implied value equals an independent sha-256 reference over the same object with the fixed typ values",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "approval basis (@spec mission#record-principal-members) > records a direct basis, round-tripped through the store, with approver == consent_principal == activation_actor",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "Kernel-level tests; kernel.approve (kernel.ts:2386) computes the anchor in both modes. The contained-Mission test fixes the creation-time set against the effective set."
   },
   {
    "id": "commitments.construction.reject-non-ijson",
@@ -124619,9 +125584,28 @@
     "normative": "A recorded authority_hash equals the anchor computed over the recorded Approved Authority."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "approval basis (@spec mission#record-principal-members) > records a direct basis, round-tripped through the store, with approver == consent_principal == activation_actor",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "recorded anchors: a match resolves to itself, a mismatch is refused and never replaced (@spec mission#integrity-anchors, #1917) > a recorded anchor that equals its implied value resolves to itself",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "recorded anchors: a match resolves to itself, a mismatch is refused and never replaced (@spec mission#integrity-anchors, #1917) > a recorded authority_hash altered in storage is refused, and the stored value is never replaced",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "Kernel-level tests over kernel.approve and resolvedAnchors, which both modes run."
   },
   {
    "id": "commitments.authority-commitment.resolve-from-record",
@@ -124640,9 +125624,28 @@
     "normative": "The authority_hash the server emits for a Mission is the same for every token of that Mission, however narrowed, and equals the anchor over the recorded Approved Authority."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "authoritative inputs (@spec mission#integrity-anchors, #1917) > a contained Mission resolves authority_hash over its approved authority_set, the creation-time value, never its effective set",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/containment.test.ts",
+     "name": "authority_hash immutability + projections > keeps authority_hash byte-identical while signedStatus omits the contained entry and carries containment_version",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/status-authority-hash-disclosure.test.ts",
+     "name": "authority_hash disclosure on Mission Status Responses (@spec status#mission-status-response, #1682, D795) > carries authority_hash, the Mission's committed anchor, on a Status read by a client holding the provenance privilege",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "The projection takes only the record, so the value is token-independent by construction. No test shows it for two narrowed tokens."
   },
   {
    "id": "commitments.authority-commitment.every-mission",
@@ -124661,9 +125664,40 @@
     "normative": "Every Mission an implementing server creates carries approval_event_id."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-gaps.test.ts",
+     "name": "Mission Device Authorization (@spec mission#approval-idempotency, #1915) > distinct decisions, distinct approval events (@spec mission#approval-idempotency, #1915) > two device sessions, each approved, carry two different approval_event_id values the AS minted from their own interactions (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-boundary.test.ts",
+     "name": "Template Dispatch: the dispatch_event_id horizon at its boundary (@spec mission#approval-idempotency, #1915) > retains the key 1 ms before and exactly at reservation + horizon (recovering the instance and its approval_event_id) and frees it 1 ms after (a new instance, a new approval_event_id) (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-boundary.test.ts",
+     "name": "Progressive drawdown: the creation_request_id horizon at its boundary (@spec mission#approval-idempotency, #1915) > retains the key 1 ms before and exactly at reservation + horizon (recovering the successor and its approval_event_id) and frees it 1 ms after, when the same request is a new operation judged on current state (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-boundary.test.ts",
+     "name": "Child Delegation: the creation_request_id horizon (@spec mission#approval-idempotency, #1915) > retains the key 1 ms before and exactly at reservation + horizon (recovering the child and its approval_event_id) and frees it 1 ms after (a new child, a new approval_event_id) (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Each creation path's test reads approval_event_id off the created Mission; the code path runs in missionRecords mode. The drawdown and child witnesses are at event-identity-boundary.test.ts:887 and :1010."
   },
   {
    "id": "commitments.authority-commitment.not-identifier",
@@ -124682,9 +125716,22 @@
     "normative": "Two Missions approving identical authority stay distinct for every party that holds their authority_hash."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/capability-binding.test.ts",
+     "name": "Kernel.approve: bindings enter before authority_hash > commits a reproducible order whatever order the resolution arrives in",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "The fixture keeps W1 and W2 apart but its resource server never holds authority_hash. The capability-binding test shows the equal hashes only at the kernel."
   },
   {
    "id": "commitments.entry-commitment.construction",
@@ -124703,9 +125750,28 @@
     "normative": "An entry commitment is the sha-256 anchor over the JCS envelope with typ mission-authority-entry, the issuer, and the recorded entry."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/packages/mission-core/test/anchors.test.ts",
+     "name": "Authority Set entry commitment (@spec mission#entry-commitment) > reproduces the core test vector exactly",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/packages/mission-core/test/anchors.test.ts",
+     "name": "Authority Set entry commitment (@spec mission#entry-commitment) > resolves different member insertion order to the same digest",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "the discharge operation on the lifecycle endpoint > discharges over HTTP, returning the signed discharge_result beside `mission`",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "The chain holds by code (a one-line wrapper over the pinned function) but no AS-role test closes it. The Commitments draft's own vectors recompute correctly and no test pins them."
   },
   {
    "id": "commitments.entry-commitment.bind-mission",
@@ -124724,9 +125790,16 @@
     "normative": "A protocol that selects or cites an entry by its commitment also carries, or integrity-protects, the Mission's issuer and identifier."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "the discharge operation on the lifecycle endpoint > discharges over HTTP, returning the signed discharge_result beside `mission`",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "Discharge is the only reference protocol that selects an entry by commitment (discharge.ts:69-71). The issuer binding rests on the response signature, which the test does not verify."
   },
   {
    "id": "commitments.approval-event.required",
@@ -124745,9 +125818,34 @@
     "normative": "Every Mission carries an approval_event_id that no other Mission at the server carries."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-boundary.test.ts",
+     "name": "direct approval: one approval_event_id never yields a second Mission (@spec mission#approval-idempotency, #1915) > a fresh record reusing a committed approval_event_id is refused by the store's uniqueness, never inserted (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-gaps.test.ts",
+     "name": "direct approval: the missions.approval_event_id uniqueness across two store instances (@spec mission#approval-idempotency, #1915) > a second kernel over the same database, sharing no per-event queue or approval reservation with the first, meets the uniqueness on the event the first committed and resolves to that Mission (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-gaps.test.ts",
+     "name": "Mission Device Authorization (@spec mission#approval-idempotency, #1915) > distinct decisions, distinct approval events (@spec mission#approval-idempotency, #1915) > two device sessions, each approved, carry two different approval_event_id values the AS minted from their own interactions (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The store's uniqueness is tested at the kernel, which both modes share. The code-path witness runs in missionRecords mode."
   },
   {
    "id": "commitments.approval-event.idempotency",
@@ -124766,9 +125864,40 @@
     "normative": "A repeated delivery of one approval decision receives the first outcome, and no second Mission or code exists."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer. The independent fixture recognizes a repeated or competing decision by its AS-allocated interaction (D1383 I) and returns the first outcome, the same Mission identifier and code, but does not assert that no second Mission exists, so the row stays todo. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-grant-binding.test.ts",
+     "name": "the approval decision's order of writes (@spec mission#approval-event, #916, D415) > concurrent duplicate decisions on one interaction commit one Mission, one grant identity and one binding",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-grant-binding.test.ts",
+     "name": "the approval decision's order of writes (@spec mission#approval-event, #916, D415) > the competing redirects of two concurrent duplicate decisions cannot yield different usable codes: followed one after the other or together, one path delivers a code and the other none, and that code redeems for the interaction's one Mission (#2095, D1383 I)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-grant-binding.test.ts",
+     "name": "the approval event as the idempotency key (@spec mission#mission-record, #1608) > a repeated delivery of the same approval decision creates no second Mission: it completes with the committed Mission, the only one for its approval_event_id, at an unchanged version",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "returns the first outcome to a retried approval decision after the request expires",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The fixture returns an equal outcome to every repeat, after expiry too (independent.test.ts:135, 140, 559). The reference shows one Mission and one code but refuses a repeat after the code."
   },
   {
    "id": "commitments.approval-event.allocate-self",
@@ -124787,9 +125916,22 @@
     "normative": "approval_event_id is a value the authorization server allocates."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-gaps.test.ts",
+     "name": "Mission Device Authorization (@spec mission#approval-idempotency, #1915) > distinct decisions, distinct approval events (@spec mission#approval-idempotency, #1915) > two device sessions, each approved, carry two different approval_event_id values the AS minted from their own interactions (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The code-path witness runs in missionRecords mode through decide (provider.ts:8384). The device test runs the same decide in default mode."
   },
   {
    "id": "commitments.approval-event.not-client-derived",
@@ -124808,9 +125950,28 @@
     "normative": "Two approvals from requests carrying the same client-supplied values receive different approval_event_id values."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/event-identity-gaps.test.ts",
+     "name": "Mission Device Authorization (@spec mission#approval-idempotency, #1915) > distinct decisions, distinct approval events (@spec mission#approval-idempotency, #1915) > two device sessions, each approved, carry two different approval_event_id values the AS minted from their own interactions (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-boundary.test.ts",
+     "name": "Template Dispatch: the dispatch_event_id horizon at its boundary (@spec mission#approval-idempotency, #1915) > retains the key 1 ms before and exactly at reservation + horizon (recovering the instance and its approval_event_id) and frees it 1 ms after (a new instance, a new approval_event_id) (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/event-identity-boundary.test.ts",
+     "name": "Child Delegation: the creation_request_id horizon (@spec mission#approval-idempotency, #1915) > retains the key 1 ms before and exactly at reservation + horizon (recovering the child and its approval_event_id) and frees it 1 ms after (a new child, a new approval_event_id) (@spec mission#approval-idempotency, #1915)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Device sessions with the same client inputs get distinct values; reused client keys get new values past their horizon. Only the expansion deferral derives the value from a client-held handle."
   },
   {
    "id": "commitments.approval-event.bind-interaction",
@@ -124829,16 +125990,22 @@
     "normative": "A decision is recognized as a duplicate by its approval interaction, not by a request_uri or other client-supplied value."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-grant-binding.test.ts",
+     "name": "the approval decision's order of writes (@spec mission#approval-event, #916, D415) > concurrent duplicate decisions on one interaction commit one Mission, one grant identity and one binding",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Independent HTTP fixture (#2095, D1383 I): opening a pushed request consumes its request_uri and starts an interaction the AS allocates, with its approval_event_id. The approval helper asserts that a second open gets no interaction, that a decision naming the request_uri is refused access_denied, and that competing and retried decisions naming the interaction receive the first outcome, one Mission identifier and one code. Proved by leaving the request_uri unconsumed at open, and by dropping the interaction's recorded outcome. Partial: that approval_event_id is allocated before the decision commits and bound to the interaction is not asserted; allocating it at the decision survives the suite."
+   "notes": "The fixture refuses a second open of a request_uri and a decision naming it (independent.test.ts:126-131). The reference keys the event on the interaction uid, and one request_uri can open two interactions (request-provenance-wiring.test.ts:1008)."
   },
   {
    "id": "commitments.approval-event.late-decision",
@@ -124857,9 +126024,22 @@
     "normative": "A decision delivered after its interaction's lifetime creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-grant-binding.test.ts",
+     "name": "a decision on an expired interaction (@spec mission#approval-idempotency, #1922) > is refused before any approval reservation is consulted and creates no reservation and no Mission, while an interaction opened after the same clock advance decides",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-reservation-pruning.test.ts",
+     "name": "approval reservation pruning (@spec mission#approval-idempotency, #1922) > keeps a reservation exactly at the interaction lifetime plus skew and prunes it 1 ms after, on the next reservation (@spec mission#approval-idempotency, #1922)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Default-mode tests of decide (provider.ts:8384) and the kernel reservation store, which missionRecords mode runs unchanged."
   },
   {
    "id": "commitments.disclosure.not-on-tokens",
@@ -124878,9 +126058,22 @@
     "normative": "No access token, carrying token or direct grant contains authority_hash, an entry commitment or approval_event_id."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/tracer.test.ts",
+     "name": "M1 tracer slice > token exchange yields a DPoP-bound JWT AT with the mission claim and RAR echo",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The code-path access token claim is {id, issuer} in both modes (kernel.ts:5445). The cross-domain grant and the cross-org token carry authority_hash."
   },
   {
    "id": "commitments.confirming.read",
@@ -124943,7 +126136,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The reference does not advertise the member (#2095): the authorization server requirements of this document are not all met and verified, and its rows name what remains."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
@@ -124975,9 +126168,27 @@
      "name": "applies the profile to every Mission by refusing a request without mission_intent",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base and Mission Authority Derivation, withholds the layer and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The member is advertised by the profile server, which refuses a request without `mission_intent`, and absent on a base server, which accepts one. That every required choice applies to every Mission is not exercised."
+   "notes": "The reference advertises the member under no configuration (#2095): its Mission Record carries no approver_authentication, so the code path does not apply the profile's choices. The independent fixture witnesses the advertising branch only."
   },
   {
    "id": "binding-profile.choices.intent-carried",
@@ -125024,9 +126235,15 @@
      "name": "applies the profile to every Mission by refusing a request without mission_intent",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A profile server refuses a request without `mission_intent` with `invalid_request` and a base server accepts it; that no Mission results is not separately asserted."
+   "notes": "The request-object test runs in missionRecords mode but not on a profile server; the validator is the same. The fixture witnesses the refusal code only."
   },
   {
    "id": "binding-profile.choices.governed-client",
@@ -125045,9 +126262,28 @@
     "normative": "A Mission-governed client's request carrying authorization_details without mission_intent or without mission_expires_in is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > rejects bare authorization_details from a Mission-governed client",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/governed-client-omission.test.ts",
+     "name": "the Mission-governed client rule at the authorization endpoint and its resume (@spec mission#mission-governed, #1448, D585) > refuses invalid_request at the authorization endpoint a governed client's pushed request carrying authorization_details without mission_intent, starting no interaction to resume",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "The Intent clause is witnessed in default mode through the same refuseGovernedWithoutIntent. The default mode does not refuse a missing lifetime, so the lifetime clause holds only under missionRecords."
   },
   {
    "id": "binding-profile.choices.records-facts",
@@ -125066,9 +126302,34 @@
     "normative": "Every Mission Record at a profile server carries intent, approver, subject, authority_source, approver_authentication and approval_event_id, and the intent and authority anchors recorded or implied."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "the baseline flow on the minimal configuration, optional capabilities unclaimed (#2009 P5 step 4; @spec mission#conformance) > an Approver authenticated at the upstream provider approves, and the AS commits one active Mission with the code (@spec mission#approval-event, mission#approval-authentication)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "approval basis (@spec mission#record-principal-members) > records a direct basis, round-tripped through the store, with approver == consent_principal == activation_actor",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/authority-source.test.ts",
+     "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > records the established source on the direct approval path",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The kernel and default-mode witnesses run kernel.approve, which missionRecords mode shares. The fixture records every fact (authority.ts:400-416) but no test reads them."
   },
   {
    "id": "binding-profile.choices.intent-presented",
@@ -125108,9 +126369,16 @@
     "normative": "An approval of a Mission whose Intent marks the work high-risk, below the floor, creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-floor.test.ts",
+     "name": "the floor covers a consumption bound the Mission Intent carries (@spec mission#approval-authentication, #2032) > a consumption bound invokes the floor whatever the derived authority: refused below it, satisfied at it, not applicable without one",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "At a profile server no Intent can mark work high-risk. The floor itself is tested only as a function."
   },
   {
    "id": "binding-profile.choices.first-response",
@@ -125129,16 +126397,22 @@
     "normative": "The first token response under each Mission carries both mission_intent_hash and mission_subject."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent test fixture, not the reference AS (#2095): the profile run asserts both members and their values on the first response of each Mission; the deferred, device and other creation paths are not exercised."
+   "notes": "Witnessed in missionRecords mode on the code path, the only creation path at a profile server. The fixture asserts both values (independent.test.ts:172-173)."
   },
   {
    "id": "binding-profile.choices.account-branch",
@@ -125157,9 +126431,22 @@
     "normative": "A client verifies mission_subject against an expected account, or, where the Approver chose the Subject, attaches the Mission to the returned pair."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "requires an independent expected account unless the task explicitly permits Approver selection",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The reference client's comparison branch is tested; its Approver-selects branch is implicit (expectedAccount undefined) and untested. The fixture client tests both branches. Not asserted: where the Approver chose the Subject, the client attaches the Mission to the returned pair (no client-module witness)."
   },
   {
    "id": "binding-profile.choices.no-attach",
@@ -125178,9 +126465,22 @@
     "normative": "On an absent confirmation, an unobtainable expected Intent, or a mismatch with an expected value, the client neither attaches the Mission nor uses its tokens for the work."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "refuses to use a first token response without mission_id or without a consistent confirmation",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Absent and mismatched confirmations are witnessed on the reference client and the fixture. The unobtainable-Intent branch exists in code but is untested."
   },
   {
    "id": "binding-profile.choices.other-submitter",
@@ -125199,9 +126499,22 @@
     "normative": "A path on which another party submits the request binds it to the receiving client and documents how that client obtains the expected Intent and account over an authenticated channel."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > wrong recipient: a client the grant does not name is refused, and the grant stays redeemable by the Agent",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > binds a signed task to its Dispatcher, Agent, Mission, grant and the account the task configures",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "Dispatch is the only reference path where another party submits, and templates withhold the profile flag (provider.ts:7734). The binding to the receiving client is AS output; the signed-task channel is the test's model."
   },
   {
    "id": "binding-profile.choices.activation-intent",
@@ -125242,9 +126555,28 @@
     "normative": "A server offering any creation path that does not apply the profile's choices does not advertise mission_binding_profile_supported."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base and Mission Authority Derivation, withholds the layer and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "The reference advertises the member under no configuration (#2095), with or without the creation paths that carry no Intent, so a server offering such a path never advertises it."
   },
   {
    "id": "binding-profile.conformance.layer-flags",
@@ -125270,9 +126602,21 @@
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "Independent test fixture, not the reference AS (#2095): the profile run asserts mission_supported and the profile member; the three layer members are served but not asserted."
+   "notes": "The reference advertises neither the profile member nor the Intent, Approval Ceremony and Commitments members (#2095). The independent fixture serves all of them and asserts mission_supported and the profile member."
   },
   {
    "id": "binding-profile.conformance.client-relies",
@@ -125291,9 +126635,16 @@
     "normative": "A client does not rely on the profile's choices at a server that does not advertise mission_binding_profile_supported."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "stops before PAR when the required issuer-wide profile is unavailable",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "Client-role test with mocked metadata that carries the four layer flags but not the profile flag. Only discovery is fetched (approval-resolution-identity.test.ts:199)."
   },
   {
    "id": "binding-profile.conformance.record-endpoint",
@@ -125312,16 +126663,28 @@
     "normative": "A profile server's Mission Record endpoint reads a Mission by its identifier with GET and ends it with DELETE."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "the baseline flow on the minimal configuration, optional capabilities unclaimed (#2009 P5 step 4; @spec mission#conformance) > a party holding none of the Mission's tokens revokes it by mission_id through an authenticated means (@spec mission#revocation)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent test fixture, not the reference AS (#2095): the profile run reads a Mission with GET and ends it with DELETE at the record endpoint; the fixture's static reader credential stands in for an endpoint access token."
+   "notes": "GET is witnessed in missionRecords mode, DELETE also at the minimal profile server. The record endpoint code is the same in every missionRecords assembly."
   },
   {
    "id": "binding-profile.conformance.rs-declares",
@@ -125340,16 +126703,22 @@
     "normative": "A Mission-governed resource server's protected resource metadata carries mission_required true."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/mcp-payments/test/estate-route.test.ts",
+     "name": "estate route: ordinary credentials only (@spec authority-server#limitations, #818) > publishes the estate issuer as its authorization server and does not advertise Mission-bound-only acceptance",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "Independent test fixture, not the reference AS (#2095): the profile run asserts mission_required true in the resource server's metadata; per-operation declaration is not exercised."
+   "notes": "The reference resource server declares mission_required on its Mission-governed route and omits it on the estate route. The fixture resource server asserts it too (independent.test.ts:45)."
   },
   {
    "id": "derivation.mapping.trusted-mapping",
@@ -125368,9 +126737,22 @@
     "normative": "Unverified request inputs cannot supply mapping keys."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > derives a request without authorization_details from the configured mapping alone: the page presents exactly the mapping's entries for the Intent's targets and no proposal, and the Mission records that set with no proposed_authority",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > derives from the mapping it is configured with, never from a mapping or authority the request supplies outside authorization_details",
+     "level": "endpoint",
+     "surface": "derivation"
+    }
+   ],
+   "notes": "On the Mission Record configuration a request without authorization_details derives exactly the configured mapping's entries for the Intent's targets, and a mapping or authority sent outside authorization_details is not used. The keys are the target_resources and requested scope of the client-authenticated request."
   },
   {
    "id": "derivation.proposal.refuse-unsupported",
@@ -125389,9 +126771,34 @@
     "normative": "A proposal with an unsupported or invalid entry is refused with invalid_authorization_details and never approved without that entry."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > an authority proposal of an unsupported authorization_details type is refused invalid_authorization_details (@spec mission#proposal-validation)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > refuses a malformed proposal alone, beside a valid envelope, with invalid_authorization_details",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "PAR carriage (@spec mission#authority-proposal, #downgrade-by-omission) > refuses a proposal entry carrying an unsupported member, whatever its value, before any interaction, creating no Mission",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > refuses a proposal that mixes a supported entry with an unsupported or invalid one with invalid_authorization_details, in the form and in a Request Object, before any interaction, rather than approving the supported entry alone",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "A proposal mixing a supported entry with an unsupported or invalid one is refused invalid_authorization_details in the form and in a Request Object, never repaired by omitting the entry; single-entry refusals are witnessed on both configurations."
   },
   {
    "id": "derivation.proposal.recorded",
@@ -125410,9 +126817,28 @@
     "normative": "A Mission created from a proposal records proposed_authority equal to the submitted authorization_details; one created without a proposal records none."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > accepts a valid envelope with a valid proposal through PAR, approval, code redemption and token issuance",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/scope-projection.test.ts",
+     "name": "configured-mapping mode keyed on a requested scope (@spec mission#derivation-modes, resource-access#scope-projection) > an Intent-only request naming reports.read approves only the entry that value stands for, commits no proposal, and its token carries that value",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "record + introspection vs claim (@spec mission#mission-record, #introspection) > a template-mode Mission records NEITHER proposed_authority nor proposal_hash",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The first clause is witnessed in missionRecords mode; the second runs the shared kernel.approve."
   },
   {
    "id": "derivation.proposal.hash-matches",
@@ -125431,9 +126857,22 @@
     "normative": "A recorded proposal_hash equals the anchor computed over the recorded proposed_authority."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "proposal_hash present exactly with proposed_authority (@spec mission#integrity-anchors, #1917) > with a proposal, proposal_hash resolves both recorded and omitted, to the same value",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/implied-anchors.test.ts",
+     "name": "recorded anchors: a match resolves to itself, a mismatch is refused and never replaced (@spec mission#integrity-anchors, #1917) > a recorded proposal_hash altered in storage is refused, and the stored value is never replaced",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "Kernel-level witnesses of the shared record store."
   },
   {
    "id": "derivation.mapping.no-free-text",
@@ -125452,9 +126891,28 @@
     "normative": "Changing only an instruction, goal, free-text task bounds or stated purpose never changes the derived candidates."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "purpose never widens derivation (@spec mission#mission-intent, #1102, D397) > the resource-keyed configured mapping derives the same ceiling-bounded set whatever the purpose",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "purpose never widens derivation (@spec mission#mission-intent, #1102, D397) > an input that derives no authority is refused the same way whatever the purpose: invalid_authorization_details for a submitted proposal, access_denied for the configured mapping",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > derives the same set whatever the Intent's goal, task_bounds and purpose say",
+     "level": "endpoint",
+     "surface": "derivation"
+    }
+   ],
+   "notes": "On the Mission Record configuration the derived set is unchanged whatever the goal, task_bounds and purpose say; the kernel witness varies the purpose under the resource-keyed mapping."
   },
   {
    "id": "derivation.mapping.lookup",
@@ -125473,9 +126931,34 @@
     "normative": "The derived candidates are exactly the entries the mapping lists for the matched keys."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/scope-projection.test.ts",
+     "name": "configured-mapping mode keyed on a requested scope (@spec mission#derivation-modes, resource-access#scope-projection) > an Intent-only request naming reports.read approves only the entry that value stands for, commits no proposal, and its token carries that value",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/scope-projection.test.ts",
+     "name": "configured-mapping mode keyed on a requested scope (@spec mission#derivation-modes, resource-access#scope-projection) > each requested value stands for its own entry, and without a requested scope the same Intent approves the target's whole ceiling (control)",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "derivation (@spec mission#authorization-derivation) > configured-mapping mode does not cross-multiply overlapping same-resource ceiling entries",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > derives a request without authorization_details from the configured mapping alone: the page presents exactly the mapping's entries for the Intent's targets and no proposal, and the Mission records that set with no proposed_authority",
+     "level": "endpoint",
+     "surface": "derivation"
+    }
+   ],
+   "notes": "Default mode with a scope-projection mapping; kernel.derive is the function both modes call at provider.ts:5302 and 8687."
   },
   {
    "id": "derivation.mapping.no-match-refused",
@@ -125494,9 +126977,34 @@
     "normative": "A request without authorization_details whose inputs match no mapping, or whose candidates policy or another specification's bound removes entirely, is refused with access_denied."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "derivation refusal at the authorization decision (@spec mission#error-mapping) > configured-mapping mode (no proposal) that derives nothing is access_denied",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/scope-projection.test.ts",
+     "name": "configured-mapping mode keyed on a requested scope (@spec mission#derivation-modes, resource-access#scope-projection) > a requested value whose mapped rights the ceiling does not cover derives nothing: access_denied, and no Mission",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/kernel.test.ts",
+     "name": "derivation (@spec mission#authorization-derivation) > refuses a no-proposal Intent yielding no authority with access_denied",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > refuses a request whose targets the mapping does not list with access_denied, at the approval page and at the decision, and creates no Mission",
+     "level": "endpoint",
+     "surface": "derivation"
+    }
+   ],
+   "notes": "Inputs that match no mapping and a ceiling that covers nothing are refused access_denied with no Mission. On the Mission Record configuration the Intent's target_resources, a bound Mission Intent sets, removes every candidate of the configured mapping: access_denied at the page and at the decision, with no Mission."
   },
   {
    "id": "derivation.presentation.concrete",
@@ -125515,9 +127023,28 @@
     "normative": "The approval presentation shows the concrete entries to be granted, not mapping inputs or a proposal to be narrowed."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/submission-precedence.test.ts",
+     "name": "Authority Set derivation timing (@spec mission#derivation-modes) > renders the complete candidate Authority Set for approval, and the Mission Record commits exactly the rendered set",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "end-to-end issuance under the new carriage > derives issuer-side, echoes the granted set, surfaces proposal_hash issuer-only",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > derives a request without authorization_details from the configured mapping alone: the page presents exactly the mapping's entries for the Intent's targets and no proposal, and the Mission records that set with no proposed_authority",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "On the Mission Record configuration the page for a request without authorization_details presents the derived entries the Mission then records, and no proposal; with a proposal the page presents the derived set and labels the proposal as submitted."
   },
   {
    "id": "derivation.presentation.re-present",
@@ -125536,9 +127063,22 @@
     "normative": "A decision on candidates that changed after presentation creates no Mission until the changed candidates are presented."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > a narrower ceiling between rendering and decision creates nothing; a fresh decision on the page rendered again commits exactly the narrower context",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
+     "name": "Changes Before the Decision (@spec mission#approval-context-changes, #1446) > a wider ceiling between rendering and decision creates nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Default mode; the decide handler is the same in missionRecords mode."
   },
   {
    "id": "derivation.disclosure.no-claim",
@@ -125557,9 +127097,22 @@
     "normative": "A JWT access token's mission claim carries no proposed_authority, proposal_hash or policy_version."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "end-to-end issuance under the new carriage > derives issuer-side, echoes the granted set, surfaces proposal_hash issuer-only",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/rar-carriage.test.ts",
+     "name": "record + introspection vs claim (@spec mission#mission-record, #introspection) > introspection surfaces proposal_hash; the mission claim NEVER carries it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The claim is exactly {id, issuer}, so none of the three members can appear."
   },
   {
    "id": "derivation.metadata.client-advertised",
@@ -125578,9 +127131,16 @@
     "normative": "A client omits authorization_details from a Mission request only toward a server advertising mission_derivation_supported."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "stops before PAR where the issuer advertises the profile without Mission Intent, or without Mission Authority Derivation for a request that omits authorization_details, and pushes otherwise (@spec intent#metadata, derivation#metadata)",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "The demo client checks mission_derivation_supported before omitting authorization_details only when it requires the profile; by default it submits without discovery."
   }
  ]
 }
