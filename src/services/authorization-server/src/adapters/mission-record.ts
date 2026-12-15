@@ -107,10 +107,19 @@ export async function serveRecord(
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
     if (!read) {
       if (record.state !== "terminated") kernel.transition(id, "revoke");
-      // The durable terminal state gates every lineage, including when the
-      // provider is unavailable. A retry can finish provider cleanup.
-      if (record.grant_id) await (await provider.Grant.find(record.grant_id))?.destroy();
+      // @spec mission-base#management: the committed ending answers the
+      // request, and it gates every lineage. Removing the provider's grant is
+      // cleanup: a failure, such as storage that also stops token issuance,
+      // leaves the grant for a later DELETE and never reports the ending as an
+      // error.
       ctx.status = 204;
+      if (record.grant_id) {
+        try {
+          await (await provider.Grant.find(record.grant_id))?.destroy();
+        } catch {
+          // The response already reports the committed ending.
+        }
+      }
       return;
     }
     if (signed && grant && validNonce) {

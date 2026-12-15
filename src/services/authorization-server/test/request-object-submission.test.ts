@@ -543,3 +543,66 @@ describe("Mission requests and the Mission Record endpoint", () => {
     expect(as.kernel.get(done.id)?.termination?.reason).toBe("completed");
   });
 });
+
+describe("the Mission request lifetime and the Mission Record endpoint's representations and outages", () => {
+  /** An authorization code redemption whose lineage can refresh under the same DPoP key. */
+  async function lineage(code: string) {
+    const keys = await generateKeyPair("ES256", { extractable: true });
+    const jwk = await exportJWK(keys.publicKey);
+    const htu = `${ISSUER}/token`;
+    const post = async (form: Record<string, string>) => fetch(htu, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        dpop: await new SignJWT({ htu, htm: "POST" }).setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk })
+          .setIssuedAt().setJti(crypto.randomUUID()).sign(keys.privateKey),
+      },
+      body: new URLSearchParams({
+        ...form, client_assertion: await clientAssertion(),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }).toString(),
+    });
+    const res = await post({ grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: PKCE_VERIFIER, resource: RESOURCE });
+    const body = await res.json() as Record<string, unknown>;
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    return {
+      refreshToken: String(body.refresh_token),
+      refresh: async (refreshToken: string) => {
+        const r = await post({ grant_type: "refresh_token", refresh_token: refreshToken, resource: RESOURCE });
+        return { status: r.status, body: await r.json() as Record<string, unknown> };
+      },
+    };
+  }
+
+  it("answers an operator DELETE with 204 once the Mission has ended while grant storage, and with it token issuance, is unavailable; the lineage stays refused and a later DELETE finishes the cleanup (@spec mission-base#management)", async () => {
+    const { record, code } = await boundedApproval();
+    const url = `${records}/${record!.id}`;
+    const grantId = as.kernel.get(record!.id)!.grant_id!;
+    const issued = await lineage(code!);
+    const grants = as.provider.Grant as unknown as { find: (...args: unknown[]) => Promise<unknown> };
+    const find = grants.find;
+    grants.find = async () => {
+      throw new Error("grant storage unavailable");
+    };
+    try {
+      // Token issuance is unavailable: the lineage cannot refresh.
+      expect((await issued.refresh(issued.refreshToken)).status).toBeGreaterThanOrEqual(500);
+      for (const attempt of [1, 2]) {
+        const ended = await fetch(url, { method: "DELETE", headers: { authorization: stop } });
+        expect(ended.status, `attempt ${attempt}`).toBe(204);
+      }
+      expect(as.kernel.get(record!.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    } finally {
+      grants.find = find;
+    }
+    // The grant outlived the failed cleanup; the ended Mission still refuses its lineage.
+    expect(await as.provider.Grant.find(grantId)).toBeDefined();
+    expect(await issued.refresh(issued.refreshToken)).toMatchObject({
+      status: 400, body: { error: "invalid_grant", mission_error: expect.anything() },
+    });
+    const version = as.kernel.get(record!.id)!.version;
+    expect((await fetch(url, { method: "DELETE", headers: { authorization: stop } })).status).toBe(204);
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(as.kernel.get(record!.id)!.version).toBe(version);
+  });
+});

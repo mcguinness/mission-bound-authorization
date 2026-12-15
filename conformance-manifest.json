@@ -118858,9 +118858,15 @@
      "name": "the record operator and the separate lifecycle console > the operator revokes a Mission without any of its tokens",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > answers an operator DELETE with 204 once the Mission has ended while grant storage, and with it token issuance, is unavailable; the lineage stays refused and a later DELETE finishes the cleanup (@spec mission-base#management)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "A separately registered operator uses bodyless Basic DELETE with no access token. A wrong credential and an out-of-policy owner are refused."
+   "notes": "A separately registered operator uses bodyless Basic DELETE with no access token. A wrong credential and an out-of-policy owner are refused. With grant storage failing, so that the lineage cannot refresh, the operator DELETE answers 204 once the ending commits; the lineage stays refused with mission_error, and a later DELETE removes the grant."
   },
   {
    "id": "base.token-response.no-downgrade",
