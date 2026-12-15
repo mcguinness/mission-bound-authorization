@@ -8,9 +8,18 @@
  */
 
 import type { AddressInfo } from "node:net";
+import { CANONICAL_RESOURCE } from "@mission/demo-data";
+import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, describe, expect, it } from "vitest";
-import { INTENT_DIRECT_SUBMISSION_CAPABILITIES, type ProviderCapability } from "../src/adapters/capabilities.js";
-import { buildAuthorizationServer } from "../src/index.js";
+import {
+  ALL_PROVIDER_CAPABILITIES,
+  INTENT_DIRECT_SUBMISSION_CAPABILITIES,
+  OPT_IN_PROVIDER_CAPABILITIES,
+  type ProviderCapability,
+} from "../src/adapters/capabilities.js";
+import { ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
+import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
 /** The issuance-only capability set (src/demo/src/issuance-only.ts). */
@@ -33,10 +42,20 @@ afterAll(() => {
   for (const s of servers) s.close();
 });
 
+/** Every capability outside the six: none adds a path that accepts a Submission envelope directly. */
+const OTHERS = [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].filter(
+  (c) => !INTENT_DIRECT_SUBMISSION_CAPABILITIES.includes(c),
+);
+
 /** The discovery document of a Mission Record configuration with `capabilities`. */
 async function metadata(capabilities: ProviderCapability[]): Promise<Record<string, unknown>> {
+  return (await assembly(capabilities, 0)).meta;
+}
+
+/** A Mission Record configuration with `capabilities`, listening, and its discovery document. */
+async function assembly(capabilities: ProviderCapability[], port: number): Promise<{ as: BuiltAs; base: string; meta: Record<string, unknown> }> {
   const as = await buildAuthorizationServer({
-    issuer: "http://localhost:0",
+    issuer: port === 0 ? "http://localhost:0" : `http://localhost:${port}`,
     capabilities: new Set(capabilities),
     missionRecords: {
       clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
@@ -45,13 +64,13 @@ async function metadata(capabilities: ProviderCapability[]): Promise<Record<stri
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
   });
-  const server = as.provider.listen(0);
+  const server = as.provider.listen(port);
   servers.push(server);
   await new Promise<void>((resolve) => (server.listening ? resolve() : server.once("listening", () => resolve())));
-  const { port } = server.address() as AddressInfo;
-  const res = await fetch(`http://localhost:${port}/.well-known/oauth-authorization-server`);
+  const base = `http://localhost:${(server.address() as AddressInfo).port}`;
+  const res = await fetch(`${base}/.well-known/oauth-authorization-server`);
   expect(res.status).toBe(200);
-  return (await res.json()) as Record<string, unknown>;
+  return { as, base, meta: (await res.json()) as Record<string, unknown> };
 }
 
 describe("the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095)", () => {
@@ -67,6 +86,60 @@ describe("the Mission Intent member on the Mission Record configuration (@spec i
       expect(meta).not.toHaveProperty("mission_intent_supported");
     },
   );
+
+  it("is advertised with every other capability enabled, where the token and device authorization endpoints accept no Submission envelope and create no Mission", async () => {
+    const PORT = 14986;
+    const { as, base, meta } = await assembly([...ISSUANCE_ONLY, ...OTHERS], PORT);
+    expect(meta.mission_intent_supported).toBe(true);
+    expect(meta.grant_types_supported).toContain(TOKEN_EXCHANGE_GRANT_TYPE);
+    const agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+    const dpopKeys = await generateKeyPair("ES256", { extractable: true });
+    const missions = () => (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM missions").get() as { n: number }).n;
+    const envelope = JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: new Date(Date.now() + 3_600_000).toISOString() } });
+    const post = async (path: string, params: Record<string, string>) => {
+      const body = new URLSearchParams({
+        client_id: "ap-agent",
+        ...params,
+        client_assertion: await new SignJWT({})
+          .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+          .setIssuer("ap-agent")
+          .setSubject("ap-agent")
+          .setAudience(base)
+          .setIssuedAt()
+          .setExpirationTime("2m")
+          .setJti(crypto.randomUUID())
+          .sign(agentKey),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      });
+      const res = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          dpop: await new SignJWT({ htu: `${base}${path}`, htm: "POST" })
+            .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: await exportJWK(dpopKeys.publicKey) })
+            .setIssuedAt()
+            .setJti(crypto.randomUUID())
+            .sign(dpopKeys.privateKey),
+        },
+        body: body.toString(),
+      });
+      return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+    };
+    const subject = { subject_token: "not-a-token", subject_token_type: ACCESS_TOKEN_TOKEN_TYPE };
+    // Expansion, selected by mission_intent on an access-token exchange.
+    const expansion = await post("/token", { grant_type: TOKEN_EXCHANGE_GRANT_TYPE, ...subject, requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, mission_intent: envelope });
+    expect(expansion.body, JSON.stringify(expansion.body)).toMatchObject({ error: "invalid_request", error_description: expect.stringContaining("(expansion) is not enabled") });
+    // Child creation, selected by a JWT authorization grant.
+    const child = await post("/token", { grant_type: TOKEN_EXCHANGE_GRANT_TYPE, ...subject, requested_token_type: JWT_TOKEN_TYPE, mission_intent: envelope });
+    expect(child.body, JSON.stringify(child.body)).toMatchObject({ error: "invalid_request", error_description: expect.stringContaining("(child-delegation) is not enabled") });
+    // Template dispatch: the grant is not registered.
+    const dispatch = await post("/token", { grant_type: MISSION_DISPATCH_GRANT_TYPE, template_id: "t", mission_intent: envelope });
+    expect(dispatch.body.error, JSON.stringify(dispatch.body)).toBe("unsupported_grant_type");
+    // Device authorization: the endpoint is not served.
+    const device = await post("/device/auth", { mission_intent: envelope, mission_expires_in: "600" });
+    expect(device.status, JSON.stringify(device.body)).toBe(404);
+    expect(missions()).toBe(0);
+  });
 
   it("names template dispatch, standing-payment dispatch, child creation, Expansion, device authorization and Deferred Mission Approval", () => {
     expect([...INTENT_DIRECT_SUBMISSION_CAPABILITIES].sort()).toEqual(
