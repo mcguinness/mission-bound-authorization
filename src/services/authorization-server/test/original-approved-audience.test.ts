@@ -30,7 +30,7 @@ import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { FAR_EXPIRES_AT, FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14813;
 const ISSUER = `http://localhost:${PORT}`;
@@ -114,6 +114,7 @@ async function approve(
   proposal: AuthorityEntry[] = [ENTRY],
   resources: string[] = [PAYMENTS, ADDED],
   targets: string[] = [ORIGIN],
+  expiresAt: string = FAR_EXPIRES_AT,
 ): Promise<string> {
   const challenge = Buffer.from(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PKCE_VERIFIER)),
@@ -126,7 +127,7 @@ async function approve(
     code_challenge_method: "S256",
     login_hint: "alice",
     mission_intent: JSON.stringify({
-      intent: { goal: "Read invoices", target_resources: targets, expires_at: FAR_EXPIRES_AT },
+      intent: { goal: "Read invoices", target_resources: targets, expires_at: expiresAt },
     }),
     authorization_details: JSON.stringify(proposal),
     client_assertion: await clientAssertion(),
@@ -303,7 +304,10 @@ describe("an entry's original approved audience is the one the trusted mapping a
 
   it("a refresh refused for an audience the mapping gained after approval spends no rotating refresh token: it still refreshes for the original approved audience (#1604 review)", async () => {
     const keys = await newKeys();
-    const issued = await redeem(await approve(), keys, PAYMENTS);
+    // A lineage refresh token lives to its Mission's expires_at (D1384), and
+    // oidc-provider never rotates one whose total lifetime has passed a year:
+    // a Mission of 61 days reaches 70% of its token's life within that year.
+    const issued = await redeem(await approve([ENTRY], [PAYMENTS, ADDED], [ORIGIN], FIXTURE_EXPIRES_AT), keys, PAYMENTS);
     expectIssuedFor(issued, PAYMENTS);
     const rt = issued.body.refresh_token as string;
     const stored = await as.provider.RefreshToken.find(rt);

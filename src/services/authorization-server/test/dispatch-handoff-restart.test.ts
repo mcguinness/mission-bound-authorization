@@ -226,8 +226,7 @@ describe("a lineage revocation whose commit failed holds across a restart (@spec
         grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
         subject_token: instance.access_token as string,
         subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        requested_token_type: JWT_TOKEN_TYPE,
-        mission_dispatch_handoff: "true",
+        requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
       });
       const grant = await json(handedOff);
       expect(handedOff.status, JSON.stringify(grant)).toBe(200);
@@ -272,8 +271,7 @@ describe("a lineage revocation whose commit failed holds across a restart (@spec
         grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
         subject_token: delivered,
         subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        requested_token_type: JWT_TOKEN_TYPE,
-        mission_dispatch_handoff: "true",
+        requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
       });
       const body = await json(retried);
       expect(retried.status, JSON.stringify(body)).toBe(400);

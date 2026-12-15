@@ -222,7 +222,8 @@ async function accessToken(
   details: AuthorityEntry[] = mission.authority_set,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({
+  const jti = crypto.randomUUID();
+  const token = await new SignJWT({
     client_id: mission.client_id,
     cnf: { jkt: holder.jkt },
     authorization_details: details,
@@ -234,8 +235,14 @@ async function accessToken(
     .setAudience(RESOURCE)
     .setIssuedAt(now)
     .setExpirationTime(now + 300)
-    .setJti(crypto.randomUUID())
+    .setJti(jti)
     .sign(tokenKey);
+  // As the AS records each token it issues, under a live grant (@spec
+  // mission-base#gating, #2095, D1383 P0): a subject token whose issuance is
+  // not recorded selects no further issuance.
+  const grantId = await new target.as.provider.Grant({ accountId: mission.subject.sub, clientId: mission.client_id }).save();
+  target.as.tokenIssuanceStore.record({ iss: target.issuer, jti, grantId, authorizationDetails: details, missionId: mission.id });
+  return token;
 }
 
 /** POST /token as `client`, with its own client assertion and DPoP proof, and the dpop-nonce retry. */
