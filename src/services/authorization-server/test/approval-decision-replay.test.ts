@@ -384,19 +384,19 @@ describe("the recovered authorization response is bound to the first decision, i
     expect(missionCount()).toBe(missions);
   });
 
-  it("the Approver's session for another interaction, and a request carrying only the interaction uid, are refused 401; the Approver's session without the interaction's cookie is refused 400 invalid_request", async () => {
+  it("a request carrying only the interaction uid, and the Approver's session for another interaction, are refused 401; the Approver's session without the interaction's cookie is refused 400 invalid_request", async () => {
     const flow = await open();
     const location = await flow.resume(await flow.decide("approve"));
     const other = await open();
     const missions = missionCount();
+    const uidOnly = await flow.decide("approve", { "content-type": "application/json" });
+    expect(uidOnly.status, await uidOnly.clone().text()).toBe(401);
+    expect(uidOnly.headers.get("location")).toBeNull();
     // Bob's session for the other interaction, with this interaction's cookies.
     const otherLogin = other.session();
     const elsewhere = { ...otherLogin, cookie: `${flow.interactionCookies}; ${otherLogin.cookie.split("; ").pop() as string}` };
     const otherSession = await flow.decide("approve", elsewhere);
     expect(otherSession.status, await otherSession.clone().text()).toBe(401);
-    const uidOnly = await flow.decide("approve", { "content-type": "application/json" });
-    expect(uidOnly.status, await uidOnly.clone().text()).toBe(401);
-    expect(uidOnly.headers.get("location")).toBeNull();
     await expectUnknownInteraction(await flow.decide("approve", flow.session("bob", "alice", false)));
     expect(missionCount()).toBe(missions);
     // The first Approver on this interaction still receives the Location.
