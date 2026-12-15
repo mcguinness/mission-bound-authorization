@@ -903,9 +903,19 @@ describe("PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #
   });
 
   it("an issued child access token's parent member carries the Parent Mission's id, issuer, depth and cascade mode and no authority_hash, which the Child Mission's record keeps (@spec child-delegation#parent-member, commitments#disclosure, #2095)", async () => {
-    const { missionId, assertion } = await makeChild({ sub: "subagent-invoice-extractor", sub_profile: "ai_agent" });
+    // Dedicated parent: a child of the shared parent would count against its fan-out.
+    const dedicated = await issueParentMission();
+    const created = await createChildViaExchange({
+      subjectToken: dedicated.accessToken,
+      parent: dedicated.missionId,
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    });
+    const createdBody = (await created.json()) as { mission_id?: string; access_token?: string };
+    expect(created.status, JSON.stringify(createdBody)).toBe(200);
+    const missionId = createdBody.mission_id as string;
+    const assertion = createdBody.access_token as string;
     // The record keeps the Parent Mission's authority commitment.
-    const parentRecord = as.kernel.get(p.missionId);
+    const parentRecord = as.kernel.get(dedicated.missionId);
     const recorded = as.kernel.get(missionId)?.parent;
     expect(parentRecord).toBeDefined();
     expect(recorded?.authority_hash).toBe(resolvedAnchors(parentRecord as NonNullable<typeof parentRecord>).authority_hash);
@@ -915,7 +925,7 @@ describe("PR4b: child redeems the child-bound grant AS ITSELF at /token (@spec #
     expect(res.status, JSON.stringify(body)).toBe(200);
     const { payload } = await jwtVerify(body.access_token as string, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
     const mission = payload.mission as { parent?: Record<string, unknown> };
-    expect(mission.parent?.id).toBe(p.missionId);
+    expect(mission.parent?.id).toBe(dedicated.missionId);
     expect(mission.parent?.issuer).toBe(ISSUER);
     expect(mission.parent?.depth).toBe(1);
     expect(mission.parent?.cascade_mode).toBe(recorded?.cascade_mode);
