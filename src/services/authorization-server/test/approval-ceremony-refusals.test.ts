@@ -336,7 +336,7 @@ describe("authority outside an organizational source's governed policy is refuse
     const shown = await render(main, flow.uid, bob);
     expect(shown.status, shown.text.slice(0, 300)).toBe(200);
     // The same root, provenance, policy reference and catalog revision, with a
-    // governed ceiling that no longer names invoice reads.
+    // governed ceiling that does not name invoice reads.
     const resolver = sourceResolver(main);
     const original = resolver.resolveForApproval.bind(resolver);
     vi.spyOn(resolver, "resolveForApproval").mockImplementation((input) => {
