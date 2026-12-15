@@ -148,4 +148,21 @@ describe("the client relies on Commitments facts only where discovery declares t
     const withheld = { ...found, metadata: { ...found.metadata, mission_commitments_supported: false } };
     expect(await confirmCommitments(withheld, m.id, token)).toStrictEqual({ relies: false });
   });
+
+  it("does not rely on Commitments facts where the GET's approval_event_id is not a non-empty string, though the metadata declares the document (@spec commitments#confirming, #2095)", async () => {
+    // The reference never serves such a value, so the GET is stubbed.
+    const found = await discoverMission(issuer);
+    const declared = { ...found, metadata: { ...found.metadata, mission_commitments_supported: true } };
+    for (const value of ["", 42, null, { id: "apev_x" }]) {
+      const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({ id: "msn_stub", issuer, state: "active", expires_at: FAR_EXP, approval_event_id: value }),
+      );
+      try {
+        expect(await confirmCommitments(declared, "msn_stub", "stub-token"), JSON.stringify(value)).toStrictEqual({ relies: false });
+        expect(spy.mock.calls.map(([url]) => url)).toEqual([`${issuer}/missions/msn_stub`]);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  });
 });
