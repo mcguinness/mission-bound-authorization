@@ -1026,6 +1026,45 @@ describe("a decision completed as a refusal is final, and a decision writes its 
     expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
   });
 
+  it("a repeated approval whose result is being stored when the resume consumes the interaction receives the resume's Location, and the consumed interaction is not stored again", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    await flow.rendering;
+    const decided = await flow.decide("approve");
+    expect(decided.status, await decided.clone().text()).toBe(303);
+    const save = as.provider.Interaction.prototype.save;
+    let storing: string | undefined;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const held = vi
+      .spyOn(as.provider.Interaction.prototype, "save")
+      .mockImplementationOnce(async function (this: { result?: Record<string, unknown> }, ...args: unknown[]) {
+        storing = (this.result?.[DECISION_RESULT] as { decision?: string } | undefined)?.decision ?? "none";
+        await gate;
+        return (save as (...a: unknown[]) => Promise<string>).apply(this, args);
+      });
+    try {
+      const late = flow.decide("approve");
+      for (let i = 0; i < 400 && storing === undefined; i++) await pause(5);
+      expect(storing, "the repeat did not reach the save of its result").toBe("approve");
+      // The resume consumes the interaction while the repeat's save waits.
+      const location = await flow.resume(decided);
+      expect(codeOf(location), location).toEqual(expect.any(String));
+      release();
+      const res = await late;
+      expect(res.status, await res.clone().text()).toBe(303);
+      expect(res.headers.get("location")).toBe(location);
+      expect(await as.provider.Interaction.find(flow.uid), "the consumed interaction was stored again").toBeUndefined();
+    } finally {
+      release();
+      held.mockRestore();
+    }
+    expect(missionCount()).toBe(missions + 1);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+  });
+
   it("a decline paused in its interaction's section, before its result is stored, while the same Approver's approval is decided: the approval waits for the section and is refused 400 invalid_request before it reserves, and the client receives the decline's refusal Location", async () => {
     const flow = await open();
     const missions = missionCount();
