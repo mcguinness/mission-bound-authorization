@@ -8732,16 +8732,19 @@ async function decide(
     channel: interactive ? "interactive" : "service",
   };
   // @spec mission-base#approval, commitments#approval-event (#2095): the
-  // first decision on an interaction is final. Just before this decision's
-  // first write (its reservation, or the interaction result), the interaction
-  // is read again; a decision contrary to the one it records is refused as an
-  // unknown interaction is. The route's recovery then answers it as it
-  // answers a contrary decision after the resume, 400 `invalid_request`, a
-  // resume landing meanwhile included. A repeat of the same decision
-  // proceeds. The device path keeps its own pending-session check.
+  // first decision on an interaction is final. A decision contrary to the one
+  // the interaction records, as this decision read it and as it is read again
+  // just before this decision's first write (its reservation, or the
+  // interaction result), is refused as an unknown interaction is. The route's
+  // recovery then answers it as it answers a contrary decision after the
+  // resume, 400 `invalid_request`, a resume landing meanwhile included. A
+  // repeat of the same decision proceeds. The device path keeps its own
+  // pending-session check.
+  const contrary = (interaction: { result?: unknown } | undefined): boolean =>
+    !deviceJti && contradictsFirstDecision(interaction, decisionRecord.decision);
+  if (contrary(details)) throw new errors.SessionNotFound("interaction session not found");
   const refuseContraryDecision = async (): Promise<void> => {
-    if (deviceJti) return;
-    if (contradictsFirstDecision(await provider.Interaction.find(details.uid), decisionRecord.decision)) {
+    if (contrary(await provider.Interaction.find(details.uid))) {
       throw new errors.SessionNotFound("interaction session not found");
     }
   };
