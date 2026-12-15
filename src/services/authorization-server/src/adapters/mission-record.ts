@@ -10,6 +10,9 @@ export interface RecordPolicy {
     id: string;
     scopes: readonly ("mission:read" | "mission:end")[];
     approvedAuthority?: boolean;
+    /** @spec commitments#disclosure (#2095): the deployment authorizes the
+     * client to read its own Missions' `approval_event_id` on the JSON read. */
+    approvalEvent?: boolean;
     audiences?: readonly string[];
   }[];
   operators: readonly { id: string; secret: string; owners: readonly string[] }[];
@@ -148,6 +151,11 @@ export async function serveRecord(
         id, issuer, state: record.state, expires_at: record.expires_at,
         ...(record.termination ? { termination: record.termination } : {}),
         ...(grant?.approvedAuthority ? { authority_set: record.authority_set } : {}),
+        // @spec commitments#disclosure, mission-base#disclosure (#2095): the
+        // Mission's approval_event_id, to its own client where the deployment
+        // authorizes it for that fact. The signed Status carries none, and an
+        // operator reads nothing here.
+        ...(grant?.approvalEvent ? { approval_event_id: record.approval_event_id } : {}),
       };
     }
     ctx.status = 200;
