@@ -15195,17 +15195,25 @@
    "profiles": [],
    "surface": "token-endpoint",
    "level": "endpoint",
-   "tests": [],
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling rotates on its own; presenting a refresh token that rotation replaced ends the Mission revoked, and every other refresh token of the lineage, rotated or not, is then refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
    "id": "base.gating.refresh-unreplaced",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
    "text": "and, where refresh tokens rotate, that the token has not been replaced, treating the presentation of a replaced one as reuse",
    "assertion": "replay",
    "observation": {
-    "normative": "with several refresh tokens of one lineage outstanding, each that has not been replaced refreshes, and the presentation of a replaced one is treated as reuse"
+    "normative": "with several refresh tokens of one lineage outstanding, each that has not been replaced refreshes, and the presentation of a replaced one is treated as reuse",
+    "local": "Two refresh tokens of one lineage, neither replaced, each refresh and rotate; presenting the first one again, replaced by its rotation, is refused invalid_grant with no token and ends the Mission revoked, as reuse."
    },
-   "coverage": "todo",
-   "notes": "#2095 (cold-read finding 1; owner ruling D1380 item 2: the refresh check refuses a token replaced by rotation). Candidate witnesses: the Template later-redemption test (both refresh tokens refresh the instance) and child-lineage-refresh.test.ts N-Q8; replay of a replaced token is witnessed under base.gating.replay-revocation."
+   "coverage": "tested",
+   "notes": "#2095 (cold-read finding 1; owner ruling D1380 item 2: the refresh check refuses a token replaced by rotation). Witnessed by the rotation and reuse test of lineage-siblings.test.ts (D1383 H)."
   },
   {
    "role": "AS",
@@ -118584,12 +118592,26 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "issuing a refresh token of a lineage revokes no other token of it, and each of its refresh tokens rotates on its own"
+    "normative": "issuing a refresh token of a lineage revokes no other token of it, and each of its refresh tokens rotates on its own",
+    "local": "A self-dispatched instance's Dispatch and its lost-response retry issue two refresh tokens of one lineage; after the second is issued both refresh (A); past 70% of their life each rotates to a new value on its own, the other still refreshing (B)."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 (owner ruling D1380 item 2: a recovery or later redemption adds a refresh token and revokes none). Candidate witnesses, not yet mapped: the Template later-redemption test N-Q4 (both refresh tokens refresh the instance) and N-Q11 (an earlier token refreshing after a recovery is not asserted there). The refusal of a token rotation replaced is base.gating.refresh-unreplaced."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling refreshes, issuing one revoking none; RFC 7009 revocation of one ends the Mission revoked and the other is then refused invalid_grant, issuing nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling rotates on its own; presenting a refresh token that rotation replaced ends the Mission revoked, and every other refresh token of the lineage, rotated or not, is then refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (owner ruling D1380 item 2: a recovery or later redemption adds a refresh token and revokes none). Witnessed by the two sibling tests of lineage-siblings.test.ts (D1383 H)."
   },
   {
    "role": "AS",
