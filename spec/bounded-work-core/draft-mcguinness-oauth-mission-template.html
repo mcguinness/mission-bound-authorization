@@ -2033,9 +2033,16 @@ never-authority rules and those of
 </dd>
           <dd class="break"></dd>
 <dt id="section-7.1-2.7">
-<code>authorization_details</code>:</dt>
+<code>scope</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-7.1-2.8">
-            <p id="section-7.1-2.8.1"><span class="bcp14">OPTIONAL</span>. The Dispatcher's authority proposal: the standard
+            <p id="section-7.1-2.8.1"><span class="bcp14">OPTIONAL</span>. The requested scope. The issuance profile's scope
+projection rules apply.<a href="#section-7.1-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-7.1-2.9">
+<code>authorization_details</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-7.1-2.10">
+            <p id="section-7.1-2.10.1"><span class="bcp14">OPTIONAL</span>. The Dispatcher's authority proposal: the standard
 <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> parameter carried on the same token request, itself
 ordinary <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> token-request usage. This parameter is this
 grant's proposal carriage, replacing the issuance profile's
@@ -2048,16 +2055,16 @@ the result unchanged, so a proposal narrows the instance and never
 widens it beyond the Template Ceiling. Absent a proposal, the
 instance derives from the dispatch intent alone. An instance
 created from a Dispatch carrying one records <code>proposed_authority</code>,
-its <code>proposal_hash</code> recorded or implied.<a href="#section-7.1-2.8.1" class="pilcrow">¶</a></p>
+its <code>proposal_hash</code> recorded or implied.<a href="#section-7.1-2.10.1" class="pilcrow">¶</a></p>
 </dd>
           <dd class="break"></dd>
-<dt id="section-7.1-2.9">
+<dt id="section-7.1-2.11">
 <code>dispatch_event_id</code>:</dt>
-          <dd style="margin-left: 1.5em" id="section-7.1-2.10">
-            <p id="section-7.1-2.10.1"><span class="bcp14">REQUIRED</span>. The dispatch event identifier that makes the Dispatch
+          <dd style="margin-left: 1.5em" id="section-7.1-2.12">
+            <p id="section-7.1-2.12.1"><span class="bcp14">REQUIRED</span>. The dispatch event identifier that makes the Dispatch
 idempotent (<a href="#dispatch" class="auto internal xref">Section 7</a>). A redemption bearing an identifier the
 Mission Issuer has already committed <span class="bcp14">MUST</span> return the previously
-committed instance and <span class="bcp14">MUST NOT</span> derive a second Mission.<a href="#section-7.1-2.10.1" class="pilcrow">¶</a></p>
+committed instance and <span class="bcp14">MUST NOT</span> derive a second Mission.<a href="#section-7.1-2.12.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 </dl>
@@ -2128,9 +2135,16 @@ describes only the access token.<a href="#section-7.1-5.12.1" class="pilcrow">¶
 </dd>
           <dd class="break"></dd>
 <dt id="section-7.1-5.13">
-<code>authorization_details</code>:</dt>
+<code>mission_intent_hash</code> and <code>mission_subject</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-7.1-5.14">
-            <p id="section-7.1-5.14.1"><span class="bcp14">REQUIRED</span>. The instance's committed Authority Set.<a href="#section-7.1-5.14.1" class="pilcrow">¶</a></p>
+            <p id="section-7.1-5.14.1"><span class="bcp14">REQUIRED</span> on each delivery, including recovery. They confirm the
+submitted Intent and the issuer-local Subject of the instance.<a href="#section-7.1-5.14.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-7.1-5.15">
+<code>authorization_details</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-7.1-5.16">
+            <p id="section-7.1-5.16.1"><span class="bcp14">REQUIRED</span>. The instance's committed Authority Set.<a href="#section-7.1-5.16.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 </dl>
@@ -2182,6 +2196,10 @@ an access token bound to <code>erp-scheduler</code>'s key:<a href="#section-7.1-
   "expires_in": 300,
   "mission_id": "msn_lDL9bWUSlLGl_dxI_WL_nwrTZPlm0RtA",
   "mission_expires_at": "2026-11-04T10:00:07Z",
+  "mission_intent_hash":
+    "sha-256:esXRmmBZrdaGoX-jv-pVEz5J--awdpsqIADek5mdnAs",
+  "mission_subject": { "iss": "https://as.example.com",
+    "sub": "user_3p2q8mN1a0kV7tR" },
   "authorization_details": [
     { "type": "mission_resource_access",
       "resource": "https://erp.example.com",
@@ -2433,7 +2451,11 @@ Dispatcher's verified presenter confirmation, the DPoP proof key's
 <code>jkt</code> or the mTLS certificate's <code>x5t#S256</code>; <code>intent</code> and <code>evidence</code>
 are the parsed <code>mission_intent</code> Submission envelope's members
 (<a href="#grant-type" class="auto internal xref">Section 7.1</a>); <code>proposal</code> is the parsed <code>authorization_details</code>
-array, when present. <code>actor</code>, <code>child_actor</code>, <code>requested_token_type</code>,
+array, when present. The fingerprint's <code>scope</code> is the array of
+distinct requested scope values in ASCII order, preserving case,
+or the empty array when omitted. A retained fingerprint that cannot
+establish the requested scope or its omission fails comparison.
+<code>actor</code>, <code>child_actor</code>, <code>requested_token_type</code>,
 and <code>cross_check</code> are absent: a Dispatch carries no acting-agent
 token, no child actor, no token-exchange requested token type, and no
 predecessor or parent cross-check to compare against a resolved
@@ -2800,16 +2822,23 @@ refresh is bounded by the instance's Approved Authority
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "The Subset
 Rule").<a href="#section-8.3-5" class="pilcrow">¶</a></p>
 <p id="section-8.3-6">The Dispatcher provides the Agent with the instance's submitted Intent
-and expected local Subject through their authenticated channel,
-together with the handoff grant. Each redemption response carries
+and any independently expected local Subject through their authenticated
+channel, together with the handoff grant. The channel binds the
+task to the instance's <code>mission_id</code>, the issuer and the selected
+Agent. Each redemption response carries
 <code>mission_intent_hash</code> and <code>mission_subject</code>, so an Agent that missed an
 earlier response confirms both from the redemption of a later handoff
-grant. The Agent verifies
-both confirmations against what the Dispatcher provided before using
-the result. Missing or mismatched input prevents use.<a href="#section-8.3-6" class="pilcrow">¶</a></p>
-<p id="section-8.3-7">In the scenario, <code>s6BhdRkqt3</code> redeems the grant under its own DPoP
-key. Its client authentication is omitted:<a href="#section-8.3-7" class="pilcrow">¶</a></p>
-<div class="lang-http sourcecode" id="section-8.3-8">
+grant.<a href="#section-8.3-6" class="pilcrow">¶</a></p>
+<p id="section-8.3-7">The Agent <span class="bcp14">MUST</span> verify <code>mission_intent_hash</code> against the submitted
+Intent and <code>mission_subject</code> against any independently expected local
+account (<code>iss</code>, <code>sub</code>). Relaying the issuer's confirmation establishes
+no independent expectation. Only a flow that lets the Approver choose
+the account may use the returned pair when no account was expected.
+A missing confirmation, a lost expectation or a mismatch prevents
+use.<a href="#section-8.3-7" class="pilcrow">¶</a></p>
+<p id="section-8.3-8">In the scenario, <code>s6BhdRkqt3</code> redeems the grant under its own DPoP
+key. Its client authentication is omitted:<a href="#section-8.3-8" class="pilcrow">¶</a></p>
+<div class="lang-http sourcecode" id="section-8.3-9">
 <pre>
 POST /token HTTP/1.1
 Host: as.example.com
@@ -2818,10 +2847,10 @@ DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
 
 grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&amp;
 assertion=eyJ0eXAiOiJtaXNzaW9uLWRpc3BhdGNoLWhhbmRvZmYrand0Iiwi...
-</pre><a href="#section-8.3-8" class="pilcrow">¶</a>
+</pre><a href="#section-8.3-9" class="pilcrow">¶</a>
 </div>
-<p id="section-8.3-9">The response starts the instance's grant lineage:<a href="#section-8.3-9" class="pilcrow">¶</a></p>
-<div class="lang-json sourcecode" id="section-8.3-10">
+<p id="section-8.3-10">The response starts the instance's grant lineage:<a href="#section-8.3-10" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="section-8.3-11">
 <pre>
 {
   "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
@@ -2845,10 +2874,10 @@ assertion=eyJ0eXAiOiJtaXNzaW9uLWRpc3BhdGNoLWhhbmRvZmYrand0Iiwi...
         "max_amount": { "amount": "500.00", "currency": "USD" } } }
   ]
 }
-</pre><a href="#section-8.3-10" class="pilcrow">¶</a>
+</pre><a href="#section-8.3-11" class="pilcrow">¶</a>
 </div>
-<p id="section-8.3-11">An excerpt of the access token's claims, other members omitted:<a href="#section-8.3-11" class="pilcrow">¶</a></p>
-<div class="lang-json sourcecode" id="section-8.3-12">
+<p id="section-8.3-12">An excerpt of the access token's claims, other members omitted:<a href="#section-8.3-12" class="pilcrow">¶</a></p>
+<div class="lang-json sourcecode" id="section-8.3-13">
 <pre>
 {
   "aud": "https://erp.example.com",
@@ -2859,12 +2888,12 @@ assertion=eyJ0eXAiOiJtaXNzaW9uLWRpc3BhdGNoLWhhbmRvZmYrand0Iiwi...
     "issuer": "https://as.example.com"
   }
 }
-</pre><a href="#section-8.3-12" class="pilcrow">¶</a>
+</pre><a href="#section-8.3-13" class="pilcrow">¶</a>
 </div>
-<p id="section-8.3-13">The Agent calls the ERP with the access token and refreshes the
+<p id="section-8.3-14">The Agent calls the ERP with the access token and refreshes the
 instance's grant lineage for later ones, as for any Mission. On this
 Dispatch path the instance carries no grant lineage until the first
-redemption.<a href="#section-8.3-13" class="pilcrow">¶</a></p>
+redemption.<a href="#section-8.3-14" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="dispatcher-as-agent">
@@ -3493,35 +3522,22 @@ grant-type parameter list (<a href="#grant-type" class="auto internal xref">Sect
 the name rather than
 reusing the expansion profile's own registered parameter under
 <code>op: dispatch</code>.<a href="#section-16-8" class="pilcrow">¶</a></p>
-<p id="section-16-9">Beyond these registrations, this document requests no further
-IANA action. Following the restraint of the sibling profiles:<a href="#section-16-9" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="section-16-10.1">
-          <p id="section-16-10.1.1"><code>template_hash</code> is a Mission integrity anchor whose <code>typ</code>,
-<code>mission-template</code>, follows the issuance profile's collision-resistant
-<code>typ</code> convention (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>) and requires
-no registration;<a href="#section-16-10.1.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-16-10.2">
-          <p id="section-16-10.2.1">the <code>template</code> member of the <code>mission</code> claim (<a href="#template-member" class="auto internal xref">Section 7.4</a>) is
-carried inside the already-open <code>mission</code> claim and needs no separate
-registration;<a href="#section-16-10.2.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-16-10.3">
-          <p id="section-16-10.3.1"><code>out_of_template_ceiling</code> and <code>dispatch_prohibited_class</code> are
-requested as registrations in the expansion profile's
+<p id="section-16-9">This document requests registration of <code>template</code> on the Mission
+Record and the <code>mission</code> claim in the "OAuth Mission Members"
+registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>). The Change
+Controller is the IETF and the reference is <a href="#template-member" class="auto internal xref">Section 7.4</a>.<a href="#section-16-9" class="pilcrow">¶</a></p>
+<p id="section-16-10">This document also requests registration of
+<code>out_of_template_ceiling</code> and <code>dispatch_prohibited_class</code> in the
 Mission Denial Reasons registry
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>), each with its
-semantics as defined in this document and Reference this document;
-and<a href="#section-16-10.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-16-10.4">
-          <p id="section-16-10.4.1">the Mission Template's type identifier,
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>). The Change
+Controller is the IETF. The meanings are given in <a href="#denial-reasons" class="auto internal xref">Section 10</a>.<a href="#section-16-10" class="pilcrow">¶</a></p>
+<p id="section-16-11">The <code>template_hash</code> anchor's <code>typ</code>, <code>mission-template</code>, follows the
+issuance profile's collision-resistant <code>typ</code> convention
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>) and needs no registration.
+The Mission Template's type identifier,
 <code>application/mission-template+json</code>, is used by local agreement
-pending registration; an audit or transparency profile registers the
-object by that value.<a href="#section-16-10.4.1" class="pilcrow">¶</a></p>
-</li>
-      </ul>
+pending registration. An audit or transparency profile registers
+the object by that value.<a href="#section-16-11" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-combined-references">
@@ -3661,7 +3677,12 @@ object by that value.<a href="#section-16-10.4.1" class="pilcrow">¶</a></p>
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">The handoff is requested by the <code>mission-dispatch-handoff</code> token
+          <p id="appendix-A-2.1.1">Dispatch recovery compares requested scope sets. The Agent checks
+any independently expected account. The <code>template</code> member is
+registered for the record and claim.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.2">
+          <p id="appendix-A-2.2.1">The handoff is requested by the <code>mission-dispatch-handoff</code> token
 type, which replaces the <code>mission_dispatch_handoff</code> parameter. The
 handoff grant is a grant for another client under the base, never
 outlasts its subject token, and its <code>exp</code> bounds only redemption. A
@@ -3671,10 +3692,10 @@ instance's state, answers <code>invalid_request</code> with neither Mission
 member. Every redemption
 response carries <code>mission_intent_hash</code> and <code>mission_subject</code>, which
 the Agent checks against the Intent and Subject the Dispatcher
-provides over an authenticated channel.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+provides over an authenticated channel.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">The Dispatch Handoff redemption issues an access token for the
+        <li class="normal" id="appendix-A-2.3">
+          <p id="appendix-A-2.3.1">The Dispatch Handoff redemption issues an access token for the
 instance, and the first redemption, the first token response under
 the instance to its client, the Agent, starts the instance's grant
 lineage; a Dispatcher that is the selected Agent receives the first
@@ -3686,36 +3707,36 @@ instance's Approved Authority, the handed-off authority bounding
 only the token issued at redemption, and the handoff exchange
 refuses <code>request_refresh_token</code>. The Agent narrows its tokens by
 Token Exchange; the delegation handle and the async delegation family
-that continued a dispatched instance are removed.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+that continued a dispatched instance are removed.<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">A Dispatch retry, the handoff exchange and the handoff redemption
+        <li class="normal" id="appendix-A-2.4">
+          <p id="appendix-A-2.4.1">A Dispatch retry, the handoff exchange and the handoff redemption
 signal an ended instance with <code>mission_error</code> and a refusal that
 leaves it running, such as suspension, with <code>mission_refusal</code>, under
 the base's Issuance Gating: <code>mission_refused</code> at a retry or a
 redemption, <code>invalid_request</code> at the exchange. OAuth 2.0 Mission
-becomes a normative reference.<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">An instance created from a Dispatch carrying a proposal records
-<code>proposed_authority</code>, its <code>proposal_hash</code> recorded or implied
-(#1917).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+becomes a normative reference.<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">The <code>template</code> basis meets Approval Governance's Approval Basis
+          <p id="appendix-A-2.5.1">An instance created from a Dispatch carrying a proposal records
+<code>proposed_authority</code>, its <code>proposal_hash</code> recorded or implied
+(#1917).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.6">
+          <p id="appendix-A-2.6.1">The <code>template</code> basis meets Approval Governance's Approval Basis
 Contract, and the Dispatch Policy reference, its verification and
 <code>approved_at</code> cite that contract, which states the same requirements
 the OAuth binding does. Approval Governance becomes a normative
-reference. No requirement changed (#1915).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.6">
-          <p id="appendix-A-2.6.1">Adjudication cites the OAuth binding's Principals and Approval Basis
-section for the roles <code>activation_actor</code> stays distinct from, since
-that binding's Role Mapping appendix moved to the architecture
-document. No requirement changed (#1892).<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+reference. No requirement changed (#1915).<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.7">
-          <p id="appendix-A-2.7.1">Changes a requirement (#813, D814, D830): Standing Payment Exception
+          <p id="appendix-A-2.7.1">Adjudication cites the OAuth binding's Principals and Approval Basis
+section for the roles <code>activation_actor</code> stays distinct from, since
+that binding's Role Mapping appendix moved to the architecture
+document. No requirement changed (#1892).<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.8">
+          <p id="appendix-A-2.8.1">Changes a requirement (#813, D814, D830): Standing Payment Exception
 admits, as an option, dispatch of one designated payment-execution
 operation whose only prohibited class is the irreversible class,
 under committed destinations per vendor, a per-payment bound, an
@@ -3727,130 +3748,130 @@ Every other prohibited class and predicate stays prohibited, a Child
 Mission is refused under such an instance unless charged to the
 budget, and each payment still takes a fresh runtime decision with
 its payee bound through execution reverification. Metering becomes a
-normative reference.<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
+normative reference.<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.8">
-          <p id="appendix-A-2.8.1">Clarification (#1661, D793): a Dispatch performs exactly one creation
+        <li class="normal" id="appendix-A-2.9">
+          <p id="appendix-A-2.9.1">Clarification (#1661, D793): a Dispatch performs exactly one creation
 derivation per <code>dispatch_event_id</code>, and a retry is recovery of its
 delivery. Returning the delivered access token, while it is valid and
 carries no authority the instance has since lost, counts nothing;
 minting a replacement delivery, after expiry or narrowing, counts
 once under ordinary issuance accounting and repeats no creation
-accounting; concurrent retries recover the same replacement.<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.9">
-          <p id="appendix-A-2.9.1">A successful Dispatch Handoff exchange is a derivation from the
-instance, counted once and apart from its redemption, as Derivation
-Limits' Token Exchange rule counts it (#1648, D764).<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
+accounting; concurrent retries recover the same replacement.<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.10">
-          <p id="appendix-A-2.10.1">The Dispatch Handoff states its effect on grant bindings: the handoff
-grant is not part of the instance's grant lineage, and its
-redemption resolves the instance from the grant's authenticated
-<code>mission</code> claim (#1589, D726).<a href="#appendix-A-2.10.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.10.1">A successful Dispatch Handoff exchange is a derivation from the
+instance, counted once and apart from its redemption, as Derivation
+Limits' Token Exchange rule counts it (#1648, D764).<a href="#appendix-A-2.10.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.11">
-          <p id="appendix-A-2.11.1">Dispatch and Conformance: a dispatched instance's
+          <p id="appendix-A-2.11.1">The Dispatch Handoff states its effect on grant bindings: the handoff
+grant is not part of the instance's grant lineage, and its
+redemption resolves the instance from the grant's authenticated
+<code>mission</code> claim (#1589, D726).<a href="#appendix-A-2.11.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.12">
+          <p id="appendix-A-2.12.1">Dispatch and Conformance: a dispatched instance's
 <code>activation_actor</code> has the Mission Issuer's identifier as <code>iss</code> and,
 as <code>sub</code>, the Dispatcher's <code>client_id</code> that client authentication
 established, never a value from the Dispatch request's parameters
-or dispatch intent (#1325).<a href="#appendix-A-2.11.1" class="pilcrow">¶</a></p>
+or dispatch intent (#1325).<a href="#appendix-A-2.12.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.12">
-          <p id="appendix-A-2.12.1">Editorial: a non-normative Template Overview (roles, the flow from
+        <li class="normal" id="appendix-A-2.13">
+          <p id="appendix-A-2.13.1">Editorial: a non-normative Template Overview (roles, the flow from
 consent to work, how an agent uses a template) and examples that
 follow one nightly-reconciliation scenario through the template,
 Dispatch, instance record, <code>mission</code> claim, handoff, redemption,
 and a denial. Dispatch is organized as request and response,
 adjudication, and idempotency and recovery; the Dispatch Handoff is
 its own section; the disclosure-rendering note moves to
-Terminology, which defines Instance and Dispatch Handoff (#1176).<a href="#appendix-A-2.12.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.13">
-          <p id="appendix-A-2.13.1">A Dispatcher that is itself the selected Agent skips the Dispatch
-Handoff (#1195).<a href="#appendix-A-2.13.1" class="pilcrow">¶</a></p>
+Terminology, which defines Instance and Dispatch Handoff (#1176).<a href="#appendix-A-2.13.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.14">
-          <p id="appendix-A-2.14.1">The Dispatch Handoff conveys a dispatched instance to its selected
+          <p id="appendix-A-2.14.1">A Dispatcher that is itself the selected Agent skips the Dispatch
+Handoff (#1195).<a href="#appendix-A-2.14.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.15">
+          <p id="appendix-A-2.15.1">The Dispatch Handoff conveys a dispatched instance to its selected
 Agent: the Dispatcher exchanges the instance's token
 (the <code>mission-dispatch-handoff</code> token type) for a single-use grant
 naming the Agent,
 which the Agent redeems (#1158). Its redemption is a further
-derivation.<a href="#appendix-A-2.14.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.15">
-          <p id="appendix-A-2.15.1">A dispatched instance's accountable principal is its
-<code>approval_basis.consent_principal</code>. The template keeps its own
-<code>active</code>, <code>revoked</code>, and <code>expired</code> states, distinct from the
-<code>active</code>/<code>terminated</code> Mission lifecycle (#705).<a href="#appendix-A-2.15.1" class="pilcrow">¶</a></p>
+derivation.<a href="#appendix-A-2.15.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.16">
-          <p id="appendix-A-2.16.1">Template Consent, Dispatch and Conformance: where Mission
+          <p id="appendix-A-2.16.1">A dispatched instance's accountable principal is its
+<code>approval_basis.consent_principal</code>. The template keeps its own
+<code>active</code>, <code>revoked</code>, and <code>expired</code> states, distinct from the
+<code>active</code>/<code>terminated</code> Mission lifecycle (#705).<a href="#appendix-A-2.16.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.17">
+          <p id="appendix-A-2.17.1">Template Consent, Dispatch and Conformance: where Mission
 Derivation Limits is adopted, the Dispatch Policy states the rule
 that establishes each instance's <code>derivation_limit</code> and its
 maximum, committed under <code>template_hash</code>; the template consent
 renders them beside <code>max_active</code> and <code>dispatch_rate</code>, and each
 instance establishes its own limit afresh, never above that
-maximum (#1119).<a href="#appendix-A-2.16.1" class="pilcrow">¶</a></p>
+maximum (#1119).<a href="#appendix-A-2.17.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.17">
-          <p id="appendix-A-2.17.1">Template Consent and Dispatch: template consent establishes the
+        <li class="normal" id="appendix-A-2.18">
+          <p id="appendix-A-2.18.1">Template Consent and Dispatch: template consent establishes the
 authority source its instances draw on, retained with the consent to
 that exact <code>template_version</code>. Each instance carries that source,
 never Dispatcher input or a substituted policy. A new step 8 checks
 that the source applies to the instance's Subject and covers the
 instance Authority Set, and the creation commit makes that check
 against the source as it stands then, with the effective-expiry
-check (#1118).<a href="#appendix-A-2.17.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.18">
-          <p id="appendix-A-2.18.1">Template Consent: creating a Mission Template is a human approval
-that creates no Mission, so it is the standing consent each
-dispatched instance's approval event is decided under, not an
-approval event itself (#1078).<a href="#appendix-A-2.18.1" class="pilcrow">¶</a></p>
+check (#1118).<a href="#appendix-A-2.18.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.19">
-          <p id="appendix-A-2.19.1">Dispatch: a dispatched instance's <code>approval_event_id</code> identifies the
+          <p id="appendix-A-2.19.1">Template Consent: creating a Mission Template is a human approval
+that creates no Mission, so it is the standing consent each
+dispatched instance's approval event is decided under, not an
+approval event itself (#1078).<a href="#appendix-A-2.19.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.20">
+          <p id="appendix-A-2.20.1">Dispatch: a dispatched instance's <code>approval_event_id</code> identifies the
 Dispatch, never the template's approval: a unique value allocated
 with the Dispatch's reservation and retained with the instance, so a
 retry recovers it and reuse of the key after its tombstone expires
-receives a new one (#1017).<a href="#appendix-A-2.19.1" class="pilcrow">¶</a></p>
+receives a new one (#1017).<a href="#appendix-A-2.20.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.20">
-          <p id="appendix-A-2.20.1">The Mission Issuer selects a dispatched instance's Agent from
+        <li class="normal" id="appendix-A-2.21">
+          <p id="appendix-A-2.21.1">The Mission Issuer selects a dispatched instance's Agent from
 <code>allowed_recipients</code> <code>agents</code> under the Dispatch Policy, never from
 Dispatcher input: one listed Agent is selected directly, and several
 need the Dispatch Policy's selection rule. The selection is recorded
 at commit, kept on retries, and separate from Dispatcher
-authentication and the token's presenter binding (#970).<a href="#appendix-A-2.20.1" class="pilcrow">¶</a></p>
+authentication and the token's presenter binding (#970).<a href="#appendix-A-2.21.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.21">
-          <p id="appendix-A-2.21.1"><code>dispatch_policy</code> is an activation policy reference (<code>id</code>,
+        <li class="normal" id="appendix-A-2.22">
+          <p id="appendix-A-2.22.1"><code>dispatch_policy</code> is an activation policy reference (<code>id</code>,
 <code>version</code>, <code>digest</code>) under the issuance profile's Standing-Consent
 Bases, replacing the <span class="bcp14">SHOULD</span> to commit the policy body. Dispatch
 verifies it as a new step 3 and refuses a mismatch with the new
 <code>dispatch_policy_changed</code> reason; the <code>template</code> lineage member and
-each Dispatch record carry the digest.<a href="#appendix-A-2.21.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.22">
-          <p id="appendix-A-2.22.1">The consumption-bound rationale under Prohibited Classes states
-that dispatch multiplies an instance's bound by <code>max_active</code> and
-<code>dispatch_rate</code>, and that the template consent renders that product
-under the metering profile.<a href="#appendix-A-2.22.1" class="pilcrow">¶</a></p>
+each Dispatch record carry the digest.<a href="#appendix-A-2.22.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.23">
-          <p id="appendix-A-2.23.1"><code>allowed_dispatchers</code> lists <code>client_id</code> strings, and
-<code>allowed_recipients</code> is an object of <code>subjects</code> (<code>iss</code> and <code>sub</code>)
-and <code>agents</code> (<code>client_id</code>), each checked separately at Dispatch, so
-any listed Agent may serve any listed Subject.<a href="#appendix-A-2.23.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.23.1">The consumption-bound rationale under Prohibited Classes states
+that dispatch multiplies an instance's bound by <code>max_active</code> and
+<code>dispatch_rate</code>, and that the template consent renders that product
+under the metering profile.<a href="#appendix-A-2.23.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.24">
-          <p id="appendix-A-2.24.1">The dispatch bounds have stated encodings. <code>instance_lifetime</code> and
+          <p id="appendix-A-2.24.1"><code>allowed_dispatchers</code> lists <code>client_id</code> strings, and
+<code>allowed_recipients</code> is an object of <code>subjects</code> (<code>iss</code> and <code>sub</code>)
+and <code>agents</code> (<code>client_id</code>), each checked separately at Dispatch, so
+any listed Agent may serve any listed Subject.<a href="#appendix-A-2.24.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.25">
+          <p id="appendix-A-2.25.1">The dispatch bounds have stated encodings. <code>instance_lifetime</code> and
 <code>review_cadence</code> are positive integer seconds, the latter measured
 from the approval's <code>approved_at</code>; <code>max_active</code> is a positive
 integer; <code>dispatch_rate</code> is a <code>limit</code> of committed instantiations per
 trailing <code>window</code> of seconds, counting neither refused Dispatches nor
-recovered retries; and <code>expires_at</code> is an RFC 3339 date-time.<a href="#appendix-A-2.24.1" class="pilcrow">¶</a></p>
+recovered retries; and <code>expires_at</code> is an RFC 3339 date-time.<a href="#appendix-A-2.25.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

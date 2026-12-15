@@ -2758,12 +2758,14 @@ records <span class="bcp14">SHOULD</span> be scoped to parties with a governance
       <h2 id="name-iana-considerations">
 <a href="#section-9" class="section-number selfRef">9. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
       </h2>
-<p id="section-9-1">This document requests one registration (<a href="#iana-denial-reason" class="auto internal xref">Section 9.1</a>).
-<code>authority_ceiling</code>, <code>drawdown_policy</code>, <code>ceiling_consent_hash</code>,
-<code>drawdown_count</code>, and <code>resource_declaration_digest</code> are Mission record
-members defined by this profile, and the <code>mission-authority-ceiling</code>
-anchor <code>typ</code> follows the issuance profile's collision-resistant <code>typ</code>
-convention; none of these requires registration.<a href="#section-9-1" class="pilcrow">¶</a></p>
+<p id="section-9-1">This document requests registration of <code>authority_ceiling</code>,
+<code>drawdown_policy</code>, <code>ceiling_consent_hash</code>, <code>drawdown_count</code> and
+<code>resource_declaration_digest</code> for the Mission Record in the "OAuth
+Mission Members" registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>).
+The Change Controller is the IETF. The references are
+<a href="#progressive-authorization" class="auto internal xref">Section 3</a> and <a href="#audit-linkage" class="auto internal xref">Section 5</a>.
+The <code>mission-authority-ceiling</code> anchor follows the issuance
+profile's collision-resistant <code>typ</code> convention.<a href="#section-9-1" class="pilcrow">¶</a></p>
 <div id="iana-denial-reason">
 <section id="section-9.1">
         <h3 id="name-mission-denial-reasons-regi">
@@ -2815,6 +2817,10 @@ expansion.<a href="#section-9.1-2.2.1" class="pilcrow">¶</a></p>
 <dt id="I-D.draft-mcguinness-oauth-mission">[I-D.draft-mcguinness-oauth-mission]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-derivation-limits">[I-D.draft-mcguinness-oauth-mission-derivation-limits]</dt>
         <dd>
@@ -2906,22 +2912,25 @@ expansion.<a href="#section-9.1-2.2.1" class="pilcrow">¶</a></p>
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">A drawdown response starts the successor's grant lineage and carries
-its first refresh token; an exact retry carries a fresh one, which
-adds no derivation and replaces none.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.1.1">Registered the ceiling and drawdown record members.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">A drawdown past the successor's <code>derivation_limit</code> is refused with
-<code>invalid_request</code> and <code>mission_refusal</code> <code>derivations_exhausted</code>, the
-Token Exchange signal for a refusal that leaves the Mission running,
-not <code>invalid_grant</code> with <code>mission_error</code>.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.2.1">A drawdown response starts the successor's grant lineage and carries
+its first refresh token; an exact retry carries a fresh one, which
+adds no derivation and replaces none.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">The <code>ceiling_drawdown</code> basis meets Approval Governance's Approval
+          <p id="appendix-A-2.3.1">A drawdown past the successor's <code>derivation_limit</code> is refused with
+<code>invalid_request</code> and <code>mission_refusal</code> <code>derivations_exhausted</code>, the
+Token Exchange signal for a refusal that leaves the Mission running,
+not <code>invalid_grant</code> with <code>mission_error</code>.<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.4">
+          <p id="appendix-A-2.4.1">The <code>ceiling_drawdown</code> basis meets Approval Governance's Approval
 Basis Contract, and the drawdown policy reference, its verification
 and the ceiling review cadence cite that contract, which states the
 same requirements the OAuth binding does. Approval Governance becomes
-a normative reference. No requirement changed (#1915).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
+a normative reference. No requirement changed (#1915).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-A-3">-01<a href="#appendix-A-3" class="pilcrow">¶</a></p>

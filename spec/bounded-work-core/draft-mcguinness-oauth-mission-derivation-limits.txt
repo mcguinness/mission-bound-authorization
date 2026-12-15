@@ -280,9 +280,8 @@ Table of Contents
 
 3.3.  Mission Record Member
 
-   This document defines one Mission Record member, under a short name
-   coordinated with the OAuth binding's open record
-   ([I-D.draft-mcguinness-oauth-mission], Section "Mission Record"):
+   This document defines one Mission Record member, registered in the
+   OAuth Mission Members registry:
 
    derivation_limit:  REQUIRED when an effective derivation ceiling is
       established for this Mission, whether by requested narrowing or by
@@ -647,7 +646,8 @@ Table of Contents
    that Mission.  It requests registration of derivation_limit for the
    Mission Record and derivations_remaining for introspection in the
    "OAuth Mission Members" registry
-   ([I-D.draft-mcguinness-oauth-mission-base]).
+   ([I-D.draft-mcguinness-oauth-mission-base]).  The Change Controller
+   is the IETF.  The references are Section 3.3 and Section 6.
 
 12.  References
 

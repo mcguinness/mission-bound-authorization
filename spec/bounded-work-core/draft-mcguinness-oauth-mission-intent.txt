@@ -500,6 +500,9 @@ Table of Contents
 
 10.  IANA Considerations
 
+   The Change Controller for the registrations in this section is the
+   IETF.
+
    This document requests registration of:
 
    *  mission_intent in the "OAuth Parameters" registry, usage location

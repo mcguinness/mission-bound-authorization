@@ -2626,14 +2626,11 @@ that already receive that entry's projection.<a href="#section-6.1-2" class="pil
       <h2 id="name-iana-considerations">
 <a href="#section-7" class="section-number selfRef">7. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
       </h2>
-<p id="section-7-1">This document requests IANA actions for a registration in the Mission
-Resource Access Profile's Mission Common Constraints registry and for
-one media type (<a href="#iana-receipt" class="auto internal xref">Section 7.2</a>). It establishes no registry of its
-own. <code>discharge_selectors</code> is a member
-of the introspection <code>mission</code> member, under an extension point of
-the OAuth binding that has no IANA registry
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Mission State via
-Token Introspection"), so it requires no registration.<a href="#section-7-1" class="pilcrow">¶</a></p>
+<p id="section-7-1">In addition to the constraint and media type below, this document
+requests registration of <code>discharge_selectors</code> for introspection in
+the "OAuth Mission Members" registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>). The Change Controller
+is the IETF and the reference is <a href="#condition-selectors" class="auto internal xref">Section 4.2</a>.<a href="#section-7-1" class="pilcrow">¶</a></p>
 <div id="iana-terminal-when">
 <section id="section-7.1">
         <h3 id="name-common-constraints-registry">
@@ -2840,46 +2837,49 @@ entry carrying a <code>terminal_when</code> constraint it does not understand
 <p id="section-9-1">[[ To be removed from the final specification ]]<a href="#section-9-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-9-2.1">
-          <p id="section-9-2.1.1">A <code>nonce</code> retransmission is compared on its request members, as in
-the Status profile, not on its bytes (#705).<a href="#section-9-2.1.1" class="pilcrow">¶</a></p>
+          <p id="section-9-2.1.1">Registered the introspection member <code>discharge_selectors</code>.<a href="#section-9-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-9-2.2">
-          <p id="section-9-2.2.1">A Discharge Result carries <code>prior_version</code> and <code>new_version</code>, an
+          <p id="section-9-2.2.1">A <code>nonce</code> retransmission is compared on its request members, as in
+the Status profile, not on its bytes (#705).<a href="#section-9-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-9-2.3">
+          <p id="section-9-2.3.1">A Discharge Result carries <code>prior_version</code> and <code>new_version</code>, an
 envelope signed with <code>current_version</code> verifies over its original
 bytes, and completing an all-discharged Mission terminates it with
 reason <code>completed</code>; a terminated Mission answers <code>terminal_noop</code>
-whatever its reason (#705).<a href="#section-9-2.2.1" class="pilcrow">¶</a></p>
+whatever its reason (#705).<a href="#section-9-2.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-9-2.3">
-          <p id="section-9-2.3.1">The Mission Intent no longer carries <code>success_criteria</code>, following
+        <li class="normal" id="section-9-2.4">
+          <p id="section-9-2.4.1">The Mission Intent no longer carries <code>success_criteria</code>, following
 the OAuth binding. <code>terminal_when</code> is described as the enforceable
 statement of one entry's completion, not of the task's success, and
 the Introduction says the Intent's prose stays inert. No requirement
-changed.<a href="#section-9-2.3.1" class="pilcrow">¶</a></p>
+changed.<a href="#section-9-2.4.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-9-2.4">
-          <p id="section-9-2.4.1">Discharge Commit (<a href="#discharge-commit" class="auto internal xref">Section 4.1</a>): a committed discharge places
+        <li class="normal" id="section-9-2.5">
+          <p id="section-9-2.5.1">Discharge Commit (<a href="#discharge-commit" class="auto internal xref">Section 4.1</a>): a committed discharge places
 a restriction on the Mission's expansion chain, retained across later
 successors and cleared only for the authority a fresh human approval
 explicitly restores with the discharged entry and its condition
-disclosed. The discharge itself never reverts.<a href="#section-9-2.4.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-9-2.5">
-          <p id="section-9-2.5.1">Relationship to Runtime Enforcement (<a href="#runtime" class="auto internal xref">Section 3.7</a>): issuance-only
-discharge stays conforming; where the runtime profile runs, its PDP
-refuses a discharged entry.<a href="#section-9-2.5.1" class="pilcrow">¶</a></p>
+disclosed. The discharge itself never reverts.<a href="#section-9-2.5.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-9-2.6">
-          <p id="section-9-2.6.1">A Discharge Receipt is signed under the AS's active Mission Status
+          <p id="section-9-2.6.1">Relationship to Runtime Enforcement (<a href="#runtime" class="auto internal xref">Section 3.7</a>): issuance-only
+discharge stays conforming; where the runtime profile runs, its PDP
+refuses a discharged entry.<a href="#section-9-2.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-9-2.7">
+          <p id="section-9-2.7.1">A Discharge Receipt is signed under the AS's active Mission Status
 signing key, and the consumer's signature check is strengthened: a
 consumer verifies a receipt only under a key its trusted
 configuration authorizes for that AS's Mission Status responses,
-never merely because the key appears in <code>jwks_uri</code> (#831, D857).<a href="#section-9-2.6.1" class="pilcrow">¶</a></p>
+never merely because the key appears in <code>jwks_uri</code> (#831, D857).<a href="#section-9-2.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-9-2.7">
-          <p id="section-9-2.7.1">The receipt's signing key is retained under the Status profile's
+        <li class="normal" id="section-9-2.8">
+          <p id="section-9-2.8.1">The receipt's signing key is retained under the Status profile's
 Signing-Key Retention for Audit, since it is the Mission Status
-signing key; no requirement changed (#831, D864).<a href="#section-9-2.7.1" class="pilcrow">¶</a></p>
+signing key; no requirement changed (#831, D864).<a href="#section-9-2.8.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

@@ -1918,6 +1918,8 @@ entries. At the first issuance and at refresh, the bound is the
 Approved Authority: a refresh can ask for any authority the
 Mission's grant lineage holds, as a refresh under
 <span><a href="https://rfc-editor.org/rfc/rfc6749#section-6" class="relref">Section 6</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> can ask for any scope originally granted.
+At any redemption of a grant for another client, the additional
+bounds of <a href="#another-client" class="auto internal xref">Section 6.5.3</a> apply.
 At Token Exchange, the bound is the subject token's
 <code>authorization_details</code>, so an exchange never restores authority
 the subject token does not carry, and a chain of exchanges only
@@ -2126,6 +2128,28 @@ Token Exchange replaces the holder rules and steps 2 and 3 of
 token type (<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>), its lifetime and replay handling, and
 how the client redeems it. Issuance gating (<a href="#gating" class="auto internal xref">Section 6.6</a>) applies at
 both requests, and so do the limits of <a href="#extension-points" class="auto internal xref">Section 12</a>.<a href="#section-6.5.3-2" class="pilcrow">¶</a></p>
+<p id="section-6.5.3-3">At each redemption, including the first, each entry of
+<code>authorization_details</code> in an access token the authorization
+server issues <span class="bcp14">MUST</span> satisfy <a href="#subset" class="auto internal xref">Section 6.4</a> against both the authority
+the grant conveys and the authority currently available under
+the Mission for that audience. A refresh under the Mission's grant
+lineage remains subject to the bound for refresh in <a href="#subset" class="auto internal xref">Section 6.4</a>.<a href="#section-6.5.3-3" class="pilcrow">¶</a></p>
+<p id="section-6.5.3-4">The grant <span class="bcp14">MUST</span> be valid when redeemed. At redemption by Token
+Exchange, the issued token expires no later than the subject token
+(<a href="#exchange" class="auto internal xref">Section 6.5</a>). At redemption by another grant type at the Mission's
+issuer, the grant's expiry bounds when it can be redeemed.
+Credentials issued at redemption follow the Mission's lifetime
+limits and any stricter limits the defining specification imposes.<a href="#section-6.5.3-4" class="pilcrow">¶</a></p>
+<p id="section-6.5.3-5">At a JWT bearer grant redemption, after the checks that establish
+the grant's validity and its presenter's entitlement, a refusal
+because the Mission has ended returns <code>invalid_grant</code> with
+<code>mission_error</code>. A refusal because of the Mission while it continues
+returns <code>mission_refused</code> with <code>mission_refusal</code> and <span class="bcp14">MUST</span> leave an
+otherwise usable grant unconsumed with its original expiry. A
+redemption by Token Exchange follows <a href="#gating" class="auto internal xref">Section 6.6</a>.<a href="#section-6.5.3-5" class="pilcrow">¶</a></p>
+<p id="section-6.5.3-6">In response to an authorized introspection request from a resource
+server for a grant for another client, the authorization server <span class="bcp14">MUST</span>
+return only <code>{"active":false}</code>.<a href="#section-6.5.3-6" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="other-issuers">
@@ -3086,7 +3110,9 @@ revealing which Missions exist.<a href="#section-14-1" class="pilcrow">¶</a></p
 Mission Lifecycle States and Mission Termination Reasons registries
 below keep the names and fields Mission-Bound Authorization for OAuth
 2.0 <span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> gave them. This document is
-their one registration; that document uses them.<a href="#section-15-1" class="pilcrow">¶</a></p>
+their one registration; that document uses them. The Change Controller
+for each registration and initial registry entry in this section is
+the IETF.<a href="#section-15-1" class="pilcrow">¶</a></p>
 <div id="iana-oauth-parameters">
 <section id="section-15.1">
         <h3 id="name-oauth-parameters">
@@ -3253,11 +3279,13 @@ defines, with its presence. The initial values are <code>revoked</code> and
 Specification Required, for the names of members of the Mission Record
 and its <code>termination</code> object, of the <code>mission</code> claim and introspection
 member, and of the Mission Record endpoint's responses. Each
-registration gives the name, where it appears, and the specification
-that defines it; a name means one thing wherever it appears. The initial
+registration gives the name, where it appears, the Change Controller
+and the defining specification. An additional use of a name updates
+its entry and preserves its meaning. The initial
 values, all defined in <a href="#record" class="auto internal xref">Section 5</a>, are <code>id</code> and <code>issuer</code> (record, claim,
-introspection, endpoint); <code>expires_at</code>, <code>authority_set</code>, <code>state</code>, and
-<code>termination</code> (record, endpoint); <code>client_id</code>, <code>sub</code>, and <code>created_at</code>
+introspection, endpoint); <code>expires_at</code> and <code>authority_set</code> (record,
+endpoint); <code>state</code> and <code>termination</code> (record, endpoint, introspection
+where disclosed); <code>client_id</code>, <code>sub</code>, and <code>created_at</code>
 (record); and <code>reason</code> and <code>terminated_at</code> (<code>termination</code>).<a href="#section-15.9-1" class="pilcrow">¶</a></p>
 </section>
 </div>

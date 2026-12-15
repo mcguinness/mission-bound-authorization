@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: floor
-Generated: 2026-12-15T03:24:54Z
-Source repository commit: 794a8c8be477cc20f6192ff76b914925e840cb6d
+Generated: 2026-12-15T04:46:15Z
+Source repository commit: c4e8e7d7a8eaeeac5424da19c6883e1349129e46
 Member count: 7
 
 Reading order:
@@ -10505,13 +10505,11 @@ Table of Contents
    to an {iss, sub} party object, not the Mission.
 
    Like the mission claim (Section 7.8), the record is open
-   (Section 14): a companion profile of this document MAY record
-   additional members set at creation using short names coordinated with
-   it (for example, a lineage member linking the Mission to a
-   predecessor or parent); any other extension MUST use collision-
-   resistant names.  A consumer does not interpret a member it does not
-   recognize, and does not remove it from a record it retains or
-   commits.
+   (Section 14).  A specification MAY define additional members set at
+   creation.  It registers them in the OAuth Mission Members registry
+   ([I-D.draft-mcguinness-oauth-mission-base]).  A consumer does not
+   interpret a member it does not recognize, and does not remove it from
+   a record it retains or commits.
 
    The following subsections define the record's members.  The record's
    required members are its invariants: id, issuer, state, intent,
@@ -11827,13 +11825,9 @@ Table of Contents
    authority_hash and approval_basis.type (Section 9.2.1).
 
    The mission claim is an open object (Section 14): additional members
-   MAY appear alongside the members above.  This document defines no
-   registry of mission members.  A companion profile of this document
-   MAY use short member names coordinated with it; any other extension
-   member MUST use a collision-resistant name (for example, a name in a
-   namespace the extension controls, per the Collision-Resistant Name
-   guidance of Section 4.2 of [RFC7519]) and is defined by the profile
-   that introduces it.
+   MAY appear alongside the members above.  The defining specification
+   registers each member in the OAuth Mission Members registry
+   ([I-D.draft-mcguinness-oauth-mission-base]).
 
    A consumer MUST ignore members it does not understand and MUST NOT
    use any additional member to grant or widen authority; the members
@@ -13578,14 +13572,10 @@ Table of Contents
       bearing on its own.  An AS without such a profile produces and
       verifies none of its commitments.
 
-   *  *The mission claim.* It is an open object: additional, collision-
-      resistantly named members can be carried in it, under the consumer
-      rules of Section 7.8.
-
-   *  *Mission Record members.* The Mission Record is open to additional
-      members set at creation, under short names a companion profile
-      coordinates with this document or under collision-resistant names,
-      as Section 6.2 states.
+   *  *The mission claim and Mission Record.* A specification registers
+      the members it adds to either object in the OAuth Mission Members
+      registry.  The creation and consumer rules of Section 6.2 and
+      Section 7.8 apply.
 
    *  *Lifecycle state and termination reason.* The lifecycle state
       space (Section 10) is open to additional states that companion
@@ -14603,6 +14593,11 @@ Table of Contents
 
    The base registers the introspection member.  This binding adds the
    authorized projection in Section 9.2.
+
+   This document requests registration of approval_basis for the Mission
+   Record and introspection in the "OAuth Mission Members" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]).  The Change Controller
+   is the IETF.  The references are Section 6.2.3 and Section 9.2.
 
 20.5.  OAuth Authorization Server Metadata Registration
 
@@ -15790,6 +15785,8 @@ Appendix E.  Document History
 
    *Behavior changes*
 
+   *  The OAuth Mission Members registry coordinates record and claim
+      extensions, including the binding's approval_basis.
    *  Composition: the binding applies OAuth 2.0 Mission and the Binding
       Profile's layers, and a rule it restates yields to its source.
       The base holds the lifecycle, termination reasons, mission claim
@@ -18034,18 +18031,23 @@ Table of Contents
 
 12.  IANA Considerations
 
+   This document requests registration of fresh_until for introspection
+   and version for termination in the "OAuth Mission Members" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]).  The Change Controller
+   is the IETF.  The references are Section 4 and Section 3.5.
+
    This document requests permanent HTTP Field Name registrations for
    Mission-Nonce and Mission-Audience.  Both fields are defined in
    Section 3.1.  The change controller is the IETF.
 
    This document requests IANA actions for OAuth AS metadata members,
    OAuth extensions error codes, a media type, and one entry in each of
-   two registries of [I-D.draft-mcguinness-oauth-mission-base].  It
-   defines no registry of its own: endpoint authentication methods are
-   values of the existing OAuth Token Endpoint Authentication Methods
-   registry [RFC7591] (Section 8), and Mission Lifecycle operation
-   values have no IANA registry: a companion profile registers an
-   extension operation by defining it in its own specification
+   two further registries of [I-D.draft-mcguinness-oauth-mission-base].
+   It defines no registry of its own: endpoint authentication methods
+   are values of the existing OAuth Token Endpoint Authentication
+   Methods registry [RFC7591] (Section 8), and Mission Lifecycle
+   operation values have no IANA registry: a companion profile registers
+   an extension operation by defining it in its own specification
    (Section 5.1).  Of the lifecycle values (Section 5), suspended is a
    state, which a refusal names in mission_refusal, and completed is a
    termination reason, which mission_error carries; Section 12.4
@@ -18489,6 +18491,8 @@ Appendix A.  Document History
    [[ To be removed from the final specification ]]
 
    -01
+
+   *  Registered fresh_until and the termination version.
 
    *  Signed reporting is an authenticated GET on the base's Mission
       Record endpoint, advertised by mission_status_supported, with the

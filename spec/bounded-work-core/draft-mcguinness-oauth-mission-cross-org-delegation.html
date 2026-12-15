@@ -11,7 +11,8 @@
 its approved authority to an agent in another organization, which can
 delegate again, while the relying party verifies the complete
 narrowing chain without calling the originating issuer on the request
-path.  This document profiles Mission Offline Attenuation across
+path. A destination issuing a local token coordinates its release
+with the originating issuer. This document profiles Mission Offline Attenuation across
 organizational trust domains: the attenuation chain is the portable
 authority proof, each hop carries its own actor under an explicit
 identity-binding rule, the originally approved agent and the
@@ -1098,7 +1099,8 @@ svg {
 its approved authority to an agent in another organization, which can
 delegate again, while the relying party verifies the complete
 narrowing chain without calling the originating issuer on the request
-path.  This document profiles Mission Offline Attenuation across
+path. A destination issuing a local token coordinates its release
+with the originating issuer. This document profiles Mission Offline Attenuation across
 organizational trust domains: the attenuation chain is the portable
 authority proof, each hop carries its own actor under an explicit
 identity-binding rule, the originally approved agent and the
@@ -1257,7 +1259,10 @@ composes them and never merges them.<a href="#section-abstract-1" class="pilcrow
             <p id="section-toc.1-1.18.1"><a href="#appendix-A" class="auto internal xref"></a><a href="#name-acknowledgments" class="internal xref">Acknowledgments</a></p>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.19">
-            <p id="section-toc.1-1.19.1"><a href="#appendix-B" class="auto internal xref"></a><a href="#name-authors-address" class="internal xref">Author's Address</a></p>
+            <p id="section-toc.1-1.19.1"><a href="#appendix-B" class="auto internal xref"></a><a href="#name-document-history" class="internal xref">Document History</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.20">
+            <p id="section-toc.1-1.20.1"><a href="#appendix-C" class="auto internal xref"></a><a href="#name-authors-address" class="internal xref">Author's Address</a></p>
 </li>
         </ul>
 </nav>
@@ -1680,9 +1685,9 @@ deployment dependency the workload-identity architecture leaves out
 of scope (<span>[<a href="#I-D.ietf-wimse-arch" class="cite xref">I-D.ietf-wimse-arch</a>]</span>).  Cached issuer metadata, key
 status, and Mission state follow the substrate's Bounded Reliance
 floor (<span>[<a href="#I-D.draft-mcguinness-mission-substrate" class="cite xref">I-D.draft-mcguinness-mission-substrate</a>]</span>): maximum age
-declared, missing or stale required state failing closed.  This meets
-"no callback to the origin on the request path"; it does not claim
-instantaneous revocation.<a href="#section-6-3" class="pilcrow">¶</a></p>
+declared, missing or stale required state failing closed. Direct
+invocation can use this bounded observation. Local token issuance
+also requires the release check in <a href="#projection" class="auto internal xref">Section 8</a>.<a href="#section-6-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="verification">
@@ -1776,34 +1781,43 @@ independent requirements, each within its declared freshness.<a href="#section-7
 Chain, it <span class="bcp14">MUST</span>:<a href="#section-8-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-8-2.1">
-          <p id="section-8-2.1.1">carry only the locally permitted subset;<a href="#section-8-2.1.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.1.1">establish with the Mission Issuer that the Mission is active at
+redemption and each later issuance, ordering the decision to release
+the local token with the issuer's revocation commit
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Other Issuers",
+and <span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>, Section
+"Cross-Domain Revocation Latency"). If that decision cannot be
+established, the Resource AS refuses issuance;<a href="#section-8-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-2.2">
-          <p id="section-8-2.2.1">preserve the restrictions of both layers of the leaf's capability
+          <p id="section-8-2.2.1">carry only the locally permitted subset;<a href="#section-8-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-8-2.3">
+          <p id="section-8-2.3.1">preserve the restrictions of both layers of the leaf's capability
 entry: each local entry carries the <code>constraints</code> and
 <code>resource_contract</code> of its tool's <code>mission_constraints</code> value, and
 a restriction of either layer that the local token cannot
-represent, or its consumer cannot enforce, refuses the exchange;<a href="#section-8-2.2.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-8-2.3">
-          <p id="section-8-2.3.1">preserve the <code>mission</code> claim invariants, including <code>subject</code>;<a href="#section-8-2.3.1" class="pilcrow">¶</a></p>
+represent, or its consumer cannot enforce, refuses the exchange;<a href="#section-8-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-2.4">
-          <p id="section-8-2.4.1">restart the local <code>act</code> chain at the local delegate (the
-cross-domain rule;
-<span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>);<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.4.1">preserve the <code>mission</code> claim invariants, including <code>subject</code>;<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-2.5">
-          <p id="section-8-2.5.1">bind the token to the local presenter;<a href="#section-8-2.5.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.5.1">restart the local <code>act</code> chain at the local delegate (the
+cross-domain rule;
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>);<a href="#section-8-2.5.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-2.6">
-          <p id="section-8-2.6.1">cap its expiry by the leaf and local policy; and<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
+          <p id="section-8-2.6.1">bind the token to the local presenter;<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-2.7">
-          <p id="section-8-2.7.1">record in derivation evidence: the Chain digest, the leaf <code>jti</code>,
+          <p id="section-8-2.7.1">cap its expiry by the leaf and local policy; and<a href="#section-8-2.7.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-8-2.8">
+          <p id="section-8-2.8.1">record in derivation evidence: the Chain digest, the leaf <code>jti</code>,
 the input and output authority, the reconstructed actor lineage,
 the policy version, and the <code>principal_mapping</code> object
-(<span>[<a href="#I-D.draft-mcguinness-mission-runtime-evidence" class="cite xref">I-D.draft-mcguinness-mission-runtime-evidence</a>]</span>).<a href="#section-8-2.7.1" class="pilcrow">¶</a></p>
+(<span>[<a href="#I-D.draft-mcguinness-mission-runtime-evidence" class="cite xref">I-D.draft-mcguinness-mission-runtime-evidence</a>]</span>).<a href="#section-8-2.8.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-8-3">A local access token is not a new portable delegation root.
@@ -1898,7 +1912,8 @@ only while the Mission is <code>active</code> (<a href="#root-issuance" class="a
 mints a hop with no state check; the destination establishes that
 the Mission is <code>active</code> from a locally available state source,
 within the deployment's declared freshness bound, before it relies
-on the Chain or projects from it (<a href="#verification" class="auto internal xref">Section 7</a>).<a href="#section-9-2.3.1" class="pilcrow">¶</a></p>
+on the Chain (<a href="#verification" class="auto internal xref">Section 7</a>). Projection also requires the
+release check in <a href="#projection" class="auto internal xref">Section 8</a>.<a href="#section-9-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li id="section-9-2.4">
           <p id="section-9-2.4.1"><strong>Consumer checks.</strong> A chain-verifying resource server performs
@@ -2092,25 +2107,14 @@ enforces maximum hops, maximum artifact size, and a
 verification-cost ceiling, refusing above them.<a href="#section-14-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-14-2.5">
-          <p id="section-14-2.5.1"><strong>State staleness.</strong>  Cached state substitutes bounded staleness
-for a synchronous origin dependency; the bound is declared and
-exceeded state fails closed (<a href="#trust-model" class="auto internal xref">Section 6</a>).<a href="#section-14-2.5.1" class="pilcrow">¶</a></p>
+          <p id="section-14-2.5.1"><strong>State staleness.</strong> Direct invocation can rely on an observation
+within the declared freshness bound (<a href="#verification" class="auto internal xref">Section 7</a>). A cached
+observation cannot authorize the release of a local token.
+Revocation can commit between verification and release. Both
+Chain projection and cross-domain grant redemption require the
+Resource AS to refuse release in that case (<a href="#projection" class="auto internal xref">Section 8</a>).<a href="#section-14-2.5.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="section-14-3">This profile's minimum required check is step 9 of <a href="#verification" class="auto internal xref">Section 7</a>:
-establish that the Mission is active from a locally available state
-source within the declared freshness bound.  It answers a different
-exposure than Mission Cross-Domain Projection for OAuth 2.0's lease
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>): a recursive
-chain with no issuer mediation past the root mint, not a single
-issuer-mediated hop already bounded by a grant and local-token
-lifetime.  For a cross-domain grant redeemed at the same Resource AS,
-that document's minimum required control differs: the bounded
-credential lifetime, its 300-second grant cap and short local-token
-lifetimes, with no state query required there.  A Resource AS
-accepting both artifact types applies whichever minimum the artifact
-redeemed there requires; an ordinary local access token minted on
-either path does not carry its provenance in its type.<a href="#section-14-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="privacy-considerations">
@@ -2134,6 +2138,10 @@ disclosure is bounded by the root's audience set.<a href="#section-15-1" class="
       <h2 id="name-iana-considerations">
 <a href="#section-16" class="section-number selfRef">16. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
       </h2>
+<p id="section-16-1">This document requests that the "OAuth Mission Members" registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>) include the projected
+token's <code>mission</code> claim as a location for <code>subject</code> and
+<code>authority_hash</code> (<a href="#projection" class="auto internal xref">Section 8</a>). The Change Controller is the IETF.<a href="#section-16-1" class="pilcrow">¶</a></p>
 <div id="oauth-uri-registration">
 <section id="section-16.1">
         <h3 id="name-oauth-uri-registration">
@@ -2194,6 +2202,10 @@ controller: IESG.<a href="#section-16.2-1" class="pilcrow">¶</a></p>
 <dt id="I-D.draft-mcguinness-oauth-mission-attenuation">[I-D.draft-mcguinness-oauth-mission-attenuation]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Offline Attenuation for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-attenuation.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-attenuation.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-cross-domain">[I-D.draft-mcguinness-oauth-mission-cross-domain]</dt>
         <dd>
@@ -2288,8 +2300,22 @@ delegation work, whose problem statement this profile answers with
 the Mission family's existing attenuation substrate.<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 </section>
 </div>
-<div id="authors-addresses">
+<div id="document-history">
 <section id="appendix-B">
+      <h2 id="name-document-history">
+<a href="#name-document-history" class="section-name selfRef">Document History</a>
+      </h2>
+<p id="appendix-B-1">[[ To be removed from the final specification ]]<a href="#appendix-B-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="appendix-B-2.1">
+          <p id="appendix-B-2.1.1">Distinguished direct invocation from local issuance and
+registered the open claim members used at projection.<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+</section>
+</div>
+<div id="authors-addresses">
+<section id="appendix-C">
       <h2 id="name-authors-address">
 <a href="#name-authors-address" class="section-name selfRef">Author's Address</a>
       </h2>

@@ -2333,7 +2333,12 @@ record of offline derivations and protect it accordingly.<a href="#section-15-3"
       <h2 id="name-iana-considerations">
 <a href="#section-16" class="section-number selfRef">16. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
       </h2>
-<p id="section-16-1">A Mission-bound attenuation root carries the <code>mission</code> claim, which the
+<p id="section-16-1">This document requests that the "OAuth Mission Members" registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>) include the <code>mission</code>
+claim on attenuation chains as a location for <code>authority_hash</code>
+(<a href="#attenuation" class="auto internal xref">Section 6</a>) and <code>expires_at</code> (<a href="#edge-validation" class="auto internal xref">Section 7.1</a>).
+The Change Controller is the IETF.<a href="#section-16-1" class="pilcrow">¶</a></p>
+<p id="section-16-2">A Mission-bound attenuation root carries the <code>mission</code> claim, which the
 issuance profile registers as an open object, and the
 <code>attenuating_agent_token</code> authorization detail, which the attenuation
 substrate defines (<span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> establishes no registry of types); this
@@ -2341,13 +2346,13 @@ profile combines them by reference and defines no new claim or
 registry. Its one addition to that detail, the <code>mission_constraints</code>
 member (<a href="#mission-constraints" class="auto internal xref">Section 4.2</a>), needs no registration, since
 <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> keeps no registry of detail members. It registers one
-metadata member.<a href="#section-16-1" class="pilcrow">¶</a></p>
-<p id="section-16-2">This document registers one member in the existing "OAuth Authorization
+metadata member.<a href="#section-16-2" class="pilcrow">¶</a></p>
+<p id="section-16-3">This document registers one member in the existing "OAuth Authorization
 Server Metadata" registry <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>: Change Controller IETF; Reference
-this document, <a href="#request-discovery" class="auto internal xref">Section 5</a>.<a href="#section-16-2" class="pilcrow">¶</a></p>
+this document, <a href="#request-discovery" class="auto internal xref">Section 5</a>.<a href="#section-16-3" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="section-16-3.1">
-          <p id="section-16-3.1.1"><code>mission_attenuation_supported</code><a href="#section-16-3.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="section-16-4.1">
+          <p id="section-16-4.1.1"><code>mission_attenuation_supported</code><a href="#section-16-4.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
@@ -2370,6 +2375,10 @@ this document, <a href="#request-discovery" class="auto internal xref">Section 5
 <dt id="I-D.draft-mcguinness-oauth-mission">[I-D.draft-mcguinness-oauth-mission]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-resource-access">[I-D.draft-mcguinness-oauth-mission-resource-access]</dt>
         <dd>
@@ -2453,72 +2462,75 @@ this document, <a href="#request-discovery" class="auto internal xref">Section 5
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">Mission Constraints Member: a Mission entry's <code>constraints</code> and
+          <p id="appendix-A-2.1.1">Recorded the claim locations used on attenuation chains.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.2">
+          <p id="appendix-A-2.2.1">Mission Constraints Member: a Mission entry's <code>constraints</code> and
 <code>resource_contract</code> ride the profile-defined <code>mission_constraints</code>
 member of the <code>attenuating_agent_token</code> entry, required in every
 token and narrowed per hop under the Resource Access subset rule,
 instead of argument constraints; argument constraints admit each
 declared argument explicitly; the mapping yields a ceiling that the
 issued root narrows within the request in both layers; a consumer
-enforces both layers (#1756).<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">Worked Example: the tokens carry <code>typ</code> <code>aat+jwt</code> and <code>cnf.jwk</code>, the
-child binds the extractor's own key, and the extractor presents a
-PoP JWT.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+enforces both layers (#1756).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">Verifying the Mission Binding: the chain-length bound is the
-substrate's <code>MAX_DELEGATION_DEPTH</code>, a requirement there, in place of
-this profile's own recommendation.<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.3.1">Worked Example: the tokens carry <code>typ</code> <code>aat+jwt</code> and <code>cnf.jwk</code>, the
+child binds the extractor's own key, and the extractor presents a
+PoP JWT.<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">Requesting a Root and Discovery: the substrate's root request, which
-always carries an <code>attenuating_agent_token</code> detail, selects root
-issuance; the <code>mission_attenuation_root</code> parameter and the full
-mapped root for a request without a detail are withdrawn.<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.4.1">Verifying the Mission Binding: the chain-length bound is the
+substrate's <code>MAX_DELEGATION_DEPTH</code>, a requirement there, in place of
+this profile's own recommendation.<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">Requesting a Root and Discovery: the holder key travels in the
+          <p id="appendix-A-2.5.1">Requesting a Root and Discovery: the substrate's root request, which
+always carries an <code>attenuating_agent_token</code> detail, selects root
+issuance; the <code>mission_attenuation_root</code> parameter and the full
+mapped root for a request without a detail are withdrawn.<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.6">
+          <p id="appendix-A-2.6.1">Requesting a Root and Discovery: the holder key travels in the
 substrate's <code>req_cnf</code>, and the Mission Issuer verifies possession
 before binding it as <code>cnf.jwk</code>; a Mission Issuer that advertises this
 profile also lists <code>attenuating_agent_token</code> in
-<code>authorization_details_types_supported</code>.<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.6">
-          <p id="appendix-A-2.6.1">Requesting a Root and Discovery: a requested tool or argument
-constraint beyond the mapped Authority Set refuses the request with
-<code>invalid_authorization_details</code> (was <code>invalid_request</code>), as in the
-issuance profile and the substrate.<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+<code>authorization_details_types_supported</code>.<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.7">
-          <p id="appendix-A-2.7.1">Mission-Bound Attenuation Roots: the root carries the substrate's
-<code>typ</code> (<code>aat+jwt</code>, not <code>at+jwt</code>) and a <code>cnf.jwk</code>, and is returned
-with <code>token_type</code> <code>aat</code>.<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.7.1">Requesting a Root and Discovery: a requested tool or argument
+constraint beyond the mapped Authority Set refuses the request with
+<code>invalid_authorization_details</code> (was <code>invalid_request</code>), as in the
+issuance profile and the substrate.<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.8">
-          <p id="appendix-A-2.8.1">Profiles revision -02 of Attenuating Agent Tokens and cites it by
-section.<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.8.1">Mission-Bound Attenuation Roots: the root carries the substrate's
+<code>typ</code> (<code>aat+jwt</code>, not <code>at+jwt</code>) and a <code>cnf.jwk</code>, and is returned
+with <code>token_type</code> <code>aat</code>.<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.9">
-          <p id="appendix-A-2.9.1">Mission-Binding Profile states the root, chain, authority bound,
-state check, and consumer checks under which every token in a chain
-carries the <code>mission</code> claim, as the issuance profile's Claim
-Reservation requires. No requirement changed (#1531).<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.9.1">Profiles revision -02 of Attenuating Agent Tokens and cites it by
+section.<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.10">
-          <p id="appendix-A-2.10.1">Deriving the Root from the Authority Set: every operation a mapped
+          <p id="appendix-A-2.10.1">Mission-Binding Profile states the root, chain, authority bound,
+state check, and consumer checks under which every token in a chain
+carries the <code>mission</code> claim, as the issuance profile's Claim
+Reservation requires. No requirement changed (#1531).<a href="#appendix-A-2.10.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.11">
+          <p id="appendix-A-2.11.1">Deriving the Root from the Authority Set: every operation a mapped
 tool can perform at each root audience has an operation target
 within the entry's <code>resource</code>; equal <code>resource</code> and <code>aud</code> values do
 not establish this alone, and an entry finer than the reachable
-targets is confined by argument constraints or not mapped (#1276).<a href="#appendix-A-2.10.1" class="pilcrow">¶</a></p>
+targets is confined by argument constraints or not mapped (#1276).<a href="#appendix-A-2.11.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.11">
-          <p id="appendix-A-2.11.1">Deriving the Root from the Authority Set: the preserved target
+        <li class="normal" id="appendix-A-2.12">
+          <p id="appendix-A-2.12.1">Deriving the Root from the Authority Set: the preserved target
 restriction includes the entry's <code>resource_match</code> and holds for every
 tool and every audience; an issuer that cannot establish it for a
 tool does not map the entry to that tool, and the reverse mapping
-traces each tool to the entry's target restriction (#1276).<a href="#appendix-A-2.11.1" class="pilcrow">¶</a></p>
+traces each tool to the entry's target restriction (#1276).<a href="#appendix-A-2.12.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

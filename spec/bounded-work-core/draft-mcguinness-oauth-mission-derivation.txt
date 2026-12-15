@@ -274,6 +274,9 @@ Table of Contents
 
 9.  IANA Considerations
 
+   The Change Controller for the registrations in this section is the
+   IETF.
+
    This document requests registration of mission_derivation_supported
    in the "OAuth Authorization Server Metadata" registry, Reference
    Section 6, and of proposed_authority, proposal_hash, and

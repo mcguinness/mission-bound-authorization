@@ -17,15 +17,16 @@ Abstract
    its approved authority to an agent in another organization, which can
    delegate again, while the relying party verifies the complete
    narrowing chain without calling the originating issuer on the request
-   path.  This document profiles Mission Offline Attenuation across
-   organizational trust domains: the attenuation chain is the portable
-   authority proof, each hop carries its own actor under an explicit
-   identity-binding rule, the originally approved agent and the on-
-   behalf-of principal travel with the chain, and Cross-Domain
-   Projection remains the adapter by which a destination authorization
-   server validates the chain, applies local policy, and issues a local
-   token.  Projection and delegation stay distinct verbs; the profile
-   composes them and never merges them.
+   path.  A destination issuing a local token coordinates its release
+   with the originating issuer.  This document profiles Mission Offline
+   Attenuation across organizational trust domains: the attenuation
+   chain is the portable authority proof, each hop carries its own actor
+   under an explicit identity-binding rule, the originally approved
+   agent and the on-behalf-of principal travel with the chain, and
+   Cross-Domain Projection remains the adapter by which a destination
+   authorization server validates the chain, applies local policy, and
+   issues a local token.  Projection and delegation stay distinct verbs;
+   the profile composes them and never merges them.
 
 About This Document
 
@@ -101,6 +102,7 @@ Table of Contents
      17.1.  Normative References
      17.2.  Informative References
    Acknowledgments
+   Document History
    Author's Address
 
 1.  Introduction
@@ -426,9 +428,9 @@ Table of Contents
    of scope ([I-D.ietf-wimse-arch]).  Cached issuer metadata, key
    status, and Mission state follow the substrate's Bounded Reliance
    floor ([I-D.draft-mcguinness-mission-substrate]): maximum age
-   declared, missing or stale required state failing closed.  This meets
-   "no callback to the origin on the request path"; it does not claim
-   instantaneous revocation.
+   declared, missing or stale required state failing closed.  Direct
+   invocation can use this bounded observation.  Local token issuance
+   also requires the release check in Section 8.
 
 7.  Destination Verification
 
@@ -501,6 +503,14 @@ Table of Contents
 
    When a Resource AS mints a conventional local token from a verified
    Chain, it MUST:
+
+   *  establish with the Mission Issuer that the Mission is active at
+      redemption and each later issuance, ordering the decision to
+      release the local token with the issuer's revocation commit
+      ([I-D.draft-mcguinness-oauth-mission-base], Section "Other
+      Issuers", and [I-D.draft-mcguinness-oauth-mission-cross-domain],
+      Section "Cross-Domain Revocation Latency").  If that decision
+      cannot be established, the Resource AS refuses issuance;
 
    *  carry only the locally permitted subset;
 
@@ -595,7 +605,8 @@ Table of Contents
        hop with no state check; the destination establishes that the
        Mission is active from a locally available state source, within
        the deployment's declared freshness bound, before it relies on
-       the Chain or projects from it (Section 7).
+       the Chain (Section 7).  Projection also requires the release
+       check in Section 8.
 
    4.  *Consumer checks.* A chain-verifying resource server performs
        Section 7.  A resource server consuming the local token applies
@@ -751,24 +762,12 @@ Table of Contents
       enforces maximum hops, maximum artifact size, and a verification-
       cost ceiling, refusing above them.
 
-   *  *State staleness.* Cached state substitutes bounded staleness for
-      a synchronous origin dependency; the bound is declared and
-      exceeded state fails closed (Section 6).
-
-   This profile's minimum required check is step 9 of Section 7:
-   establish that the Mission is active from a locally available state
-   source within the declared freshness bound.  It answers a different
-   exposure than Mission Cross-Domain Projection for OAuth 2.0's lease
-   ([I-D.draft-mcguinness-oauth-mission-cross-domain]): a recursive
-   chain with no issuer mediation past the root mint, not a single
-   issuer-mediated hop already bounded by a grant and local-token
-   lifetime.  For a cross-domain grant redeemed at the same Resource AS,
-   that document's minimum required control differs: the bounded
-   credential lifetime, its 300-second grant cap and short local-token
-   lifetimes, with no state query required there.  A Resource AS
-   accepting both artifact types applies whichever minimum the artifact
-   redeemed there requires; an ordinary local access token minted on
-   either path does not carry its provenance in its type.
+   *  *State staleness.* Direct invocation can rely on an observation
+      within the declared freshness bound (Section 7).  A cached
+      observation cannot authorize the release of a local token.
+      Revocation can commit between verification and release.  Both
+      Chain projection and cross-domain grant redemption require the
+      Resource AS to refuse release in that case (Section 8).
 
 15.  Privacy Considerations
 
@@ -783,6 +782,11 @@ Table of Contents
    disclosure is bounded by the root's audience set.
 
 16.  IANA Considerations
+
+   This document requests that the "OAuth Mission Members" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]) include the projected
+   token's mission claim as a location for subject and authority_hash
+   (Section 8).  The Change Controller is the IETF.
 
 16.1.  OAuth URI Registration
 
@@ -834,6 +838,11 @@ Table of Contents
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission-
               attenuation.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
 
    [I-D.draft-mcguinness-oauth-mission-cross-domain]
               McGuinness, K., "Mission Cross-Domain Projection for OAuth
@@ -933,6 +942,13 @@ Acknowledgments
    requirements were articulated by the WIMSE cross-organization
    delegation work, whose problem statement this profile answers with
    the Mission family's existing attenuation substrate.
+
+Document History
+
+   [[ To be removed from the final specification ]]
+
+   *  Distinguished direct invocation from local issuance and registered
+      the open claim members used at projection.
 
 Author's Address
 

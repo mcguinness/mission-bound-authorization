@@ -1950,18 +1950,23 @@ Table of Contents
 
 12.  IANA Considerations
 
+   This document requests registration of fresh_until for introspection
+   and version for termination in the "OAuth Mission Members" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]).  The Change Controller
+   is the IETF.  The references are Section 4 and Section 3.5.
+
    This document requests permanent HTTP Field Name registrations for
    Mission-Nonce and Mission-Audience.  Both fields are defined in
    Section 3.1.  The change controller is the IETF.
 
    This document requests IANA actions for OAuth AS metadata members,
    OAuth extensions error codes, a media type, and one entry in each of
-   two registries of [I-D.draft-mcguinness-oauth-mission-base].  It
-   defines no registry of its own: endpoint authentication methods are
-   values of the existing OAuth Token Endpoint Authentication Methods
-   registry [RFC7591] (Section 8), and Mission Lifecycle operation
-   values have no IANA registry: a companion profile registers an
-   extension operation by defining it in its own specification
+   two further registries of [I-D.draft-mcguinness-oauth-mission-base].
+   It defines no registry of its own: endpoint authentication methods
+   are values of the existing OAuth Token Endpoint Authentication
+   Methods registry [RFC7591] (Section 8), and Mission Lifecycle
+   operation values have no IANA registry: a companion profile registers
+   an extension operation by defining it in its own specification
    (Section 5.1).  Of the lifecycle values (Section 5), suspended is a
    state, which a refusal names in mission_refusal, and completed is a
    termination reason, which mission_error carries; Section 12.4
@@ -2405,6 +2410,8 @@ Appendix A.  Document History
    [[ To be removed from the final specification ]]
 
    -01
+
+   *  Registered fresh_until and the termination version.
 
    *  Signed reporting is an authenticated GET on the base's Mission
       Record endpoint, advertised by mission_status_supported, with the
