@@ -171,6 +171,25 @@ export const INTENT_DIRECT_SUBMISSION_CAPABILITIES: readonly ProviderCapability[
 ];
 
 /**
+ * @spec approval-ceremony#metadata (#2095): the capabilities that add a
+ * creation path other than the authorization-code approval: template
+ * dispatch, standing-payment dispatch, child creation and carryover,
+ * Expansion with Progressive drawdown, device authorization, and Deferred
+ * Mission Approval with governed-policy completion. The Approval Ceremony's
+ * recording, presentation and approval-leg rules are witnessed on the
+ * authorization-code approval only, so this server advertises
+ * `mission_approval_ceremony_supported` only where none of them is enabled.
+ */
+export const APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES: readonly ProviderCapability[] = [
+  "templates",
+  "standing-payment-dispatch",
+  "child-delegation",
+  "expansion",
+  "device-authorization",
+  "deferred-approval",
+];
+
+/**
  * The capabilities no default enables (D412: nothing default-on): each is on
  * only where a capability set names it. Device authorization is experimental;
  * delegation is the core's optional Delegation capability, which neither
