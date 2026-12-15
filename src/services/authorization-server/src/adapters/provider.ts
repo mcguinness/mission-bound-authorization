@@ -7727,15 +7727,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         meta.mission_supported = true;
         meta.mission_record_endpoint = `${opts.issuer}/missions`;
         meta.mission_derivation_supported = true;
-        meta.mission_intent_supported = true;
-        meta.mission_approval_ceremony_supported = true;
-        meta.mission_commitments_supported = true;
-        // Only assert issuer-wide composition for the code-only deployment.
-        if (!enabled("templates") && !enabled("deferred") && !enabled("device-authorization") &&
-            !enabled("deferred-approval") && !enabled("standing-payment-dispatch") &&
-            !enabled("child-delegation") && !enabled("expansion") && !enabled("cross-org") && !enabled("continuation")) {
-          meta.mission_binding_profile_supported = true;
-        }
+        // @spec intent#metadata, approval-ceremony#metadata, commitments#metadata,
+        // binding-profile#conformance: each member declares the whole document.
+        // They stay unadvertised while any of the document's authorization
+        // server requirements is unmet or unverified; the ledger rows of each
+        // document name what remains (#2095).
         if (enabled("status")) meta.mission_status_supported = true;
       } else if (enabled("status")) {
         meta.mission_status_endpoint = `${opts.issuer}${STATUS_ENDPOINT_PATH}`;
