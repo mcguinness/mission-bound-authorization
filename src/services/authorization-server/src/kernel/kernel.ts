@@ -285,6 +285,8 @@ import {
   TERMINAL_STATES,
   type TerminalWhenCondition,
   type Termination,
+  isApproverAuthentication,
+  type ApproverAuthentication,
 } from "./types.js";
 import {
   normalizeStoredLifecycle,
@@ -364,7 +366,8 @@ CREATE TABLE IF NOT EXISTS missions (
   child_actor_provenance_json TEXT,
   approved_audiences_json TEXT,
   extensions_json TEXT,
-  child_derivation_maxima_json TEXT
+  child_derivation_maxima_json TEXT,
+  approver_authentication_json TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS approval_reservations (
   approval_event_id TEXT PRIMARY KEY,
@@ -528,6 +531,12 @@ function migrateMissions(db: Database): void {
   // place, and the stored approval is never rewritten.
   if (!columns.has("child_derivation_maxima_json")) {
     db.exec("ALTER TABLE missions ADD COLUMN child_derivation_maxima_json TEXT");
+  }
+  // @spec approval-ceremony#record (#2095): the Approver's achieved
+  // authentication, written once at creation. Nullable with no backfill: a
+  // row that predates it records none, and nothing reconstructs it.
+  if (!columns.has("approver_authentication_json")) {
+    db.exec("ALTER TABLE missions ADD COLUMN approver_authentication_json TEXT");
   }
   // @spec mission#record-content-members, mission#integrity-anchors (#1917,
   // D1061): after every additive step, so the rebuilt table has every column.
@@ -2445,6 +2454,14 @@ export class MissionKernel {
       ...(input.submissionEvidence?.length ? { submission_evidence: input.submissionEvidence } : {}),
       authority_hash: authorityHashValue,
       subject: input.subject,
+      // @spec approval-ceremony#record (#2095): the Approver, and the
+      // authentication the approval surface verified for them. Only the
+      // surface's `acr` and `auth_time` are recorded: no `amr`, since the
+      // surface supplies none, and nothing the client requested.
+      approver: input.approver,
+      ...(input.authentication
+        ? { approver_authentication: { acr: input.authentication.acr, auth_time: input.authentication.auth_time } }
+        : {}),
       approval_basis: approvalBasis,
       // @spec mission#authority-sources: whose authority this approval draws
       // on, established above from trusted configuration and immutable.
@@ -2850,8 +2867,8 @@ export class MissionKernel {
            derivation_count, grant_id, predecessor, related_to, parent_id, parent_json, template_id,
            template_json, projected_from, submission_evidence_json, ceiling_json,
            eligibility_provenance_json, child_actor_provenance_json, approved_audiences_json,
-           extensions_json, child_derivation_maxima_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           extensions_json, child_derivation_maxima_json, approver_authentication_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           record.id,
@@ -2870,9 +2887,10 @@ export class MissionKernel {
           persistAnchors ? anchors.authority_hash : null,
           record.subject.iss,
           record.subject.sub,
-          // @spec mission#record-principal-members: the NOT NULL `approver_*` columns
-          // hold the Approver, `approval_basis.consent_principal` (the
-          // identical value); they are never read back into the record.
+          // @spec mission#record-principal-members, approval-ceremony#record
+          // (#2095): the NOT NULL `approver_*` columns hold the Approver,
+          // `approval_basis.consent_principal` (the identical value), and
+          // every read carries them as the record's `approver`.
           record.approval_basis.consent_principal.iss,
           record.approval_basis.consent_principal.sub,
           // @spec mission#record-principal-members: fixed at creation, immutable (like
@@ -2935,6 +2953,11 @@ export class MissionKernel {
           // retained per-child figures, immutable after creation, written
           // only here (null when the creating surface retained none).
           record.child_derivation_maxima ? JSON.stringify(record.child_derivation_maxima) : null,
+          // @spec approval-ceremony#record, approval-ceremony#authentication
+          // (#2095): the Approver's achieved authentication as the approval
+          // surface verified it, immutable after creation, written only here
+          // (null when the creating path relied on no ceremony it retains).
+          record.approver_authentication ? JSON.stringify(record.approver_authentication) : null,
         );
       // @spec mission#authority-sources (#827): the committed root, in the
       // SAME transaction as the record: a Mission never exists without the
@@ -6332,6 +6355,10 @@ function rowToRecord(row: Record<string, unknown>): MissionRecord {
       : {}),
     ...anchorMemberOf("authority_hash", row.authority_hash),
     subject: { iss: row.subject_iss as string, sub: row.subject_sub as string },
+    // @spec approval-ceremony#record, approval-ceremony#principals (#2095):
+    // the one accountable Approver, from the columns written at creation.
+    approver: { iss: row.approver_iss as string, sub: row.approver_sub as string },
+    ...approverAuthenticationMemberOf(row.approver_authentication_json),
     approval_basis: JSON.parse(row.approval_basis_json as string) as ApprovalBasis,
     // @spec mission#mission-record (#1503): a stored row carrying an
     // unrecognized `authority_source.type` hydrates with the member unchanged
@@ -6476,4 +6503,19 @@ function conditionDigestOrUndefined(condition: unknown): string | undefined {
   return conditionCanonicalBytes(condition) === undefined
     ? undefined
     : conditionDigest(condition as TerminalWhenCondition);
+}
+
+/**
+ * @spec approval-ceremony#record (#2095): the stored achieved authentication,
+ * or no member when the row records none or what it records cannot be read.
+ * Never reconstructed from a later login or from the client's request.
+ */
+function approverAuthenticationMemberOf(text: unknown): { approver_authentication?: ApproverAuthentication } {
+  if (typeof text !== "string" || text === "") return {};
+  try {
+    const value = JSON.parse(text) as unknown;
+    return isApproverAuthentication(value) ? { approver_authentication: value } : {};
+  } catch {
+    return {};
+  }
 }

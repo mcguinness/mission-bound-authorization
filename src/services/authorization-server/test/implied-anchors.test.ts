@@ -576,8 +576,8 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
     }
   };
   const notnull = (facts: ReturnType<typeof inspect>, name: string) => facts.columns.find((c) => c.name === name)?.notnull;
-  /** The additive column a later open adds in place (#2026), set aside where the rebuild alone is compared. */
-  const ADDED = "child_derivation_maxima_json";
+  /** The additive columns a later open adds in place (#2026, #2095), set aside where the rebuild alone is compared. */
+  const ADDED = ["child_derivation_maxima_json", "approver_authentication_json"];
 
   it("rebuilds a store whose anchor columns are NOT NULL once, keeping every record byte-identical with its anchors present", () => {
     const { file, ids, records } = preRebuildStore();
@@ -601,18 +601,18 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
     // Every other column, the PRIMARY KEY, both UNIQUE constraints, the
     // defaults and STRICT: the definition differs only by the two clauses
     // (and the table name, which SQLite's RENAME writes quoted).
-    expect(after.sql.replace('CREATE TABLE "missions"', "CREATE TABLE missions").replace(new RegExp(`,\\s*${ADDED} TEXT`), "")).toBe(
+    expect(ADDED.reduce((sql, name) => sql.replace(new RegExp(`,\\s*${name} TEXT`), ""), after.sql.replace('CREATE TABLE "missions"', "CREATE TABLE missions"))).toBe(
       before.sql
         .replace("intent_hash TEXT NOT NULL", "intent_hash TEXT")
         .replace("authority_hash TEXT NOT NULL", "authority_hash TEXT"),
     );
     expect(after.indexes.map(({ seq: _s, ...i }) => i)).toEqual(before.indexes.map(({ seq: _s, ...i }) => i));
-    expect(after.columns.filter((c) => !["intent_hash", "authority_hash", ADDED].includes(c.name))).toEqual(
+    expect(after.columns.filter((c) => !["intent_hash", "authority_hash", ...ADDED].includes(c.name))).toEqual(
       before.columns.filter((c) => !["intent_hash", "authority_hash"].includes(c.name)),
     );
-    // Every stored value, rowids included, is unchanged; the added column is empty.
-    expect(after.rows.map((row) => (row as Record<string, unknown>)[ADDED])).toEqual(before.rows.map(() => null));
-    expect(after.rows.map((row) => Object.fromEntries(Object.entries(row as object).filter(([name]) => name !== ADDED)))).toEqual(
+    // Every stored value, rowids included, is unchanged; the added columns are empty.
+    for (const name of ADDED) expect(after.rows.map((row) => (row as Record<string, unknown>)[name])).toEqual(before.rows.map(() => null));
+    expect(after.rows.map((row) => Object.fromEntries(Object.entries(row as object).filter(([name]) => !ADDED.includes(name))))).toEqual(
       before.rows,
     );
   });

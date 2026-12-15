@@ -658,9 +658,9 @@ describe("approval basis (@spec mission#record-principal-members)", () => {
     // the record rather than from the identifier the approval was given.
     expect(stored?.approval_basis.activation).toEqual({ approval_event_id: stored?.approval_event_id });
     // The Approver IS approval_basis.consent_principal (D48/O-38 convergence):
-    // the record carries no separate `approver` alias (#705), and the
-    // NOT NULL approver_* columns hold the identical value without being read.
-    expect(stored).not.toHaveProperty("approver");
+    // the store keeps it once, in the NOT NULL approver_* columns, and every
+    // read carries it as the record's `approver` (@spec approval-ceremony#record, #2095).
+    expect(stored?.approver).toEqual(stored?.approval_basis.consent_principal);
     expect(
       kernel.db.prepare("SELECT approver_iss AS iss, approver_sub AS sub FROM missions WHERE id = ?").get(record.id),
     ).toEqual(stored?.approval_basis.consent_principal);

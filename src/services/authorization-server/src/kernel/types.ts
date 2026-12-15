@@ -611,6 +611,27 @@ export interface ApprovalBasisGovernedPolicy {
   };
 }
 
+/**
+ * @spec approval-ceremony#record (#2095): `acr` and `auth_time` (seconds since
+ * the epoch) are required, and `amr` is present only where the approval
+ * surface supplies the methods.
+ */
+export interface ApproverAuthentication {
+  acr: string;
+  auth_time: number;
+  amr?: string[];
+}
+
+/** @spec approval-ceremony#record (#2095): a well-formed stored value. */
+export function isApproverAuthentication(value: unknown): value is ApproverAuthentication {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.acr === "string" && v.acr.length > 0 &&
+    Number.isSafeInteger(v.auth_time) && (v.auth_time as number) >= 0 &&
+    (v.amr === undefined || (Array.isArray(v.amr) && v.amr.every((m) => typeof m === "string" && m.length > 0))) &&
+    Object.keys(v).every((k) => k === "acr" || k === "auth_time" || k === "amr");
+}
+
 /** @spec mission#mission-record */
 export interface MissionRecord {
   id: string;
@@ -721,6 +742,21 @@ export interface MissionRecord {
    */
   submission_evidence?: IntentSubmissionEvidenceFact[];
   subject: { iss: string; sub: string };
+  /**
+   * @spec approval-ceremony#record, approval-ceremony#principals (#2095): the
+   * one accountable Approver, equal to `subject` for self-approval. The store
+   * keeps it once, as `approval_basis.consent_principal`, and every record it
+   * reads carries it here; a writer need not set it.
+   */
+  approver?: { iss: string; sub: string };
+  /**
+   * @spec approval-ceremony#record, approval-ceremony#authentication (#2095):
+   * the Approver's achieved authentication at the approval, as the approval
+   * surface that resolved it verified it, never anything the client sent.
+   * Fixed at creation and never updated. Absent where the creating path relied
+   * on no authenticated ceremony this server retains.
+   */
+  approver_authentication?: ApproverAuthentication;
   /**
    * @spec mission#record-principal-members: fixed at creation, immutable. The
    * Approver is `approval_basis.consent_principal`; see {@link ApprovalBasis}.
