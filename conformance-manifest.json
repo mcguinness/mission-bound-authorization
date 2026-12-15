@@ -119501,10 +119501,10 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A designation carries no cnf; it names the designated client. The redeemed delegated token is bound to the delegate's own key, and a redemption proven under the designator's key is refused."
+    "normative": "A designation and a handoff grant carry no cnf; each names its client (the designated client, the Agent). The redeemed delegated token is bound to the delegate's own key, and a redemption proven under the designator's key is refused."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
@@ -119517,9 +119517,15 @@
      "name": "who presents which proof (@spec mission#designation, mission#delegation) > a redemption proven under the designator's key is refused: the delegate's key must be its own",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386). Partial: no witness asserts that the handoff grant carries no cnf; it names the Agent as client_id (template.handoff.grant-members)."
+   "notes": "#2095 (D1386). The handoff witness asserts the grant has no cnf and names the Agent as client_id (template.handoff.grant-members); a mutant adding cnf to the grant fails it."
   },
   {
    "id": "base.another-client.redemption-authenticates",
