@@ -109,6 +109,17 @@ async function reachable(): Promise<boolean> {
 const up = await reachable();
 if (!up) console.warn("OpenFGA unreachable; skipping the [FGA] as-native composition");
 
+// Legacy mode (#2095): every issuer this file drives with the client is in the
+// reference's default configuration.
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
+beforeAll(() => {
+  process.env.MISSION_LEGACY_ISSUERS = [14105, 14106, 14107, 14108, 14111, 14112, 14113].map((port) => `http://localhost:${port}`).join(" ");
+});
+afterAll(() => {
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
+});
+
 const AT_TYPE = "urn:ietf:params:oauth:token-type:access_token";
 const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";

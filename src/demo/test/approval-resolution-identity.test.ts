@@ -10,6 +10,11 @@ import { installConsoleSessionBoundary } from "../src/console-session-boundary.j
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const ISSUER = "http://localhost:14959";
+/** The headless-default test's issuer. */
+const CLOSED_ISSUER = "http://localhost:14960";
+/** Legacy mode (#2095): this deployment's issuers, both in the reference's default configuration. */
+const LEGACY_ISSUERS = `${ISSUER} ${CLOSED_ISSUER}`;
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 const TRUSTED = "independent-approver-identity-test";
 const WEAK = "weak-approver-identity-test";
 const ALICE = "alice-approver-identity-test";
@@ -22,6 +27,7 @@ const defaults: IssueOpts = {
   authorizationDetails: JSON.stringify([{ type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }]),
 };
 beforeAll(async () => {
+  process.env.MISSION_LEGACY_ISSUERS = LEGACY_ISSUERS;
   const now = Math.floor(Date.now() / 1000);
   as = await buildAuthorizationServer({ issuer: ISSUER, allowHeadlessAdjudication: true, approvalSessions: sessions,
     serviceTokenPrincipals: {
@@ -34,7 +40,11 @@ beforeAll(async () => {
   const code = await resolveMissionApproval(ISSUER, TRUSTED, bootstrap, "approve");
   agentCredential = await redeemMissionApproval(ISSUER, as.agentClientJwk, { code: code!, par: bootstrap.par });
 });
-afterAll(() => server?.close());
+afterAll(() => {
+  server?.close();
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
+});
 const pending = (opts: Partial<IssueOpts> = {}) => submitMissionApproval(ISSUER, as.agentClientJwk, { ...defaults, ...opts });
 const decide = (p: SubmittedApproval, body: Record<string, unknown> = { decision: "approve" }, headers: Record<string, string> = {}) => fetch(`${ISSUER}/interaction/${p.uid}/decide`, {
   method: "POST", redirect: "manual", headers: { "content-type": "application/json", cookie: jarClosures(p.jar).cookieHeader(), ...headers }, body: JSON.stringify(body),
@@ -150,7 +160,7 @@ describe("approval resolution establishes identity from the surface (#759, #761)
   });
 
   it("headless mode defaults off and a service approver cannot bypass that default", async () => {
-    const issuer = "http://localhost:14960";
+    const issuer = CLOSED_ISSUER;
     const closed = await buildAuthorizationServer({ issuer, serviceTokenPrincipals: { [TRUSTED]: { principal_id: "svc:trusted", scopes: [MISSION_APPROVAL_SCOPE], approver: { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) } } } });
     const listener = closed.provider.listen(14960);
     try {
@@ -226,17 +236,24 @@ it("stops before PAR where the issuer advertises the profile without Mission Int
   }
 });
 
-it("in its default mode, discovers before PAR and stops where the issuer advertises the base without Mission Intent, and pushes where it advertises Mission Intent (@spec intent#metadata)", async () => {
+it("in its default mode, verifies Mission Intent support before PAR at every issuer, and skips that check only for an issuer the deployment configures as legacy that advertises no mission_supported member (@spec intent#metadata, #2095)", async () => {
   const base = {
     issuer: ISSUER, mission_supported: true, mission_record_endpoint: `${ISSUER}/missions`,
     pushed_authorization_request_endpoint: `${ISSUER}/request`, token_endpoint: `${ISSUER}/token`,
   };
-  const cases: [label: string, metadata: Record<string, unknown>, outcome: string][] = [
-    ["the base without Intent", base, "Mission Intent unsupported"],
-    ["the base with Intent", { ...base, mission_intent_supported: true }, "PAR failed"],
-    ["no base member (the default configuration)", { issuer: ISSUER }, "PAR failed"],
+  // The legacy setting in force for each case: unset leaves topology.json's
+  // list, which does not name ISSUER.
+  const cases: [label: string, legacy: string | undefined, metadata: Record<string, unknown>, outcome: string][] = [
+    ["the base without Intent, no legacy setting", undefined, base, "Mission Intent unsupported"],
+    ["the base with Intent, no legacy setting", undefined, { ...base, mission_intent_supported: true }, "PAR failed"],
+    ["no base member, no legacy setting", undefined, { issuer: ISSUER }, "Mission Intent unsupported"],
+    ["no base member, a legacy setting for another issuer", "http://localhost:14961", { issuer: ISSUER }, "Mission Intent unsupported"],
+    ["no base member, a legacy setting for this issuer", ISSUER, { issuer: ISSUER }, "PAR failed"],
+    ["the base without Intent, a legacy setting for this issuer", ISSUER, base, "Mission Intent unsupported"],
   ];
-  for (const [label, metadata, outcome] of cases) {
+  for (const [label, legacy, metadata, outcome] of cases) {
+    if (legacy === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+    else process.env.MISSION_LEGACY_ISSUERS = legacy;
     const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(metadata));
     try {
       await expect(pending({}), label).rejects.toThrow(outcome);
@@ -244,6 +261,7 @@ it("in its default mode, discovers before PAR and stops where the issuer adverti
       expect(spy.mock.calls.map(([url]) => url), label).toEqual([`${ISSUER}/.well-known/oauth-authorization-server`, ...pushed]);
     } finally {
       spy.mockRestore();
+      process.env.MISSION_LEGACY_ISSUERS = LEGACY_ISSUERS;
     }
   }
 });

@@ -589,6 +589,37 @@ each budget naming its committed policies by `id` and `version`.
   and only a fresh consent commits the edited snapshot. A changed policy
   takes a new `version` in both places and a fresh consent.
 
+## `topology.json`
+
+This section covers one member. `legacyIssuers` (#2095) lists the issuer
+identifiers the demo client drives in legacy mode: toward a listed issuer that
+advertises no `mission_supported` member (the reference's default
+configuration), the client sends `mission_intent` without verifying Mission
+Intent support. Toward every other issuer, the client verifies support from the
+issuer's metadata before PAR. A missing `mission_supported` member alone never
+skips that check. A listed issuer that advertises `mission_supported` gets the
+check. The migration to the Mission Record configuration retires legacy mode.
+
+The shipped list names the shared demo's authorization server
+(`http://localhost:4400`, from `ports.as`). It is used by `pnpm demo:serve`,
+`pnpm exhibit`, `pnpm agent` and the approval console. It also names the MAS
+pilot's MAS (`http://127.0.0.1:14834`, from `mas-pilot.json`'s
+`separated_mas`), where the operator console approves. The environment variable
+`MISSION_LEGACY_ISSUERS` (issuer identifiers separated by spaces) replaces the
+list for a deployment whose issuers differ, such as a test on its own port. The
+setting has one reader, `legacyIssuers()` in `@mission/demo-data`, which the
+client calls before each PAR.
+
+- **Owner.** The demo deployment's operator.
+- **Integrity.** Repository review and the loader. It refuses an entry that is
+  not an http or https URL, one with a query or fragment, and a repeated entry.
+  It refuses the same in `MISSION_LEGACY_ISSUERS`. Entries match the issuer the
+  client is configured with as exact strings. `localhost` and `127.0.0.1` are
+  different issuers.
+- **Updating.** Edit, review, and restart. A deployment that moves its
+  authorization server to another port, or that changes `mas-pilot.json`'s
+  `separated_mas`, updates the list too.
+
 ## `transformation-capabilities.json`
 
 The transformation capabilities the AS declares per supported

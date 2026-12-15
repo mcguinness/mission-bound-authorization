@@ -11,6 +11,7 @@
     "transparency": "https://transparency.demo",
     "pdp": "https://pdp.demo"
   },
+  "legacyIssuers": ["http://localhost:4400", "http://127.0.0.1:14834"],
   "endpoints": {
     "arsIntake": "https://ars.demo/access-requests"
   },

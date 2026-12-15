@@ -271,7 +271,10 @@ function expectRefusedBeforeDecision(
   expect(executions(r, missionId)).toEqual([]);
 }
 
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 beforeAll(async () => {
+  // Legacy mode (#2095): this deployment's issuer is in the reference's default configuration.
+  process.env.MISSION_LEGACY_ISSUERS = AS_URL;
   vi.spyOn(Fga, "bootstrap").mockResolvedValue(STUB_BOOTSTRAP as never);
   const dir = tempDir("sep-as-");
   const configPath = join(dir, "as-native-separated.json");
@@ -333,6 +336,8 @@ afterAll(async () => {
   vi.restoreAllMocks();
   controlledClock.restore();
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 });
 
 describe("the separated AS-native configuration: its declared shape (#1101, D1258)", () => {

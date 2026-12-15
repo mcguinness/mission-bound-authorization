@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Fga } from "@mission/pdp";
 import { decodeJwt, decodeProtectedHeader, generateKeyPair, SignJWT } from "jose";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   initScopeBindingLedger,
   MemoryScopeBindingLedger,
@@ -34,8 +34,16 @@ import { estateToken, handshakeStatus, INVOICES_READ, OPENFGA, openfgaReachable,
 
 const d = (await openfgaReachable()) ? describe : describe.skip;
 const dirs: string[] = [];
+// Legacy mode (#2095): every MAS this file approves at is in the reference's
+// default configuration. A separated MAS process inherits the setting.
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
+beforeAll(() => {
+  process.env.MISSION_LEGACY_ISSUERS = [14858, 14860, 14864, 14868].map((port) => `http://127.0.0.1:${port}`).join(" ");
+});
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 });
 afterEach(() => {
   vi.restoreAllMocks();

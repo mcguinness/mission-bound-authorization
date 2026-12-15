@@ -99,7 +99,11 @@ const obtained: Array<string | undefined> = [];
 /** A substitution for one test: given the PEP's request and the real source, what the PEP receives. */
 let substitute: ((input: Parameters<JoinAssertionSource["obtain"]>[0], real: JoinAssertionSource) => Promise<string | undefined>) | undefined;
 
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 beforeAll(async () => {
+  // Legacy mode (#2095): the MAS each launcher case approves at is in the
+  // reference's default configuration. Its MAS process inherits the setting.
+  process.env.MISSION_LEGACY_ISSUERS = [MAS_PORT + 2, MAS_PORT + 4].map((port) => `http://127.0.0.1:${port}`).join(" ");
   // The shared separated pilot needs OpenFGA. Without it every `d` block is
   // skipped and the ungated blocks build their own fixtures, so start nothing.
   if (!fgaReachable) return;
@@ -161,6 +165,8 @@ afterAll(async () => {
   await pilot?.close();
   await mas?.stop();
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 });
 
 /** A Mission the MAS approves for alice under `ap-agent`; `delegable` lets the extractor act under it. */

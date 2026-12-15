@@ -642,6 +642,14 @@ it retains the legacy routes and does not advertise `mission_supported`.
 Do not infer support from `mission_bound_authorization_supported` or from
 the list of individual companion capabilities.
 
+The demo client (`submitMissionApproval`) verifies Mission Intent support
+from the issuer's metadata before every PAR. It skips that check only in
+legacy mode: toward an issuer the deployment lists in `legacyIssuers`
+(`config/topology.json`, or `MISSION_LEGACY_ISSUERS`) that advertises no
+`mission_supported` member. A missing member alone never skips it. The
+migration to the Mission Record configuration retires legacy mode
+(`config/README.md`, `topology.json`).
+
 - Register each token client with a confidential authentication method.
   The launcher grants `ap-agent` only `mission:read` for its own Missions.
   Use the client credentials grant with `resource` equal to the discovered

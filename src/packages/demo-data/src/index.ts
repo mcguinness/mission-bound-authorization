@@ -266,6 +266,12 @@ export interface Topology {
   resources: { payments: string; saas: string; hrFiles: string; plainRs: string };
   txnChallenge: { payments: TxnChallengeTopology };
   issuers: { as: string; ras: string; transparency: string; pdp: string };
+  /**
+   * Legacy mode (#2095): the issuer identifiers the demo client drives in the
+   * reference's default configuration. Absent is an empty list. Read through
+   * {@link legacyIssuers}.
+   */
+  legacyIssuers: readonly string[];
   endpoints: { arsIntake: string };
   ports: { as: number; console: number };
   ttls: {
@@ -357,6 +363,30 @@ function reqKey(file: string, obj: Record<string, unknown>, key: string, ctx: st
   };
 }
 
+/**
+ * A list of issuer identifiers: each an http or https URL with no query or
+ * fragment, none repeated. The client compares them as exact strings.
+ */
+function issuerIdentifiers(source: string, values: readonly string[], ctx: string): string[] {
+  for (const value of values) {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      throw new ConfigError(source, `${ctx} lists ${JSON.stringify(value)}, which is not a URL`);
+    }
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || /[?#]/.test(value)) {
+      throw new ConfigError(
+        source,
+        `${ctx} lists ${JSON.stringify(value)}, which is not an issuer identifier`,
+      );
+    }
+  }
+  if (new Set(values).size !== values.length)
+    throw new ConfigError(source, `${ctx} lists an issuer twice`);
+  return [...values];
+}
+
 function loadTopology(): Topology {
   const file = "topology.json";
   const root = asObject(file, readJson(file), "topology");
@@ -419,6 +449,14 @@ function loadTopology(): Topology {
       transparency: reqString(file, issuers, "transparency", "issuers"),
       pdp: reqString(file, issuers, "pdp", "issuers"),
     },
+    legacyIssuers:
+      root.legacyIssuers === undefined
+        ? []
+        : issuerIdentifiers(
+            file,
+            reqStringArray(file, root, "legacyIssuers", "topology"),
+            "topology.legacyIssuers",
+          ),
     endpoints: {
       arsIntake: reqString(file, endpoints, "arsIntake", "endpoints"),
     },
@@ -476,6 +514,24 @@ export function readTopologyKeys(): Topology["keys"] {
 const DEFAULT_PAYMENTS_RESOURCE = TOPOLOGY.resources.payments;
 
 export const CANONICAL_RESOURCE = process.env.MCP_PAYMENTS_RESOURCE ?? DEFAULT_PAYMENTS_RESOURCE;
+
+/**
+ * Legacy mode (#2095): the issuers toward which the demo client sends
+ * `mission_intent` without verifying Mission Intent support, where the issuer
+ * advertises no `mission_supported` member (the reference's default
+ * configuration). This is the one place the setting is read:
+ * `MISSION_LEGACY_ISSUERS`, issuer identifiers separated by spaces, which
+ * replaces topology.json's `legacyIssuers`. It is read at each call. The
+ * migration to the Mission Record configuration retires legacy mode.
+ */
+export function legacyIssuers(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ReadonlySet<string> {
+  const listed = env.MISSION_LEGACY_ISSUERS;
+  if (listed === undefined) return new Set(TOPOLOGY.legacyIssuers);
+  const values = listed.split(/\s+/).filter((value) => value !== "");
+  return new Set(issuerIdentifiers("MISSION_LEGACY_ISSUERS", values, "MISSION_LEGACY_ISSUERS"));
+}
 
 /**
  * Deployment-owned ESS bytes; the PDP validates the complete statement at
