@@ -119441,9 +119441,27 @@
      "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry after the gate (@spec mission-base#exchange steps 4 and 5): an expired subject token, or one with under one second left, is refused invalid_request with neither Mission member under an active instance, and with the instance's mission_error under a revoked or expired one; none issues a grant or counts anything",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > designation: an expired presented token is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > delegated exchange: an expired designation is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type."
+   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type. The base's step order holds for both types and the designation's redemption: issuance gating answers before the subject token's own expiry or revocation."
   },
   {
    "id": "base.another-client.entitlement-replaces-step-2",
@@ -119921,9 +119939,51 @@
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission whose effective set is empty, its whole resource contained, is refused invalid_grant at issuance gating with neither Mission member and no Retry-After, before the subset rule, issuing and counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry after the gate (@spec mission-base#exchange steps 4 and 5): an expired subject token, or one with under one second left, is refused invalid_request with neither Mission member under an active instance, and with the instance's mission_error under a revoked or expired one; none issues a grant or counts anything",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a Dispatcher's delivered token whose delivery grant no longer exists hands off nothing while the instance is active: refused invalid_request with neither Mission member (@spec mission-base#exchange step 5, D1383 P0 and A)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > designation: an expired presented token is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > designation: a presented token whose grant no longer exists is refused for it under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > the token's own expiry precedes the subset rule (steps 5 and 6): with the Mission's authority contained to nothing, an expired presented token or designation is refused for its expiry, never invalid_target",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > delegated exchange: an expired designation is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > delegated exchange: a designation whose source grant no longer exists is refused for it under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange); the row stays partial."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial."
   },
   {
    "id": "base.exchange.issued-token-bounds",
