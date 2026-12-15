@@ -786,14 +786,14 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
     });
   });
 
-  it("a Dispatcher's delivered token whose delivery grant no longer exists hands off nothing while the instance is active: refused invalid_grant with neither Mission member (D1383 P0)", async () => {
+  it("a Dispatcher's delivered token whose delivery grant no longer exists hands off nothing while the instance is active: refused invalid_request with neither Mission member (@spec mission-base#exchange step 5, D1383 P0 and A)", async () => {
     await atFixedInstant(async () => {
       const instance = await dispatchInstance();
       const deliveryGrant = as.tokenIssuanceStore.resolve(ISSUER, decodeJwt(instance.token).jti as string)?.grantId as string;
       await as.provider.Grant.adapter.destroy(deliveryGrant);
       const refused = await err(await handoff(instance.token));
       expect(refused.status).toBe(400);
-      expect(refused.error).toBe("invalid_grant");
+      expect(refused.error).toBe("invalid_request");
       expect(refused.error_description).toBe("the presented token's grant is no longer valid");
       expect(refused.mission_error).toBeUndefined();
       expect(refused.mission_refusal).toBeUndefined();
@@ -2578,6 +2578,46 @@ describe("the handoff grant is a grant for another client (@spec mission-templat
       expect(res.mission_error).toBeUndefined();
       expect(res.mission_refusal).toBeUndefined();
       expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+    });
+  });
+
+  it("source expiry after the gate (@spec mission-base#exchange steps 4 and 5): an expired subject token, or one with under one second left, is refused invalid_request with neither Mission member under an active instance, and with the instance's mission_error under a revoked or expired one; none issues a grant or counts anything", async () => {
+    await atFixedInstant(async () => {
+      const nowS = Math.floor(FIXED_NOW_MS / 1000);
+      const active = await dispatchInstance();
+      const count = as.kernel.get(active.missionId)?.derivation_count;
+      for (const exp of [nowS - 10, nowS]) {
+        const expired = await err(await handoff(await reissued(active, exp)));
+        expect(expired.status, JSON.stringify(expired)).toBe(400);
+        expect(expired.error).toBe("invalid_request");
+        expect(expired.error_description).toBe("subject_token has expired");
+        expect(expired.mission_error).toBeUndefined();
+        expect(expired.mission_refusal).toBeUndefined();
+      }
+      expect(as.kernel.get(active.missionId)?.derivation_count).toBe(count);
+
+      const revoked = await dispatchInstance();
+      const revokedToken = await reissued(revoked, nowS - 10);
+      as.kernel.transition(revoked.missionId, "revoke");
+      const revokedCount = as.kernel.get(revoked.missionId)?.derivation_count;
+      const ended = await err(await handoff(revokedToken));
+      expect(ended.status, JSON.stringify(ended)).toBe(400);
+      expect(ended.error).toBe("invalid_request");
+      expect(ended.mission_error).toBe("revoked");
+      expect(ended.mission_refusal).toBeUndefined();
+      expect(as.kernel.get(revoked.missionId)?.derivation_count).toBe(revokedCount);
+
+      // A token that expires with its instance: the instance's expiry answers.
+      const lapsed = await dispatchInstance();
+      const lapsedToken = await reissued(lapsed, nowS - 10);
+      as.kernel.db.prepare("UPDATE missions SET expires_at = ? WHERE id = ?").run(new Date((nowS - 10) * 1000).toISOString(), lapsed.missionId);
+      const lapsedCount = as.kernel.get(lapsed.missionId)?.derivation_count;
+      const withIt = await err(await handoff(lapsedToken));
+      expect(withIt.status, JSON.stringify(withIt)).toBe(400);
+      expect(withIt.error).toBe("invalid_request");
+      expect(withIt.mission_error).toBe("expired");
+      expect(withIt.mission_refusal).toBeUndefined();
+      expect(as.kernel.get(lapsed.missionId)?.derivation_count).toBe(lapsedCount);
     });
   });
 

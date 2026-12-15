@@ -1034,6 +1034,71 @@ async function stoppedAt<T>(ms: number, request: () => Promise<T>): Promise<T> {
   }
 }
 
+describe("an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095)", () => {
+  /** Expect a refusal with neither Mission member and `description`. */
+  const ownValidity = (res: { status: number; body: Body }, description: string | RegExp) => {
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.error_description).toMatch(description);
+    expect(res.body.mission_error).toBeUndefined();
+    expect(res.body.mission_refusal).toBeUndefined();
+  };
+  /** Expect the revoked Mission's refusal. */
+  const revoked = (res: { status: number; body: Body }) => {
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.mission_error).toBe("revoked");
+    expect(res.body.mission_refusal).toBeUndefined();
+  };
+
+  it("designation: an expired presented token is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const after = ((decodeJwt(accessToken).exp as number) + 5) * 1000;
+    const before = derivations(on, missionId);
+    ownValidity(await stoppedAt(after, () => designate(on, accessToken, SUBAGENT)), "subject_token has expired");
+    on.as.kernel.transition(missionId, "revoke");
+    revoked(await stoppedAt(after, () => designate(on, accessToken, SUBAGENT)));
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("designation: a presented token whose grant no longer exists is refused for it under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const active = await baseMission(on);
+    await (await on.as.provider.Grant.find(on.as.kernel.get(active.missionId)?.grant_id as string))?.destroy();
+    ownValidity(await designate(on, active.accessToken, SUBAGENT), "the presented token's grant is no longer valid");
+    const ended = await baseMission(on);
+    await (await on.as.provider.Grant.find(on.as.kernel.get(ended.missionId)?.grant_id as string))?.destroy();
+    on.as.kernel.transition(ended.missionId, "revoke");
+    const before = derivations(on, ended.missionId);
+    revoked(await designate(on, ended.accessToken, SUBAGENT));
+    expect(derivations(on, ended.missionId)).toBe(before);
+  });
+
+  it("delegated exchange: an expired designation is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    const after = ((decodeJwt(designation).exp as number) + 5) * 1000;
+    const before = derivations(on, missionId);
+    ownValidity(await stoppedAt(after, () => redeem(on, designation)), "the designation has expired");
+    on.as.kernel.transition(missionId, "revoke");
+    revoked(await stoppedAt(after, () => redeem(on, designation)));
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("delegated exchange: a designation whose source grant no longer exists is refused for it under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const active = await baseMission(on);
+    const activeDesignation = (await designate(on, active.accessToken, SUBAGENT)).body.access_token as string;
+    await (await on.as.provider.Grant.find(on.as.kernel.get(active.missionId)?.grant_id as string))?.destroy();
+    ownValidity(await redeem(on, activeDesignation), "the designation's source grant is no longer valid");
+    const ended = await baseMission(on);
+    const endedDesignation = (await designate(on, ended.accessToken, SUBAGENT)).body.access_token as string;
+    await (await on.as.provider.Grant.find(on.as.kernel.get(ended.missionId)?.grant_id as string))?.destroy();
+    on.as.kernel.transition(ended.missionId, "revoke");
+    const before = derivations(on, ended.missionId);
+    revoked(await redeem(on, endedDesignation));
+    expect(derivations(on, ended.missionId)).toBe(before);
+  });
+});
+
 describe("under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095)", () => {
   /**
    * A Mission ending 30.95 s after a whole second S, issued at S + 0.1 s: its

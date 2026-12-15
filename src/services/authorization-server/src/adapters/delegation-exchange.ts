@@ -388,8 +388,9 @@ export async function handleDesignationExchange(
     return;
   }
 
-  // 2. Possession of the presented token's own key.
-  const subject = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_request" });
+  // 2. Possession of the presented token's own key. The token's own expiry
+  // waits for the gate (@spec mission-base#exchange).
+  const subject = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_request", deferExpiry: true });
   if (!subject) return;
   const { record, jkt, claims } = subject;
   // @spec mission-template#prohibited-classes (#813, D830 ruling 3): a
@@ -419,16 +420,22 @@ export async function handleDesignationExchange(
     return;
   }
 
-  // 4. The source grant or family is still live.
+  // 4. Lifecycle: an active Mission with a whole second left to issue under.
+  const active = activeMission(opts, record);
+  const exhausted = missionLifetimeExhausted(active);
+  if (exhausted) throw exhausted;
+
+  // 5. The presented token itself, after the gate, so an ended Mission takes
+  // precedence over its expiry or revocation (@spec mission-base#exchange,
+  // #2095): unexpired, and its source grant or family still live.
+  if (typeof claims.exp !== "number" || claims.exp <= nowSeconds()) {
+    txError(ctx, 400, "invalid_request", "subject_token has expired");
+    return;
+  }
   if (!(await isGrantLive(opts, provider, issuance.grantId))) {
     txError(ctx, 400, "invalid_request", "the presented token's grant is no longer valid");
     return;
   }
-
-  // 5. Lifecycle: an active Mission with a whole second left to issue under.
-  const active = activeMission(opts, record);
-  const exhausted = missionLifetimeExhausted(active);
-  if (exhausted) throw exhausted;
 
   // 6. Authority: the presented authority within the Mission's current
   // effective authority, keeping only the entries whose delegation policy
@@ -603,8 +610,9 @@ export async function handleDelegatedExchange(
 
   // 2. The designation, by its own verifier: never a possession check, since
   // a designation carries no key and its holder is the requesting client. A
-  // designation is a Mission access token of this AS (#831).
-  const designationToken = await verifyAccessTokenSubject(opts, params.subject_token);
+  // designation is a Mission access token of this AS (#831). Its own expiry
+  // waits for the gate (@spec mission-base#exchange).
+  const designationToken = await verifyAccessTokenSubject(opts, params.subject_token, { deferExpiry: true });
   if (!designationToken.ok) {
     txError(ctx, 400, "invalid_request", designationToken.description);
     return;
@@ -646,14 +654,21 @@ export async function handleDelegatedExchange(
     return;
   }
 
-  // 4. Source and lifecycle, afresh at every redemption.
+  // 4. Lifecycle, then the designation itself (unexpired, its source grant
+  // still live), afresh at every redemption: an ended Mission takes
+  // precedence over the designation's expiry or revocation (@spec
+  // mission-base#exchange, #2095).
+  const active = activeMission(opts, record);
+  const exhausted = missionLifetimeExhausted(active);
+  if (exhausted) throw exhausted;
+  if (typeof claims.exp !== "number" || claims.exp <= nowSeconds()) {
+    txError(ctx, 400, "invalid_request", "the designation has expired");
+    return;
+  }
   if (!(await isGrantLive(opts, provider, issuance.grantId))) {
     txError(ctx, 400, "invalid_request", "the designation's source grant is no longer valid");
     return;
   }
-  const active = activeMission(opts, record);
-  const exhausted = missionLifetimeExhausted(active);
-  if (exhausted) throw exhausted;
 
   // 5. Narrowing at the accounted depth, for this client as delegate.
   if (issuance.chain.length + 1 > MAX_DELEGATION_CHAIN) {

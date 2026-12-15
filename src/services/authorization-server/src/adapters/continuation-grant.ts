@@ -1266,10 +1266,18 @@ export interface SubjectPossessionOptions {
    * generic exchanges (Expansion, Child Delegation, the delegation handle) use
    * `invalid_request`, as expansion#request-binding and
    * child-delegation#child-creation state for an unconstrained token (#1210).
-   * @spec mission-template#dispatch-handoff: the Dispatch Handoff refuses its
-   * steps 1 and 2 with `invalid_grant`.
+   * @spec mission-template#handoff-request (#2095, D1383 A): the Dispatch
+   * Handoff and the designation use `invalid_request` too.
    */
   subjectError: "invalid_request" | "invalid_grant";
+  /**
+   * @spec mission-base#exchange (#2095): leave the subject token's own expiry
+   * to the caller, which checks it after issuance gating (base steps 4 then
+   * 5), so an ended Mission's refusal takes precedence over the token's
+   * expiry. Set by every exchange that preserves the Mission; child creation
+   * and Expansion are creation paths and keep the expiry check here.
+   */
+  deferExpiry?: boolean;
   /**
    * The rest of the caller's step-1 parsing (its required parameters), run
    * once the `subject_token` parameters are parsed and before the token is
@@ -1352,7 +1360,7 @@ export async function verifySubjectPossession(
   }
   options.afterParse?.();
   // Step 1: verify subject_token as a Mission access token of this AS (#831).
-  const subject = await verifyAccessTokenSubject(opts, subjectToken);
+  const subject = await verifyAccessTokenSubject(opts, subjectToken, options.deferExpiry ? { deferExpiry: true } : {});
   if (!subject.ok) {
     txError(ctx, 400, subjectError, subject.description);
     return null;

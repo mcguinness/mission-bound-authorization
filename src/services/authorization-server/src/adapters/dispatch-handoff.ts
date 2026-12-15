@@ -31,7 +31,7 @@ import {
   verifySubjectPossession,
   verifyTokenEndpointDpop,
 } from "./continuation-grant.js";
-import { exchangeGateRefusal, knownDependencyFailure, readableLifecycle } from "./delegation-exchange.js";
+import { exchangeGateRefusal, knownDependencyFailure, readableLifecycle, underOneSecondLeft } from "./delegation-exchange.js";
 import {
   audienceCarriedEntries,
   firstIssuanceConfirmations,
@@ -226,7 +226,8 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   //    mission-template#handoff-request (#2095, D1383 A): a failure of step 1
   //    or 2, or a Mission without the `template` member, is an unacceptable
   //    input at a Token Exchange: invalid_request, with neither Mission member.
-  const resolved = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_request" });
+  //    The token's own expiry waits for the gate (@spec mission-base#exchange).
+  const resolved = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_request", deferExpiry: true });
   if (!resolved) return;
   // 2. The authenticated client is the client the token was issued to, the
   //    Dispatcher: the check that replaces the base's Mission's-client check
@@ -253,21 +254,27 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   if (active.state !== "active") {
     throw new MissionExchangeError(`dispatched instance is ${active.state}`, lifecycleMissionError(active));
   }
-  // @spec mission-base#gating (#2095, D1383 P0): a token of a revoked or lost
-  // grant hands off nothing.
+  // The subject token itself, after the gate (@spec mission-base#exchange
+  // step 5, #2095, D1383 P0 and A): a token of a revoked or lost grant, or one
+  // that has expired, hands off nothing, refused invalid_request with neither
+  // Mission member. No await follows before the grant is signed.
   const unstanding = await subjectTokenRefusal(opts, ctx.oidc.provider, resolved);
   if (unstanding) {
-    txError(ctx, 400, "invalid_grant", unstanding);
-    return;
-  }
-  const presented = presentedTokenAuthority(resolved.claims);
-  if (!presented) {
-    txError(ctx, 400, "invalid_request", "subject_token carries no readable authorization_details");
+    txError(ctx, 400, "invalid_request", unstanding);
     return;
   }
   const subjectExp = resolved.claims.exp;
   if (typeof subjectExp !== "number") {
     txError(ctx, 400, "invalid_request", "subject_token carries no expiry to bound the handoff grant");
+    return;
+  }
+  if (underOneSecondLeft(subjectExp * 1000)) {
+    txError(ctx, 400, "invalid_request", "subject_token has expired");
+    return;
+  }
+  const presented = presentedTokenAuthority(resolved.claims);
+  if (!presented) {
+    txError(ctx, 400, "invalid_request", "subject_token carries no readable authorization_details");
     return;
   }
 
