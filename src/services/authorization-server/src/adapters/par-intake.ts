@@ -252,6 +252,14 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     if (header.alg === "none") return;
     const jws = (ctx.oidc.params as { request?: unknown } | undefined)?.request;
     const segment = typeof jws === "string" ? jws.split(".")[1] : undefined;
+    // @spec commitments#construction (#2095): every refusal of the payload's
+    // content waits for the signature, so a Request Object whose signature
+    // fails keeps its own refusal, invalid_request_object, whatever else it
+    // holds.
+    const refuseSigned = async (refusal: Error): Promise<never> => {
+      await assertSignatureFirst(ctx, String(jws), header, client);
+      throw refusal;
+    };
     // @spec intent#intent-hash: the payload is read as UTF-8 and refused
     // invalid_request when it is not, rather than read with its bytes
     // replaced by U+FFFD.
@@ -259,7 +267,7 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     try {
       text = UTF8.decode(Buffer.from(segment ?? "", "base64url"));
     } catch {
-      throw new errors.InvalidRequest("Request Object payload is not UTF-8");
+      return refuseSigned(new errors.InvalidRequest("Request Object payload is not UTF-8"));
     }
     let parsed: { value: JsonValue; duplicates: JsonPathSegment[][] };
     try {
@@ -277,11 +285,16 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     };
     await refuse("request-object");
     await refuse("intent");
-    const submission = requestObjectSubmission(payload);
-    if (submission !== undefined) validateSubmission(submission);
+    let submission: string | undefined;
+    try {
+      submission = requestObjectSubmission(payload);
+      if (submission !== undefined) validateSubmission(submission);
+    } catch (e) {
+      return refuseSigned(e as Error);
+    }
     const lifetime = (payload as Record<string, unknown>).mission_expires_in;
     if (lifetime !== undefined && (typeof lifetime !== "number" || !Number.isSafeInteger(lifetime) || lifetime <= 0)) {
-      throw new errors.InvalidRequest("mission_expires_in must be a positive integer");
+      return refuseSigned(new errors.InvalidRequest("mission_expires_in must be a positive integer"));
     }
     await refuse("proposal");
     requestObjects.set(ctx.req, { submission, ...(typeof lifetime === "number" ? { lifetime } : {}) });
@@ -313,8 +326,9 @@ const InvalidAuthorizationDetails = (errors as unknown as {
  * @spec commitments#construction, intent#processing (step 1) (#2095): the
  * refusal of a Request Object payload that repeats a member name, by where
  * the name is, so the order of the payload's text never decides it. The hook
- * refuses a repeat in the Request Object first, `invalid_request` as a
- * malformed Request Object; then one in the Submission envelope,
+ * refuses a repeat in the Request Object first, `invalid_request_object`
+ * as an invalid Request Object (RFC 9101, Section 7); then one in the
+ * Submission envelope,
  * `invalid_request` at Intent step 1; and, after the envelope, the Intent
  * and the lifetime pass, one in `authorization_details`,
  * `invalid_authorization_details`. The description names the member's place
@@ -335,12 +349,31 @@ async function refuseDuplicate(
   where: DuplicatePlace,
   at: JsonPathSegment[],
 ): Promise<never> {
+  await assertSignatureFirst(ctx, jws, header, client);
+  const pointer = at.map((s) => `/${String(s).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
+  const why = `Request Object payload: ${new DuplicateMemberError(String(at[at.length - 1])).message} at ${pointer}`;
+  throw where === "proposal"
+    ? new InvalidAuthorizationDetails(why)
+    : where === "intent"
+      ? new errors.InvalidRequest(why)
+      : new errors.InvalidRequestObject(why);
+}
+
+/**
+ * Refuses `invalid_request_object` a client-signed Request Object whose
+ * signature fails, before any refusal of its content. At the authorization
+ * endpoint the provider trusts the pushed object without verifying it again,
+ * and so does this check.
+ */
+async function assertSignatureFirst(
+  ctx: KoaContextWithOIDC,
+  jws: string,
+  header: Record<string, unknown>,
+  client: unknown,
+): Promise<void> {
   if (!("PushedAuthorizationRequest" in ctx.oidc.entities) && !(await signatureVerifies(jws, header, client))) {
     throw new errors.InvalidRequestObject("could not validate Request Object");
   }
-  const pointer = at.map((s) => `/${String(s).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
-  const why = `Request Object payload: ${new DuplicateMemberError(String(at[at.length - 1])).message} at ${pointer}`;
-  throw where === "proposal" ? new InvalidAuthorizationDetails(why) : new errors.InvalidRequest(why);
 }
 
 /** A client's key store (lib/helpers/keystore.js and lib/models/client.js, oidc-provider 9.10.0), as read here. */
