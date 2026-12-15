@@ -26155,7 +26155,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "A refresh revocation with client authentication alone commits one version and event. Repeated revocation and operator DELETE preserve the first record."
+   "notes": "A refresh revocation with client authentication alone commits one version and event. Its committed event has the members, prior state, state and termination reason of the event a record DELETE commits. Repeated revocation and operator DELETE preserve the first record."
   },
   {
    "id": "status.lifecycle.tls",

@@ -526,6 +526,22 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     expect(del.status).toBe(204);
     expect(events()).toBe(count + 1);
     expect(deployment.as.kernel.get(m.missionId)).toEqual(ended);
+    // The revocation commits the transition event a record DELETE commits.
+    const lastCommit = (id: string) => JSON.parse(String((deployment.as.kernel.db.prepare(
+      "SELECT commit_json FROM lifecycle_events WHERE mission_id = ? ORDER BY seq DESC LIMIT 1",
+    ).get(id) as { commit_json: string }).commit_json)) as Record<string, unknown>;
+    const kind = (commit: Record<string, unknown>) => ({
+      members: Object.keys(commit).sort(),
+      termination: Object.keys(commit.termination as object).sort(),
+      prior_state: commit.prior_state,
+      state: commit.state,
+      reason: (commit.termination as { reason?: unknown }).reason,
+    });
+    const other = await issueBase();
+    expect((await deleteMission(meta.mission_record_endpoint, other.missionId, deployment.credentials.operator)).status).toBe(204);
+    const byRevocation = lastCommit(m.missionId);
+    expect(kind(byRevocation)).toEqual(kind(lastCommit(other.missionId)));
+    expect(byRevocation).toMatchObject({ version: ended.version, state: "terminated", termination: { reason: "revoked" } });
   });
 
   it("the metadata advertises only the enabled surface", async () => {
