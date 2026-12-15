@@ -90250,7 +90250,7 @@
    "id": "child-delegation.grant-type.redemption-confirmations",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "grant-type",
-   "text": "Each token response to the child on redemption includes a refresh token, `mission_intent_hash` and `mission_subject`, so a child that missed an earlier response confirms both from a later one.",
+   "text": "Each token response to the child on redemption includes a refresh token, `mission_intent_hash` and `mission_subject`, so a child that missed an earlier response confirms the Intent and Subject from a later one.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
