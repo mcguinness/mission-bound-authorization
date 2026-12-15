@@ -231,6 +231,32 @@ describe("the recorded Approver and authentication come from the approval surfac
 });
 
 describe("the recorded approval facts are not carried on tokens (@spec approval-ceremony#disclosure, #2095)", () => {
+  it("discloses neither approver nor approver_authentication in the Mission Record endpoint's GET representation", async () => {
+    const { record } = await approve(await push(), { sub: "bob", acr: "mfa", auth_time: nowS() - 10, subject: "alice" });
+    expect(record.approver).toEqual({ iss: ISSUER, sub: "bob" });
+    expect(record.approver_authentication).toBeDefined();
+    const records = `${ISSUER}/missions`;
+    const issued = await fetch(`${ISSUER}/token`, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: records,
+        scope: "mission:read",
+        client_assertion: await clientAssertion(),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }),
+    });
+    const token = (await issued.json()) as Record<string, unknown>;
+    expect(issued.status, JSON.stringify(token)).toBe(200);
+    const authorization = `Bearer ${String(token.access_token)}`;
+    const plain = await fetch(`${records}/${record.id}`, { headers: { authorization } });
+    const view = (await plain.json()) as Record<string, unknown>;
+    expect(plain.status, JSON.stringify(view)).toBe(200);
+    expect(view).toMatchObject({ id: record.id, state: "active" });
+    for (const name of ["approver", "approver_authentication"]) expect(view).not.toHaveProperty(name);
+    expect(JSON.stringify(view)).not.toContain('"auth_time"');
+  });
+
   it("carries neither approver nor approver_authentication in the access token's mission claim, the token response or the introspection response", async () => {
     const { record, code } = await approve(await push(), { sub: "bob", acr: "mfa", auth_time: nowS() - 10, subject: "alice" });
     expect(record.approver_authentication).toBeDefined();
