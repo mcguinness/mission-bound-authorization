@@ -358,85 +358,96 @@ describe("authority outside an organizational source's governed policy is refuse
   });
 });
 
+type Resolve = AuthoritySourceResolver["resolveForApproval"];
+
+/**
+ * Render the request to Bob for Alice, then let the source resolver fail at
+ * the decision through `failure`; nothing injects the refusal itself. The
+ * client receives `access_denied` with `description`, and nothing exists.
+ */
+async function expectUnestablishedSourceRefused(failure: (original: Resolve) => Resolve, description: string): Promise<void> {
+  const before = main.as.kernel.allMissions().length;
+  const flow = await open(main, "ap-agent", READ);
+  const bob = floorApprovalHeaders(main.sessions, flow.uid, flow.cookie);
+  const shown = await render(main, flow.uid, bob);
+  expect(shown.status, shown.text.slice(0, 300)).toBe(200);
+  const resolver = sourceResolver(main);
+  const original = resolver.resolveForApproval.bind(resolver);
+  vi.spyOn(resolver, "resolveForApproval").mockImplementation(failure(original));
+  const decided = await decide(main, flow.uid, bob, shown.revision);
+  expect(decided.status).toBe(303);
+  expect(decided.code).toBeUndefined();
+  expect(decided.error).toBe("access_denied");
+  expect(decided.description).toBe(description);
+  await expectNothingCreated(main, flow.uid, before);
+}
+
 describe("an authority source the decision cannot establish is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095)", () => {
-  type Resolve = AuthoritySourceResolver["resolveForApproval"];
-  for (const [label, failure, description] of [
-    [
-      "an unavailable source resolver",
-      (): Resolve => () => {
+  it("completes the request access_denied when an unavailable source resolver answers the decision, creating no Mission, code or grant", async () => {
+    await expectUnestablishedSourceRefused(
+      () => () => {
         throw new Error("connect ECONNREFUSED");
       },
       "the authority-source resolver is unavailable",
-    ],
-    [
-      "a source resolver that answers for another Subject",
-      (original: Resolve): Resolve =>
-        (input) => original({ ...input, subject: { iss: main.issuer, sub: "bob" } }),
+    );
+  });
+
+  it("completes the request access_denied when a source resolver that answers for another Subject answers the decision, creating no Mission, code or grant", async () => {
+    await expectUnestablishedSourceRefused(
+      (original) => (input) => original({ ...input, subject: { iss: main.issuer, sub: "bob" } }),
       "the authority-source resolver answered for a different Subject, client, deployment or source",
-    ],
-  ] as const) {
-    it(`completes the request access_denied when ${label} answers the decision, creating no Mission, code or grant`, async () => {
-      const before = main.as.kernel.allMissions().length;
-      const flow = await open(main, "ap-agent", READ);
-      const bob = floorApprovalHeaders(main.sessions, flow.uid, flow.cookie);
-      const shown = await render(main, flow.uid, bob);
-      expect(shown.status, shown.text.slice(0, 300)).toBe(200);
-      // The resolver fails after the rendering; nothing injects the refusal itself.
-      const resolver = sourceResolver(main);
-      const original = resolver.resolveForApproval.bind(resolver);
-      vi.spyOn(resolver, "resolveForApproval").mockImplementation(failure(original));
-      const decided = await decide(main, flow.uid, bob, shown.revision);
-      expect(decided.status).toBe(303);
-      expect(decided.code).toBeUndefined();
-      expect(decided.error).toBe("access_denied");
-      expect(decided.description).toBe(description);
-      await expectNothingCreated(main, flow.uid, before);
-    });
-  }
+    );
+  });
 });
 
-describe("a workload or organizational Mission never has a person as its Subject (@spec approval-ceremony#sources, approval-ceremony#errors, #2095)", () => {
-  for (const [label, harness, client, source] of [
-    ["a service_owned", () => workload, "ledger-reconciler", "service_owned"],
-    ["an organizational", () => main, "governed-agent", "organizational"],
-  ] as const) {
-    it(`refuses ${label} approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission`, async () => {
-      const h = harness();
-      const before = h.as.kernel.allMissions().length;
-      // Bob approves for Alice, a person, and may activate the source this client resolves for her.
-      const flow = await open(h, client, READ);
-      const bob = floorApprovalHeaders(h.sessions, flow.uid, flow.cookie);
-      const page = await render(h, flow.uid, bob);
-      const decided = await decide(h, flow.uid, bob, page.revision);
-      expect(decided.code).toBeUndefined();
-      await expectNothingCreated(h, flow.uid, before);
-      const human = `a ${source} Mission MUST NOT record the human principal 'alice' as its subject`;
-      expect(page.status).toBe(400);
-      expect(page.revision).toBeNull();
-      expect(JSON.parse(page.text)).toEqual({ error: "access_denied", error_description: human });
-      expect(decided.status).toBe(409);
-      // The approval itself, on the same kernel: refused, and nothing is stored.
-      const approvalEventId = `apev-person-subject-${source}`;
-      let refused: unknown;
-      try {
-        h.as.kernel.approve({
-          intent: validateMissionIntent(JSON.stringify(INTENT)),
-          proposedAuthority: READ as AuthorityEntry[],
-          subject: { iss: h.issuer, sub: "alice" },
-          approver: { iss: h.issuer, sub: "bob" },
-          clientId: client,
-          approvalEventId,
-        });
-      } catch (e) {
-        refused = e;
-      }
-      expect(h.as.kernel.findByApprovalEvent(approvalEventId)).toBeUndefined();
-      expect(h.as.kernel.allMissions()).toHaveLength(before);
-      expect(refused).toBeInstanceOf(IntentError);
-      expect((refused as IntentError).code).toBe("access_denied");
-      expect((refused as Error).message).toBe(human);
+/**
+ * Bob, who approves for Alice and may activate the source `client` resolves
+ * for her, asks to approve a `source` Mission whose Subject is Alice, a
+ * person. The page refuses it, no decision creates anything, and the approval
+ * itself on the same kernel is refused with nothing stored.
+ */
+async function expectPersonSubjectRefused(h: Harness, client: string, source: "service_owned" | "organizational"): Promise<void> {
+  const before = h.as.kernel.allMissions().length;
+  const flow = await open(h, client, READ);
+  const bob = floorApprovalHeaders(h.sessions, flow.uid, flow.cookie);
+  const page = await render(h, flow.uid, bob);
+  const decided = await decide(h, flow.uid, bob, page.revision);
+  expect(decided.code).toBeUndefined();
+  await expectNothingCreated(h, flow.uid, before);
+  const human = `a ${source} Mission MUST NOT record the human principal 'alice' as its subject`;
+  expect(page.status).toBe(400);
+  expect(page.revision).toBeNull();
+  expect(JSON.parse(page.text)).toEqual({ error: "access_denied", error_description: human });
+  expect(decided.status).toBe(409);
+  const approvalEventId = `apev-person-subject-${source}`;
+  let refused: unknown;
+  try {
+    h.as.kernel.approve({
+      intent: validateMissionIntent(JSON.stringify(INTENT)),
+      proposedAuthority: READ as AuthorityEntry[],
+      subject: { iss: h.issuer, sub: "alice" },
+      approver: { iss: h.issuer, sub: "bob" },
+      clientId: client,
+      approvalEventId,
     });
+  } catch (e) {
+    refused = e;
   }
+  expect(h.as.kernel.findByApprovalEvent(approvalEventId)).toBeUndefined();
+  expect(h.as.kernel.allMissions()).toHaveLength(before);
+  expect(refused).toBeInstanceOf(IntentError);
+  expect((refused as IntentError).code).toBe("access_denied");
+  expect((refused as Error).message).toBe(human);
+}
+
+describe("a workload or organizational Mission never has a person as its Subject (@spec approval-ceremony#sources, approval-ceremony#errors, #2095)", () => {
+  it("refuses a service_owned approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission", async () => {
+    await expectPersonSubjectRefused(workload, "ledger-reconciler", "service_owned");
+  });
+
+  it("refuses an organizational approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission", async () => {
+    await expectPersonSubjectRefused(main, "governed-agent", "organizational");
+  });
 });
 
 describe("the approval leg binds the authorization code to the client with PKCE S256 (@spec approval-ceremony#leg, #2095)", () => {
