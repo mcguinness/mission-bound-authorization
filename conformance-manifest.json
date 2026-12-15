@@ -122828,7 +122828,7 @@
     "normative": "A decision is recognized as a duplicate by its approval interaction, not by a request_uri or other client-supplied value."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -122837,7 +122837,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "Independent HTTP fixture (#2095, D1383 I): opening a pushed request consumes its request_uri and starts an interaction the AS allocates, with its approval_event_id. The approval helper asserts that a second open gets no interaction, that a decision naming the request_uri is refused access_denied, and that competing and retried decisions naming the interaction receive the first outcome, one Mission identifier and one code. Proved by leaving the request_uri unconsumed at open, and by dropping the interaction's recorded outcome."
+   "notes": "Independent HTTP fixture (#2095, D1383 I): opening a pushed request consumes its request_uri and starts an interaction the AS allocates, with its approval_event_id. The approval helper asserts that a second open gets no interaction, that a decision naming the request_uri is refused access_denied, and that competing and retried decisions naming the interaction receive the first outcome, one Mission identifier and one code. Proved by leaving the request_uri unconsumed at open, and by dropping the interaction's recorded outcome. Partial: that approval_event_id is allocated before the decision commits and bound to the interaction is not asserted; allocating it at the decision survives the suite."
   },
   {
    "id": "commitments.approval-event.late-decision",
