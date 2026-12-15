@@ -18010,7 +18010,7 @@
    "id": "core.tokens.backing-grant-revocation-refuses-redemption",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "designation",
-   "text": "Revoking the grant state backing that credential still refuses every later redemption",
+   "text": "Revoking the grant state backing that credential refuses every later redemption",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -18021,7 +18021,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "however long a delegated token lives, revoking the grant state backing the credential its designation was derived from refuses each later redemption of that designation, issuing nothing and counting nothing, while the Mission stays active"
+    "normative": "revoking the grant state backing the credential a designation was derived from refuses each later redemption of that designation, issuing nothing and counting nothing, while the Mission stays active"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -18045,7 +18045,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 11 (D620). Restates core.delegation.redemption-validates-backing-grant from the lifetime side; proven by the same mutants."
+   "notes": "#1503 finding 11 (D620). Restates core.delegation.redemption-validates-backing-grant from the lifetime side; proven by the same mutants. #2095 (D1386): re-quoted; the clause no longer says the delegated token can outlive the designation."
   },
   {
    "id": "core.tokens.sub-is-mission-subject",
@@ -21217,7 +21217,7 @@
    "id": "core.delegation.designation-only-subject-token",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "delegated-exchange",
-   "text": "The AS MUST refuse any other `subject_token` with `invalid_request` ({{Section 2.2.2 of RFC8693}}); an access token issued for resource access is never sufficient",
+   "text": "The AS MUST refuse with `invalid_request` ({{Section 2.2.2 of RFC8693}}) any other `subject_token`, a designation presented under another `subject_token_type`, and any other `requested_token_type`; an access token issued for resource access is never sufficient",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -21228,14 +21228,14 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a delegated exchange whose subject_token is not a designation this AS issued naming the authenticated requesting client (the delegating party's own access token, an access token issued for resource access, or a designation naming another client) is refused with invalid_request, with no token issued"
+    "normative": "a delegated exchange whose subject_token is not a designation this AS issued naming the authenticated requesting client (the delegating party's own access token presented under the designation token type, or a designation naming another client) is refused with invalid_request, with no token issued; a designation presented with subject_token_type access_token is refused invalid_request, issuing and counting nothing; a designation subject requesting a designation or a JWT is refused invalid_request, counting nothing"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "who presents which proof (@spec mission#designation, mission#delegation) > an access token issued for resource access is not a designation, even presented by an eligible delegate",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > an access token issued for resource access is not a designation: presented under the designation token type by an eligible delegate, it is refused invalid_request",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -21250,9 +21250,21 @@
      "name": "a subject_token is a Mission access token: the AS's access-token key and the at+jwt type (@spec #831 role binding) > the delegated exchange (a designation redeemed) > refuses a transaction token presented as the subject_token, as another credential class",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > a designation presented as an access token is refused invalid_request, issuing and counting nothing; under its own type the same designation redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > a delegated exchange issues only an access token: a designation subject requesting a designation or a JWT is refused invalid_request, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#869 (D449): proven by disabling the code it covers: accepting any accounted token as a designation fails both witnesses. #250: by the owner's review of #1488, the restart witness's refused redemption is not cited here. It presents a designation this AS issued to the client it names, so it shows the deployment's per-boot restart policy, not this row's refusal of another token kind or recipient; the restart inventory in src/docs/control-plane-deployment.md records it. #831 A: a transaction token this AS signed under another role's key is refused invalid_request with no token issued, at the credential-class check (the access-token key alone and typ at+jwt); disabling both the key-role and token-type checks makes it pass that check."
+   "notes": "#869 (D449): proven by disabling the code it covers: accepting any accounted token as a designation fails both witnesses. #250: by the owner's review of #1488, the restart witness's refused redemption is not cited here. It presents a designation this AS issued to the client it names, so it shows the deployment's per-boot restart policy, not this row's refusal of another token kind or recipient; the restart inventory in src/docs/control-plane-deployment.md records it. #831 A: a transaction token this AS signed under another role's key is refused invalid_request with no token issued, at the credential-class check (the access-token key alone and typ at+jwt); disabling both the key-role and token-type checks makes it pass that check. #2095 (D1386): re-quoted; the designation token type is the only subject_token_type a delegated exchange accepts and an access token the only type it issues. Admitting a designation presented as an access token (routing it to the delegated exchange with that exchange's own type check off) issues a delegated token, and the mistyped-designation witness fails on its status."
   },
   {
    "id": "core.delegation.delegate-client-authenticated",
@@ -21347,7 +21359,7 @@
    "id": "core.delegation.public-client-not-delegate",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "delegated-exchange",
-   "text": "This document does not support a public client as a delegate",
+   "text": "A public client is never a delegate",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -21371,7 +21383,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1718 (D845). Proven by disabling the code it covers: removing the delegated-exchange handler's check of the registered method fails the witness, a delegated token being issued to the public client."
+   "notes": "#1718 (D845). Proven by disabling the code it covers: removing the delegated-exchange handler's check of the registered method fails the witness, a delegated token being issued to the public client. #2095 (D1386): re-quoted; the clause grounds the refusal in the base's Grants for Another Client, which requires client authentication the AS relies on at redemption."
   },
   {
    "id": "core.delegation.eligibility-input-asserted-delegate",
@@ -21717,7 +21729,7 @@
    "id": "core.designation.holder-proves-possession",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "designation",
-   "text": "presents that token as the `subject_token`, proves possession of the token's confirmation key, and names another client's identifier as `audience`",
+   "text": "presents that token as the `subject_token`, proves possession of the token's confirmation key, names the delegate's client identifier as `audience`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -21741,12 +21753,146 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a designation cannot itself be designated: it carries no key its holder could prove",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a designation cannot itself be designated: under its own type it is refused before anything is read, and presented as an access token it carries no key its holder could prove",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#869 (D449): proven by disabling the code it covers: skipping the key equality, or the refusal of a token with no confirmation key, each fails its witness."
+   "notes": "#869 (D449): proven by disabling the code it covers: skipping the key equality, or the refusal of a token with no confirmation key, each fails its witness. #2095 (D1386): re-quoted; a designation is not a subject a designation request accepts under its own type either."
+  },
+  {
+   "id": "core.designation.token-type-selects",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "designation",
+   "text": "sends the designation token type as `requested_token_type`, which selects this operation",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.delegation"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a request from a Mission-bound access token naming the designation token type as requested_token_type is a designation, and its response names that type: issued_token_type urn:ietf:params:oauth:token-type:mission-designation and token_type N_A; requested with a designation as its subject token it is refused invalid_request"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > the designation response names its own type: issued_token_type mission-designation, token_type N_A",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a designation cannot itself be designated: under its own type it is refused before anything is read, and presented as an access token it carries no key its holder could prove",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
+  },
+  {
+   "id": "core.designation.audience-never-selects",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "designation",
+   "text": "An `audience` never selects designation; in a request for an access token it names the target of a self-exchange",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.delegation"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "an access-token exchange whose audience names a client identifier is a narrowing exchange, refused invalid_target with the same reply, counting nothing, before and after that client is registered; with delegation off, the same request is the same narrowing refusal"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > an access-token exchange whose audience names a client identifier is the same narrowing refusal, invalid_target, before and after that client is registered",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "runtime enablement is opt-in (@spec mission#conformance, D449) > with no capability set, delegation is off: a designation request is refused before any token is read, and an audience naming another client is only a narrowing target",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). No client lookup decides the operation. Restoring the audience-based selection (designate when the audience names another registered client) fails both witnesses."
+  },
+  {
+   "id": "core.designation.replaces-mission-client-check",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "designation",
+   "text": "This check replaces the base's check that the requesting client is the Mission's client",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.delegation"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a current delegate, which is not the Mission's client, is issued a designation of the delegated token it holds; a client designating a token issued to another client is refused"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation depth from the AS's accounting (@spec mission#delegation-constraints) > a current delegate designates the next: depth 2 is served within max_depth 2, act naming both delegates, newest outermost",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a client designating a token issued to another client is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). core.designation.holder-is-current-actor covers the holder rule itself."
+  },
+  {
+   "id": "core.designation.response-token-type",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "designation",
+   "text": "The response carries the designation as `access_token`, with `issued_token_type` set to the designation token type and `token_type` `N_A`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.delegation"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a designation response carries the designation as access_token with issued_token_type urn:ietf:params:oauth:token-type:mission-designation and token_type N_A"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > the designation response names its own type: issued_token_type mission-designation, token_type N_A",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
   },
   {
    "id": "core.designation.holder-is-current-actor",
@@ -21923,10 +22069,10 @@
    "notes": "#869 (D449): proven by disabling the code it covers: a designation living to the Mission's expiry fails the witness. #1279 review: the expiry is pinned as an absolute instant after every awaited check, and an exhausted lifetime refuses before settlement; dropping the source bound, or the refusal, fails the boundary witness."
   },
   {
-   "id": "core.designation.expiry-bounds-redemption",
+   "id": "core.designation.delegated-token-expiry",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "designation",
-   "text": "Its expiry bounds when it can be redeemed, not the lifetime of a delegated token issued from it",
+   "text": "A delegated token issued at its redemption expires no later than the designation",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -21935,28 +22081,21 @@
    },
    "profiles": [],
    "surface": "token-endpoint",
-   "assertion": "refusal",
+   "assertion": "output-bound",
    "observation": {
-    "normative": "a redemption presented once the designation's exp has passed is refused, issuing no token and counting no derivation",
-    "local": "The designation's exp is not a bound on the delegated token, which the OAuth binding bounds by the Mission's expires_at and the AS's own lifetime policy (Authentication Claims and Lifetime, Section 2.1 of RFC 8693); an AS capping a delegated token by its own policy also conforms. The reference gives a delegated token the full access-token lifetime within the Mission, so one redeemed from a designation pinned to its presented token's exp outlives both: adding the designation's exp to the delegated token's bounds fails the lifetime witness, which records that local choice and is not a protocol requirement."
+    "normative": "a delegated token's exp is no later than the designation's, and so no later than the presented token's: a designation pinned to its presented token's expiry with 20 seconds left is redeemed for a delegated token whose exp is the designation's and whose expires_in is 20, within the Mission's expires_at"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "lifetimes are absolute across the request (@spec mission#designation, #1279 review) > a redemption whose designation expires while the exchange awaits its checks is refused invalid_request, counting nothing",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "a designation's expiry bounds its redemption, not the delegated token's lifetime (@spec mission#designation, mission#token-authentication-lifetime, #1503 finding 11) > a designation pinned to its presented token's expiry is redeemed for a delegated token that outlives both, within the Mission",
+     "name": "a delegated token expires no later than its designation (@spec mission#designation, mission-base#exchange, #1503 finding 11, #2095, D1386) > a designation pinned to its presented token's expiry is redeemed for a delegated token that ends with it, never later than the designation or the presented token (owner review P0, #2095, D1386)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 11 (D620). The Authentication Claims and Lifetime paragraph restates the same rule; this row covers both. No parent-token expiry cap is added (D620)."
+   "notes": "#2095 owner review P0 (D1386), replacing core.designation.expiry-bounds-redemption, whose clause (a designation's expiry bounds its redemption, not the delegated token's lifetime) the binding no longer states. The reference caps the delegated token at the minimum of the access-token lifetime, the designation's exp and the Mission's expires_at; dropping the designation's exp fails the witness. A redemption after the designation's exp is still refused (core.delegation.redemption-evaluated-afresh)."
   },
   {
    "id": "core.designation.audience-separation",
@@ -22044,7 +22183,7 @@
    "id": "core.self-exchange.designation-not-self-exchange",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "self-exchange",
-   "text": "A designation ({{designation}}) names a delegate, so it is not a self-exchange, and these rules do not apply to it",
+   "text": "A designation request ({{designation}}) names a delegate, so it is not a self-exchange, and these rules do not apply to it",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -22067,13 +22206,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#869 (D449): proven by disabling the code it covers: applying the no-actor rule to a designation fails the depth-2 witness."
+   "notes": "#869 (D449): proven by disabling the code it covers: applying the no-actor rule to a designation fails the depth-2 witness. #2095 (D1386): re-quoted."
   },
   {
    "id": "core.self-exchange.designation-redemption-is-delegated",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "self-exchange",
-   "text": "An exchange whose `subject_token` is a designation is a delegated exchange ({{delegated-exchange}}), not a no-actor exchange, even when it carries no `actor_token`",
+   "text": "An exchange whose `subject_token_type` is the designation token type is a delegated exchange ({{delegated-exchange}}), not a no-actor exchange, even when it carries no `actor_token`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -22084,7 +22223,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a delegate that is not the Mission's approved agent redeems a designation naming it, with no actor_token, and is issued a delegated token whose act names it, not refused under the no-actor rule"
+    "normative": "a delegate that is not the Mission's approved agent redeems a designation naming it, under the designation token type and with no actor_token, and is issued a delegated token whose act names it, not refused under the no-actor rule"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -22096,7 +22235,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1718 (D845). Proven by disabling the code it covers: applying the no-actor rule to the redemption (refusing invalid_request unless the authenticated client is the Mission Record's client_id) fails the witness. A subject token that verifies as a designation selects the delegated exchange, with or without requested_token_type; the narrowing exchange, the reference's one no-actor exchange (#2095, owner ruling D1378), never serves one."
+   "notes": "#1718 (D845). Proven by disabling the code it covers: applying the no-actor rule to the redemption (refusing invalid_request unless the authenticated client is the Mission Record's client_id) fails the witness. The designation token type as subject_token_type selects the delegated exchange, with or without requested_token_type; the narrowing exchange, the reference's one no-actor exchange (#2095, owner ruling D1378), never serves one. #2095 (D1386): re-quoted; the subject_token_type, not a verified property of the subject token, selects the delegated exchange."
   },
   {
    "id": "core.introspection.designation-inactive",
@@ -63810,7 +63949,7 @@
    "id": "template.handoff.selector-refusal",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "The Mission Issuer MUST refuse with `invalid_request` a `mission_dispatch_handoff` with any value other than `true`, and one combined with `request_refresh_token` ({{I-D.draft-zhu-oauth-async-delegation}}) or with a parameter that selects another exchange",
+   "text": "The Mission Issuer MUST refuse with `invalid_request` a handoff request combined with `request_refresh_token` ({{I-D.draft-zhu-oauth-async-delegation}}) or with a parameter that selects another exchange",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -63821,31 +63960,60 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a mission_dispatch_handoff value other than true is refused invalid_request, and so is one combined with request_refresh_token or any Child Mission creation parameter (mission_intent, child_actor, parent, creation_request_id, carryover_replacement, actor_token); a combined request is never routed to that exchange: it creates no child and counts no derivation"
+    "normative": "a handoff request (requested_token_type mission-dispatch-handoff) combined with request_refresh_token or any Child Mission creation parameter (mission_intent, child_actor, parent, creation_request_id, carryover_replacement, actor_token) is refused invalid_request; a combined request is never routed to that exchange: it creates no child and counts no derivation"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the explicit selector (@spec mission-template#dispatch-handoff, D361) > a malformed selector value is refused invalid_request",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the explicit selector (@spec mission-template#dispatch-handoff, D361) > every conflicting selector is refused invalid_request and never falls through to its own exchange",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the explicit selector (@spec mission-template#dispatch-handoff, D361) > the selector requires the jwt requested_token_type",
+     "name": "Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386) > every conflicting selector is refused invalid_request and never falls through to its own exchange",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D361: the explicit selector, checked before every other exchange's selector. An empty value is not a selector (template.handoff.empty-selector-omitted). The jwt requested_token_type the request description names is also enforced (invalid_request). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (cold-read finding 9): the draft names request_refresh_token again, as the observation already did. #2095: re-quoted; the draft cites the document that defines request_refresh_token."
+   "notes": "D361, D1386: the handoff token type is checked before every other exchange's selector. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (cold-read finding 9): the draft names request_refresh_token again, as the observation already did. #2095 (D1386): re-quoted; the mission_dispatch_handoff parameter is retired and the token type selects the handoff (template.handoff.token-type-selects), so the malformed-value refusal and the empty-value rule went with it."
+  },
+  {
+   "id": "template.handoff.token-type-selects",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-request",
+   "text": "and whose `requested_token_type` is `urn:ietf:params:oauth:token-type:mission-dispatch-handoff`, the token type that selects this operation",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a Token Exchange of the instance's access token requesting the mission-dispatch-handoff token type is the handoff, and its response names that type; requested with the designation, JWT or handoff type as subject_token_type it is refused invalid_request with neither Mission member, counting nothing; the retired mission_dispatch_handoff parameter selects nothing, so a jwt request carrying it is child creation's, refused for child creation's missing parameters, creating and counting nothing"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386) > the handoff token type is requested from an access token alone: any other subject_token_type is refused invalid_request, issuing and counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386) > the retired mission_dispatch_handoff parameter selects nothing: a jwt request carrying it is child creation's, refused for child creation's own missing parameters",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
   },
   {
    "id": "template.handoff.exchange-possession",
@@ -63862,25 +64030,25 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a subject token that fails verification, carries no mission claim, names an unknown Mission, or is bound by mTLS or to another key than the proof's, and a handoff whose DPoP proof is under any key but the subject token's cnf.jkt, are refused invalid_grant, issuing no handoff grant"
+    "normative": "a subject token that fails verification, carries no mission claim, names an unknown Mission, or is bound by mTLS or to another key than the proof's, and a handoff whose DPoP proof is under any key but the subject token's cnf.jkt, are refused invalid_request with neither mission_error nor mission_refusal, issuing no handoff grant"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong key: a DPoP proof under any key but the instance token's is refused invalid_grant",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong key: a DPoP proof under any key but the instance token's is refused invalid_request with neither Mission member (D1383 A)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "the Dispatch Handoff keeps the Template's code for an invalid or unacceptable subject_token (@spec mission-template#dispatch-handoff, #1178) > refuses %s with invalid_grant and issues no handoff grant",
+     "name": "the Dispatch Handoff refuses an invalid or unacceptable subject_token as a Token Exchange does (@spec mission-template#handoff-request, #1178, #2095 D1383 A) > refuses %s with invalid_request and issues no handoff grant",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D357 acceptance bar item 1 (the Dispatcher proves possession of the instance token's key). Shares the child and expansion exchanges' possession check. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1178: the shared possession check answers in each caller's contract; the Template's is invalid_grant."
+   "notes": "D357 acceptance bar item 1 (the Dispatcher proves possession of the instance token's key). Shares the child and expansion exchanges' possession check. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1178: the shared possession check answers in each caller's contract; the Template's is invalid_grant. #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
   },
   {
    "id": "template.handoff.exchange-client",
@@ -63897,19 +64065,19 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a client other than the subject token's client_id is refused invalid_grant, even presenting a proof under the token's key"
+    "normative": "a client other than the subject token's client_id is refused invalid_request with neither mission_error nor mission_refusal, even presenting a proof under the token's key"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong client: a client other than the one the token was issued to is refused invalid_grant, even with the key",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong client: a client other than the one the token was issued to is refused invalid_request with neither Mission member, even with the key (D1383 A)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
+   "notes": "Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does. Step 2 replaces the base's Mission-client check (Grants for Another Client)."
   },
   {
    "id": "template.handoff.exchange-instance",
@@ -63926,14 +64094,14 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission without template lineage is refused invalid_grant; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error; a revoked, completed, or expired instance is refused invalid_request with mission_error revoked, completed or expired; no handoff grant is issued"
+    "normative": "a Mission without template lineage is refused invalid_request with neither mission_error nor mission_refusal; a suspended instance is refused invalid_request with mission_refusal suspended and no mission_error; a revoked, completed, or expired instance is refused invalid_request with mission_error revoked, completed or expired; no handoff grant is issued"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a Mission without template lineage is refused invalid_grant",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a Mission without template lineage is refused invalid_request with neither Mission member (D1383 A)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -63950,7 +64118,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The lineage case presents an AS-signed token for an ordinary Mission (the test holds the AS token key). Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369, D1371: the inactive-instance refusal at this exchange is invalid_request, with mission_error for an ended instance and mission_refusal for a suspended one (template.handoff.exchange-inactive-refusal); the redemption answers invalid_grant or mission_refused (template.handoff.redemption-refusal-signal)."
+   "notes": "The lineage case presents an AS-signed token for an ordinary Mission (the test holds the AS token key). Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369, D1371: the inactive-instance refusal at this exchange is invalid_request, with mission_error for an ended instance and mission_refusal for a suspended one (template.handoff.exchange-inactive-refusal); the redemption answers invalid_grant or mission_refused (template.handoff.redemption-refusal-signal). #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
   },
   {
    "id": "template.handoff.exchange-inactive-refusal",
@@ -63967,7 +64135,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "the handoff exchange refuses a suspended instance with invalid_request and mission_refusal suspended, without mission_error, and a revoked, completed or expired instance with invalid_request and mission_error revoked, completed or expired, issuing no handoff grant; a Mission without template lineage stays invalid_grant"
+    "normative": "the handoff exchange refuses a suspended instance with invalid_request and mission_refusal suspended, without mission_error, and a revoked, completed or expired instance with invalid_request and mission_error revoked, completed or expired, issuing no handoff grant; a Mission without template lineage is refused invalid_request with neither Mission member"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -63986,12 +64154,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a Mission without template lineage is refused invalid_grant",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a Mission without template lineage is refused invalid_request with neither Mission member (D1383 A)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D369 (#1154): a Token Exchange's inactive-Mission refusal is invalid_request. D1371: mission_error only for an ended instance; a suspended instance carries mission_refusal instead (the base's Issuance Gating). The handoff exchange refuses an inactive instance itself, before any token save, so #1172's grant-type-aware save-time gate does not reach it; this is its own check. The redemption's signals are template.handoff.redemption-refusal-signal. D369's mutation proofs (the code, the mission_error member, the expiry mapping) predate the D1371 split; the suspended case's mission_refusal and the ended cases' absence of it are asserted by the it.each cases and not re-proved by mutation here. The cited test titles still say 'with its mission_error' for all three states (stale titles, coordinator renames)."
+   "notes": "D369 (#1154): a Token Exchange's inactive-Mission refusal is invalid_request. D1371: mission_error only for an ended instance; a suspended instance carries mission_refusal instead (the base's Issuance Gating). The handoff exchange refuses an inactive instance itself, before any token save, so #1172's grant-type-aware save-time gate does not reach it; this is its own check. The redemption's signals are template.handoff.redemption-refusal-signal. D369's mutation proofs (the code, the mission_error member, the expiry mapping) predate the D1371 split; the suspended case's mission_refusal and the ended cases' absence of it are asserted by the it.each cases and not re-proved by mutation here. The cited test titles still say 'with its mission_error' for all three states (stale titles, coordinator renames). #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
   },
   {
    "id": "template.handoff.recipient-from-record",
@@ -64043,7 +64211,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a requested authorization_details beyond the presented token's authority, or beyond the instance's current effective set, is refused invalid_authorization_details; a narrower request is honored; absent a request the grant carries the presented token's authority narrowed by the effective set; a subject token whose authority cannot be read is refused invalid_grant"
+    "normative": "a requested authorization_details beyond the presented token's authority, or beyond the instance's current effective set, is refused invalid_authorization_details; a narrower request is honored; absent a request the grant carries the presented token's authority narrowed by the effective set; a subject token whose authority cannot be read is refused invalid_request"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64068,7 +64236,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a subject token without readable authority is refused invalid_grant",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a subject token without readable authority is refused invalid_request (D1383 A)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64091,7 +64259,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D357 acceptance bar item 3 at the exchange (cannot exceed the presented token's or the current effective authority). The down-scoped and unreadable subject tokens are AS-signed by the test. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1513: a request naming a capability_sources binding the instance does not record, beyond both sets under the Subset Rule, is refused rather than handed off without the entry; the check compares each requested entry with its own projection, so a sibling entry for the same action cannot cover a dropped one (a recorded binding with another digest, vendors: []); disabling it fails the two #1513 witnesses alone, and comparing the whole set instead fails only the overlap witness, and disabling either subset check still fails only its own witness."
+   "notes": "D357 acceptance bar item 3 at the exchange (cannot exceed the presented token's or the current effective authority). The down-scoped and unreadable subject tokens are AS-signed by the test. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1513: a request naming a capability_sources binding the instance does not record, beyond both sets under the Subset Rule, is refused rather than handed off without the entry; the check compares each requested entry with its own projection, so a sibling entry for the same action cannot cover a dropped one (a recorded binding with another digest, vendors: []); disabling it fails the two #1513 witnesses alone, and comparing the whole set instead fails only the overlap witness, and disabling either subset check still fails only its own witness. #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
   },
   {
    "id": "template.handoff.grant-members",
@@ -64108,7 +64276,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the handoff grant is a JWT with typ mission-dispatch-handoff+jwt whose iss is the Mission Issuer, aud its token endpoint, client_id the selected Agent, sub the instance's Subject, mission the instance's mission claim, and authorization_details the handed-off authority; the response carries it as access_token with issued_token_type jwt and token_type N_A"
+    "normative": "the handoff grant is a JWT with typ mission-dispatch-handoff+jwt whose iss is the Mission Issuer, aud its token endpoint, client_id the selected Agent, sub the instance's Subject, mission the instance's mission claim, and authorization_details the handed-off authority; the response carries it as access_token with issued_token_type mission-dispatch-handoff and token_type N_A"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64120,13 +64288,60 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D361: aud identifies the redeeming AS, client_id the sole redeemer. Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
+   "notes": "D361: aud identifies the redeeming AS, client_id the sole redeemer. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (D1386): issued_token_type is the handoff token type."
+  },
+  {
+   "id": "template.handoff.grant-for-another-client",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-grant",
+   "text": "The handoff grant is a grant for another client",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "the handoff grant authorizes no resource access: a resource server validating a JWT access token's audience and type rejects it, and introspection reports it inactive with no Mission data; it is never a subject token; only the client it names, authenticated, redeems it"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > resource use: a resource server validating a JWT access token rejects the handoff grant (RFC 9068 Section 4), and introspection reports it inactive with no Mission data",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386) > a handoff grant is never a subject_token: presented under its own type, or as an access token, it is refused invalid_request and stays redeemable",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > redemption authenticates the client the grant names: the Agent's client_id with a DPoP proof and no client authentication is refused invalid_client, and the grant stays redeemable",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > wrong recipient: a client the grant does not name is refused, and the grant stays redeemable by the Agent",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
   },
   {
    "id": "template.handoff.grant-lifetime",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "Its lifetime is short and never outlasts the instance's `expires_at`.",
+   "text": "Its lifetime is short and never outlasts the subject token or the instance's `expires_at`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64137,7 +64352,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the handoff grant lives at most 300 seconds and its exp never passes the instance's expires_at"
+    "normative": "the handoff grant lives at most 300 seconds and its exp passes neither the subject token's exp nor the instance's expires_at: requested with a subject token that expires 60 seconds on, the grant's exp is that token's, its expires_in is 60, and its redemption one second after that is refused invalid_grant"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64147,9 +64362,15 @@
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "300 seconds is this implementation's bound (MAX_DISPATCH_HANDOFF_LIFETIME_S). Proved by disabling the check (dispatch-handoff mutation harness, #1158)."
+   "notes": "300 seconds is this implementation's bound (MAX_DISPATCH_HANDOFF_LIFETIME_S). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 owner review P0 (D1386): the subject-token bound; dropping the subject token's exp from the minimum fails the source-expiry witness."
   },
   {
    "id": "template.handoff.redemption-grant-validation",
@@ -64469,6 +64690,35 @@
    "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.delegation-handle, whose client audience is replaced. Witnessed: the moved #105 asserts the redeemed token's aud is the first handed-off entry's resource and its cnf.jkt the Agent's key; N15 on an instance approved for payments and reports: the real handoff's token is audienced to payments and carries only payments entries, a narrowing of it to reports is refused invalid_target, and a grant naming both resources' entries, in either order, is redeemed for its first entry's resource carrying only that resource's entries; the effective-set test asserts a contained action is not carried. Mutation proofs (#2095 C4a): restoring the delegation handle (the Agent's client_id as audience, every handed-off entry, the handle mark) fails #105, AAM step 3 and N15 on aud; assigning the audience from the instance's first approved entry fails the reports-first case; carrying every handed-off entry fails both grant-naming-both cases on content, with the save-time unapproved-carriage backstop skipped by the handle mark or removed."
   },
   {
+   "id": "template.handoff.grant-exp-bounds-redemption-only",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "The grant's `exp` bounds only when the grant can be redeemed ({{Section 3 of RFC7523}}); the tokens issued at redemption follow the instance's issuance rules, not the grant's lifetime.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a grant presented after its exp is refused invalid_grant; a grant redeemed before its exp yields an access token whose exp is later than the grant's"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
+  },
+  {
    "id": "template.handoff.redemption-counted",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
@@ -64508,7 +64758,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the explicit selector (@spec mission-template#dispatch-handoff, D361) > every conflicting selector is refused invalid_request and never falls through to its own exchange",
+     "name": "Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386) > every conflicting selector is refused invalid_request and never falls through to its own exchange",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64579,7 +64829,7 @@
    "id": "template.handoff.agent-approved-agent",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "The Agent uses it as the instance's approved agent.",
+   "text": "The Agent uses the access token as the instance's approved agent.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64608,36 +64858,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.agent-continues, whose async delegation transport clause is gone. Witnessed: the Agent narrows its redeemed access token under its own key for the instance, counted once; the Dispatcher's narrowing exchange of the instance's access token is refused invalid_request as not the approved agent, with neither member and nothing counted."
-  },
-  {
-   "id": "template.handoff.empty-selector-omitted",
-   "spec": "draft-mcguinness-oauth-mission-template.md",
-   "anchor": "dispatch-handoff",
-   "text": "A `mission_dispatch_handoff` sent without a value is treated as omitted ({{Section 3.2 of RFC6749}}), not as a value other than `true`.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "template.dispatch"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "ignore",
-   "observation": {
-    "normative": "a mission_dispatch_handoff sent with an empty value is treated as omitted: the request is processed as the exchange its other parameters select (here child creation, refused for its own missing creation_request_id), never refused as a malformed selector; nothing is created or counted"
-   },
-   "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: the explicit selector (@spec mission-template#dispatch-handoff, D361) > a selector sent without a value is treated as omitted (RFC 6749 Section 3.2), never as a malformed value",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "#1163 review: the owner accepted the omitted reading and asked for it to be stated, citing RFC 6749 Section 3.2 (the token endpoint). oidc-provider drops a parameter sent without a value."
+   "notes": "#2095, owner ruling D1378 item 1: successor of the retired template.handoff.agent-continues, whose async delegation transport clause is gone. Witnessed: the Agent narrows its redeemed access token under its own key for the instance, counted once; the Dispatcher's narrowing exchange of the instance's access token is refused invalid_request as not the approved agent, with neither member and nothing counted. #2095 (D1386): re-quoted."
   },
   {
    "id": "template.handoff.exchange-proof",
@@ -64654,7 +64875,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "the handoff exchange refuses invalid_dpop_proof a proof without iat, one a day old, one older than 240 seconds, and one an hour ahead, and accepts one 200 seconds old; a proof under any key but the subject token's is refused invalid_grant"
+    "normative": "the handoff exchange refuses invalid_dpop_proof a proof without iat, one a day old, one older than 240 seconds, and one an hour ahead, and accepts one 200 seconds old; a proof under any key but the subject token's is refused invalid_request with neither Mission member"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -64667,12 +64888,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong key: a DPoP proof under any key but the instance token's is refused invalid_grant",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong key: a DPoP proof under any key but the instance token's is refused invalid_request with neither Mission member (D1383 A)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1163 review P1 (RFC 9449 Section 4.3): the token endpoint's own proof checks (verifyTokenEndpointDpop) require a public, asymmetric header key, the signature, htu and htm, an iat within [now - 240 s, now + 60 s], then an unseen jti. The window is asymmetric so a proof's whole acceptance interval fits inside the replay cache's 300 s memory of its jti. The check runs in verifySubjectPossession, so child creation and expansion apply it too. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review)."
+   "notes": "#1163 review P1 (RFC 9449 Section 4.3): the token endpoint's own proof checks (verifyTokenEndpointDpop) require a public, asymmetric header key, the signature, htu and htm, an iat within [now - 240 s, now + 60 s], then an unseen jti. The window is asymmetric so a proof's whole acceptance interval fits inside the replay cache's 300 s memory of its jti. The check runs in verifySubjectPossession, so child creation and expansion apply it too. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review). #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
   },
   {
    "id": "template.handoff.redemption-proof",
@@ -118702,6 +118923,52 @@
    "notes": "#2095. A narrowing exchange naming no authorization_details, with an audience no entry of the bound applies to (the requester's own client_id), is refused invalid_target with no token and nothing counted, with requested_token_type given or omitted; with delegation enabled the same request selects no designation and is refused the same way."
   },
   {
+   "id": "base.subset.grant-for-another-client",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "subset",
+   "text": "For a grant issued under {{another-client}}, the authorization server determines the applicability of each entry using its approved resource audiences, not the grant's own audience; the recipient of the grant does not replace or expand those audiences.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A designation is issued carrying entries whose approved audiences do not include its aud, the designated client, and each keeps its approved audience, so its redemption for that audience is issued while one for an audience the entry is not approved for is refused invalid_target; a handoff grant whose aud is the token endpoint carries the instance's entries, and its redemption is audienced to an approved resource of the first handed-off entry."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "a designation keeps its entries' resource-audience associations, and its redemption applies the audience rules (@spec mission#token-response, mission#transformation-capabilities, #1717, D845) > a designation carrying a permitted subset of the presented token's entries is issued to the designated client, each entry unchanged with its approved audience kept, and its redemption for that audience is issued",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "a designation keeps its entries' resource-audience associations, and its redemption applies the audience rules (@spec mission#token-response, mission#transformation-capabilities, #1717, D845) > a redemption for a resource audience the carried entry is not approved for is refused invalid_target, issuing nothing and counting nothing, while the same designation redeems for its approved audience",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the Dispatch Handoff redemption's audience on an instance approved for two resources (@spec mission-template#dispatch-handoff, mission#token-response, #2095, D1378) > a handoff grant naming both resources' entries (payments first) is redeemed for its first entry's resource alone: the other resource's entries are not carried",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). The subset rule for grants."
+  },
+  {
    "id": "base.exchange.selection-refusal",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "exchange",
@@ -118715,14 +118982,14 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "An exchange selecting several recognized operations, or a recognized one the server does not support, is refused with `invalid_request` and consumes or issues nothing."
+    "normative": "An exchange selecting several recognized operations, or a recognized one the server does not support, is refused with `invalid_request` and consumes or issues nothing: a designation redeemed with an Expansion parameter, a designation request or a redemption with mission_intent, a redemption with request_refresh_token."
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
-     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > a subject token that verifies as a designation selects the delegated exchange, with or without requested_token_type; with an Expansion parameter too, the request selects more than one operation and is refused invalid_request, counting nothing",
+     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > the designation token type as subject_token_type selects the delegated exchange, with or without requested_token_type; with an Expansion parameter too, the request is refused invalid_request, counting nothing (#2095, D1386)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -118737,9 +119004,15 @@
      "name": "a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > unsupported combinations are refused invalid_request before anything is read or counted: a designation request or a redemption carrying another exchange's selector, or request_refresh_token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. Several operations: a designation subject with an Expansion parameter; a recognized operation not served: Expansion where only delegation is enabled. Each is refused invalid_request with no token, no Mission created and no derivation counted. A recognized operation not served, a refresh token family (request_refresh_token), is refused invalid_request before the subject token is read, issuing, recording and counting nothing."
+   "notes": "#2095. Several operations: a designation subject with an Expansion parameter; a recognized operation not served: Expansion where only delegation is enabled. Each is refused invalid_request with no token, no Mission created and no derivation counted. A recognized operation not served, a refresh token family (request_refresh_token), is refused invalid_request before the subject token is read, issuing, recording and counting nothing. #2095 (D1386): the designation and its redemption are selected by the designation token type; the delegated-exchange witness is renamed accordingly."
   },
   {
    "id": "base.exchange.subject-key-proof",
@@ -118776,6 +119049,456 @@
    "notes": "#2095. A Mission access token presented under a DPoP proof by another key, and one re-signed bound to a key the proof does not use, are each refused invalid_request with no token and nothing counted."
   },
   {
+   "id": "base.exchange.subject-token-type",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "The `subject_token_type` MUST identify the type of the presented credential, `urn:ietf:params:oauth:token-type:access_token` for an access token.",
+   "role": "client",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A client's exchange request names the type of the credential it presents: the access-token type for an access token, the designation token type for a designation."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 (D1386). A requirement on the request. The reference's clients and test helpers send the type of what they present, but no client-side witness checks it; the authorization server's refusal of a mistyped subject token is base.exchange.step1-subject-type."
+  },
+  {
+   "id": "base.exchange.step1-subject-type",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "that it is of the type its `subject_token_type` names; and that this exchange accepts that type as its subject token",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An exchange whose subject token is not of the type its subject_token_type names, or whose subject token type the selected exchange does not accept as its subject, is refused invalid_request: a designation presented as an access token (issuing and counting nothing, and the same designation redeems under its own type); the Mission's access token presented under the designation token type (issuing and counting nothing); a designation as the subject of a designation request; a handoff grant presented under its own type or as an access token (it stays redeemable); a handoff request whose subject_token_type is the designation, JWT or handoff type (counting nothing, with neither Mission member)."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > a designation presented as an access token is refused invalid_request, issuing and counting nothing; under its own type the same designation redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > an access token issued for resource access is not a designation: presented under the designation token type by an eligible delegate, it is refused invalid_request",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a designation cannot itself be designated: under its own type it is refused before anything is read, and presented as an access token it carries no key its holder could prove",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386) > a handoff grant is never a subject_token: presented under its own type, or as an access token, it is refused invalid_request and stays redeemable",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: selection by token type (@spec mission-template#handoff-request, mission-base#exchange-types, #2095, D1386) > the handoff token type is requested from an access token alone: any other subject_token_type is refused invalid_request, issuing and counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). Step 1's type and role check. Admitting a designation presented as an access token (routing it to the delegated exchange with that exchange's own type check off) issues a delegated token, and the mistyped-designation witness fails on its status. A handoff grant as a subject is refused in depth: with the router's refusal off, the narrowing exchange's subject_token_type check and the at+jwt credential class still refuse it, so that mutation changes only the description."
+  },
+  {
+   "id": "base.exchange-types.definition",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange-types",
+   "text": "It MUST define the token's purpose, who presents it and to whom, the proof its presenter gives, its authority, lifetime and replay handling, and how it follows the Mission's lifecycle.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A token type a specification defines for an exchange under a Mission comes with its purpose, presenter and recipient, proof, authority, lifetime, replay handling and lifecycle coupling."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095 (D1386). A requirement on a specification, not an implementation behaviour: the binding's designation and the Template's Dispatch Handoff define these items. No implementation witness applies."
+  },
+  {
+   "id": "base.exchange-types.exchange-rules-apply",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange-types",
+   "text": "Every rule of {{exchange}} applies to such an exchange, except where {{delegation-exchange}}, {{another-client}} or {{other-issuers}} lets the specification replace it",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An exchange that issues or takes a specification-defined token type keeps the exchange's rules: the designation and the handoff grant carry the presented token's Mission, a subset of its authority, an expiry no later than it, are issued only under an active Mission, and the request proves the subject token's key."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > a designation's subset authority, Mission claim and life: within 300 s, the presented token and the Mission",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > a Mission that is not active refuses designation and redemption invalid_request, counting nothing (D369)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a designation proven under a key other than the presented token's is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type."
+  },
+  {
+   "id": "base.another-client.entitlement-replaces-step-2",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "At issuance of the grant, the specification defines how the authorization server establishes that the requesting client is entitled to obtain the grant; this check replaces step 2 of {{exchange}}.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A grant for another client is issued to a requester the defining specification entitles, though it may not be the Mission's client: a current delegate designates the next delegate; a client designating a token issued to another client is refused; at the handoff, a client other than the Dispatcher the instance token was issued to is refused invalid_request with neither Mission member."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation depth from the AS's accounting (@spec mission#delegation-constraints) > a current delegate designates the next: depth 2 is served within max_depth 2, act naming both delegates, newest outermost",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a client designating a token issued to another client is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong client: a client other than the one the token was issued to is refused invalid_request with neither Mission member, even with the key (D1383 A)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). The binding's holder rule (core.designation.holder-is-current-actor) and the Template's step 2 are the two definitions."
+  },
+  {
+   "id": "base.another-client.subject-possession",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "The requesting client MUST demonstrate possession of the subject token as that section requires.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A designation request or a handoff request whose proof of possession is not under the subject token's key is refused, issuing no grant."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a designation proven under a key other than the presented token's is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > wrong key: a DPoP proof under any key but the instance token's is refused invalid_request with neither Mission member (D1383 A)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
+  },
+  {
+   "id": "base.another-client.one-redeemer-no-resource-access",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "The grant names exactly one client that can redeem it and MUST NOT authorize access to a protected resource.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A designation names one client (aud and may_act.sub) and a handoff grant one Agent (client_id); a resource server validating a JWT access token's audience and type rejects either, and introspection reports either inactive with no Mission data."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > issues a designation naming the sub-agent, then a delegated token bound to the sub-agent's own key, counting one derivation each",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "a designation authorizes no resource access (@spec mission#designation, mission#composite-active) > a resource server validating a JWT access token's audience rejects a designation (RFC 9068 Section 4)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "a designation authorizes no resource access (@spec mission#designation, mission#composite-active) > introspection reports a designation inactive with no Mission data, even to a resource server that starts accepting the designated client's identifier during its life",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > resource use: a resource server validating a JWT access token rejects the handoff grant (RFC 9068 Section 4), and introspection reports it inactive with no Mission data",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). The handoff grant's aud is the token endpoint and its typ mission-dispatch-handoff+jwt, so an RFC 9068 validator rejects it; the designation's aud is a client no resource server accepts (core.designation.audience-separation)."
+  },
+  {
+   "id": "base.another-client.bound-to-client",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "It is bound to that client, not to the key of the request's proof of possession.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A designation carries no cnf; it names the designated client. The redeemed delegated token is bound to the delegate's own key, and a redemption proven under the designator's key is refused."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > issues a designation naming the sub-agent, then a delegated token bound to the sub-agent's own key, counting one derivation each",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a redemption proven under the designator's key is refused: the delegate's key must be its own",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). Partial: no witness asserts that the handoff grant carries no cnf; it names the Agent as client_id (template.handoff.grant-members)."
+  },
+  {
+   "id": "base.another-client.redemption-authenticates",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "At redemption, the authorization server MUST authenticate the redeeming client by a method it relies on to identify the client ({{Section 2.3 of RFC6749}}), verify that it is the client the grant names, and verify the client's proof of possession.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A redemption without client authentication the AS relies on is refused invalid_client, at the delegated exchange (a confidential client's client_id alone, a public client) and at the handoff redemption (the Agent's client_id with a DPoP proof); a client the grant does not name is refused; a redemption whose DPoP proof is signed by another key, or that carries none, is refused."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the delegated exchange authenticates the designated client (@spec mission#delegated-exchange, #1718, D845) > a designation for the sub-agent, presented with its client_id but without its client authentication and with a fresh DPoP key, is refused invalid_client, issuing nothing and counting nothing; the sub-agent authenticating redeems it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the delegated exchange authenticates the designated client (@spec mission#delegated-exchange, #1718, D845) > a public client registered for no client authentication, redeeming a designation naming itself with its own DPoP key, is refused invalid_client, issuing nothing and counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a client the designation does not name cannot redeem it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > a redemption whose DPoP proof presents the delegate's key but is signed by another key is refused invalid_dpop_proof, issuing nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > redemption authenticates the client the grant names: the Agent's client_id with a DPoP proof and no client authentication is refused invalid_client, and the grant stays redeemable",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > wrong recipient: a client the grant does not name is refused, and the grant stays redeemable by the Agent",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption without a DPoP proof is refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). The handoff redemption's client authentication is the token endpoint's (oidc-provider, private_key_jwt), which answers 401 invalid_client before the grant handler runs."
+  },
+  {
+   "id": "base.another-client.redemption-key-binding",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "It MUST bind each access token it issues to the key of that proof.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The delegated token's cnf.jkt is the delegate's own DPoP key, and the access token a handoff redemption issues is bound to the Agent's DPoP key, not the Dispatcher's."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > issues a designation naming the sub-agent, then a delegated token bound to the sub-agent's own key, counting one derivation each",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
+  },
+  {
+   "id": "base.another-client.gating-both-requests",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "another-client",
+   "text": "Issuance gating ({{gating}}) applies at both requests",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A Mission that is not active refuses both the request for a grant for another client and its redemption: designation and redemption alike; the handoff exchange for a suspended, revoked, completed or expired instance, and the handoff redemption under a suspended instance."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > a Mission that is not active refuses designation and redemption invalid_request, counting nothing (D369)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > an instance %s is refused invalid_request with its mission_error or mission_refusal, and no handoff grant is issued (D369)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > an instance past its expires_at is refused invalid_request with mission_error expired, and no handoff grant is issued (D369)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a suspended instance refuses redemption without consuming the grant; after resume it redeems",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386)."
+  },
+  {
    "id": "base.exchange.unbound-subject-confidential",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "exchange",
@@ -118799,7 +119522,7 @@
    "id": "base.exchange.token-type-refusal",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "exchange",
-   "text": "The authorization server MUST refuse, with `invalid_request`, an exchange whose `requested_token_type` names another token type, except the distinct token type an issuer relationship names ({{other-issuers}})",
+   "text": "The authorization server MUST refuse, with `invalid_request`, an exchange whose `subject_token_type` or `requested_token_type` names a token type that is neither an access token nor one it supports under {{exchange-types}}",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -118809,7 +119532,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "An exchange requesting a token type other than an access token, or the type an issuer relationship names, is refused with `invalid_request`."
+    "normative": "An exchange whose requested_token_type names a type other than an access token or one the server supports (an ID Token or a SAML 2.0 assertion requested from an access token, a JWT requested from a designation), or whose subject_token_type names such a type (an ID Token or a SAML 2.0 assertion naming the Mission's own access token), is refused with invalid_request, counting nothing."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -118819,9 +119542,21 @@
      "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > an access-token subject with requested_token_type omitted is a narrowing exchange; one requesting another token type is refused invalid_request",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the access-token exchange's selection (@spec mission-base#exchange, #2095) > a subject_token_type naming a type that is neither an access token nor one this AS supports is refused invalid_request, counting nothing, though the subject token is the Mission's own access token (#2095, D1386)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > a delegated exchange issues only an access token: a designation subject requesting a designation or a JWT is refused invalid_request, counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. An access-token subject requesting an ID Token or a SAML 2.0 assertion is refused invalid_request with no token and nothing counted."
+   "notes": "#2095. An access-token subject requesting an ID Token or a SAML 2.0 assertion is refused invalid_request with no token and nothing counted. #2095 (D1386): re-quoted; the clause names the subject_token_type too, and a type a specification defines under Other Token Types (the designation, the handoff grant) replaces the issuer-relationship exception."
   },
   {
    "id": "base.exchange.no-refresh-token",
@@ -118920,7 +119655,7 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "who presents which proof (@spec mission#designation, mission#delegation) > an access token issued for resource access is not a designation, even presented by an eligible delegate",
+     "name": "who presents which proof (@spec mission#designation, mission#delegation) > an access token issued for resource access is not a designation: presented under the designation token type by an eligible delegate, it is refused invalid_request",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -118937,7 +119672,7 @@
    "id": "base.exchange.issued-token-bounds",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "exchange",
-   "text": "It carries the same `mission` claim, meets the subset rule ({{subset}}), has an expiry no later than the subject token's, is bound to the key of the request's proof of possession where there is one, and is gated on the same Mission ({{gating}}).",
+   "text": "It carries the same `mission` claim, meets the subset rule ({{subset}}), has an expiry no later than the subject token's, and is gated on the same Mission ({{gating}}).",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -118947,7 +119682,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A token issued by exchange carries the same Mission, meets the subset rule, expires no later than its subject token and is bound to the request's proof-of-possession key."
+    "normative": "A token issued by exchange carries the same Mission, meets the subset rule and expires no later than its subject token: the narrowed token, the delegated token (no later than the designation it redeems) and the handoff grant (no later than the instance's access token it was requested with)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -118963,9 +119698,61 @@
      "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues a token that expires no later than the presented token, for the Mission the presented token names",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "a delegated token expires no later than its designation (@spec mission#designation, mission-base#exchange, #1503 finding 11, #2095, D1386) > a designation pinned to its presented token's expiry is redeemed for a delegated token that ends with it, never later than the designation or the presented token (owner review P0, #2095, D1386)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. The issued token carries the subject's mission claim, exactly the requested subset of the subject's entries, cnf.jkt of the request's DPoP proof, and an exp no later than the subject token's."
+   "notes": "#2095. The issued token carries the subject's mission claim, exactly the requested subset of the subject's entries, cnf.jkt of the request's DPoP proof, and an exp no later than the subject token's. #2095 (D1386): re-quoted; key binding moved to base.exchange.own-use-key-binding. The delegated-token and handoff-grant witnesses fail when the reference drops the subject token's exp from the minimum (owner review P0)."
+  },
+  {
+   "id": "base.exchange.own-use-key-binding",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "exchange",
+   "text": "A token issued for the requesting client's own use is bound to the key of the request's proof of possession where there is one; a grant for another client is bound to that client instead ({{another-client}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The narrowed token's cnf.jkt is the requesting client's DPoP key; a designation carries no cnf and names the designated client as aud and may_act.sub; the handoff grant names the selected Agent as client_id."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "delegation by designation: the agent designates, the sub-agent redeems (@spec mission#delegation, mission#designation) > issues a designation naming the sub-agent, then a delegated token bound to the sub-agent's own key, counting one derivation each",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1386). Scoped key binding: own-use tokens are DPoP-bound to the request's proof key; the two grants for another client are bound to the client they name."
   },
   {
    "id": "base.carrying-token.recheck",
