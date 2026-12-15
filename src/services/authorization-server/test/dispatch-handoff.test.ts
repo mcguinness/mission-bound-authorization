@@ -526,6 +526,9 @@ describe("Dispatch Handoff: the handoff to the selected Agent and its continuati
     expect(grant.iss).toBe(ISSUER);
     expect(grant.aud).toBe(TOKEN_ENDPOINT);
     expect(grant.client_id).toBe(AGENT_ID);
+    // @spec mission-base#another-client (D1386): bound to the Agent it names,
+    // never to the key of the Dispatcher's proof.
+    expect(grant.cnf).toBeUndefined();
     expect(grant.sub).toBe(before?.subject.sub);
     expect((grant.mission as { id?: string }).id).toBe(instance.missionId);
     expect(grant.authorization_details).toEqual(instance.authority);
