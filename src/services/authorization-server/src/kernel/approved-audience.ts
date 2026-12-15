@@ -185,6 +185,27 @@ export function audienceProjection(
 }
 
 /**
+ * @spec intent#ceiling (Audiences): why a resource token for `audiences`
+ * under `record` falls outside its Mission Intent's audience bound, or
+ * undefined. Each audience is among the recorded `target_resources`, by
+ * exact string equality, or a recipient an approved entry names through a
+ * member its type defines for the service that receives its tokens. No type
+ * this server supports defines such a member, so the recorded targets are
+ * the bound: a service root grants no access to a target beneath it, and a
+ * target grants none to a service beneath it. A record without a recorded
+ * Intent is not Intent-bound.
+ */
+export function intentAudienceRefusal(
+  record: { intent?: { target_resources?: unknown } | undefined },
+  audiences: readonly string[],
+): string | undefined {
+  const targets = record.intent?.target_resources;
+  if (!Array.isArray(targets)) return undefined;
+  const outside = [...new Set(audiences)].find((aud) => !targets.includes(aud));
+  return outside === undefined ? undefined : `audience ${outside} is not among the Mission Intent's target_resources`;
+}
+
+/**
  * The fail-closed issuance backstop: the reason a token for `audiences`
  * carries an entry one of them is not an original approved audience of, or
  * undefined. Every Mission-bound mint path computes its carried entries with

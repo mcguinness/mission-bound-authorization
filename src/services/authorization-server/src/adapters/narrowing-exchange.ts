@@ -22,7 +22,7 @@
 import { carriedUnder, isSubsetSetUnderIgnoringCapabilitySources, projectScope, splitScope } from "@mission/core";
 import type { KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
-import { audienceProjection, audienceReferences } from "../kernel/approved-audience.js";
+import { audienceProjection, audienceReferences, intentAudienceRefusal } from "../kernel/approved-audience.js";
 import {
   malformedMatcherInRequest,
   refusedMemberInRequest,
@@ -265,6 +265,16 @@ export async function handleNarrowingExchange(
   // 6. The subset rule: the bound is the presented token's authority within
   // the Mission's current effective set; a requested set is issued whole or
   // refused; the token carries only the entries approved for its audience.
+  // The target the request names, else the presented token's own single audience.
+  const target = request.named ?? (typeof claims.aud === "string" ? claims.aud : undefined);
+  // @spec intent#ceiling (Audiences): the Intent's audience bound opens this
+  // step, before the subset rule's own conditions, so a request outside both
+  // is refused invalid_target.
+  const outsideIntent = target === undefined ? undefined : intentAudienceRefusal(active, [target]);
+  if (outsideIntent !== undefined) {
+    txError(ctx, 400, "invalid_target", outsideIntent);
+    return;
+  }
   let effective: AuthorityEntry[];
   try {
     effective = authoritySource(opts).effectiveAuthoritySet(active);
@@ -307,8 +317,6 @@ export async function handleNarrowingExchange(
       return;
     }
   }
-  // The target the request names, else the presented token's own single audience.
-  const target = request.named ?? (typeof claims.aud === "string" ? claims.aud : undefined);
   if (target === undefined) {
     txError(ctx, 400, "invalid_target", "the request names no target and the subject_token has no single audience");
     return;

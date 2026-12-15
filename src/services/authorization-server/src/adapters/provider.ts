@@ -811,7 +811,7 @@ import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
 import { ExpiryPassedError, IntentError } from "../kernel/intent.js";
 import { actionClassesAt, evaluateApprovalFloor } from "../kernel/approval-floor.js";
 import { ActivationRefusedError } from "../kernel/authority-source.js";
-import { audienceProjection, audienceReferences, unapprovedCarriage } from "../kernel/approved-audience.js";
+import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
   type DischargeReceiptObservation,
   GateError,
@@ -2192,6 +2192,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     const aud = token.resourceServer?.audience;
     const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? (aud as string[]) : [];
     const carried = Array.isArray(token.rar) ? token.rar : [];
+    const outsideIntent = intentAudienceRefusal(record, audiences);
+    if (outsideIntent) throw new errors.InvalidTarget(outsideIntent);
     const unapproved = unapprovedCarriage(
       audienceReferences(record.authority_set, record.approved_audiences),
       audiences,
@@ -2429,6 +2431,21 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * narrowed to a requested `authorization_details`; a grant that resolves no
    * Mission passes through.
    */
+  /**
+   * @spec intent#ceiling (Audiences): refuses `invalid_target` a resource
+   * token for an Intent-bound Mission whose audience is not among the
+   * Intent's recorded `target_resources` ({@link intentAudienceRefusal}).
+   * A grant that resolves no Mission passes through.
+   */
+  function refuseOutsideIntentAudience(grantId: string | undefined, resourceServer: { audience?: unknown } | undefined): void {
+    const target = grantId ? missionGateTarget(grantId) : undefined;
+    if (!target) return;
+    const aud = resourceServer?.audience;
+    const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? (aud as string[]) : [];
+    const refusal = intentAudienceRefusal(target.record, audiences);
+    if (refusal) throw new errors.InvalidTarget(refusal);
+  }
+
   function rarForAudience(ctx: unknown, resourceServer: { audience?: unknown } | undefined, rar: unknown): unknown {
     const grantId = (ctx as { oidc: { grant?: { jti?: string } } }).oidc.grant?.jti;
     const target = grantId ? missionGateTarget(grantId) : undefined;
@@ -2720,12 +2737,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // token, the response and the issuance record carry the same set.
         // @spec mission-base#gating (#2095): a first code whose authority is
         // fully contained refuses the request, never the code.
-        rarForCodeResponse: (ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } }, resourceServer?: { audience?: unknown }) =>
-          rarForAudience(
+        // @spec intent#ceiling (Audiences): the Intent's audience bound comes
+        // first, with the audience checks, so a request outside both it and
+        // the subset rule is refused invalid_target and the code stays usable.
+        rarForCodeResponse: (ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } }, resourceServer?: { audience?: unknown }) => {
+          refuseOutsideIntentAudience(ctx.oidc.grant?.jti, resourceServer);
+          return rarForAudience(
             ctx,
             resourceServer,
             narrowToRequestedRar(ctx, rarThroughEffectiveSet(ctx.oidc.grant, (m) => requestLevelAuthorityRefusal(ctx, m))),
-          ) as never,
+          ) as never;
+        },
         rarForRefreshTokenResponse: (
           ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } },
           resourceServer?: { audience?: unknown },
@@ -3164,6 +3186,18 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // Resolve the local approval grant's authority source before attempting
       // any rotation.
       probeAuthoritySource(rt?.grantId);
+      // @spec intent#ceiling (Audiences): at refresh the Intent's audience
+      // bound follows issuance gating, so an ended Mission is refused by the
+      // gate first, and precedes the subset rule's conditions, so a request
+      // outside both is refused invalid_target. Decided before consumption.
+      const intentTarget = rt?.grantId ? missionGateTarget(rt.grantId) : undefined;
+      const outsideIntent = intentTarget
+        ? intentAudienceRefusal(intentTarget.record, refreshAudiences(ctx, rt as { resource?: unknown } | undefined))
+        : undefined;
+      if (outsideIntent !== undefined) {
+        preCheckRefreshMissionState(rt?.grantId, ctx);
+        throw new errors.InvalidTarget(outsideIntent);
+      }
       // @spec mission#subset, mission#error-mapping (#1303) — a requested
       // authorization_details is validated and decided before consumption.
       const decided = preCheckRefreshRar(ctx);
@@ -3990,11 +4024,15 @@ export function markDelegationMint(token: object, claims: Record<string, unknown
  * record carry the same set; the save-time check is the backstop.
  */
 export function audienceCarriedEntries(
-  record: Pick<MissionRecord, "authority_set" | "approved_audiences">,
+  record: Pick<MissionRecord, "authority_set" | "approved_audiences"> & { intent?: MissionRecord["intent"] | undefined },
   audiences: readonly string[],
   carried: readonly unknown[],
   explicit = false,
 ): AuthorityEntry[] {
+  // @spec intent#ceiling (Audiences): no resource token for an Intent-bound
+  // Mission outside the Intent's audience bound, on any mint path.
+  const outsideIntent = intentAudienceRefusal(record, audiences);
+  if (outsideIntent !== undefined) throw new errors.InvalidTarget(outsideIntent);
   const projected = audienceProjection(
     audienceReferences(record.authority_set, record.approved_audiences),
     audiences,
