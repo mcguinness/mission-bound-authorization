@@ -460,6 +460,7 @@ deployment's values: the reference AS and `plain-rs`.
     "the scope-projection mapping's integrity is repository review; it is not fetched or signed",
     "Intent-only requests depend on an oidc-provider workaround (a marked, AS-written authorization_details)",
     "an Intent whose expires_at falls on second 60 is refused invalid_request: RFC 3339 Section 5.7 permits that value at an actual positive leap second, but the server's clock cannot represent one, and it never moves the deadline to another instant (#2095)",
+    "the launcher approves through the svc:approver-console service principal, so a Mission it creates records approver_authentication as that registration's acr and an auth_time set at boot: no evidence of a person's login or its freshness (#2095)",
     "the approval commits the Mission active and bound to its grant one request before the code is issued, so a client that never follows the redirect leaves an active Mission with no code (#1863, D1016, D1018)"
   ]
 }
