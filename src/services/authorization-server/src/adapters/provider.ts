@@ -464,9 +464,11 @@ function lineageScope(
 
 /**
  * @spec mission-intent#confirming, mission-approval-ceremony#confirming
- * (#2095): the members the token response that first issues tokens under a
- * Mission carries, on every creation path and never on a refresh: the
- * Mission's `intent_hash`, and its Subject as this AS identifies it.
+ * (#2095, D1383 D): the members the token response that first issues tokens
+ * under a Mission carries, on every creation path, and every redemption of a
+ * child-bound grant or a Dispatch Handoff grant carries again, never a
+ * refresh: the Mission's `intent_hash`, and its Subject as this AS
+ * identifies it.
  */
 export function firstIssuanceConfirmations(record: MissionRecord): {
   mission_intent_hash: string;

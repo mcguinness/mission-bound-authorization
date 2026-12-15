@@ -521,6 +521,20 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(body.expires_in).toBeLessThanOrEqual(60);
   });
 
+  it("an assertion inside the clock tolerance but past its exp is refused invalid_request, reserving nothing, recording no hop and counting no derivation (@spec mission-base#exchange, #2095, D1383)", async () => {
+    const { missionId, handle } = newLineage("apev-ica-exp-past");
+    const now = Math.floor(Date.now() / 1000);
+    const hops = as.continuationStore.handlesForMission(missionId).length;
+    const res = await tokenExchange({ subjectToken: await mintICA(handle, { iatSec: now - 100, expSec: now - 10 }) });
+    const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_request");
+    expect(body.error_description).toBe("continuation assertion expires before a grant can be issued");
+    expect(body.access_token).toBeUndefined();
+    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(0);
+  });
+
   // @spec RFC 9449 Section 11.1 (#1173, D375): at the replay cache's bound.
   it("at the replay cache's bound refuses a new key proof temporarily_unavailable with Retry-After, and keeps a seen proof a replay", async () => {
     const { handle } = newLineage("apev-dpop-capacity");

@@ -867,11 +867,19 @@ export async function handleTokenExchangeGrant(
   // assertion that is stale, early or too long-lived, or whose (iss, jti) is
   // reserved, is invalid_request; the reservation itself is taken in
   // beforeSign below.
+  const icaNowS = Math.floor(opts.kernel.nowDate().getTime() / 1000);
   try {
-    checkContinuationFreshness(ica, { nowS: Math.floor(opts.kernel.nowDate().getTime() / 1000) });
+    checkContinuationFreshness(ica, { nowS: icaNowS });
   } catch (e) {
     if (e instanceof ContinuationAssertionError) throw new errors.InvalidRequest(e.message);
     throw e;
+  }
+  // @spec mission-base#exchange (#2095, D1383): the ID-JAG expires no later
+  // than the assertion, so one the clock tolerance admits with less than a
+  // second left yields no usable grant. It is refused as a condition of the
+  // request, before the assertion is reserved or anything is counted.
+  if (ica.exp - icaNowS < 1) {
+    throw new errors.InvalidRequest("continuation assertion expires before a grant can be issued");
   }
   if (replay.seen(ica.iss, ica.jti)) {
     throw new errors.InvalidRequest("continuation assertion replay");
