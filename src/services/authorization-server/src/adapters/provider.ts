@@ -9443,6 +9443,67 @@ function renderSuppliedBy(clientId: string): string {
 }
 
 /**
+ * @spec mission-intent#approval: the Unicode bidirectional embedding,
+ * override and isolate controls, U+202A to U+202E and U+2066 to U+2069.
+ */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+
+/**
+ * @spec mission-intent#approval: one client-supplied string as inert text.
+ * It is escaped, so it is never interpreted as markup, and each
+ * bidirectional control in it is shown as its code point instead of applied.
+ * Confusable characters are shown as they are.
+ */
+function inertClientText(s: string): string {
+  return escapeHtml(s).replace(
+    BIDI_CONTROLS,
+    (c) => `<span class="bidi-control">[U+${(c.codePointAt(0) as number).toString(16).toUpperCase()}]</span>`,
+  );
+}
+
+/** @spec mission-intent#approval: `goal_lang` as the `lang` of the client's prose. */
+function langAttribute(tag: string | undefined): string {
+  return tag === undefined ? "" : ` lang="${escapeHtml(tag).replace(/"/g, "&quot;")}"`;
+}
+
+/**
+ * @spec mission-intent#approval, mission-intent#ceiling: the Intent's
+ * `target_resources`, presented with the authority as the limit on the
+ * resources it can name. Each value is inert text.
+ */
+function renderTargetResources(targets: readonly string[]): string {
+  return `<section class="intent-target-resources"><h3>Target resources (the Intent's limit on the resources this authority can name)</h3>
+<ul>${targets.map((r) => `<li><code>${inertClientText(r)}</code></li>`).join("")}</ul></section>
+`;
+}
+
+/**
+ * @spec mission-intent#approval: the Intent's `goal` and `task_bounds` as
+ * text the client supplied, in their own element apart from the authority and
+ * attributed to the client. Each string is inert, isolated by `dir="auto"`,
+ * and carries `goal_lang` as its language. `task_bounds` is labelled as the
+ * client's description, which no party enforces. The members the page
+ * presents elsewhere are left out of the listing of the others.
+ */
+function renderIntentClientText(intent: MissionIntent, clientId: string): string {
+  const { goal, goal_lang, task_bounds, target_resources: _targets, ...others } = intent;
+  const lang = langAttribute(goal_lang);
+  const bounds = task_bounds?.length
+    ? `<h3>Task bounds (the client's description of limits on the task; no party enforces them)</h3>
+<ul class="intent-task-bounds"${lang}>${task_bounds.map((b) => `<li dir="auto">${inertClientText(b)}</li>`).join("")}</ul>
+`
+    : "";
+  const rest = Object.keys(others).length
+    ? `<h3>Other Intent members (as submitted)</h3><pre class="intent-other-members">${inertClientText(JSON.stringify(others, null, 2))}</pre>
+`
+    : "";
+  return `<section class="intent-client-text"><h2>Intent (task context, untrusted)</h2>${renderSuppliedBy(clientId)}<h3>Goal (the client's description of the task)</h3>
+<p class="intent-goal"${lang} dir="auto">${inertClientText(goal)}</p>
+${bounds}${rest}</section>
+`;
+}
+
+/**
  * @spec mission#approval-preparation (#1802): the description a refusal of the
  * approval page carries to a principal who has not passed steps 1 to 3 for the
  * request: nothing from the request. The error code still names the class.
@@ -9461,7 +9522,7 @@ function approvalNoticePage(error: string, message: string, loginHref?: string):
 
 function renderApprovalPage(
   uid: string,
-  intent: unknown,
+  intent: MissionIntent,
   authority: readonly AuthorityEntry[],
   /** @spec mission#approval-event (step 5): the receiving client, from the AS's registration. */
   client: { clientId: string; clientName?: string | undefined },
@@ -9587,12 +9648,11 @@ ${ceilingChildren}${inheritance}`
       : "";
   return `<!doctype html><title>Mission approval</title>
 <h1>Approve mission?</h1>
-${deviceSection}${clientSection}<h2>Intent (task context, untrusted)</h2>${renderSuppliedBy(client.clientId)}<pre>${escapeHtml(JSON.stringify(intent, null, 2))}</pre>
-${sourceSection}
+${deviceSection}${clientSection}${sourceSection}
 ${proposalSection}
 ${provenanceSection}
-<h2>Derived authority (what approval grants)</h2><pre>${escapeHtml(JSON.stringify(authority, null, 2))}</pre>
-${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? `<h2>Mission expiry (when the approved authority ends)</h2><p><time class="mission-expires-at" datetime="${escapeHtml(render.expiresAt)}">${escapeHtml(render.expiresAt)}</time></p>\n` : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
+${renderIntentClientText(intent, client.clientId)}<h2>Derived authority (what approval grants)</h2><pre>${escapeHtml(JSON.stringify(authority, null, 2))}</pre>
+${renderTargetResources(intent.target_resources)}${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? `<h2>Mission expiry (when the approved authority ends)</h2><p><time class="mission-expires-at" datetime="${escapeHtml(render.expiresAt)}">${escapeHtml(render.expiresAt)}</time></p>\n` : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
 ${render.revision ? `<input type="hidden" name="render_revision" value="${escapeHtml(render.revision)}">\n` : ""}${deviceConfirmations}<button name="decision" value="approve">Approve</button>
 <button name="decision" value="deny">Deny</button></form>`;
 }
