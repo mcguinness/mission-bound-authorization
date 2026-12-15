@@ -49,7 +49,7 @@ import { parse as parseForm, unescape as unescapeForm } from "node:querystring";
 import { DuplicateMemberError, type JsonValue, parseStrictJson } from "@mission/core";
 import { errors, type KoaContextWithOIDC } from "oidc-provider";
 import { SubmissionAdmission } from "../kernel/intent.js";
-import { readForm } from "./device-authorization.js";
+import { formBodyNotUtf8, readForm } from "./device-authorization.js";
 
 /** oidc-provider 9.10.0's default pushed authorization request route. */
 export const PAR_PATH = "/request";
@@ -73,7 +73,10 @@ const intakes = new WeakMap<IncomingMessage, ParIntake>();
 /** Requests that split a Mission parameter across a form and a Request Object. */
 const outsideRequestObject = new WeakSet<IncomingMessage>();
 
-/** Requests whose form `mission_intent` value does not decode as UTF-8. */
+/**
+ * Requests whose form `mission_intent` value does not decode as UTF-8, or
+ * whose form body holds a byte sequence that is not UTF-8 written as itself.
+ */
 const notUtf8 = new WeakSet<IncomingMessage>();
 
 const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -134,7 +137,11 @@ export async function pushedRequestIntake(ctx: KoaContextWithOIDC, next: () => P
     return;
   }
   const form = parseForm(raw);
-  if (single(form.mission_intent) !== undefined && !present(form.request) && !formValuesAreUtf8(raw, "mission_intent")) {
+  if (
+    single(form.mission_intent) !== undefined &&
+    !present(form.request) &&
+    (formBodyNotUtf8(ctx.req) || !formValuesAreUtf8(raw, "mission_intent"))
+  ) {
     notUtf8.add(ctx.req);
   }
   const proposal = single(form.authorization_details);

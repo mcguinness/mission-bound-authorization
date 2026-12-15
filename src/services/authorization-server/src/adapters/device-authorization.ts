@@ -122,6 +122,19 @@ function refuse(ctx: KoaContextWithOIDC, description: string): void {
   ctx.body = { error: "invalid_request", error_description: description };
 }
 
+const FORM_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** Requests whose form body is not UTF-8, so {@link readForm} replaced bytes with U+FFFD. */
+const formsNotUtf8 = new WeakSet<IncomingMessage>();
+
+/**
+ * @spec intent#intent-hash: whether {@link readForm} found this request's
+ * form body not UTF-8 and read it with U+FFFD in place of those bytes.
+ */
+export function formBodyNotUtf8(req: IncomingMessage): boolean {
+  return formsNotUtf8.has(req);
+}
+
 /** The request's form body, or undefined when it exceeds the provider's own bound. */
 export async function readForm(req: IncomingMessage): Promise<string | undefined> {
   const chunks: Buffer[] = [];
@@ -132,7 +145,13 @@ export async function readForm(req: IncomingMessage): Promise<string | undefined
     if (size > MAX_FORM_BYTES) return undefined;
     chunks.push(buf);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  const bytes = Buffer.concat(chunks);
+  try {
+    return FORM_UTF8.decode(bytes);
+  } catch {
+    formsNotUtf8.add(req);
+    return bytes.toString("utf8");
+  }
 }
 
 /** The device code state a decision and a redemption read. */

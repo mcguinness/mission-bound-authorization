@@ -380,6 +380,32 @@ describe("Submission envelope intake refuses an envelope that is not I-JSON (@sp
     // Control: the same body with a percent-encoded UTF-8 character is accepted.
     expectAccepted(await postPar(await body("%C3%A9")), "%C3%A9");
   });
+
+  it("refuses a form mission_intent whose raw body bytes, written without percent-encoding, are not UTF-8 with invalid_request, rather than reading them as U+FFFD", async () => {
+    const marker = "NOT-UTF8-MARKER";
+    const encoder = new TextEncoder();
+    const post = async (bytes: number[]) => {
+      // A fresh body each time: the client assertion is single-use.
+      const [before, after] = (
+        await formBody({
+          ...(await authorizationParams()),
+          mission_intent: JSON.stringify(withIntent({ goal: `Reconcile ${marker} invoices` })),
+          mission_expires_in: "600",
+        })
+      ).split(marker) as [string, string];
+      const res = await fetch(`${ISSUER}/request`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new Uint8Array([...encoder.encode(before), ...bytes, ...encoder.encode(after)]),
+      });
+      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    };
+    for (const bytes of [[0xff], [0xc3], [0xed, 0xa0, 0x80]]) {
+      expectRefused(await post(bytes), "invalid_request", JSON.stringify(bytes));
+    }
+    // Control: the same body with a UTF-8 character written as itself is accepted.
+    expectAccepted(await post([0xc3, 0xa9]), "raw U+00E9");
+  });
 });
 
 describe("Request Object payload intake (@spec intent#intent-hash)", () => {
