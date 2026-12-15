@@ -68,6 +68,19 @@ async function resolveInBrowser(p: SubmittedApproval, principal: { sub: string; 
   }
   return new URL(location!).searchParams;
 }
+/** Follow a decision's completion to the client's redirect URI and return what the client receives. */
+async function completion(p: SubmittedApproval, decided: Response): Promise<URLSearchParams> {
+  const { cookieHeader, storeCookies } = jarClosures(p.jar);
+  storeCookies(decided);
+  let res = decided;
+  let location = res.headers.get("location");
+  while (location && new URL(location, ISSUER).origin === ISSUER) {
+    res = await fetch(location, { redirect: "manual", headers: { cookie: cookieHeader() } });
+    storeCookies(res);
+    location = res.headers.get("location");
+  }
+  return new URL(location!).searchParams;
+}
 
 describe("approval resolution establishes identity from the surface (#759, #761)", () => {
   it("enabled headless mode refuses all agent-held credentials and cookies for both approve and deny, then the independent approver succeeds", async () => {
@@ -145,7 +158,11 @@ describe("approval resolution establishes identity from the surface (#759, #761)
     // this Approver may not approve for, refuses.
     for (const [subject, token] of [["unknown-person", TRUSTED], ["bob", ALICE]]) {
       const p = await pending();
-      expect((await decide(p, { decision: "approve" }, { "x-service-token": token!, [APPROVAL_SUBJECT_HEADER]: subject! })).status).toBe(403);
+      const decided = await decide(p, { decision: "approve" }, { "x-service-token": token!, [APPROVAL_SUBJECT_HEADER]: subject! });
+      expect(decided.status).toBe(303);
+      const completed = await completion(p, decided);
+      expect(completed.get("error")).toBe("access_denied");
+      expect(completed.get("code")).toBeNull();
     }
     // A client login_hint concerns the Approver and selects nothing: the
     // surface's selection stands.
@@ -157,7 +174,12 @@ describe("approval resolution establishes identity from the surface (#759, #761)
   it("write-bearing distinctness and role checks run over the resolved identities", async () => {
     const p = await pending({ authorizationDetails: JSON.stringify([{ type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: ["payments:payment.execute"], constraints: { max_amount: { amount: "100.00", currency: "USD" }, vendors: ["acme"] } }]) });
     const before = as.kernel.allMissions().length;
-    expect((await decide(p, { decision: "approve" }, { "x-service-token": TRUSTED, [APPROVAL_SUBJECT_HEADER]: "bob" })).status).toBe(403);
+    const decided = await decide(p, { decision: "approve" }, { "x-service-token": TRUSTED, [APPROVAL_SUBJECT_HEADER]: "bob" });
+    expect(decided.status).toBe(303);
+    const completed = await completion(p, decided);
+    expect(completed.get("error")).toBe("access_denied");
+    expect(completed.get("error_description")).toBe("write-bearing missions require a distinct approver");
+    expect(completed.get("code")).toBeNull();
     expect(as.kernel.allMissions()).toHaveLength(before);
   });
 
