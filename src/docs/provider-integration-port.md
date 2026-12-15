@@ -774,7 +774,7 @@ the store.
   - `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > an authorization resumed with under one second of Mission left redirects access_denied, never invalid_grant, and issues no code` (`exp-clamp.test.ts`)
   - `the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)` (`async-delegation.test.ts`)
   - `the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)` (`async-delegation.test.ts`)
-  - `a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime: on a Mission that outlasts a refresh token's lifetime, a rotation renews that lifetime, and a rotation near expires_at gives a token that lives exactly until expires_at; the Mission's grant and its refresh tokens outlive the 14-day Grant and session defaults (#48 re-home)` (`mission-grant-lifetime.test.ts`)
+  - `a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime (D1384): a refresh token of a 30-day Mission's lineage lives to its expires_at, past the 14-day refresh, Grant and session defaults; it refreshes on day 15 without rotating, a rotation on day 22 keeps the same end, and after expires_at it is refused invalid_grant (#48 re-home)` (`mission-grant-lifetime.test.ts`)
 - **Tests (kernel-level):** `single-process control-plane fault boundaries > a derivation admitted from a stale snapshot cannot overshoot the cap` (`control-plane-faults.test.ts`).
 - **Unsupported or residual.**
   - The counter is not coupled to the token it pays for (§4.3; D874).
@@ -782,9 +782,9 @@ the store.
     in `buildProvider` sets `AccessToken`, `RefreshToken`, `AuthorizationCode`
     and `IdToken` through one clamp, `clampToMission`: oidc-provider's
     configured lifetime, or the Mission's remaining whole seconds, whichever is
-    shorter. A refresh token's configured lifetime is 14 days, renewed by
-    rotation (§3.6, Rotation rule): each rotated token takes a fresh
-    lifetime, clamped again. The Mission's provider Grant lives until
+    shorter. A refresh token of a Mission's lineage takes the Mission's
+    remaining whole seconds (D1384), so a rotated token (§3.6, Rotation
+    rule) ends at `expires_at` too. The Mission's provider Grant lives until
     `expires_at` (`missionGrantExp`). The Mission resolves from the token's
     grant as issuance resolves it (`kernel.findByGrant`, then the bound-grant
     index), and a grant that was never Mission-bound keeps the configured
@@ -1881,7 +1881,8 @@ These are honest workarounds and ordering facts, not protocol requirements.
   oidc-provider's own rule, so the reference inlines that rule
   (`lib/helpers/defaults.js` L528-547).
 - **Credential lifetimes.** `ttl` sets `AccessToken` (the resource server's
-  `accessTokenTTL`, or 1 hour), `RefreshToken` (14 days), `AuthorizationCode`
+  `accessTokenTTL`, or 1 hour), `RefreshToken` (14 days, and to the
+  Mission's `expires_at` for a Mission's lineage), `AuthorizationCode`
   (60 seconds) and `IdToken` (1 hour), each clamped to the Mission's
   `expires_at` by `clampToMission`. Each configured value is oidc-provider
   9.10.0's own default (`lib/helpers/defaults.js`), so a token under a grant

@@ -17994,13 +17994,13 @@
     },
     {
      "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
-     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime: on a Mission that outlasts a refresh token's lifetime, a rotation renews that lifetime, and a rotation near expires_at gives a token that lives exactly until expires_at; the Mission's grant and its refresh tokens outlive the 14-day Grant and session defaults (#48 re-home)",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime (D1384): a refresh token of a 30-day Mission's lineage lives to its expires_at, past the 14-day refresh, Grant and session defaults; it refreshes on day 15 without rotating, a rotation on day 22 keeps the same end, and after expires_at it is refused invalid_grant (#48 re-home)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
-     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > a Child Mission's lineage, bound at its redemption, refreshes past 14 days: its grant ends no earlier than the Child Mission's expires_at, and a rotation near it gives a refresh token that lives exactly until then",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > a Child Mission's lineage, bound at its redemption, refreshes past 14 days: its grant and its refresh token end at the Child Mission's expires_at, and a rotation on day 22 gives a refresh token that lives exactly until then (D1384)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -119782,6 +119782,12 @@
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
      "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > the Agent's RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint ends the instance revoked; the refresh token then refreshes nothing",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > the client ends its Mission while it is active, past the 14-day default (D1384): on day 20 of a 30-day Mission, RFC 7009 revocation of the refresh token its creation issued is accepted and ends the Mission revoked",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }

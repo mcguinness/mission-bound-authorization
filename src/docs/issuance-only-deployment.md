@@ -183,8 +183,9 @@ target that processes the `act` chain and the `mission` claim.
 - **Access tokens:** 300 seconds (`config/topology.json`
   `ttls.accessTokenSeconds`), clamped as above. A deferred token is also
   clamped to its approval expiry.
-- **Refresh tokens:** oidc-provider's 14-day default, clamped as above. A
-  refresh presented after `expires_at` is refused because the refresh token
+- **Refresh tokens:** a refresh token of a Mission's lineage lives to the
+  Mission's `expires_at` (D1384); any other keeps oidc-provider's 14-day
+  default. A refresh presented after `expires_at` is refused because the refresh token
   itself has expired, so the refusal is `invalid_grant` with no
   `mission_error`:
   `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant by the expired refresh token itself, before the state gate (no mission_error)`.

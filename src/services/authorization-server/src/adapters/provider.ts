@@ -373,8 +373,8 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
  * has one, and a lazily bound Grant is saved before it is bound, so no
  * `ttl.Grant` function could resolve its Mission: each Mission path
  * constructs its Grant with this `exp`. Every other Grant keeps the default.
- * A refresh token keeps its own lifetime, renewed by rotation and clamped to
- * the Mission's `expires_at`.
+ * A refresh token of the lineage also lives to the Mission's `expires_at`
+ * (D1384).
  */
 export function missionGrantExp(expiresAt: string): number {
   return Math.max(Math.ceil(Date.parse(expiresAt) / 1000), Math.floor(Date.now() / 1000) + 1);
@@ -1993,7 +1993,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * derives MUST have an `exp` that does not exceed the Mission's
    * `expires_at`." The lifetime of a credential saved under a Mission-bound
    * grant is the configured lifetime or the Mission's remaining whole seconds,
-   * whichever is shorter. A non-Mission grant keeps `configured` unchanged.
+   * whichever is shorter; with `untilExpiry`, the Mission's remaining whole
+   * seconds alone. A non-Mission grant keeps `configured` unchanged.
    *
    * oidc-provider evaluates a token's lifetime BEFORE `extraTokenClaims` runs
    * the state gate (lib/models/formats/opaque.js 9.10.0 L28 before L39), and
@@ -2019,6 +2020,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     grantId: string | undefined,
     surface: "token-endpoint" | "token-exchange" | "authorization-endpoint" = "token-endpoint",
     ctx?: unknown,
+    untilExpiry = false,
   ): number {
     const authorization = surface === "authorization-endpoint";
     const exchange = surface === "token-exchange";
@@ -2059,7 +2061,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     }
     if (!record) return configured;
     const remaining = Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000);
-    if (remaining >= 1) return Math.min(configured, remaining);
+    if (remaining >= 1) return untilExpiry ? remaining : Math.min(configured, remaining);
     try {
       kernel.gateActive(record.id);
     } catch (e) {
@@ -3224,11 +3226,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ?.entities?.AccessToken;
         return clampToMission(60 * 60, at?.grantId, mintSurface(ctx), ctx);
       },
-      // oidc-provider's 14 days, clamped to the Mission's `expires_at` through
-      // the same clamp and refusal as every other credential.
+      // @spec mission-base#lineage, mission#mission-bound-tokens (#2095,
+      // D1384): a refresh token of a Mission's grant lineage lives to the
+      // Mission's `expires_at`, through the same clamp and refusal as every
+      // other credential, so the client can refresh under, and end, an active
+      // Mission of any length. A non-Mission grant keeps oidc-provider's 14 days.
       RefreshToken: function RefreshTokenTTL(_ctx, token) {
         const grantId = (token as { grantId?: string }).grantId;
-        return clampToMission(14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx);
+        return clampToMission(14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx, true);
       },
       // The interaction's lifetime bounds every decision on it, so the kernel
       // prunes approval reservations past it (#1922): one value for both.

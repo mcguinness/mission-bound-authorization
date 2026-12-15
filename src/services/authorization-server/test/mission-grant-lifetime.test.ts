@@ -3,8 +3,8 @@
  * the principle of owner ruling D1379 (4)): a Mission's provider grant
  * lives as long as the Mission. oidc-provider's Grant and session lifetimes
  * default to 14 days; a Mission outlasting them keeps a lineage its client
- * can refresh and end, while each refresh token keeps its own 14-day
- * lifetime, renewed by rotation and clamped to the Mission's `expires_at`.
+ * can refresh and end, and each refresh token of that lineage lives to the
+ * Mission's `expires_at` (D1384), past oidc-provider's 14-day default.
  *
  * The file runs on a controlled clock (D1091). Each test makes its fixtures
  * first, with expiries relative to that clock, and then moves it forward.
@@ -275,46 +275,64 @@ describe("a Mission's provider grant lives as long as the Mission (@spec mission
     expect(grant.exp).toBeLessThanOrEqual(Math.ceil(expiresAt) + INTERACTION_TTL_S);
   });
 
-  it("lineage refresh lifetime: on a Mission that outlasts a refresh token's lifetime, a rotation renews that lifetime, and a rotation near expires_at gives a token that lives exactly until expires_at; the Mission's grant and its refresh tokens outlive the 14-day Grant and session defaults (#48 re-home)", async () => {
+  it("lineage refresh lifetime (D1384): a refresh token of a 30-day Mission's lineage lives to its expires_at, past the 14-day refresh, Grant and session defaults; it refreshes on day 15 without rotating, a rotation on day 22 keeps the same end, and after expires_at it is refused invalid_grant (#48 re-home)", async () => {
     const { missionId, refreshToken, keys } = await issueMission("Pay Acme invoices (a 30-day lineage)", halfSecondExpiry(30 * 24 * 60 * 60));
     const missionExp = expiresAtSeconds(missionId);
     const original = (await as.provider.RefreshToken.find(refreshToken)) as unknown as Stored;
-    const lifetime = original.exp - original.iat;
-    expect(original.exp).toBeLessThan(missionExp);
+    // The token ends at expires_at's whole second, or the one before it when
+    // the request crossed a half second; either way past 14 days.
+    expect(original.exp).toBeLessThanOrEqual(missionExp);
+    expect(original.exp).toBeGreaterThanOrEqual(missionExp - 1);
+    expect(original.exp - original.iat).toBeGreaterThan(14 * 24 * 60 * 60);
     // Neither the grant nor its refresh token is bound to the browser session.
     expect(original.expiresWithSession).toBeUndefined();
     expect((await grantOf(missionId))?.exp).toBe(grantEndFor(missionId));
 
-    // Eleven days on, past 70% of its lifetime, a refresh rotates: the rotated
-    // token takes the full lifetime again, still inside the Mission.
-    controlledClock.advance(11 * DAY_MS);
-    const renewed = await refreshTokensSaved(() => tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: refreshToken }));
-    expect(renewed.result.status, JSON.stringify(renewed.result.body)).toBe(200);
-    expect(renewed.saved).toBe(1);
-    const renewedToken = renewed.result.body.refresh_token as string;
-    expect(renewedToken).not.toBe(refreshToken);
-    const rotated = (await as.provider.RefreshToken.find(renewedToken)) as unknown as Stored;
-    expect(rotated.exp - rotated.iat).toBe(lifetime);
-    expect(rotated.exp).toBeGreaterThan(original.exp);
-    expect(rotated.exp).toBeLessThan(missionExp);
+    // Fifteen days on, past every 14-day default and under 70% of its life,
+    // the same refresh token refreshes and is kept.
+    controlledClock.advance(15 * DAY_MS);
+    const day15 = await refreshTokensSaved(() => tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: refreshToken }));
+    expect(day15.result.status, JSON.stringify(day15.result.body)).toBe(200);
+    expect(day15.saved).toBe(0);
+    expect(day15.result.body.refresh_token).toBe(refreshToken);
+    expect((decodeJwt(day15.result.body.access_token as string).mission as { id?: string }).id).toBe(missionId);
 
-    // Twenty-two days on, past 70% of the rotated token's lifetime and past
-    // the 14-day defaults, a refresh rotates again: a full lifetime would
-    // outlive the Mission, so the token lives exactly until expires_at.
-    controlledClock.advance(11 * DAY_MS);
-    const clamped = await frozenOnWholeSecond(() =>
-      refreshTokensSaved(() => tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: renewedToken })),
+    // Twenty-two days on, past 70% of its life, a refresh rotates: the
+    // rotated token lives exactly until expires_at.
+    controlledClock.advance(7 * DAY_MS);
+    const rotated = await frozenOnWholeSecond(() =>
+      refreshTokensSaved(() => tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: refreshToken })),
     );
-    expect(clamped.result.status, JSON.stringify(clamped.result.body)).toBe(200);
-    expect(clamped.saved).toBe(1);
-    const clampedToken = clamped.result.body.refresh_token as string;
-    expect(clampedToken).not.toBe(renewedToken);
-    const last = (await as.provider.RefreshToken.find(clampedToken)) as unknown as Stored;
+    expect(rotated.result.status, JSON.stringify(rotated.result.body)).toBe(200);
+    expect(rotated.saved).toBe(1);
+    const rotatedToken = rotated.result.body.refresh_token as string;
+    expect(rotatedToken).not.toBe(refreshToken);
+    const last = (await as.provider.RefreshToken.find(rotatedToken)) as unknown as Stored;
     expect(last.exp).toBe(missionExp);
-    expect((decodeJwt(clamped.result.body.access_token as string).mission as { id?: string }).id).toBe(missionId);
+    expect((decodeJwt(rotated.result.body.access_token as string).mission as { id?: string }).id).toBe(missionId);
+
+    // Past expires_at, the expired refresh token is refused.
+    controlledClock.advance(9 * DAY_MS);
+    const late = await tokenAs(AGENT, keys, { grant_type: "refresh_token", refresh_token: rotatedToken });
+    expect(late.status, JSON.stringify(late.body)).toBe(400);
+    expect(late.body.error).toBe("invalid_grant");
   });
 
-  it("a Child Mission's lineage, bound at its redemption, refreshes past 14 days: its grant ends no earlier than the Child Mission's expires_at, and a rotation near it gives a refresh token that lives exactly until then", async () => {
+  it("the client ends its Mission while it is active, past the 14-day default (D1384): on day 20 of a 30-day Mission, RFC 7009 revocation of the refresh token its creation issued is accepted and ends the Mission revoked", async () => {
+    const { missionId, refreshToken } = await issueMission("Pay Acme invoices (ended on day 20)", halfSecondExpiry(30 * 24 * 60 * 60));
+    controlledClock.advance(20 * DAY_MS);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
+    const revoked = await fetch(`${ISSUER}/token/revocation`, {
+      method: "POST",
+      headers: FORM,
+      body: new URLSearchParams({ token: refreshToken, token_type_hint: "refresh_token", ...(await clientAuth(AGENT)) }).toString(),
+    });
+    expect(revoked.status).toBe(200);
+    expect(as.kernel.get(missionId)?.state).toBe("terminated");
+    expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
+  });
+
+  it("a Child Mission's lineage, bound at its redemption, refreshes past 14 days: its grant and its refresh token end at the Child Mission's expires_at, and a rotation on day 22 gives a refresh token that lives exactly until then (D1384)", async () => {
     const parent = await issueMission("Pay Acme invoices (a 30-day parent)", halfSecondExpiry(30 * 24 * 60 * 60));
     const intent = { goal: "Extract Acme invoices (a 30-day child)", target_resources: [RESOURCE], expires_at: as.kernel.get(parent.missionId)?.expires_at };
     const created = await tokenAs(AGENT, parent.keys, {
@@ -336,16 +354,22 @@ describe("a Mission's provider grant lives as long as the Mission (@spec mission
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     const childExp = expiresAtSeconds(childId);
     expect((await grantOf(childId))?.exp).toBe(grantEndFor(childId));
+    const first = (await as.provider.RefreshToken.find(redeemed.body.refresh_token as string)) as unknown as Stored;
+    expect(first.exp).toBeLessThanOrEqual(childExp);
+    expect(first.exp).toBeGreaterThanOrEqual(childExp - 1);
 
-    controlledClock.advance(11 * DAY_MS);
+    // Fifteen days on, the child's refresh token refreshes and is kept.
+    controlledClock.advance(15 * DAY_MS);
     const renewed = await tokenAs(CHILD, childKeys, { grant_type: "refresh_token", refresh_token: redeemed.body.refresh_token as string });
     expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
     const renewedToken = renewed.body.refresh_token as string;
-    expect(renewedToken).not.toBe(redeemed.body.refresh_token);
+    expect(renewedToken).toBe(redeemed.body.refresh_token);
 
-    controlledClock.advance(11 * DAY_MS);
+    // Twenty-two days on, a rotation gives a token living exactly until expires_at.
+    controlledClock.advance(7 * DAY_MS);
     const clamped = await frozenOnWholeSecond(() => tokenAs(CHILD, childKeys, { grant_type: "refresh_token", refresh_token: renewedToken }));
     expect(clamped.status, JSON.stringify(clamped.body)).toBe(200);
+    expect(clamped.body.refresh_token).not.toBe(renewedToken);
     expect((decodeJwt(clamped.body.access_token as string).mission as { id?: string }).id).toBe(childId);
     const last = (await as.provider.RefreshToken.find(clamped.body.refresh_token as string)) as unknown as Stored;
     expect(last.exp).toBe(childExp);

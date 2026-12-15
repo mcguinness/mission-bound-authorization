@@ -49,8 +49,15 @@ const AGENT = "ap-agent";
 const CHILD = "subagent-invoice-extractor";
 /** Another client, which creates children only while a test seeds the parent as its own. */
 const OTHER = "ledger-reconciler";
-/** Past 70% of a 14-day refresh token's life. */
-const PAST_SEVENTY_PERCENT_MS = 10 * 24 * 60 * 60 * 1000;
+/**
+ * The time from now to past 70% of a lineage refresh token's life, which
+ * ends at its Mission's `expires_at` (D1384): 75% of it, measured on the
+ * stored token.
+ */
+async function pastSeventyPercentMs(refreshToken: string): Promise<number> {
+  const rt = (await as.provider.RefreshToken.find(refreshToken)) as unknown as { iat: number; exp: number };
+  return Math.ceil((rt.iat + 0.75 * (rt.exp - rt.iat)) * 1000 - Date.now());
+}
 
 type DpopKeys = { privateKey: CryptoKey; jwk: JWK };
 type Reply = { status: number; body: Record<string, unknown> };
@@ -411,7 +418,8 @@ describe("the child's lineage over time: rotation and reuse (@spec child-delegat
     wiped = await lineage("Pay Acme invoices (the child's lineage is replayed)", "Extract Acme invoices (replayed after rotation)");
     capped = await lineage("Pay Acme invoices (the child's refreshes count)", "Extract Acme invoices (counted refreshes)");
     paused = await lineage("Pay Acme invoices (the parent pauses, then ends)", "Extract Acme invoices (under a paused parent)");
-    controlledClock.advance(PAST_SEVENTY_PERCENT_MS);
+    // The first fixture's token is the oldest, so every fixture is past 70%.
+    controlledClock.advance(await pastSeventyPercentMs(single.refreshToken));
   });
 
   it("a Child Mission naming one resource: past 70% of its refresh token's life, a lineage refresh naming no resource gets an access token for that resource and a rotated refresh token, which refreshes in turn (#31 re-home)", async () => {
