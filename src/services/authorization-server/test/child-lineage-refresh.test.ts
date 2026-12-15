@@ -275,7 +275,7 @@ const missionClaim = (accessToken: string) =>
 const countOf = (missionId: string) => as.kernel.get(missionId)?.derivation_count as number;
 
 describe("the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379)", () => {
-  it("every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)", async () => {
+  it("every redemption carries a refresh token of the child's lineage, mission_id, mission_expires_at, mission_intent_hash and mission_subject, and counts one derivation: a later redemption confirms the Intent and Subject a missed first one did (N-Q9, D1383 D)", async () => {
     const parent = await issueParent("Pay Acme invoices (redemptions carry the child's lineage)");
     const child = await createChild(parent, "Extract Acme invoices (redeemed twice)");
     const record = as.kernel.get(child.missionId);
@@ -304,8 +304,8 @@ describe("the Child Mission's JWT-bearer redemption starts the child's own grant
     expect(later.refreshToken).not.toBe(first.refreshToken);
     expect(later.body.mission_id).toBe(child.missionId);
     expect(later.body.mission_expires_at).toBe(record?.expires_at);
-    expect(later.body).not.toHaveProperty("mission_intent_hash");
-    expect(later.body).not.toHaveProperty("mission_subject");
+    expect(later.body.mission_intent_hash).toBe(intentHash(ISSUER, child.intent as JsonValue));
+    expect(later.body.mission_subject).toEqual({ iss: ISSUER, sub: record?.subject.sub });
     expect(countOf(child.missionId)).toBe(before + 2);
     expect(((await as.provider.RefreshToken.find(later.refreshToken)) as { grantId?: string } | undefined)?.grantId).toBe(grantId);
   });

@@ -34,6 +34,7 @@ import {
 import { exchangeGateRefusal, knownDependencyFailure, readableLifecycle } from "./delegation-exchange.js";
 import {
   audienceCarriedEntries,
+  firstIssuanceConfirmations,
   gateErrorToMissionError,
   lifecycleMissionError,
   MissionExchangeError,
@@ -629,6 +630,10 @@ export async function handleDispatchHandoffRedemption(
     // @spec mission-base#token-response: the committed record values.
     mission_id: record.id,
     mission_expires_at: record.expires_at,
+    // @spec mission-template#dispatch-handoff (#2095, D1383 D): every
+    // redemption confirms the instance's Intent and Subject, which the Agent
+    // verifies against what the Dispatcher provided.
+    ...firstIssuanceConfirmations(record),
   };
   ctx.set("cache-control", "no-store");
 }

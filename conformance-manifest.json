@@ -17694,7 +17694,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
-     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id, mission_expires_at, mission_intent_hash and mission_subject, and counts one derivation: a later redemption confirms the Intent and Subject a missed first one did (N-Q9, D1383 D)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -64701,6 +64701,101 @@
    "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (owner rulings D1378, D1379): the moved #105 asserts the redemption's refresh token is stored under the instance's lineage Grant, issued to the Agent and bound to the Agent's DPoP key, beside the access token's clauses. Mutation proofs (#2095 C4f, design-q2 4.1): no refresh token on the redemption fails #105; a refresh token under the per-redemption access-token Grant with no lineage bound fails #105 on the instance's grant_id."
   },
   {
+   "id": "template.handoff.redemption-confirmations",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "Each redemption response carries `mission_intent_hash` and `mission_subject`, so an Agent that missed an earlier response confirms both from a later one.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "the first and every later Dispatch Handoff redemption response carries mission_intent_hash over the instance's Intent with this issuer and mission_subject naming the instance's Subject"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a later redemption issues another refresh token of the same lineage, never a second lineage, confirms the instance's Intent and Subject as the first did, and both refresh the instance",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, D1383 D. The witness compares both members on a first and a later redemption of one instance with intentHash over the stored Intent and the stored Subject."
+  },
+  {
+   "id": "template.handoff.dispatcher-provides-inputs",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "The Dispatcher provides the Agent with the instance's submitted Intent and expected local Subject through their authenticated channel, bound to the handoff grant.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The Dispatcher passes the Agent the instance's submitted Intent and expected local Subject with the handoff grant over an authenticated channel."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, D1383 D. Requires an independent witness for this layer: the Dispatcher-to-Agent channel is outside the authorization server."
+  },
+  {
+   "id": "template.handoff.agent-verifies-confirmations",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "The Agent verifies both confirmations against what the Dispatcher provided before using the result.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The Agent compares mission_intent_hash and mission_subject from a redemption response with the Intent and Subject the Dispatcher provided before it uses the issued tokens."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, D1383 D. Requires an independent witness for this layer."
+  },
+  {
+   "id": "template.handoff.agent-no-use-on-mismatch",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "Missing or mismatched input prevents use.",
+   "role": "client",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An Agent missing the Dispatcher's Intent or Subject, or receiving confirmations that do not match them, makes no request for the work with the issued tokens."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "#2095, D1383 D. Requires an independent witness for this layer."
+  },
+  {
    "id": "template.handoff.redemption-audience",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
@@ -65210,7 +65305,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a later redemption issues another refresh token of the same lineage, never a second lineage, and both refresh the instance",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a later redemption issues another refresh token of the same lineage, never a second lineage, confirms the instance's Intent and Subject as the first did, and both refresh the instance",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -90097,7 +90192,7 @@
     },
     {
      "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
-     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id, mission_expires_at, mission_intent_hash and mission_subject, and counts one derivation: a later redemption confirms the Intent and Subject a missed first one did (N-Q9, D1383 D)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -90111,10 +90206,10 @@
    "notes": "#1557 cold readers' follow-up; #1590 (D709). Witnessed: the Child Mission has no bound record after the parent's exchange, and after the child actor's redemption its record is its own, distinct from the parent's, with the parent's still resolving to the parent and the token identifying the child. Mutation (D709): binding the origin's grant to the new Mission at its first mint, with grant lookup returning the newest Mission so the reuse is silent, fails the PR4b witness at its grant-differs assertion; the other 170 tests in the three files pass. The child's protocol lineage comes from its redemption (#2095, D1379): each redemption carries a refresh token stored under the Child Mission's own grant, for the child actor and its DPoP key, never under the parent's grant, and the child refreshes it as itself, the refreshed token identifying the child under its parent. Mutation: minting the redemption's refresh token under the parent's grant fails the N-Q9 witness at its stored-grant assertion and the #61 witness at its refresh, which the AS refuses `invalid_grant`. Not witnessed: deferred or interactive creation (the reference implements only synchronous creation)."
   },
   {
-   "id": "child-delegation.grant-type.first-redemption-refresh-token",
+   "id": "child-delegation.grant-type.redemption-confirmations",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "grant-type",
-   "text": "The first token response to the child on redemption includes a refresh token, `mission_intent_hash` and `mission_subject`.",
+   "text": "Each token response to the child on redemption includes a refresh token, `mission_intent_hash` and `mission_subject`, so a child that missed an earlier response confirms both from a later one.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -90124,14 +90219,14 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the first token response to the child actor's redemption of its child-bound JWT grant carries a refresh token of the Child Mission's grant lineage, mission_intent_hash and mission_subject"
+    "normative": "every token response to the child actor's redemption of its child-bound JWT grant carries a refresh token of the Child Mission's grant lineage, mission_intent_hash over the Child Mission's Intent with this issuer, and mission_subject naming its Subject; a later redemption carries the same confirmations as the first"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
-     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id, mission_expires_at, mission_intent_hash and mission_subject, and counts one derivation: a later redemption confirms the Intent and Subject a missed first one did (N-Q9, D1383 D)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -90156,7 +90251,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
-     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id, mission_expires_at, mission_intent_hash and mission_subject, and counts one derivation: a later redemption confirms the Intent and Subject a missed first one did (N-Q9, D1383 D)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -118653,7 +118748,7 @@
     },
     {
      "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
-     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id and mission_expires_at, and counts one derivation; only the first carries mission_intent_hash and mission_subject (N-Q9)",
+     "name": "the Child Mission's JWT-bearer redemption starts the child's own grant lineage with a refresh token (@spec child-delegation#grant-type, mission-base#token-response, #2095, D1379) > every redemption carries a refresh token of the child's lineage, mission_id, mission_expires_at, mission_intent_hash and mission_subject, and counts one derivation: a later redemption confirms the Intent and Subject a missed first one did (N-Q9, D1383 D)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },

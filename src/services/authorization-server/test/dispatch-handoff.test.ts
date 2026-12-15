@@ -27,6 +27,7 @@
  */
 
 import { type Server } from "node:http";
+import { intentHash, type JsonValue } from "@mission/core";
 import {
   CANONICAL_RESOURCE,
   contractsRequiring,
@@ -710,7 +711,14 @@ describe("the Dispatch Handoff redemption's audience on an instance approved for
 });
 
 describe("the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379)", () => {
-  type Redeemed = { access_token: string; refresh_token?: string; authorization_details?: AuthorityEntry[]; mission_id?: string };
+  type Redeemed = {
+    access_token: string;
+    refresh_token?: string;
+    authorization_details?: AuthorityEntry[];
+    mission_id?: string;
+    mission_intent_hash?: string;
+    mission_subject?: { iss?: string; sub?: string };
+  };
   type Refreshed = { access_token?: string; error?: string; authorization_details?: AuthorityEntry[] };
   const countOf = (missionId: string): number | undefined => as.kernel.get(missionId)?.derivation_count;
   /** Hand `instance` off and redeem the grant: the redemption's body. */
@@ -931,7 +939,7 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
     });
   });
 
-  it("a later redemption issues another refresh token of the same lineage, never a second lineage, and both refresh the instance", async () => {
+  it("a later redemption issues another refresh token of the same lineage, never a second lineage, confirms the instance's Intent and Subject as the first did, and both refresh the instance", async () => {
     await atFixedInstant(async () => {
       const instance = await dispatchInstance();
       const first = await redeemed(instance);
@@ -940,6 +948,14 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
       const before = countOf(instance.missionId) as number;
       const later = await redeemed(instance);
       expect(later.refresh_token).not.toBe(first.refresh_token);
+      // @spec mission-template#dispatch-handoff (D1383 D): each redemption
+      // confirms the instance's Intent and Subject, so an Agent that missed
+      // the first response confirms both from the later one.
+      const record = as.kernel.get(instance.missionId) as MissionRecord;
+      for (const body of [first, later]) {
+        expect(body.mission_intent_hash).toBe(intentHash(ISSUER, record.intent as unknown as JsonValue));
+        expect(body.mission_subject).toEqual({ iss: ISSUER, sub: record.subject.sub });
+      }
       // The handoff exchange and the redemption each count once.
       expect(countOf(instance.missionId)).toBe(before + 2);
       expect(as.kernel.get(instance.missionId)?.grant_id).toBe(lineage);
@@ -2501,10 +2517,10 @@ describe("a Dispatch handoff carries the template ceiling's resource contract re
 });
 
 describe("the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386)", () => {
-  /** The instance token's claims, re-signed to expire at `exp`. */
-  const reissued = async (token: string, exp: number): Promise<string> => {
-    const { iat: _iat, exp: _exp, jti: _jti, nbf: _nbf, ...claims } = decodeJwt(token) as Record<string, unknown>;
-    return forge(claims, "at+jwt", exp);
+  /** `instance`'s token claims, re-signed to expire at `exp` and recorded as issued under its grant. */
+  const reissued = async (instance: Instance, exp: number): Promise<string> => {
+    const { iat: _iat, exp: _exp, jti: _jti, nbf: _nbf, ...claims } = decodeJwt(instance.token) as Record<string, unknown>;
+    return issuedAsInstance(await forge(claims, "at+jwt", exp), instance);
   };
 
   it("source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it", async () => {
@@ -2514,7 +2530,7 @@ describe("the handoff grant is a grant for another client (@spec mission-templat
       const instance = await dispatchInstance();
       const sourceExp = Math.floor(FIXED_NOW_MS / 1000) + 60;
       expect(sourceExp).toBeLessThan(Math.floor(FIXED_NOW_MS / 1000) + MAX_DISPATCH_HANDOFF_LIFETIME_S);
-      const res = await handoff(await reissued(instance.token, sourceExp));
+      const res = await handoff(await reissued(instance, sourceExp));
       const body = (await res.json()) as { access_token: string; expires_in: number; issued_token_type: string };
       expect(res.status, JSON.stringify(body)).toBe(200);
       expect(body.issued_token_type).toBe(DISPATCH_HANDOFF_TOKEN_TYPE);
@@ -2523,7 +2539,7 @@ describe("the handoff grant is a grant for another client (@spec mission-templat
       // The grant's exp bounds only when it can be redeemed: a grant redeemed
       // in time yields an access token under the instance's issuance rules,
       // which can outlive the grant and its source (RFC 7523 Section 3).
-      const second = (await (await handoff(await reissued(instance.token, sourceExp))).json()) as { access_token: string };
+      const second = (await (await handoff(await reissued(instance, sourceExp))).json()) as { access_token: string };
       const redeemed = await redeem(second.access_token);
       const redeemedBody = (await redeemed.json()) as { access_token: string };
       expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
