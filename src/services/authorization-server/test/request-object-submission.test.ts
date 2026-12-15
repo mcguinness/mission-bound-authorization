@@ -244,15 +244,15 @@ describe("Submission envelope inside a Request Object pushed through PAR (@spec 
     expect(array.body.error).toBe("invalid_request");
   });
 
-  it("refuses a Request Object whose payload repeats a member name, inside the envelope or among its claims, with invalid_request", async () => {
+  it("refuses a Request Object whose payload repeats a member name inside the envelope with invalid_request, and one that repeats a claim with invalid_request_object", async () => {
     const claims = await requestObjectClaims({ iss: CLIENT, aud: ISSUER, exp: Math.floor(Date.now() / 1000) + 60 });
     const prefix = JSON.stringify(claims).slice(0, -1);
     const inEnvelope = `${prefix},"mission_intent":{"intent":${JSON.stringify(INTENT)},"intent":${JSON.stringify(INTENT)}}}`;
     const claimTwice = `${prefix},"mission_intent":${JSON.stringify(ENVELOPE)},"mission_intent":${JSON.stringify(ENVELOPE)}}`;
-    for (const payload of [inEnvelope, claimTwice]) {
+    for (const [payload, error] of [[inEnvelope, "invalid_request"], [claimTwice, "invalid_request_object"]] as const) {
       const res = await pushRequestObject(await signedRawRequestObject(payload));
       expect(res.status, JSON.stringify(res.body)).toBe(400);
-      expect(res.body.error).toBe("invalid_request");
+      expect(res.body.error).toBe(error);
       expect(res.body.error_description).toContain("duplicate JSON member name");
     }
   });

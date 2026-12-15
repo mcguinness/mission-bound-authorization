@@ -684,7 +684,7 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     }
   });
 
-  it("refuses a signed Request Object that repeats a claim, or a member inside a claim other than mission_intent and authorization_details, with invalid_request as a malformed Request Object", async () => {
+  it("refuses a signed Request Object that repeats a claim, or a member inside a claim other than mission_intent and authorization_details, with invalid_request_object as an invalid Request Object", async () => {
     expectAccepted(await pushObjectText(await objectPayload(intentClaim, `"state":"s1"`, `"x_extension":{"k":1}`)), "control");
     for (const [members, at] of [
       [[intentClaim, ...stateTwice], "/state"],
@@ -692,7 +692,7 @@ describe("authorization_details that is not I-JSON or has duplicate member names
       [[intentClaim, proposalClaim(entry), proposalClaim(entry)], "/authorization_details"],
       [[intentClaim, `"x_extension":{"k":1,"k":1}`], "/x_extension/k"],
     ] as const) {
-      expectRefusedAt(await pushObjectText(await objectPayload(...members)), "invalid_request", at, at);
+      expectRefusedAt(await pushObjectText(await objectPayload(...members)), "invalid_request_object", at, at);
     }
   });
 
@@ -708,15 +708,15 @@ describe("authorization_details that is not I-JSON or has duplicate member names
 
   it("refuses a Request Object that repeats member names in several places by their places, whatever their order in its text: the Request Object first, then the Submission envelope, then authorization_details", async () => {
     const purposeNotUri = `"mission_intent":${JSON.stringify(withIntent({ purpose: "Quarter-end close" }))}`;
-    for (const [label, members, at] of [
-      ["the envelope, then an entry", [intentTwice, entryTwice], "/mission_intent/intent"],
-      ["an entry, then the envelope", [entryTwice, intentTwice], "/mission_intent/intent"],
-      ["a claim, then an entry", [...stateTwice, intentClaim, entryTwice], "/state"],
-      ["an entry, then a claim", [intentClaim, entryTwice, ...stateTwice], "/state"],
-      ["a claim, then the envelope", [...stateTwice, intentTwice], "/state"],
-      ["the envelope, then a claim", [intentTwice, ...stateTwice], "/state"],
+    for (const [label, members, at, error] of [
+      ["the envelope, then an entry", [intentTwice, entryTwice], "/mission_intent/intent", "invalid_request"],
+      ["an entry, then the envelope", [entryTwice, intentTwice], "/mission_intent/intent", "invalid_request"],
+      ["a claim, then an entry", [...stateTwice, intentClaim, entryTwice], "/state", "invalid_request_object"],
+      ["an entry, then a claim", [intentClaim, entryTwice, ...stateTwice], "/state", "invalid_request_object"],
+      ["a claim, then the envelope", [...stateTwice, intentTwice], "/state", "invalid_request_object"],
+      ["the envelope, then a claim", [intentTwice, ...stateTwice], "/state", "invalid_request_object"],
     ] as const) {
-      expectRefusedAt(await pushObjectText(await objectPayload(...members)), "invalid_request", at, label);
+      expectRefusedAt(await pushObjectText(await objectPayload(...members)), error, at, label);
     }
     // An Intent member failing validation (step 2) also precedes a repeat in an entry (step 3).
     for (const members of [[entryTwice, purposeNotUri], [purposeNotUri, entryTwice]]) {
@@ -733,10 +733,29 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     for (const [label, payload, wellSigned] of [
       ["an entry", await objectPayload(intentClaim, entryTwice), "invalid_authorization_details"],
       ["the envelope", await objectPayload(intentTwice, proposalClaim(entry)), "invalid_request"],
-      ["a claim", await objectPayload(intentClaim, proposalClaim(entry), ...stateTwice), "invalid_request"],
+      ["a claim", await objectPayload(intentClaim, proposalClaim(entry), ...stateTwice), "invalid_request_object"],
     ] as const) {
       // Control: signed with the client's key, the repeat refuses it.
       expectRefused(await pushObjectText(payload), wellSigned, `${label}, signed with the client's key`);
+      const res = await pushObjectText(payload, other);
+      expectRefused(res, "invalid_request_object", label);
+      expect(res.body.error_description, label).toBe("could not validate Request Object");
+    }
+  });
+
+  it("refuses a Request Object whose signature fails with invalid_request_object, its signature error, when its Intent or its lifetime would also be refused", async () => {
+    const other = (await generateKeyPair("ES256")).privateKey;
+    const purposeNotUri = `"mission_intent":${JSON.stringify(withIntent({ purpose: "Quarter-end close" }))}`;
+    for (const [label, payload] of [
+      ["an envelope that is not an object", await objectPayload(`"mission_intent":"not an object"`, proposalClaim(entry))],
+      ["an Intent member failing validation", await objectPayload(purposeNotUri, proposalClaim(entry))],
+      [
+        "a lifetime that is not a positive integer",
+        (await objectPayload(intentClaim, proposalClaim(entry))).replace(/"mission_expires_in":\d+/, `"mission_expires_in":0`),
+      ],
+    ] as const) {
+      // Control: signed with the client's key, the content refuses it.
+      expectRefused(await pushObjectText(payload), "invalid_request", `${label}, signed with the client's key`);
       const res = await pushObjectText(payload, other);
       expectRefused(res, "invalid_request_object", label);
       expect(res.body.error_description, label).toBe("could not validate Request Object");
