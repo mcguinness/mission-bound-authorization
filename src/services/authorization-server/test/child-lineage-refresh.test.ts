@@ -3,8 +3,8 @@
  * mission-base#subset (#2095, owner rulings D1379 (1) and (2)): the Child
  * Mission's JWT-bearer redemption starts the child's own grant lineage. Every
  * redemption that answers carries a refresh token of that lineage beside
- * `mission_id` and `mission_expires_at`, and only the first carries the
- * Intent and Subject confirmations (D1378 ruling 4). The child refreshes as
+ * `mission_id`, `mission_expires_at` and the Intent and Subject
+ * confirmations (D1383 D). The child refreshes as
  * itself, with its own DPoP key, bounded by its Approved Authority; each
  * refresh is a derivation under the Child Mission and answers to the
  * ancestors' state, and the lineage ends with the Child Mission.
