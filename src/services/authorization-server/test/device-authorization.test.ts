@@ -1039,6 +1039,14 @@ describe("the verification page renders only after steps 1 to 3 (@spec mission#a
     await stillPending(s);
   });
 
+  it("ends the session access_denied when an Approver with no approve-for authority over the selected Subject decides, creating no Mission (@spec approval-ceremony#principals, #2095)", async () => {
+    const s = await pendingSession(PUBLIC, { sub: "dana", acr: "mfa", subject: "alice" });
+    expect((await approvalPage(s.uid, s.headers)).status).toBe(403);
+    expect((await decide(s.uid, s.headers, CONFIRMED)).status).toBe(200);
+    expect(missionOf(s.uid)).toBeUndefined();
+    expect((await poll(PUBLIC, s.deviceCode, await newKeys())).body.error).toBe("access_denied");
+  });
+
   it("asks a login that fails the client's requested acr_values to sign in again, with nothing of the request", async () => {
     // acr_values rides only with openid, which only a self-approval may carry (#826).
     const s = await pendingSession(PUBLIC, { sub: "alice", acr: "password" }, { scope: "openid", acr_values: "mfa" });
