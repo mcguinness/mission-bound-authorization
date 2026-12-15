@@ -66,6 +66,26 @@ export function confirmMission(
   return id;
 }
 
+/**
+ * Whether the client relies on Mission Commitments' facts for its Mission:
+ * only where the metadata it discovered declares the document and the
+ * Mission Record endpoint's GET, read with the client's own record token,
+ * carries the Mission's `approval_event_id`. Otherwise it does not rely on
+ * them for that Mission.
+ * @spec commitments#confirming, commitments#metadata
+ */
+export async function confirmCommitments(
+  found: { records: string; metadata: Record<string, unknown> }, id: string, token: string,
+): Promise<{ relies: true; approvalEventId: string } | { relies: false }> {
+  if (found.metadata.mission_commitments_supported !== true) return { relies: false };
+  const response = await fetch(`${found.records}/${encodeURIComponent(id)}`, {
+    headers: { authorization: `Bearer ${token}`, accept: "application/json" }, redirect: "error",
+  });
+  const record = response.ok ? await response.json() as Record<string, unknown> : {};
+  const event = record.approval_event_id;
+  return typeof event === "string" && event ? { relies: true, approvalEventId: event } : { relies: false };
+}
+
 export function deleteMission(records: string, id: string, operator: { id: string; secret: string }) {
   const basic = Buffer.from([operator.id, operator.secret].map(encodeURIComponent).join(":")).toString("base64");
   return fetch(`${records}/${encodeURIComponent(id)}`, {
