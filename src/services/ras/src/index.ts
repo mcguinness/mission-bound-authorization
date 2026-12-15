@@ -210,8 +210,8 @@ export class ResourceAuthorizationServer {
    * whatever local `sub` it presents, so no redemption path mints a local
    * token without an entitlement check.
    *
-   * Mints a local token preserving mission.id/issuer/authority_hash/expires_at/
-   * subject and identifying the authenticated client as `client_id`, after checking
+   * Mints a local token preserving mission.id/issuer/expires_at/subject, never
+   * an `authority_hash`, and identifying the authenticated client as `client_id`, after checking
    * that the grant's own `client_id` (the client's registration at this RAS,
    * ID-JAG -04 Section 3.1) identifies that client (#1166, D510).
    */
@@ -248,7 +248,7 @@ export class ResourceAuthorizationServer {
     if (header.typ !== ID_JAG_TYP) throw new RasError("invalid_grant", "wrong grant typ");
 
     // @spec cross-domain#origin-principal-mapping: strictly parse the
-    // complete Mission claim -- `id`, `issuer`, `authority_hash`, `expires_at`,
+    // complete Mission claim -- `id`, `issuer`, `expires_at`,
     // and the closed {iss, sub} `subject` member every grant now carries
     // (kernel/cross-domain.ts) -- before either the base or continuation
     // path runs. A missing or malformed profile-required member is a
@@ -265,9 +265,10 @@ export class ResourceAuthorizationServer {
     }
     // @spec: the signer MUST be the Mission issuer named by mission.issuer.
     if (mission.issuer !== issuer) throw new RasError("invalid_grant", "grant iss != mission.issuer");
-    if (typeof mission.authority_hash !== "string" || !mission.authority_hash) {
-      throw new RasError("invalid_grant", "grant mission claim missing or malformed authority_hash");
-    }
+    // @spec cross-domain#cross-domain-grant, commitments#disclosure (#2095):
+    // the Resource AS checks the authority it receives without requiring the
+    // Mission's `authority_hash`; one a grant carries is never relayed.
+    const { authority_hash: _unrelayed, ...localMission } = mission;
     // @spec cross-domain#validation-at-resource-as (#1630, D751): every grant,
     // a continuation ID-JAG included (continuation#transport-ica, #1589), carries
     // the Mission's `expires_at` as an RFC 3339 date-time. An absent or malformed
@@ -443,7 +444,7 @@ export class ResourceAuthorizationServer {
     // (including the unchanged origin `mission.subject`). Its iss is the
     // RAS; mission.issuer remains the originating AS.
     const token = await new SignJWT({
-      mission,
+      mission: localMission,
       authorization_details: mintedAuthority,
       cnf: { jkt: presenterJkt },
       // @spec cross-domain#validation-at-resource-as (S-12, #1166, D510):
