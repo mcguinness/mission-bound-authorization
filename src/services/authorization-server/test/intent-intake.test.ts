@@ -597,12 +597,11 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     }
   });
 
-  it("refuses a proposal holding an unpaired surrogate or a noncharacter, in a member name or a string value", async () => {
-    for (const proposal of [
-      `[{${entry},"note":"\\ud800"}]`,
-      `[{${entry},"\\udfff":"x"}]`,
-      `[{${entry},"note":"\\ufdd0"}]`,
-    ]) {
+  it("refuses a proposal holding an unpaired surrogate or a noncharacter in a string value it would otherwise accept", async () => {
+    const withAction = (action: string) =>
+      `[{"type":"mission_resource_access","resource":${JSON.stringify(RESOURCE)},"actions":["payments:invoice.read","${action}"]}]`;
+    expectAccepted(await pushRaw(withAction("payments:invoice.list")), "control: a second action");
+    for (const proposal of [withAction("payments:\\ud800"), withAction("payments:\\udfff.read"), withAction("payments:\\ufdd0")]) {
       expectRefused(await pushRaw(proposal), "invalid_authorization_details", proposal);
     }
   });
