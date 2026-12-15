@@ -3432,9 +3432,15 @@
      "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.read.mission-status-scope and status.metadata.status-auth-methods (a `mission_status` scope or equivalent client grant at the dedicated POST endpoint), a clause the draft no longer states."
+   "notes": "The signed read requires a record token with the read grant. An end-only token is refused before lookup. The reference resource accepts opaque bearer tokens only."
   },
   {
    "id": "status.auth.insufficient-scope-before-lookup",
@@ -3538,9 +3544,15 @@
      "name": "reads signed state after DELETE with a separate credential and a fresh nonce",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Only invalid `Mission-Nonce` syntax is exercised; a body, a repeated field and combined values are not. Replaces status.read.unparseable-body-refused and status.read.repeated-parameter-malformed (an unparseable POST body and a repeated form parameter), a clause the draft no longer states."
+   "notes": "Missing or combined nonces and query parameters fail. Duplicate raw HTTP fields and a body are not separately injected in this deployment."
   },
   {
    "id": "status.auth.duplicate-auth-fields-refused",
@@ -14589,12 +14601,12 @@
     },
     {
      "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > no other client holds a lifecycle grant: the Mission's own client is answered as for an unknown Mission",
+     "name": "the record operator and the separate lifecycle console > the lifecycle console authenticates a suspension by private_key_jwt with the issuer as sole audience",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1503 finding 14 (D620). Mutation-proved: ignoring a client's per-client lifecycle policy fails both #1535 tests (200 for 404), and entitling the Mission's requesting client fails the issuance-only test (200 for 404)."
+   "notes": "Lifecycle tests cover a caller outside the grant. The record endpoint separately checks the operator and owner policy before DELETE."
   },
   {
    "id": "core.revocation.no-role-entitlement",
@@ -25890,7 +25902,7 @@
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle"
+    "capability": "status.rfc7009-mission-coupling"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -25960,7 +25972,7 @@
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle"
+    "capability": "status.rfc7009-mission-coupling"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -25969,16 +25981,22 @@
     "normative": "an RFC 7009 revocation of a Mission's refresh token ends the Mission by itself, with no record DELETE or Lifecycle request and no scope beyond what the revocation request needs"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "ends a Mission when its client revokes the refresh token and not when it revokes an access token",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > the JWT cannot be revoked individually and revoking the refresh token ends the Mission exactly once",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The ending is unconditional, so the row applies with the Lifecycle extension rather than a coupling capability."
+   "notes": "A refresh revocation with client authentication alone commits one version and event. Repeated revocation and operator DELETE preserve the first record."
   },
   {
    "id": "status.lifecycle.rfc7009-termination-as-delete",
@@ -25989,7 +26007,7 @@
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle"
+    "capability": "status.rfc7009-mission-coupling"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -25998,9 +26016,16 @@
     "normative": "a refresh-lineage revocation commits one termination, with a new state version and the transition event a record DELETE commits, and a repeated revocation leaves that first termination unchanged"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: the commitment rule of the retired status.lifecycle.rfc7009-coupled-revoke-transition, now unconditional. No witness: the fixture asserts the termination, not its version, event or repetition."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > the JWT cannot be revoked individually and revoking the refresh token ends the Mission exactly once",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "A refresh revocation with client authentication alone commits one version and event. Repeated revocation and operator DELETE preserve the first record."
   },
   {
    "id": "status.lifecycle.tls",
@@ -26601,9 +26626,16 @@
     "normative": "a consumer reads Mission Status by HTTPS GET to the base's Mission URL and sends no body"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: Replaces status.request.form-post (an HTTPS POST with a form body), a clause the draft no longer states. No witness: the fixture's reads are test code, not a consumer under test, and the reference consumer (services/pdp) still reads by form POST."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "The consumer uses GET and an explicit Accept field and verifies the signed response with the published key. The loopback test uses HTTP and does not exercise TLS."
   },
   {
    "id": "status.request.signed-accept",
@@ -26623,9 +26655,16 @@
     "normative": "a consumer that requires a signed read sends `Accept: application/mission-status-response+jwt`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: no row stated this consumer duty. No witness."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "The consumer uses GET and an explicit Accept field and verifies the signed response with the published key. The loopback test uses HTTP and does not exercise TLS."
   },
   {
    "id": "status.request.unsupported-signed-406",
@@ -27007,12 +27046,12 @@
    "tests": [
     {
      "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > the reference console types its client assertion client-authentication+jwt, names the issuer as its sole aud, and revokes a Mission whose tokens it does not hold",
+     "name": "the record operator and the separate lifecycle console > the lifecycle console authenticates a suspension by private_key_jwt with the issuer as sole audience",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. Tested again on the reference console's witness."
+   "notes": "The test captures the private_key_jwt on the authenticated suspend request and checks its protected typ and sole audience."
   },
   {
    "id": "status.auth.mechanism-supported",
@@ -27106,12 +27145,12 @@
    "tests": [
     {
      "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > the reference console types its client assertion client-authentication+jwt, names the issuer as its sole aud, and revokes a Mission whose tokens it does not hold",
+     "name": "the record operator and the separate lifecycle console > the lifecycle console authenticates a suspension by private_key_jwt with the issuer as sole audience",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round: the clause now governs the Lifecycle endpoint alone (a signed GET takes an access token), so the observation and witnesses are the Lifecycle endpoint's; the Status endpoint witnesses are dropped. The reference console authenticates by private-key JWT; no assertion checks that it sends no shared secret, so the row is partial. The Status consumer witness (services/pdp) no longer applies."
+   "notes": "The console signs a private_key_jwt for suspend. This checks the selected client method, not all supported configurations."
   },
   {
    "id": "status.auth.unadvertised-method-as-no-credential",
@@ -28433,12 +28472,12 @@
     },
     {
      "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > no other client holds a lifecycle grant: the Mission's own client is answered as for an unknown Mission",
+     "name": "the record operator and the separate lifecycle console > the lifecycle console authenticates a suspension by private_key_jwt with the issuer as sole audience",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text."
+   "notes": "The authenticated Mission client without a Lifecycle grant receives the same 404 for suspend. The console holds the separate grant and succeeds."
   },
   {
    "id": "status.lifecycle.acting-party-reflected",
@@ -64935,9 +64974,15 @@
      "name": "requires an independent expected account unless the task explicitly permits Approver selection",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > binds a signed task to its Dispatcher, Agent, Mission, grant and independently expected account",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The independent client checks Intent and the expected issuer-local account, including explicit account selection and loss of the expectation. The authenticated task channel is not exercised."
+   "notes": "A signed Dispatcher message binds the submitted Intent, grant, Mission, issuer, Agent and configured account before redemption. The Agent rejects substitution, missing expectations and mismatched confirmations. The independent client exercises explicit account selection."
   },
   {
    "id": "template.handoff.agent-no-use-on-mismatch",
@@ -64964,9 +65009,15 @@
      "name": "requires an independent expected account unless the task explicitly permits Approver selection",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > binds a signed task to its Dispatcher, Agent, Mission, grant and independently expected account",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The independent client checks Intent and the expected issuer-local account, including explicit account selection and loss of the expectation. The authenticated task channel is not exercised."
+   "notes": "A signed Dispatcher message binds the submitted Intent, grant, Mission, issuer, Agent and configured account before redemption. The Agent rejects substitution, missing expectations and mismatched confirmations. The independent client exercises explicit account selection."
   },
   {
    "id": "template.handoff.redemption-audience",
@@ -118422,7 +118473,7 @@
     "normative": "Each explicit lifetime starts at approval."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -118435,9 +118486,15 @@
      "name": "starts the Mission lifetime at approval rather than at the request or redemption",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. With the clock advanced between request and approval and between approval and redemption, `mission_expires_at` and the record's `expires_at` are the approval instant plus the requested lifetime."
+   "notes": "The independent clock separates request, approval and redemption. The reference AS bounds both the signed and form approvals from creation."
   },
   {
    "id": "base.decision.decision-facts",
@@ -118742,7 +118799,7 @@
     "normative": "Repeated revocation preserves the first terminal cause."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -118755,9 +118812,15 @@
      "name": "answers a repeated DELETE with 204 and keeps the first termination",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A DELETE ends an active Mission `revoked` with HTTP 204; a repeated DELETE, after the Mission's expiry instant and by an operator, returns HTTP 204 and leaves the first termination unchanged."
+   "notes": "DELETE ends the active Mission once. Subsequent requests preserve the version and an earlier completed reason."
   },
   {
    "id": "base.management.operator-delete",
@@ -118776,16 +118839,28 @@
     "normative": "An authorized operator's client-authenticated `DELETE`, carrying no access token, ends the named Mission while token issuance is unavailable."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the record operator and the separate lifecycle console > the operator revokes a Mission without any of its tokens",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: an operator's HTTP Basic DELETE ends one Mission while the fixture mints no tokens, and the other Mission continues; mutual TLS and the operator authorization conditions are not exercised."
+   "notes": "A separately registered operator uses bodyless Basic DELETE with no access token. A wrong credential and an out-of-policy owner are refused."
   },
   {
    "id": "base.token-response.no-downgrade",
@@ -118832,8 +118907,16 @@
     "normative": "A Mission request carries `authorization_details`, unless the authorization server implements a derivation specification that accepts the request without them."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "external Intent Token isolates W1 and W2 from signed PAR through withdrawal",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "The signed external request includes the payment details and the base-only AS enforces their presence. Other entry types are outside this example."
   },
   {
    "id": "base.requesting.invalid-request",
@@ -118852,16 +118935,22 @@
     "normative": "A `mission_expires_in` that is not a positive integer, or one sent without `authorization_details` to a server with no derivation specification, is refused with `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "refuses a Mission request without authorization_details with invalid_request",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. It asserts both refusals: a `mission_expires_in` of 0, -60, 1.5 or 60s, and a request without `authorization_details` at a server with no derivation specification, each `invalid_request`."
+   "notes": "PAR refuses invalid form and signed lifetimes, a split request and missing inputs. The independent AS requires authorization details without a derivation layer."
   },
   {
    "id": "base.requesting.par",
@@ -118880,8 +118969,22 @@
     "normative": "A client sends its Mission request by Pushed Authorization Request."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "external Intent Token isolates W1 and W2 from signed PAR through withdrawal",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "The client pushes the signed request before authorization. The independent run also uses PAR for an external instruction."
   },
   {
    "id": "base.requesting.no-downgrade-use",
@@ -118900,16 +119003,28 @@
     "normative": "A client that requested a Mission and receives a token response without `mission_id` does not use the issued tokens for that work."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "refuses to use a first token response without mission_id or without a consistent confirmation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "stops before PAR when the required issuer-wide profile is unavailable",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The fixture's client refuses a first token response without `mission_id`, with and without the profile."
+   "notes": "Missing identification stops the client before use. The separate discovery test offers the component declarations without the issuer-wide profile."
   },
   {
    "id": "base.requesting.no-downgrade-revoke",
@@ -118928,8 +119043,16 @@
     "normative": "Such a client revokes the tokens it will not use, at the RFC 7009 endpoint."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The client attempts both revocations after a missing confirmation. This deployment supports refresh revocation and rejects individual structured JWT revocation."
   },
   {
    "id": "base.approval.entry-within-request",
@@ -119098,8 +119221,16 @@
     "normative": "A Mission's `expires_at` is later than its `created_at`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The test measures the stored interval after signed PAR and checks the returned deadline against the committed record. Other creation paths have their own ceilings."
   },
   {
    "id": "base.record.expires-within-request",
@@ -119118,8 +119249,16 @@
     "normative": "A Mission's `expires_at` is no later than `created_at` plus the requested lifetime."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The test measures the stored interval after signed PAR and checks the returned deadline against the committed record. Other creation paths have their own ceilings."
   },
   {
    "id": "base.record.termination-once",
@@ -120897,7 +121036,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Negative and throwing origin decisions release no token. A transport partition during distributed commit is not exercised."
+   "notes": "Both HTTP handoff paths retain an unresolved preparation on a simulated unavailable decision and release nothing. Recovery checks caller, exact result and current authority. Real network partitions across deployed issuers remain untested."
   },
   {
    "id": "base.receiving-issuer.no-refresh-token",
@@ -121551,9 +121690,15 @@
      "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A DELETE carrying an endpoint access token and `client_secret_post` client authentication receives HTTP 400 `invalid_request`."
+   "notes": "Combined Bearer and Basic credentials are refused before transition. The independent fixture covers this case separately."
   },
   {
    "id": "base.management.scope-before-lookup",
@@ -121572,7 +121717,7 @@
     "normative": "An endpoint token without the operation's scope value receives HTTP 403 `insufficient_scope`, whatever Mission it names."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -121585,9 +121730,15 @@
      "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. For an existing and an unknown identifier alike, a GET under a `mission:end` token and a DELETE under a `mission:read` token receive HTTP 403 `insufficient_scope`."
+   "notes": "A valid read token gets insufficient_scope on DELETE for both absent and known identifiers. An end-only token cannot read."
   },
   {
    "id": "base.management.separate-authorization",
@@ -121606,8 +121757,16 @@
     "normative": "A caller authorized to read a Mission cannot end it without its own authorization to end."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "The reference AS checks read and end independently on the same Mission, with separate operator policy."
   },
   {
    "id": "base.management.authorization-required",
@@ -121633,9 +121792,15 @@
      "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. Refusals: the Mission's own client with no explicit grant (access token and client authentication), and an outsider without policy; successes: a read under a per-Mission policy and an operator's ending. The client-wide grant's success path is not exercised."
+   "notes": "Client-wide tokens for another owner and operator requests outside policy receive 404. The independent fixture covers per-Mission policy. No external user-token issuer is exercised here."
   },
   {
    "id": "base.management.uniform-404",
@@ -121654,16 +121819,22 @@
     "normative": "An unknown Mission Identifier and an unauthorized one receive the same HTTP 404."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An unknown identifier, and an existing one read by an outsider or by the Mission's own client without a grant, receive the same HTTP 404 body."
+   "notes": "Missing and other-owner records are indistinguishable on GET and both DELETE authentication paths."
   },
   {
    "id": "base.management.get-members",
@@ -121682,16 +121853,22 @@
     "normative": "A Mission read returns `id`, `issuer`, `state`, `expires_at` and, once terminated, `termination`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: asserts `state` before and after ending; `id`, `issuer`, `expires_at` and `termination.reason` are not asserted."
+   "notes": "The test matches the active JSON object exactly and checks the termination reason on a subsequent read. A signed projection is separate from Approved Authority."
   },
   {
    "id": "base.disclosure.audit-lookup",
@@ -121890,16 +122067,28 @@
     "normative": "Metadata with `mission_supported` `true` carries `mission_record_endpoint`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the base record endpoint needs neither a lifecycle capability nor a status signature",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: `mission_supported` is asserted and the advertised endpoint is used; its presence is not asserted directly."
+   "notes": "Both OAuth and OpenID metadata identify the same record URL. A deployment without signed Status still exposes the endpoint."
   },
   {
    "id": "base.extension-points.issuer-limits",

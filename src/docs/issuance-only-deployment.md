@@ -548,13 +548,11 @@ directory, created once by `pnpm kernel-recovery init --store <path> --witness
 It writes the per-boot dev credentials, mode 0600, to
 `$TMPDIR/mission-issuance-only.credentials.json` (override with
 `ISSUANCE_ONLY_CREDENTIALS`): the `ap-agent` private key, which is generated
-per boot (D25), the approver console's token, and the lifecycle console's
-private key. The lifecycle console generates its own key; the AS registers
-only the public half, with the `mission_lifecycle` grant, and binds that grant
-to no other client. The file also carries the dev-only lifecycle route's
-service token. In a real deployment three different parties hold the agent,
-approver and lifecycle credentials. Here the walkthrough plays all three, each
-step under its own credential.
+per boot (D25), the approver's token, the operator's HTTP Basic credentials
+and a development service token. The operator can stop Missions belonging
+to `ap-agent` without obtaining or reading any token. The agent may request
+a `mission:read` client credentials token. These permissions are separate.
+Keep the three roles and their credentials separate outside the walkthrough.
 
 **Stopping.** The wrapper (`scripts/run-demo-ts.mjs`) runs the server process
 as its only child (`node --import tsx`), forwards SIGINT, SIGTERM and SIGHUP
@@ -583,7 +581,9 @@ not high-risk, so the headless input still completes. A high-risk approval
 would need a browser Approver (provider-integration-port.md §3.1).
 
 **The walkthrough** (`runWalkthrough`), over real HTTP. The `mission_intent`
-targets the plain RS, the `authorization_details` proposal is
+targets the plain RS. The client checks profile discovery before PAR, sends
+`mission_expires_in=86400`, and checks the Mission identifier, expiry,
+Intent hash and expected account before using a token. The proposal is
 `reports:report.read`, the request names no `scope`, and the Subject is
 `alice`. Each step prints its request and result. Expected output, abridged:
 
@@ -595,8 +595,7 @@ targets the plain RS, the `authorization_details` proposal is
                                    "mission":{"id":"msn_...","issuer":"http://localhost:4400"},"cnf":{"jkt":"..."}}}
 4. GET /api/reports        <- 200 {"reports":[]}
 5. POST /api/reports       <- 403 {"error":"insufficient_scope", ... scope="reports.write" ...}
-6. Revoke                  <- 200 {"state":"terminated","termination":{"reason":"revoked", ...},"aud":"lifecycle-console","signed":true}
-                                                     (as lifecycle-console, private_key_jwt, at mission_lifecycle_endpoint)
+6. Revoke                  <- 204 (operator DELETE at the Mission URL, no body)
 6a. Refresh after revoke   <- 400 {"error":"invalid_grant"}
 6b. GET after revoke       <- 200 {"reports":[]}                                    JWT only: honored until exp
 6b. GET after revoke       <- 401 {"error":"invalid_token","error_description":"the access token is not active"}
@@ -605,7 +604,7 @@ targets the plain RS, the `authorization_details` proposal is
 
 Step 6a's refusal has two independent causes:
 
-- the lifecycle endpoint destroys the Mission's grant on a terminal
+- the record endpoint destroys the Mission's grant on a terminal
   transition;
 - the issuance gate refuses a non-active Mission.
 
@@ -620,9 +619,8 @@ CI runs the same two walkthroughs in process:
 The launcher passes `ISSUANCE_ONLY_CAPABILITIES` (`demo/src/issuance-only.ts`)
 as `buildAuthorizationServer`'s `capabilities` option
 (`services/authorization-server/src/adapters/capabilities.ts`). The issuance
-profile is always on. Of the optional capabilities, the lifecycle endpoint's
-`revoke` is enabled, and Introspection, Revocation propagation and Derivation
-Limits, each a capability since #2018, stay on as before. Every other one is
+profile is always on. The base record endpoint handles revocation. Introspection,
+Revocation propagation and Derivation Limits are enabled. Every other one is
 off, and a request for it gets the standard refusal its path already uses. With no `capabilities` set,
 the assembly is the full reference provider: every capability except the
 opt-in ones (`OPT_IN_PROVIDER_CAPABILITIES`: `device-authorization`,
@@ -631,7 +629,36 @@ on only where a capability set names them. The shared demo composition with
 the AS names `standing-payment-dispatch`; this launcher's set names none of
 them, and neither does any other deployment's.
 
-How a capability is turned off:
+### Record endpoint configuration
+
+The launcher also passes `missionRecords` to `buildAuthorizationServer`.
+This selects the base contract for this deployment. A deployment that omits
+it retains the legacy routes and does not advertise `mission_supported`.
+Do not infer support from `mission_bound_authorization_supported` or from
+the list of individual companion capabilities.
+
+- Register each token client with a confidential authentication method.
+  The launcher grants `ap-agent` only `mission:read` for its own Missions.
+  Use the client credentials grant with `resource` equal to the discovered
+  `mission_record_endpoint`. Its opaque bearer token lasts 300 seconds.
+  An operator has separate Basic credentials and an explicit list of
+  client identifiers whose Missions it may end.
+- Submit the requested maximum lifetime in seconds at PAR. When using
+  a signed Request Object put the numeric lifetime, Intent envelope and
+  any authorization details inside the object. Retain the submitted
+  Intent for first-response verification. Account expectations come
+  from the task and remain independent of the token response.
+- Use the record URL for GET or DELETE. A deployment enabling Status
+  can serve a signed GET with `Accept: application/mission-status-response+jwt`
+  and a fresh `Mission-Nonce`. Configure each projection audience explicitly.
+  The launcher leaves signed reads disabled. A DELETE confirmation has no
+  body. A separate authorized reader can fetch the resulting state.
+- The example uses loopback HTTP and local client credentials. It
+  does not accept externally issued, certificate-bound or DPoP-bound
+  management tokens. Use TLS outside the local example. Keep operator
+  credentials out of browser sessions and logs.
+
+### Disabled capabilities
 
 - A custom grant that is off is not registered, so `/token` answers
   `unsupported_grant_type`. It is also removed from every client's
@@ -656,7 +683,7 @@ launcher refuses every excluded path (#873)` unless the row says otherwise.
 | Introspection (`introspection`: `/introspect` and its metadata) | On | plain-rs calls it only with `--introspection`. Off, the route is not served (404), neither member is advertised, and construction refuses a configured introspection principal | `the issuance-only walkthrough (#873) > JWT plus introspection: the same path, and after revocation the next call is refused invalid_token`; the switch itself, `services/authorization-server/test/introspection-capability.test.ts` |
 | Revocation propagation (`revocation-propagation`: `mission_max_stale_seconds`) | On | The bound the 300-second access-token lifetime is sized to. Off, the member is not advertised | `the metadata advertises only the enabled surface`; the switch itself, `services/authorization-server/test/revocation-propagation-capability.test.ts` |
 | Derivation Limits (`derivation-limits`: `requested_derivation_limit` and `derivation_limit`) | On | Off, intake refuses `requested_derivation_limit` 400 `invalid_request` (Closed top levels), no Mission establishes a limit, and no approval page renders one. Turning it off removes no earlier commitment: a Mission keeps its own limit, still enforced, and a child or dispatched instance under a standing consent that committed a finite maximum is refused, since only a fresh human approval replaces that maximum | the switch itself, `services/authorization-server/test/derivation-limits-capability.test.ts`; the restart with it off, `services/authorization-server/test/child-delegation.test.ts` and `services/authorization-server/test/template.test.ts`, each under `with Derivation Limits turned off after ...` |
-| Lifecycle `revoke` | On | | the same two walkthrough tests, step 6 |
+| Record `DELETE` | On | 204 without a response body | the same two walkthrough tests, step 6 |
 | Lifecycle `suspend`, `resume`, `complete` | Off | 400 `invalid_request`; the Mission stays `active` | `the lifecycle suspend, resume and complete operations are refused invalid_request and the Mission stays active` |
 | A Token Exchange requesting a refresh token (`request_refresh_token`) | Never served | No capability serves it. Here 400 `unsupported_grant_type`, because the exchange grant is not registered; an assembly that registers the grant refuses it 400 `invalid_request` with neither Mission member, before anything is issued | `a token exchange requesting a refresh token (request_refresh_token) is refused unsupported_grant_type`; the full assembly, `services/authorization-server/test/narrowing-exchange.test.ts`, `a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing` |
 | Same-Mission delegation (`delegation`: a designation and its redemption) | Off (opt-in) | 400 `unsupported_grant_type` | `same-Mission delegation (a designation and its redemption) is refused unsupported_grant_type (@spec mission#delegation, D449)` |
@@ -676,7 +703,7 @@ launcher refuses every excluded path (#873)` unless the row says otherwise.
 | Transaction authorization (`/transaction`) | Off | 501 `temporarily_unavailable` | `transaction authorization answers 501 temporarily_unavailable`. The launcher also passes no `transactionAuthorization`, so the capability gate is shown on an assembly that wires it: `capability gates the launcher's wiring shadows, and the default assembly (#873) > an assembly that wires transaction authorization and dev issuance but leaves both capabilities off answers 501 and advertises neither` |
 | Dev ordinary-token route | Off | 501 `temporarily_unavailable` | `the dev ordinary-token route answers 501 temporarily_unavailable`, and the same wired-assembly test |
 | OIDC (`openid`, `profile`, `email`, `offline_access`; userinfo; RP-initiated logout) | Off | 400 `invalid_scope` at PAR, with or without a Mission Intent; `/me` and `/session/end` are not served (404). No grant can carry `openid`, so no ID Token is issued | `OIDC is off: openid is refused invalid_scope at PAR, and userinfo and RP-initiated logout are not served` |
-| RFC 7009 token revocation (`/token/revocation`) | Off | 404, not served. Mission revocation is the lifecycle `revoke` | `RFC 7009 token revocation is not served (404)` |
+| RFC 7009 token revocation (`/token/revocation`) | On | A refresh token ends the lineage. This endpoint refuses an individual JWT with `unsupported_token_type` | `the JWT cannot be revoked individually and revoking the refresh token ends the Mission exactly once` |
 | `mission_attenuation_supported` | Never advertised | No capability controls it, and no assembly advertises it. The token endpoint takes no attenuation root request (an `attenuating_agent_token` authorization detail). The member returns only with that surface and an integration test that exercises it | `the metadata advertises only the enabled surface`, and `capability gates the launcher's wiring shadows, and the default assembly (#873) > the default assembly (no capability set) is the full provider: every grant registered and every capability member advertised, and no withdrawn member` |
 | `service_catalog_endpoint` | Never advertised | No capability controls it, and no assembly advertises it. The catalog is in-process; no HTTP route serves it. The member returns only with a served route and an integration test that fetches it | the same two tests |
 | `delegated_refresh_token_profile_supported` | Never advertised | No capability controls it, and no assembly advertises it. No Token Exchange issues a refresh token (the `request_refresh_token` row above) | the same two tests |
@@ -689,7 +716,7 @@ The metadata test also checks that `grant_types_supported` is `implicit`,
 type that uses it. The test checks too that the discovery document has none
 of the off members (`mission_child_delegation_supported`,
 `identity_continuation_supported`, `transaction_authorization_endpoint`,
-`userinfo_endpoint`, `end_session_endpoint`, `revocation_endpoint`).
+`userinfo_endpoint`, `end_session_endpoint`).
 
 **Exchange profiles behind one gate.** At the launcher every token-exchange
 row is refused by the same gate, because the exchange grant is not
@@ -717,85 +744,28 @@ commit of the PR that published it. Check it out, then run
 
 | Draft | Revision | Role |
 |---|---|---|
-| `draft-mcguinness-oauth-mission.md` (the OAuth binding) | `da595029` (#705: the lifecycle states are `active` and `terminated` with a `termination`, which introspection reports beside `mission.state`, and the record has no `approver`. Since `ccddd9e8`: an inactive Mission on a Token Exchange is refused `invalid_request`, every other grant `invalid_grant` (`{#issuance-gating}`, `{#error-mapping}`; #1154), which changes nothing here because every exchange is off (§8) and refresh stays `invalid_grant`; `{#revocation}` names the Status companion's revoke-only class beside a deployment-defined surface; and `{#termination}` adds the retained facts of a derived termination. The other relied-on sections are unchanged since `ccddd9e8`) | Normative: Mission intake, derivation, approval, record, issuance, scope projection, introspection (`{#introspection}`), the error mapping (`{#error-mapping}`), and the authenticated revocation means (§ Revocation, `{#revocation}`), which a deployment-defined surface satisfies |
-| `draft-mcguinness-oauth-mission-resource-access.md` | `cc857da2` (wording only since `7fc9ef45`) | Normative: the `mission_resource_access` type and its scope-projection conditions |
-| `draft-mcguinness-mission-architecture.md` | `861acff5` (the sections relied on are unchanged since `def29355`; the later commits touch only A Mission's Life and the new § Creation Paths, `{#creation-paths}`) | Informative: the entry ramp, assurance claims and the Deployment Profile shape |
-| `draft-mcguinness-oauth-mission-status.md` | `5702bdd0` (#705: `revoke` commits `terminated` with reason `revoked`, the response carries `termination` with its committing `version`, and idempotency compares the reason. Since `eecf2207`: an operation the AS does not serve is refused `invalid_request` before the Mission lookup; a revoke-only Lifecycle class; and the interface audit (#1215), under which a retransmit is compared on its operation members and both Lifecycle classes advertise `mission_status_signing_alg_values_supported`) | Informative: the semantics the lifecycle `revoke` follows, and the revocation-propagation sizing. Section by section below |
-| `draft-mcguinness-mission-control-plane.md` | `dc3d3cc0` | Informative: implementation discipline on the revoke path. The transition, its `nonce` claim and the response commit together (`{#serialization}`); a terminal Mission leaves a tombstone (`{#tombstones}`); lifecycle fan-out drains per request (`{#fanout}`). No claim here depends on it |
-| `draft-mcguinness-oauth-mission-issuance-grant.md` | `dc3d3cc0` | Not relied on. The code-exchange and refresh projections (`rarThroughEffectiveSet`) cite its `{#effective-set-projection}`, which governs a consuming AS. This AS is the Mission's issuer, and with containment and discharge off the effective set is the Authority Set |
+| `draft-mcguinness-oauth-mission-base.md` | `5b0b80a4e` | Lifetime, first response, grant lineage and Mission Record endpoint |
+| `draft-mcguinness-oauth-mission.md` | `5b0b80a4e` | OAuth binding and token issuance |
+| `draft-mcguinness-oauth-mission-binding-profile.md` | `040d142c2` | Composition and issuer-wide discovery |
+| `draft-mcguinness-oauth-mission-intent.md` | `5b0b80a4e` | Intent submission and confirmation |
+| `draft-mcguinness-oauth-mission-approval-ceremony.md` | `5b0b80a4e` | Account selection and confirmation |
+| `draft-mcguinness-oauth-mission-commitments.md` | `5b0b80a4e` | Input commitments |
+| `draft-mcguinness-oauth-mission-derivation.md` | `5b0b80a4e` | Derivation from the proposed or configured authority |
+| `draft-mcguinness-oauth-mission-resource-access.md` | `c621d31d7` | Resource access entries and scope projection |
+| `draft-mcguinness-oauth-mission-status.md` | `5b0b80a4e` | Revocation propagation |
+| `draft-mcguinness-oauth-mission-issuance-grant.md` | `ba5aed760` | Informative reference for projection of effective authority |
+| `draft-mcguinness-mission-architecture.md` | `f7b0a1b71` | Architecture and terminology |
 
-**Named, not relied on.** §3 cites
-`draft-mcguinness-oauth-mission-base.md` (`040d142c`, its `{#exchange}`)
-for the full assembly's narrowing exchange, §8 cites
-`draft-mcguinness-oauth-mission-continuation.md` (`040d142c`, its
-`{#transport-async}`) for its refusal of `request_refresh_token`, and
-§3 and §8 name the Child Mission path of
-`draft-mcguinness-oauth-mission-child-delegation.md` (`c610f727`); none
-of them is served at the launcher (§8).
-`draft-mcguinness-mission-runtime.md` is #253's overlay, not this floor (§1).
+The full assembly also serves exchanges and child creation. This
+launcher does not claim those paths or the Runtime overlay.
 
-**The Mission Status companion, section by section.** The lifecycle endpoint
-here is the OAuth binding's deployment-defined revocation surface
-(`{#revocation}`). Its `revoke` follows these sections of the Status
-companion at `5702bdd0`:
-
-- § Mission Lifecycle Endpoint (`{#mission-lifecycle-endpoint}`), its
-  Operations subsection: the `revoke` operation and the REQUIRED `nonce`
-  (walkthrough step 6), and the refusal of an operation the AS does not
-  serve with `invalid_request` before the Mission lookup (§8's `suspend`,
-  `resume`, `complete`, `contain` and `discharge` rows).
-- § Legal Transitions (`{#legal-transitions}`): `revoke` from `active` to
-  `terminated` with reason `revoked`. Walkthrough step 6.
-- § Idempotency and Conflicts (`{#idempotency}`): deduplication by
-  principal, Mission and `nonce`; a retransmit whose operation members equal
-  the original's replays the original response, whatever its client
-  authentication parameters or member order; the same `nonce` on a different
-  request is refused `invalid_request`; an illegal operation is 409
-  `conflict`.
-  `control-plane lifecycle response boundary > replays a successful request before any state-dependent check, after the state moved on`,
-  `> compares a retransmit on its operation members: a regenerated client assertion and another member order still replay (@spec status#idempotency)`,
-  `> refuses a divergent retry without retaining it, leaving the committed success replayable`,
-  `> conflicts on the same retry when no claim was retained, which is what the claim fixes`.
-- The endpoint's Authorization subsection: a `mission_lifecycle` grant is
-  required (here the dedicated `lifecycle-console` client holds it, and the
-  dev-only route's `svc:console` service principal), and a caller without it
-  gets the not-found shape of § Error Responses (`{#mission-status-errors}`):
-  `the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > no other client holds a lifecycle grant: the Mission's own client is answered as for an unknown Mission`.
-  The distinct discharge grant is
-  `the discharge operation on the lifecycle endpoint > mission_lifecycle does not imply mission_discharge`.
-- § Revocation Propagation (`{#revocation-enforcement-classes}`) and its
-  Recommended Access-Token TTL subsection: the AS advertises
-  `mission_max_stale_seconds` 300 (§ Authorization Server Metadata,
-  `{#as-metadata}`) and issues 300 s access tokens. The JWT-only
-  configuration's revocation bound is that lifetime; introspection is the
-  upgrade. The value 300 at the launcher:
-  `the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface`;
-  the 300 s lifetime is walkthrough step 3.
-
-Of § Conformance's (`{#conformance}`) extensions, this deployment meets only
-Revocation propagation: the advertisement and the token sizing above. It
-claims neither Mission Lifecycle nor its revoke-only class. The AS serves
-the companion's endpoint (#1191): `mission_lifecycle_endpoint` takes a
-form-urlencoded body carrying `mission_id`, authenticates the caller by
-private-key JWT, answers `revoke` with the signed state-only Mission Status
-Response, and is advertised with its auth-methods member and
-`mission_status_signing_alg_values_supported`. The walkthrough's step 6
-revokes there as the dedicated lifecycle console:
-`the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191) > the reference console types its client assertion client-authentication+jwt, names the issuer as its sole aud, and revokes a Mission whose tokens it does not hold`.
-The class is not claimed because the endpoint is served over plain HTTP here
-and no deployment evidence witnesses its TLS requirement. The dev-only
-`POST /missions/{id}/lifecycle` route, under the `svc:console` service token,
-runs the same engine and is not advertised.
-
-The refusal of an operation not adopted, which the revoke-only class also
-requires, matches the companion (§8).
-
-Not used here: § Mission Status Operation (`{#mission-status}`), off (§8);
-the Status List companion (`draft-mcguinness-oauth-mission-status-list.md`),
-off (§8); `suspend`, `resume` and `complete`, off (§8); and § Token
-Introspection Mission Projection (`{#introspection-projection}`). The
-introspection response carries the OAuth binding's `mission` member
-(`{#introspection}`), with no `fresh_until`, and is not RFC 9701-signed.
+**Ending a Mission.** A dedicated operator sends a bodyless `DELETE`
+to the advertised record URL. The server checks the operator's policy,
+records termination, and destroys the provider grant. A retry preserves
+the original reason. A 204 gives no signed receipt. This configuration
+serves neither signed Status reads nor a Lifecycle endpoint. The optional
+Status deployment in `request-object-submission.test.ts` verifies a fresh
+signed read by a separately authorized reader after deletion.
 
 **RFCs used on this path:**
 

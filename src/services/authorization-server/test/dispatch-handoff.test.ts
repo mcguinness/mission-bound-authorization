@@ -26,6 +26,7 @@
  *     refusals of the wrong client, wrong key and an inactive instance.
  */
 
+import { createHash } from "node:crypto";
 import { type Server } from "node:http";
 import { intentHash, type JsonValue } from "@mission/core";
 import {
@@ -734,6 +735,52 @@ describe("the instance's grant lineage starts at the Dispatch Handoff redemption
     expect(typeof rb.refresh_token).toBe("string");
     return rb;
   };
+
+  it("binds a signed task to its Dispatcher, Agent, Mission, grant and independently expected account", async () => {
+    // Application channel only. The Agent pins the Dispatcher's public key.
+    // No OAuth parameter carries the task and no response supplies its expectations.
+    const channel = await generateKeyPair("ES256");
+    const impostor = await generateKeyPair("ES256");
+    const instance = await dispatchInstance();
+    const grant = await grantFor(instance);
+    const digest = (value: string) => createHash("sha256").update(value).digest("base64url");
+    const sign = (overrides = {}, key = channel.privateKey) => new SignJWT({
+      issuer: ISSUER, id: instance.missionId, intent: instance.intent, credential: digest(grant),
+      account: { iss: ISSUER, sub: "bob" }, ...overrides,
+    }).setProtectedHeader({ alg: "ES256", typ: "example-task+jwt" })
+      .setIssuer(clientIds.dispatcher).setAudience(AGENT_ID).setIssuedAt().setExpirationTime("1m").sign(key);
+    const receive = async (task: string, credential: string) => {
+      const { payload } = await jwtVerify(task, channel.publicKey, {
+        algorithms: ["ES256"], typ: "example-task+jwt", issuer: clientIds.dispatcher,
+        audience: AGENT_ID, requiredClaims: ["exp", "iat"],
+      });
+      const account = payload.account as { iss?: string; sub?: string } | undefined;
+      if (payload.issuer !== ISSUER || !payload.id || !payload.intent || payload.credential !== digest(credential) ||
+          account?.iss !== ISSUER || !account.sub) throw new Error("unbound task");
+      const expectedHash = intentHash(ISSUER, payload.intent as JsonValue);
+      return (body: Redeemed) => {
+        if (body.mission_id !== payload.id || body.mission_intent_hash !== expectedHash ||
+            body.mission_subject?.iss !== account.iss || body.mission_subject?.sub !== account.sub) {
+          throw new Error("unconfirmed task");
+        }
+        return body.access_token;
+      };
+    };
+    const signed = await sign();
+    await expect(receive(await sign({}, impostor.privateKey), grant)).rejects.toThrow();
+    await expect(receive(await sign({ account: undefined }), grant)).rejects.toThrow("unbound task");
+    await expect(receive(await sign({ issuer: "elsewhere" }), grant)).rejects.toThrow("unbound task");
+    await expect(receive(signed, "substituted")).rejects.toThrow("unbound task");
+    const check = await receive(signed, grant);
+    const result = await redeem(grant);
+    expect(result.status).toBe(200);
+    const body = await result.json() as Redeemed;
+    expect(check(body)).toBeTruthy();
+    for (const changed of [
+      { mission_id: "other" }, { mission_intent_hash: "wrong" }, { mission_subject: { iss: ISSUER, sub: "alice" } },
+      { mission_subject: undefined }, { mission_intent_hash: undefined },
+    ]) expect(() => check({ ...body, ...changed } as Redeemed)).toThrow("unconfirmed task");
+  });
 
   it("the Agent's RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint ends the instance revoked; the refresh token then refreshes nothing", async () => {
     await atFixedInstant(async () => {

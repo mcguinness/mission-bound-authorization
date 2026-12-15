@@ -1,7 +1,7 @@
 /**
  * The issuance-only launcher's capability set (#873, PR #891 review). The
  * launcher's assembly (`startIssuanceOnly`) enables the issuance profile plus
- * the lifecycle endpoint's `revoke`, and nothing else. Each test drives one
+ * the base record endpoint, and nothing else. Each test drives one
  * excluded path against that assembly over real HTTP and asserts the exact
  * standard refusal, so a path that silently succeeded, or refused for an
  * unrelated reason, fails. The last group covers the capability gates the
@@ -34,7 +34,8 @@ import {
   startIssuanceOnly,
 } from "../src/issuance-only.js";
 import { renderApproval } from "../src/approval-console.js";
-import { requestLifecycle } from "../src/lifecycle-client.js";
+import { newLifecycleConsole, requestLifecycle } from "../src/lifecycle-client.js";
+import { deleteMission } from "../src/mission-confirmation.js";
 
 type Json = Record<string, unknown>;
 type Keys = { publicJwk: JWK; privateKey: CryptoKey };
@@ -145,6 +146,7 @@ function parBody(extra: Record<string, string> = {}): Record<string, string> {
     code_challenge: VERIFIER_CHALLENGE,
     code_challenge_method: "S256",
     login_hint: "alice",
+    mission_expires_in: "86400",
     mission_intent: JSON.stringify({
       intent: {
         goal: "Read the quarterly reports",
@@ -173,7 +175,7 @@ async function par(extra: Record<string, string> = {}): Promise<{ status: number
 }
 
 /** PAR, approval by the approver console, and the code exchange: an active Mission. */
-async function issueBase(): Promise<{ accessToken: string; missionId: string; keys: Keys }> {
+async function issueBase(): Promise<{ accessToken: string; refreshToken: string; missionId: string; keys: Keys }> {
   const pushed = await par();
   expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
   const cookies = new Map<string, string>();
@@ -219,7 +221,7 @@ async function issueBase(): Promise<{ accessToken: string; missionId: string; ke
   expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(200);
   const accessToken = String(exchanged.body.access_token);
   const missionId = (decodeJwt(accessToken).mission as { id: string }).id;
-  return { accessToken, missionId, keys };
+  return { accessToken, refreshToken: String(exchanged.body.refresh_token), missionId, keys };
 }
 
 async function lifecycle(missionId: string, body: Json): Promise<{ status: number; body: Json }> {
@@ -498,20 +500,39 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     expectUnservedRoute({ status: logout.status, body: await readJson(logout) });
   });
 
-  it("RFC 7009 token revocation is not served (404)", async () => {
-    const res = await fetch(`${asUrl}/token/revocation`, {
+  it("the JWT cannot be revoked individually and revoking the refresh token ends the Mission exactly once", async () => {
+    const m = await issueBase();
+    const events = () => Number(deployment.as.kernel.db.prepare(
+      "SELECT COUNT(*) AS n FROM lifecycle_events WHERE mission_id = ?",
+    ).get(m.missionId)?.n);
+    const count = events();
+    const initial = deployment.as.kernel.get(m.missionId)!;
+    const meta = await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json();
+    expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);
+    const revoke = async (value: string, hint: string) => fetch(meta.revocation_endpoint, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token: base.accessToken }).toString(),
+      body: new URLSearchParams({ token: value, token_type_hint: hint,
+        client_assertion_type: ASSERTION_TYPE, client_assertion: await agentAssertion(asUrl, deployment.as) }),
     });
-    expectUnservedRoute({ status: res.status, body: await readJson(res) });
+    const access = await revoke(m.accessToken, "access_token");
+    expect(access.status).toBe(400);
+    expect(await access.json()).toMatchObject({ error: "unsupported_token_type" });
+    expect(deployment.as.kernel.get(m.missionId)?.state).toBe("active");
+    expect((await revoke(m.refreshToken, "refresh_token")).status).toBe(200);
+    const ended = deployment.as.kernel.get(m.missionId)!;
+    expect(ended).toMatchObject({ version: initial.version + 1, state: "terminated", termination: { reason: "revoked" } });
+    expect((await revoke(m.refreshToken, "refresh_token")).status).toBe(200);
+    const del = await deleteMission(meta.mission_record_endpoint, m.missionId, deployment.credentials.operator);
+    expect(del.status).toBe(204);
+    expect(events()).toBe(count + 1);
+    expect(deployment.as.kernel.get(m.missionId)).toEqual(ended);
   });
 
   it("the metadata advertises only the enabled surface", async () => {
     const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
     // oidc-provider always lists `implicit`; its token endpoint refuses it, and
     // no client registers a response type that uses it.
-    expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token"]);
+    expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token", "client_credentials"]);
     for (const member of [
       "mission_child_delegation_supported",
       "identity_continuation_supported",
@@ -519,18 +540,17 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
       "transaction_authorization_endpoint",
       "userinfo_endpoint",
       "end_session_endpoint",
-      "revocation_endpoint",
       ...WITHDRAWN_MEMBERS,
     ]) {
       expect(meta, member).not.toHaveProperty(member);
     }
-    expect(meta.mission_bound_authorization_supported).toBe(true);
+    expect(meta.mission_supported).toBe(true);
+    expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);
+    expect(meta.mission_binding_profile_supported).toBe(true);
     expect(meta.introspection_endpoint).toBe(`${asUrl}/introspect`);
-    // `lifecycle-revoke` serves the Mission Lifecycle endpoint and signs its
-    // responses (#1191).
-    expect(meta.mission_lifecycle_endpoint).toBe(`${asUrl}/mission/lifecycle`);
-    expect(meta.mission_lifecycle_endpoint_auth_methods_supported).toEqual(["private_key_jwt"]);
-    expect(meta.mission_status_signing_alg_values_supported).toEqual(["ES256"]);
+    expect(meta.mission_record_endpoint).toBe(`${asUrl}/missions`);
+    expect(meta.mission_lifecycle_endpoint).toBeUndefined();
+    expect(meta.mission_status_signing_alg_values_supported).toBeUndefined();
     // The revocation-propagation bound the 300 s access-token lifetime is sized to.
     expect(meta.mission_max_stale_seconds).toBe(300);
   });
@@ -548,43 +568,80 @@ async function boot(
   return { as, issuer, close: () => new Promise<void>((r) => server.close(() => r())) };
 }
 
-describe("the launcher's lifecycle console at the advertised endpoint (@spec status#mission-status-authentication, status#lifecycle-authorization, #1191)", () => {
-  it("the reference console types its client assertion client-authentication+jwt, names the issuer as its sole aud, and revokes a Mission whose tokens it does not hold", async () => {
+describe("the record operator and the separate lifecycle console", () => {
+  it("the operator revokes a Mission without any of its tokens", async () => {
     const m = await issueBase();
-    // Capture what the reference client puts on the wire.
-    const sent: string[] = [];
-    const realFetch = globalThis.fetch;
-    const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (typeof init?.body === "string" && init.body.includes("client_assertion=")) sent.push(init.body);
-      return realFetch(input, init);
-    });
-    let revoke: Awaited<ReturnType<typeof requestLifecycle>>;
-    try {
-      revoke = await requestLifecycle(asUrl, deployment.credentials.lifecycleConsole, {
-        mission_id: m.missionId,
-        operation: "revoke",
-        nonce: randomUUID(),
-      });
-    } finally {
-      spy.mockRestore();
-    }
-    expect(revoke.status, revoke.text).toBe(200);
-    expect(revoke.contentType).toBe("application/mission-status-response+jwt");
-    expect(sent).toHaveLength(1);
-    const form = new URLSearchParams(sent[0]);
-    expect(form.get("mission_id")).toBe(m.missionId);
-    const assertion = form.get("client_assertion") as string;
-    expect(decodeProtectedHeader(assertion).typ).toBe("client-authentication+jwt");
-    expect(decodeJwt(assertion)).toMatchObject({
-      iss: deployment.credentials.lifecycleConsole.clientId,
-      sub: deployment.credentials.lifecycleConsole.clientId,
-      aud: asUrl,
-    });
-    expect(decodeJwt(revoke.text).aud).toBe(deployment.credentials.lifecycleConsole.clientId);
+    const res = await deleteMission(`${asUrl}/missions`, m.missionId, deployment.credentials.operator);
+    expect(res.status).toBe(204);
     expect(deployment.as.kernel.get(m.missionId)?.termination?.reason).toBe("revoked");
   });
 
-  it("no other client holds a lifecycle grant: the Mission's own client is answered as for an unknown Mission", async () => {
+  it("the lifecycle console authenticates a suspension by private_key_jwt with the issuer as sole audience", async () => {
+    const consoleClient = await newLifecycleConsole();
+    const service = await boot(15687, {
+      lifecycleClients: [consoleClient.registration],
+      missionRecords: {
+        clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+        operators: [{ id: "stop", secret: randomUUID(), owners: ["ap-agent"] }],
+      },
+    });
+    try {
+      const m = service.as.kernel.approve({
+        intent: { goal: "Read the quarterly reports", target_resources: [PLAIN_RS_AUDIENCE], expires_at: new Date(Date.now() + 86400000).toISOString() },
+        subject: { iss: service.issuer, sub: "alice" }, approver: { iss: service.issuer, sub: "bob" },
+        clientId: "ap-agent", approvalEventId: randomUUID(),
+      });
+      const refused = await requestLifecycle(service.issuer, consoleClient.credentials, {
+        mission_id: m.id, operation: "revoke", nonce: randomUUID(),
+      });
+      expect(refused.status).toBe(400);
+      expect(JSON.parse(refused.text)).toMatchObject({ error: "invalid_request" });
+      const unauthorized = await fetch(`${service.issuer}/mission/lifecycle`, {
+        method: "POST",
+        body: new URLSearchParams({
+          mission_id: m.id, operation: "suspend", nonce: randomUUID(), client_assertion_type: ASSERTION_TYPE,
+          client_assertion: await agentAssertion(service.issuer, service.as),
+        }),
+      });
+      expect(unauthorized.status).toBe(404);
+      expect(await unauthorized.json()).toMatchObject({ error: "not_found" });
+      expect(service.as.kernel.get(m.id)?.state).toBe("active");
+      const sent: string[] = [];
+      const realFetch = globalThis.fetch;
+      const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+        if (typeof init?.body === "string" && init.body.includes("client_assertion=")) sent.push(init.body);
+        return realFetch(input, init);
+      });
+      let suspension: Awaited<ReturnType<typeof requestLifecycle>>;
+      try {
+        suspension = await requestLifecycle(service.issuer, consoleClient.credentials, {
+          mission_id: m.id,
+          operation: "suspend",
+          nonce: randomUUID(),
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(suspension.status, suspension.text).toBe(200);
+      expect(suspension.contentType).toBe("application/mission-status-response+jwt");
+      expect(sent).toHaveLength(1);
+      const form = new URLSearchParams(sent[0]);
+      expect(form.get("mission_id")).toBe(m.id);
+      const assertion = form.get("client_assertion") as string;
+      expect(decodeProtectedHeader(assertion).typ).toBe("client-authentication+jwt");
+      expect(decodeJwt(assertion)).toMatchObject({
+        iss: consoleClient.credentials.clientId,
+        sub: consoleClient.credentials.clientId,
+        aud: service.issuer,
+      });
+      expect(decodeJwt(suspension.text).aud).toBe(consoleClient.credentials.clientId);
+      expect(service.as.kernel.get(m.id)?.state).toBe("suspended");
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("the issuance-only server has no legacy lifecycle endpoint", async () => {
     const m = await issueBase();
     const res = await fetch(`${asUrl}/mission/lifecycle`, {
       method: "POST",
@@ -598,8 +655,7 @@ describe("the launcher's lifecycle console at the advertised endpoint (@spec sta
       }).toString(),
     });
     const body = await readJson(res);
-    expect(res.status, JSON.stringify(body)).toBe(404);
-    expect(body.error).toBe("not_found");
+    expectUnservedRoute({ status: res.status, body });
     expect(deployment.as.kernel.get(m.missionId)?.state).toBe("active");
   });
 });

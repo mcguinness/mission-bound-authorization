@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { jwtVerify } from 'jose';
+import { calculateJwkThumbprint, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
 import { payments } from './resource.js';
@@ -24,9 +24,13 @@ async function wire(
   const text = await res.text();
   return { status: res.status, ...(text ? JSON.parse(text) : {}) };
 }
-async function setup(mode: 'local' | 'introspect', schema: boolean, profile = false) {
+async function setup(mode: 'local' | 'introspect', schema: boolean, profile = false, external = false) {
   let now = T0;
-  const as = await authority(() => now, schema, profile);
+  const origin = await generateKeyPair('ES256');
+  const agent = await generateKeyPair('ES256');
+  const thumbprint = await calculateJwkThumbprint(await exportJWK(agent.publicKey));
+  const trust = { issuer: 'https://origin.example', key: origin.publicKey, holder: agent.publicKey, thumbprint, withdrawn: new Set<string>() };
+  const as = await authority(() => now, schema, profile, external ? trust : undefined);
   const rs = await payments(as.url, as.publicKey, () => now, mode, schema);
   as.control.resource = rs.url;
   as.control.opaque = mode === 'introspect';
@@ -81,9 +85,29 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     for (const name of omit) delete fields[name];
     return wire(meta.pushed_authorization_request_endpoint, basic('agent'), fields);
   };
+  async function signedInput(challenge: string, lifetime: number, limit: number, overrides = {}) {
+    const instance = randomBytes(16).toString('hex');
+    const mandate = randomBytes(16).toString('hex');
+    const input = await new SignJWT({
+      client_id: 'agent', cnf: { jkt: thumbprint },
+      intent: { intent_id: mandate, approval_context: 'attested_instruction' },
+      authorization_details: JSON.parse(detail(75000)), ...overrides,
+    }).setIssuer(trust.issuer).setSubject('alice').setAudience(as.url).setJti(instance)
+      .setIssuedAt(now).setExpirationTime(now + 900).setProtectedHeader({ alg: 'ES256', typ: 'intent+jwt' }).sign(origin.privateKey);
+    const request = await new SignJWT({
+      client_id: 'agent', response_type: 'code', code_challenge_method: 'S256', code_challenge: challenge,
+      resource: rs.url, mission_expires_in: lifetime, authorization_details: JSON.parse(detail(limit)), intent_token: input,
+    }).setIssuer('agent').setAudience(as.url).setJti(randomBytes(16).toString('hex'))
+      .setIssuedAt(now).setExpirationTime(now + 60).setProtectedHeader({ alg: 'ES256', typ: 'oauth-authz-req+jwt' }).sign(agent.privateKey);
+    return { instance, mandate, input: digest(input), request };
+  }
+  const push = (request: string, extra = {}) =>
+    wire(meta.pushed_authorization_request_endpoint, basic('agent'), { client_id: 'agent', request, ...extra });
+  const sources = new Map<string, { instance: string; mandate: string }>();
   async function approve(lifetime = 600, limit = 50000) {
     const verifier = randomBytes(32).toString('base64url');
-    const { request_uri } = await par({
+    const signed = external ? await signedInput(digest(verifier), lifetime, limit) : undefined;
+    const { request_uri } = signed ? await push(signed.request) : await par({
       authorization_details: detail(limit),
       code_challenge: digest(verifier),
       mission_expires_in: String(lifetime),
@@ -95,6 +119,7 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     const shown = await open();
     expect(shown.entry).toEqual(JSON.parse(detail(limit))[0]);
     expect(shown.lifetime).toBe(lifetime);
+    if (signed) expect(shown.input).toBe(signed.input);
     // The AS's interaction, not the request_uri, keys the decision: a second
     // open of the request gets no second interaction, and the request_uri
     // decides nothing.
@@ -108,6 +133,10 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     // Two competing deliveries of the decision yield one outcome, one code.
     const [approved, competing] = await Promise.all([decide(), decide()]);
     expect(competing).toEqual(approved);
+    if (signed) {
+      expect(approved).toMatchObject({ issuer: as.url, input: signed.input, id: expect.any(String) });
+      sources.set(approved.id, { instance: signed.instance, mandate: signed.mandate });
+    }
     expect(await decide()).toEqual(approved);
     const redeem = (code_verifier = verifier) =>
       send({ grant_type: 'authorization_code', code: approved.code, code_verifier });
@@ -169,7 +198,7 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     as,
     rs,
     meta,
-    par,
+    par, signedInput, push, sources, withdrawn: trust.withdrawn,
     accept,
     approve,
     start,
@@ -202,8 +231,8 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     },
   };
 }
-async function isolation(mode: 'local' | 'introspect', schema: boolean, profile: boolean) {
-  const f = await setup(mode, schema, profile);
+async function isolation(mode: 'local' | 'introspect', schema: boolean, profile: boolean, external = false) {
+  const f = await setup(mode, schema, profile, external);
   try {
     const one = await f.start(),
       two = await f.start();
@@ -289,6 +318,31 @@ it('base isolates W1 and W2 with local validation', async () => {
 });
 it('base isolates W1 and W2 with introspect validation', async () => {
   await isolation('introspect', false, false);
+});
+it('external Intent Token isolates W1 and W2 from signed PAR through withdrawal', async () => {
+  await isolation('introspect', false, false, true);
+  await isolation('local', false, false, true);
+});
+it('binds the external ceiling and holder, rejects reuse and tracks withdrawal by either source identifier', async () => {
+  const f = await setup('introspect', false, false, true);
+  try {
+    const sign = (amount: number, overrides = {}) => f.signedInput(digest('proof'), 600, amount, overrides);
+    const equal = await sign(75000);
+    expect(await f.push(equal.request)).toMatchObject({ error: 'invalid_authorization_details' });
+    expect(await f.push((await sign(50000, { cnf: { jkt: 'wrong' } })).request)).toMatchObject({ error: 'invalid_request' });
+    const good = await sign(50000);
+    expect(await f.push(good.request, { mission_expires_in: '900' })).toMatchObject({ error: 'invalid_request' });
+    expect((await f.push(good.request)).status).toBe(201);
+    expect(await f.push(good.request)).toMatchObject({ error: 'invalid_request' });
+    const [one, two] = await Promise.all([f.start(), f.start()]);
+    f.withdrawn.add(f.sources.get(one.mission_id)!.instance);
+    expect(await f.refresh(one.refresh_token)).toMatchObject({ error: 'invalid_grant', mission_error: 'revoked' });
+    expect((await f.narrow(two.access_token, 100)).status).toBe(200);
+    f.withdrawn.add(f.sources.get(two.mission_id)!.mandate);
+    expect(await f.narrow(two.access_token, 100)).toMatchObject({ error: 'invalid_request', mission_error: 'revoked' });
+  } finally {
+    await f.close();
+  }
 });
 it('schema isolates W1 and W2 with local validation', async () => {
   await isolation('local', true, false);

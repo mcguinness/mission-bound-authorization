@@ -740,6 +740,7 @@ export interface ApproveInput {
    * a later expiry than the Approver saw. Absent: no rendering bounds it.
    */
   renderedExpiresAt?: string;
+  requestedLifetimeS?: number;
 }
 
 /**
@@ -2462,7 +2463,10 @@ export class MissionKernel {
       expires_at: this.resolveEffectiveExpiry({
         requested: input.intent.expires_at,
         createdAt,
-        ...(input.renderedExpiresAt ? { ceilings: { rendered: input.renderedExpiresAt } } : {}),
+        ceilings: {
+          ...(input.renderedExpiresAt ? { rendered: input.renderedExpiresAt } : {}),
+          ...(input.requestedLifetimeS !== undefined ? { requestedLifetimeS: input.requestedLifetimeS } : {}),
+        },
       }),
       version: 1,
       // @spec mission#derivation-issuance-policy — the immutable EFFECTIVE

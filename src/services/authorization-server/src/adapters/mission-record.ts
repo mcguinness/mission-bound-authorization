@@ -1,0 +1,133 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import type Provider from "oidc-provider";
+import type { MissionKernel } from "../kernel/kernel.js";
+import type { KoaCtx } from "./provider.js";
+
+/** Explicit client-wide grants for this issuer's opaque client credentials
+ * tokens. Operator authentication and its policy are independent of issuance. */
+export interface RecordPolicy {
+  clients: readonly {
+    id: string;
+    scopes: readonly ("mission:read" | "mission:end")[];
+    approvedAuthority?: boolean;
+    audiences?: readonly string[];
+  }[];
+  operators: readonly { id: string; secret: string; owners: readonly string[] }[];
+}
+
+export function validateRecordPolicy(policy: RecordPolicy, clients: Record<string, unknown>[]): void {
+  if (!policy.operators.length) throw new Error("record access requires a bodyless DELETE operator");
+  const ids = new Set<string>();
+  for (const grant of policy.clients) {
+    const client = clients.find((c) => c.client_id === grant.id);
+    if (!grant.id || !grant.scopes.length || ids.has(grant.id) || !client || !["private_key_jwt", "client_secret_basic"].includes(String(client.token_endpoint_auth_method))) {
+      throw new Error("record access requires a unique registered confidential client");
+    }
+    ids.add(grant.id);
+  }
+  for (const op of policy.operators) {
+    if (!op.id || !op.owners.length || ids.has(op.id) || clients.some((c) => c.client_id === op.id) || op.secret.length < 32) {
+      throw new Error("record operators require distinct client identifiers and a strong secret");
+    }
+    ids.add(op.id);
+  }
+}
+
+function operator(value: string, policy: RecordPolicy) {
+  const encoded = /^Basic ([A-Za-z0-9+/]+=*)$/i.exec(value)?.[1];
+  if (!encoded) return;
+  const credentials = Buffer.from(encoded, "base64").toString();
+  const split = credentials.indexOf(":");
+  if (split <= 0) return;
+  const decode = (s: string) => decodeURIComponent(s.replace(/\+/g, " "));
+  const hash = (s: string) => createHash("sha256").update(s).digest();
+  try {
+    const id = decode(credentials.slice(0, split));
+    const secret = decode(credentials.slice(split + 1));
+    return policy.operators.find((op) => op.id === id && timingSafeEqual(hash(secret), hash(op.secret)));
+  } catch {
+    return;
+  }
+}
+
+// @spec mission-base#management, status#mission-status
+export async function serveRecord(
+  ctx: KoaCtx, id: string, policy: RecordPolicy, provider: Provider, kernel: MissionKernel,
+  issuer: string, signedType: string | undefined, rateLimited: (client: string, nonce: string) => boolean,
+): Promise<void> {
+  ctx.set("Cache-Control", "no-store");
+  ctx.set("Vary", "Accept");
+  const read = ctx.method === "GET";
+  const accept = ctx.get("accept").toLowerCase();
+  const signed = read && signedType !== undefined && accept === signedType;
+  const nonce = ctx.req.headers["mission-nonce"];
+  const audience = ctx.req.headers["mission-audience"];
+  const validNonce = typeof nonce === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(nonce);
+  const fail = (status: number, error: string, challenge?: string) => {
+    if (challenge) ctx.set("WWW-Authenticate", `${challenge}, resource_metadata="${issuer}/.well-known/oauth-protected-resource/missions"`);
+    ctx.status = status;
+    ctx.body = {
+      error,
+      ...(signed || status === 406 ? { error_description: "The Mission Status request could not be served." } : {}),
+      ...(read && validNonce ? { nonce } : {}),
+    };
+  };
+  if (["authorization", "mission-nonce", "mission-audience", "accept"].some((name) =>
+      (ctx.req.headersDistinct[name]?.length ?? 0) > 1) ||
+      ctx.req.headers["transfer-encoding"] !== undefined || Number(ctx.req.headers["content-length"] ?? 0) !== 0 ||
+      Object.keys(ctx.query).length || ctx.get("authorization").includes(",")) return fail(400, "invalid_request");
+  if (read && accept && accept !== "*/*" && accept !== "application/json" && !signed) return fail(406, "not_acceptable");
+  if (signed ? (!validNonce || (audience !== undefined &&
+      (typeof audience !== "string" || !/^[!-+\--~]{1,2048}$/.test(audience)))) :
+      nonce !== undefined || audience !== undefined) return fail(400, "invalid_request");
+
+  const auth = ctx.get("authorization");
+  let grant: RecordPolicy["clients"][number] | undefined;
+  let op: RecordPolicy["operators"][number] | undefined;
+  if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
+  if (/^Basic /i.test(auth)) {
+    if (read) return fail(401, "unauthorized", 'Bearer realm="missions"');
+    op = operator(auth, policy);
+    if (!op) return fail(401, "invalid_client", 'Basic realm="missions"');
+  } else {
+    const bearer = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(auth)?.[1];
+    const token = bearer ? await provider.ClientCredentials.find(bearer) : undefined;
+    if (!token?.isValid || token.aud !== `${issuer}/missions` || token.jkt || token["x5t#S256"]) {
+      return fail(401, signed ? "unauthorized" : "invalid_token", 'Bearer error="invalid_token"');
+    }
+    const scope = read ? "mission:read" : "mission:end";
+    if (!token.scopes.has(scope)) return fail(403, "insufficient_scope", `Bearer error="insufficient_scope", scope="${scope}"`);
+    grant = policy.clients.find((c) => c.id === token.clientId && c.scopes.includes(scope));
+    if (signed && validNonce && token.clientId && rateLimited(token.clientId, nonce)) return;
+    if (!grant || (typeof audience === "string" && !grant.audiences?.includes(audience))) return fail(404, "not_found");
+  }
+  try {
+    const record = kernel.observedRecord(id);
+    if (!record || !(op ? op.owners.includes(record.client_id) : grant?.id === record.client_id)) return fail(404, "not_found");
+    if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
+    if (!read) {
+      if (record.state !== "terminated") kernel.transition(id, "revoke");
+      // The durable terminal state gates every lineage, including when the
+      // provider is unavailable. A retry can finish provider cleanup.
+      if (record.grant_id) await (await provider.Grant.find(record.grant_id))?.destroy();
+      ctx.status = 204;
+      return;
+    }
+    if (signed && grant && validNonce) {
+      ctx.body = await kernel.signedStatus(id, {
+        nonce, requester: grant.id, caller: grant.id,
+        ...(typeof audience === "string" ? { audience } : {}),
+      });
+      ctx.set("Content-Type", signedType);
+    } else {
+      ctx.body = {
+        id, issuer, state: record.state, expires_at: record.expires_at,
+        ...(record.termination ? { termination: record.termination } : {}),
+        ...(grant?.approvedAuthority ? { authority_set: record.authority_set } : {}),
+      };
+    }
+    ctx.status = 200;
+  } catch {
+    fail(503, "unavailable");
+  }
+}

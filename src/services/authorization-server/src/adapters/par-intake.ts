@@ -70,12 +70,14 @@ export interface ParIntake {
 
 const intakes = new WeakMap<IncomingMessage, ParIntake>();
 
-/** Pushed requests that carried a `mission_intent` beside a Request Object. */
+/** Requests that split a Mission parameter across a form and a Request Object. */
 const outsideRequestObject = new WeakSet<IncomingMessage>();
 
 /** What the hook read from this request's client-signed Request Object. */
 interface RequestObjectIntake {
-  /** The serialization of the `mission_intent` claim's value; undefined when the object carries none. */
+  /** Numeric lifetime from the authenticated Request Object. */
+  lifetime?: number;
+  /** Serialization of the mission_intent claim, when present. */
   submission: string | undefined;
 }
 
@@ -108,7 +110,7 @@ export async function pushedRequestIntake(ctx: KoaContextWithOIDC, next: () => P
     delete form.authorization_details;
     intakes.set(ctx.req, { proposal });
   }
-  if (present(form.request) && present(form.mission_intent)) {
+  if (present(form.request) && (present(form.mission_intent) || Object.hasOwn(form, "mission_expires_in"))) {
     outsideRequestObject.add(ctx.req);
   }
   (ctx.request as unknown as { body?: unknown }).body = form;
@@ -194,7 +196,7 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     }
     if (route === "pushed_authorization_request" && outsideRequestObject.has(ctx.req)) {
       outsideRequestObject.delete(ctx.req);
-      throw new errors.InvalidRequest("mission_intent must not be submitted outside the Request Object");
+      throw new errors.InvalidRequest("mission_intent and mission_expires_in must not be submitted outside the Request Object");
     }
     if (header.alg === "none") return;
     const jws = (ctx.oidc.params as { request?: unknown } | undefined)?.request;
@@ -213,7 +215,11 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     }
     const submission = requestObjectSubmission(payload);
     if (submission !== undefined) validateSubmission(submission);
-    requestObjects.set(ctx.req, { submission });
+    const lifetime = (payload as Record<string, unknown>).mission_expires_in;
+    if (lifetime !== undefined && (typeof lifetime !== "number" || !Number.isSafeInteger(lifetime) || lifetime <= 0)) {
+      throw new errors.InvalidRequest("mission_expires_in must be a positive integer");
+    }
+    requestObjects.set(ctx.req, { submission, ...(typeof lifetime === "number" ? { lifetime } : {}) });
   };
 }
 

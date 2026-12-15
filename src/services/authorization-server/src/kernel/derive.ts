@@ -330,6 +330,8 @@ export function resolveDerivationLimit(
  * the requested ceiling.
  */
 export interface ExpiryCeilings {
+  /** Maximum seconds from approval, independent of any absolute Intent expiry. */
+  requestedLifetimeS?: number;
   /** @spec child-delegation#attenuation — child creation: the parent's `expires_at`. */
   parent?: string;
   /**
@@ -417,6 +419,11 @@ export function resolveEffectiveExpiry(input: {
   if (input.policyMaxLifetimeS != null) addLifetime(input.policyMaxLifetimeS);
   const c = input.ceilings;
   if (c) {
+    if (c.requestedLifetimeS !== undefined) {
+      if (!Number.isSafeInteger(c.requestedLifetimeS) || c.requestedLifetimeS <= 0) throw new RangeError("invalid Mission lifetime");
+      // A bound beyond the finite absolute expiry cannot shorten it.
+      if (c.requestedLifetimeS * 1000 < Date.parse(input.requested) - createdMs) addLifetime(c.requestedLifetimeS);
+    }
     addIso(c.parent);
     // @spec child-delegation#carryover-no-reset — an INDEPENDENT bound beside
     // the new parent's, never a replacement for it: a successor's approved

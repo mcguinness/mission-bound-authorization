@@ -100,36 +100,26 @@ nonce syntax and freshness, and requires an endpoint token with
 simulated operator credential. It does not exercise mutual TLS,
 remote key discovery or a production policy decision point.
 
-## Intent Token mapping
+## Signed external input
 
-For [Pattern B](https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-intent-token-05#section-4.2),
-the proposed exchange, shown decoded and abbreviated, is:
+Run `pnpm exec vitest run demo/test/bounded-work` from `src`. The external
+case in `independent.test.ts` exercises a subset of
+[Pattern B](https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-intent-token-05#section-4.2).
+A configured issuer signs an attested instruction. The holder signs a
+Request Object covering that input, its payment request, PKCE challenge,
+resource and lifetime. PAR takes the authenticated client's identifier
+and the Request Object. The approval interaction confirms the exact input
+digest and Mission identifier before the client accepts the first response.
+These interaction fields introduce no OAuth response members.
 
-~~~text
-POST /par
-client_id=agent
-mission_expires_in=60
-intent_token=<signed input for this AS, instance I, mandate M>
-authorization_details=[<payment limited to 25000 within 50000>]
-
-201 request_uri=<single approval request>
-GET /authorize?request_uri=<same request>
-POST /token grant_type=authorization_code&code=<bound code>
-200 mission_id=W1, mission_expires_at=<deadline>,
-    access_token=<RS credential>, refresh_token=<grant credential>
-~~~
-
-The extension must confirm the exact input and decision on an
-authenticated channel. A base response alone fails confirmation.
-`intent-token.test.ts` models the check using a digest of the input
-and the returned Mission pair. It tests host attestation without
-consent, unsupported provenance, the strict ceiling, and revocation
-of either identifier. An extension would also have to bind proof to
-the request, check status and entitlement throughout, and aggregate
-cumulative limits by mandate across instances and delegations.
-No new confirmation field is registered here. The base server rejects
-this optional PAR input and rejects the Pattern A subject type.
-The example is a mapping and negative tests, not an Intent Token issuer.
+Two concurrent approvals run through narrowing and withdrawal under
+both local and introspected validation. The AS checks a strict payment
+ceiling, rejects repeated input instances and checks withdrawal by
+instance or mandate at issuance. The ordinary base deployment rejects
+the extra input. `intent-token.test.ts` also exercises provenance and
+confirmation failures. This example uses fixed trust and a local
+withdrawal set. It does not implement a general Intent Token issuer,
+Pattern A, delegated inputs or cumulative limits across instances.
 
 ## Boundaries of the evidence
 
@@ -138,7 +128,8 @@ and the same enforcement contract. The handoff tests run separate HTTP
 endpoints and SQLite journals for exchange and direct grants. They
 use illustrative authenticated messages, inject narrowing and ending
 between preparation and commitment, race two receivers and reopen
-the preparation journal after a lost reply. A recovered decision
+the preparation journal after a lost reply. They refuse to release a prepared
+result during an issuer outage and refuse recovery after containment. A recovered decision
 binds exactly one prepared result. These are protocol witnesses.
 They do not replace a production provider, TLS, a browser ceremony,
 durable key management, full PAR reservation or the deployed MAS and

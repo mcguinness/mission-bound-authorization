@@ -35,7 +35,16 @@ function canonical(x: unknown): string {
     );
   return JSON.stringify(x);
 }
+type Source = { digest: string; mandate: string; instance: string; until: number };
+type InputTrust = {
+  issuer: string;
+  key: CryptoKey;
+  holder: CryptoKey;
+  thumbprint: string;
+  withdrawn: Set<string>;
+};
 type Proposal = {
+  source?: Source;
   intent?: Intent;
   until: number;
   entry: Entry;
@@ -56,6 +65,7 @@ type RecordData = {
   work_id?: string;
 };
 type Mission = {
+  source?: Source;
   record: RecordData;
   deadline: number;
   decision: { approver: string; work: string; completion: string };
@@ -118,7 +128,7 @@ const endpointScopes: Record<string, string[]> = {
   agent: ['mission:read'],
 };
 type Caller = { token: true; who: string; scope: string[] } | { token: false; who: string };
-export async function authority(clock: () => number, schema: boolean, profile = false) {
+export async function authority(clock: () => number, schema: boolean, profile = false, trust?: InputTrust) {
   const app = new Hono();
   const { privateKey, publicKey } = await generateKeyPair('EdDSA');
   const missions = new Map<string, Mission>(),
@@ -152,6 +162,45 @@ export async function authority(clock: () => number, schema: boolean, profile = 
   };
   const endpoint = await listen(app);
   const iss = endpoint.url;
+  const admitted = new Set<string>();
+  const withdrawn = (source: Source) =>
+    trust?.withdrawn.has(source.instance) || trust?.withdrawn.has(source.mandate);
+  // The external issuer signs a ceiling. The registered holder signs the
+  // entire PAR input, including its PKCE challenge, using a Request Object.
+  async function unpack(request: string) {
+    if (!trust) throw Error('unsupported input');
+    const currentDate = new Date(clock() * 1000);
+    const { payload: jar } = await jwtVerify(request, trust.holder, {
+      issuer: 'agent', audience: iss, algorithms: ['ES256'], typ: 'oauth-authz-req+jwt',
+      requiredClaims: ['exp', 'iat', 'jti'], currentDate,
+    });
+    if (jar.iat! > clock() || jar.aud !== iss || typeof jar.intent_token !== 'string')
+      throw Error('invalid request');
+    const { payload: token } = await jwtVerify(jar.intent_token, trust.key, {
+      issuer: trust.issuer, audience: iss, subject: 'alice', algorithms: ['ES256'], typ: 'intent+jwt',
+      requiredClaims: ['exp', 'iat', 'jti'], currentDate,
+    });
+    const intent = token.intent as { intent_id?: unknown; approval_context?: unknown };
+    const ceiling = token.authorization_details;
+    if (token.aud !== iss || token.client_id !== 'agent' || token.iat! > clock() ||
+        !token.jti || typeof token.jti !== 'string' || typeof intent?.intent_id !== 'string' || !intent.intent_id ||
+        intent.approval_context !== 'attested_instruction' ||
+        (token.cnf as { jkt?: unknown })?.jkt !== trust.thumbprint ||
+        !Array.isArray(ceiling) || ceiling.length !== 1 || !entry(ceiling[0], control.resource) ||
+        typeof jar.mission_expires_in !== 'number' || !Number.isSafeInteger(jar.mission_expires_in) ||
+        !Array.isArray(jar.authorization_details))
+      throw Error('invalid input');
+    const source = { digest: digest(jar.intent_token), instance: token.jti, mandate: intent.intent_id, until: token.exp! };
+    if (withdrawn(source) || admitted.has(source.instance)) throw Error('unavailable input');
+    const fields: Record<string, string> = {};
+    for (const name of ['client_id', 'response_type', 'code_challenge_method', 'code_challenge', 'resource']) {
+      if (typeof jar[name] !== 'string') throw Error('missing signed input');
+      fields[name] = jar[name];
+    }
+    fields.mission_expires_in = String(jar.mission_expires_in);
+    fields.authorization_details = JSON.stringify(jar.authorization_details);
+    return { fields, source, ceiling: ceiling[0].max_minor };
+  }
   const records = `${iss}/missions`;
   const allowed = (who: string, op: 'read' | 'end', id: string) => {
     const grant = control.policy[who]?.[op];
@@ -213,6 +262,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     };
   }
   function state(m: Mission) {
+    if (m.source && withdrawn(m.source)) end(m, 'withdrawn', 'origin');
     if (clock() >= m.deadline) end(m, 'expired', 'clock');
     return m.end ? 'terminated' : 'active';
   }
@@ -241,7 +291,18 @@ export async function authority(clock: () => number, schema: boolean, profile = 
   );
   app.post('/par', async (c) => {
     if (!auth(c, 'agent')) return c.json({ error: 'invalid_client' }, 401);
-    const p = await parameters(c);
+    let p = await parameters(c);
+    let input: Awaited<ReturnType<typeof unpack>> | undefined;
+    if (trust || p?.request !== undefined) {
+      if (!p?.request || p.client_id !== 'agent' || Object.keys(p).length !== 2)
+        return c.json({ error: 'invalid_request' }, 400);
+      try {
+        input = await unpack(p.request);
+        p = input.fields;
+      } catch {
+        return c.json({ error: 'invalid_request' }, 400);
+      }
+    }
     if (
       p?.client_id !== 'agent' ||
       p.response_type !== 'code' ||
@@ -272,8 +333,14 @@ export async function authority(clock: () => number, schema: boolean, profile = 
         Date.parse(intent.expires_at) / 1000 <= clock())
     )
       return c.json({ error: 'invalid_request' }, 400);
+    if (input) {
+      if (a[0].max_minor >= input.ceiling) return c.json({ error: 'invalid_authorization_details' }, 400);
+      if (admitted.has(input.source.instance)) return c.json({ error: 'invalid_request' }, 400);
+      admitted.add(input.source.instance);
+    }
     const uri = `urn:ietf:params:oauth:request_uri:${random()}`;
     pending.set(uri, {
+      ...(input ? { source: input.source } : {}),
       ...(profile ? { intent } : {}),
       until: clock() + 60,
       entry: a[0],
@@ -305,6 +372,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       entry: p.entry,
       lifetime: p.lifetime,
       intent: p.intent,
+      input: p.source?.digest,
       work: p.description,
       completion: p.completion,
     });
@@ -325,10 +393,12 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     };
     if (p?.decision === 'deny') return refuse();
     if (p?.decision !== 'approve') return c.json({ error: 'access_denied' }, 403);
+    if (req.source && withdrawn(req.source)) return refuse();
     const id = random(),
       code = random(),
       deadline = Math.min(
         clock() + req.lifetime,
+        req.source?.until ?? Infinity,
         req.intent ? Math.floor(Date.parse(req.intent.expires_at) / 1000) : Infinity,
       );
     if (deadline <= clock()) return refuse();
@@ -357,6 +427,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       ...(schema ? { work_id: random() } : {}),
     };
     const mission = {
+      ...(req.source ? { source: req.source } : {}),
       record,
       deadline,
       decision: { approver: who, work: req.description, completion: req.completion },
@@ -369,8 +440,10 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       deadline: Math.min(clock() + 60, deadline),
       grant: 'authorization_code',
     });
-    decisions.set(interaction, { id, code });
-    return c.json({ id, code });
+    // Test approval channel, outside the OAuth token response.
+    const result = { id, code, ...(req.source ? { input: req.source.digest, issuer: iss } : {}) };
+    decisions.set(interaction, result);
+    return c.json(result);
   });
   // Client credentials: an ordinary token for an unclassified resource, or a
   // token for the Mission Record endpoint, which is not a Mission request.

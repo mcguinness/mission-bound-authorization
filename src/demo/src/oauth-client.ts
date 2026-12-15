@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from "jose";
+import { confirmMission, discoverMissionProfile } from "./mission-confirmation.js";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 
 const REDIRECT_URI = "http://localhost:9999/cb";
@@ -36,6 +37,11 @@ export interface IssueOpts {
    * (the semantic task context is its `intent` member).
    */
   missionIntent: string;
+  /** Bound from approval, independent of the absolute Intent deadline. */
+  lifetimeSeconds?: number;
+  /** Require issuer-wide composition before submitting a task. */
+  requireBindingProfile?: boolean;
+  signedRequest?: boolean;
   /**
    * @spec mission#authority-proposal — the authority proposal: a JSON string
    * carrying the standard RFC 9396 authorization_details array, pushed through
@@ -134,6 +140,9 @@ export async function submitMissionApproval(
   const clientAssertion = await clientAssertionSigner(asUrl, agentClientJwk);
   const challenge = await pkceChallenge();
 
+  if (opts.requireBindingProfile) await discoverMissionProfile(asUrl);
+  const seconds = opts.lifetimeSeconds ?? 86400;
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) throw new Error("Invalid Mission lifetime");
   const parParams: Record<string, string> = {
     client_id: "ap-agent",
     response_type: "code",
@@ -142,17 +151,28 @@ export async function submitMissionApproval(
     resource: CANONICAL_RESOURCE,
     code_challenge: challenge,
     code_challenge_method: "S256",
+    mission_expires_in: String(seconds),
     mission_intent: opts.missionIntent,
     ...(opts.loginHint ? { login_hint: opts.loginHint } : {}),
     ...(opts.acrValues ? { acr_values: opts.acrValues } : {}),
     ...(opts.maxAge !== undefined ? { max_age: opts.maxAge } : {}),
     ...(opts.authorizationDetails ? { authorization_details: opts.authorizationDetails } : {}),
   };
+  let push = parParams;
+  if (opts.signedRequest) {
+    const key = await importJWK(agentClientJwk as JWK, "ES256");
+    const request = await new SignJWT({
+      ...parParams, mission_expires_in: seconds, mission_intent: JSON.parse(opts.missionIntent),
+      ...(opts.authorizationDetails ? { authorization_details: JSON.parse(opts.authorizationDetails) } : {}),
+    }).setProtectedHeader({ alg: "ES256", typ: "oauth-authz-req+jwt", kid: "ap-agent-auth" })
+      .setIssuer("ap-agent").setAudience(asUrl).setJti(crypto.randomUUID()).setIssuedAt().setExpirationTime("1m").sign(key);
+    push = { client_id: "ap-agent", request };
+  }
   const parRes = await fetch(`${asUrl}/request`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      ...parParams,
+      ...push,
       client_assertion: await clientAssertion(),
       client_assertion_type: CLIENT_ASSERTION_TYPE,
     }).toString(),
@@ -183,7 +203,7 @@ export async function submitMissionApproval(
 export async function redeemMissionApproval(
   asUrl: string,
   agentClientJwk: Record<string, unknown>,
-  opts: { code: string; par?: SubmittedApproval["par"] },
+  opts: { code: string; par?: SubmittedApproval["par"]; expectedAccount?: string },
 ): Promise<IssuedMission> {
   const { code } = opts;
   const clientAssertion = await clientAssertionSigner(asUrl, agentClientJwk);
@@ -224,6 +244,28 @@ export async function redeemMissionApproval(
   const tokenBody = (await tokenRes.json()) as Record<string, unknown>;
   if (tokenRes.status !== 200) {
     throw new Error(`token exchange failed: ${tokenRes.status} ${JSON.stringify(tokenBody)}`);
+  }
+  try {
+    const submitted = opts.par?.request.mission_intent;
+    if (!submitted) throw new Error("Missing original Mission request");
+    confirmMission(asUrl, JSON.parse(submitted).intent, tokenBody, opts.expectedAccount);
+  } catch (error) {
+    // Never present unconfirmed credentials for the task. RFC 7009 cleanup
+    // is best effort, including when the deployment has no revocation route.
+    for (const name of ["refresh_token", "access_token"]) {
+      const token = tokenBody[name];
+      if (typeof token !== "string" || !token) continue;
+      try {
+        await fetch(`${asUrl}/token/revocation`, {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(3000),
+          body: new URLSearchParams({ token, token_type_hint: name,
+            client_assertion_type: CLIENT_ASSERTION_TYPE, client_assertion: await clientAssertion() }),
+        });
+      } catch {
+        // A network failure cannot make this a successful redemption.
+      }
+    }
+    throw error;
   }
   const accessToken = tokenBody.access_token as string;
   const idToken = tokenBody.id_token as string | undefined;

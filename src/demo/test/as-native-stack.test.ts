@@ -807,7 +807,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "revocation-propagation",
         "transaction-authorization",
       ]);
-      expect(AS_NATIVE_CAPABILITIES).toEqual(new Set([...ISSUANCE_ONLY_CAPABILITIES, "transaction-authorization"]));
+      expect(AS_NATIVE_CAPABILITIES).toEqual(new Set([...ISSUANCE_ONLY_CAPABILITIES, "lifecycle-revoke", "transaction-authorization"]));
       expect(authServer().capabilities).toEqual(AS_NATIVE_CAPABILITIES);
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
       // oidc-provider always lists `implicit`; no client registers a response type that uses it.

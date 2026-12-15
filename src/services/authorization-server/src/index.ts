@@ -1542,6 +1542,8 @@ export async function buildAuthorizationServer(opts: {
    * no client-credentials issuance; production callers MUST omit this.
    */
   testClientCredentials?: boolean;
+  /** Enable the base record endpoint and require bounded Mission requests at PAR. */
+  missionRecords?: import("./adapters/mission-record.js").RecordPolicy;
   /**
    * @spec runtime#input-authority-dependency (#830, D798): a declared
    * authority dependency (config/authority-dependencies.json) and the
@@ -2355,6 +2357,7 @@ export async function buildAuthorizationServer(opts: {
     designableClients: opts.designableClients ?? DESIGNABLE_CLIENTS,
     // @spec mission#authority-proposal (#1531, D741): config/governed-resources.json.
     governedResources: opts.governedResources ?? GOVERNED_RESOURCES,
+    ...(opts.missionRecords ? { missionRecords: opts.missionRecords } : {}),
     ...(opts.testClientCredentials === true ? { testClientCredentials: true } : {}),
     // @spec mission#delegation-constraints (#869): the issuance index, which
     // is also the delegation accounting, exposed on BuiltAs.

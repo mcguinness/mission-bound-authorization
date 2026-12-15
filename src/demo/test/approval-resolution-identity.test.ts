@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { SessionStore } from "@mission/console-bff";
 import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN } from "@mission/demo-data";
@@ -186,4 +186,51 @@ describe("approval resolution establishes identity from the surface (#759, #761)
     expect((await app.request("/bff/approver/adjudicate", { method: "POST", headers: trusted, body: JSON.stringify({ decision: "approve" }) })).status).toBe(200);
     expect(resolutions).toBe(1);
   });
+});
+
+it("stops before PAR when the required issuer-wide profile is unavailable", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+    issuer: ISSUER, mission_supported: true, mission_record_endpoint: `${ISSUER}/missions`,
+    pushed_authorization_request_endpoint: `${ISSUER}/request`, token_endpoint: `${ISSUER}/token`,
+    mission_intent_supported: true, mission_commitments_supported: true, mission_approval_ceremony_supported: true,
+  }));
+  try {
+    await expect(pending({ requireBindingProfile: true })).rejects.toThrow("Mission profile unavailable");
+    expect(spy.mock.calls.map(([url]) => url)).toEqual([`${ISSUER}/.well-known/oauth-authorization-server`]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("checks signed PAR confirmations before use and attempts to revoke both credentials on downgrade", async () => {
+  for (const change of [undefined, "mission_id", "mission_subject", "mission_intent_hash", "mission_expires_at", "account"]) {
+    const request = await pending({ signedRequest: true, lifetimeSeconds: 300 });
+    const code = await resolveMissionApproval(ISSUER, TRUSTED, request, "approve");
+    const send = globalThis.fetch;
+    const cleanup: string[] = [];
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      const response = await send(url, init);
+      if (url === `${ISSUER}/token/revocation`) {
+        cleanup.push((init?.body as URLSearchParams).get("token_type_hint")!);
+      }
+      if (url !== `${ISSUER}/token` || response.status !== 200 || !change || change === "account") return response;
+      const body = await response.json();
+      delete body[change];
+      return Response.json(body);
+    });
+    try {
+      const redemption = redeemMissionApproval(ISSUER, as.agentClientJwk, {
+        code: code!, par: request.par, expectedAccount: change === "account" ? "unexpected" : "alice",
+      });
+      if (change) {
+        await expect(redemption).rejects.toThrow("Unconfirmed Mission response");
+        expect(cleanup).toEqual(["refresh_token", "access_token"]);
+      } else {
+        expect((await redemption).accessToken).toBeTruthy();
+        expect(cleanup).toEqual([]);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  }
 });

@@ -1,0 +1,40 @@
+import { intentHash } from "@mission/core";
+
+/** The reference deployment pins the issuer and its endpoint paths. */
+export async function discoverMissionProfile(issuer: string) {
+  const response = await fetch(`${issuer}/.well-known/oauth-authorization-server`, { redirect: "error" });
+  if (!response.ok) throw new Error("Mission discovery failed");
+  const metadata = await response.json() as Record<string, unknown>;
+  if (metadata.issuer !== issuer || metadata.mission_supported !== true ||
+      metadata.mission_binding_profile_supported !== true || metadata.mission_record_endpoint !== `${issuer}/missions` ||
+      metadata.pushed_authorization_request_endpoint !== `${issuer}/request` ||
+      metadata.token_endpoint !== `${issuer}/token`) throw new Error("Mission profile unavailable");
+  return { records: metadata.mission_record_endpoint };
+}
+
+// The client keeps these expectations independently of the token response.
+// @spec mission-base#requesting, binding-profile#conformance
+export function confirmMission(
+  issuer: string, intent: unknown, response: Record<string, unknown>, expectedAccount?: string,
+): string {
+  const subject = response.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
+  const id = response.mission_id;
+  const until = response.mission_expires_at;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]+$/.test(id) ||
+      typeof until !== "string" || !(Date.parse(until) > Date.now()) ||
+      response.mission_intent_hash !== intentHash(issuer, intent as never) ||
+      subject?.iss !== issuer || typeof subject.sub !== "string" || !subject.sub ||
+      (expectedAccount !== undefined && subject.sub !== expectedAccount) ||
+      typeof response.access_token !== "string" || !response.access_token ||
+      typeof response.refresh_token !== "string" || !response.refresh_token) {
+    throw new Error("Unconfirmed Mission response");
+  }
+  return id;
+}
+
+export function deleteMission(records: string, id: string, operator: { id: string; secret: string }) {
+  const basic = Buffer.from([operator.id, operator.secret].map(encodeURIComponent).join(":")).toString("base64");
+  return fetch(`${records}/${encodeURIComponent(id)}`, {
+    method: "DELETE", headers: { authorization: `Basic ${basic}` }, redirect: "error",
+  });
+}

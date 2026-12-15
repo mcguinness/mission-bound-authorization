@@ -12,12 +12,13 @@
 
 import { type Server } from "node:http";
 import { intentHash } from "@mission/core";
-import { DERIVATION_POLICY } from "@mission/demo-data";
-import { CompactSign, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
+import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
+import { createLocalJWKSet, jwtVerify, CompactSign, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
+const OPERATOR_SECRET = crypto.randomUUID();
 const PORT = 14961;
 const ISSUER = `http://localhost:${PORT}`;
 const CLIENT = "ap-agent";
@@ -45,6 +46,10 @@ let agentKey: CryptoKey;
 
 beforeAll(async () => {
   as = await buildAuthorizationServer({
+    missionRecords: {
+      clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] }],
+      operators: [{ id: "stop", secret: OPERATOR_SECRET, owners: [CLIENT] }],
+    },
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
@@ -84,7 +89,7 @@ async function clientAssertion(): Promise<string> {
 
 /** The claims of a Request Object for the client, with the given extra claims. */
 async function requestObjectClaims(claims: Record<string, unknown>): Promise<Record<string, unknown>> {
-  return { client_id: CLIENT, ...(await authorizationParams()), ...claims };
+  return { client_id: CLIENT, ...(await authorizationParams()), mission_expires_in: 600, ...claims };
 }
 
 /** A Request Object signed with the client's registered key. */
@@ -123,7 +128,7 @@ async function push(form: Record<string, string>): Promise<{ status: number; bod
 
 /** A push carrying the form parameter `mission_intent` with this exact value. */
 async function pushForm(missionIntent: string): Promise<{ status: number; body: Record<string, unknown> }> {
-  return push({ ...(await authorizationParams()), mission_intent: missionIntent });
+  return push({ ...(await authorizationParams()), mission_intent: missionIntent, mission_expires_in: "600" });
 }
 
 /** A push carrying this Request Object, with any parameters outside it. */
@@ -394,5 +399,147 @@ describe("Submission Processing Order on the Request Object path (@spec mission#
       expect(entry.resource).toBe(RESOURCE);
     }
     expect(granted.flatMap((e) => e.actions)).toContain("payments:invoice.read");
+  });
+});
+
+const records = `${ISSUER}/missions`;
+const jwt = "application/mission-status-response+jwt";
+const stop = "Basic " + Buffer.from(`stop:${OPERATOR_SECRET}`).toString("base64");
+
+async function managementToken(scope: string) {
+  const res = await fetch(`${ISSUER}/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "client_credentials", resource: records, scope,
+      client_assertion: await clientAssertion(),
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    }),
+  });
+  const body = await res.json();
+  expect(res.status, JSON.stringify(body)).toBe(200);
+  expect(body).toMatchObject({ scope, token_type: "Bearer", expires_in: 300 });
+  return `Bearer ${body.access_token}`;
+}
+
+async function boundedApproval() {
+  const request = await signedRequestObject({ mission_intent: ENVELOPE, mission_expires_in: 123 });
+  const par = await pushRequestObject(request);
+  expect(par.status).toBe(201);
+  return approve(String(par.body.request_uri));
+}
+
+describe("Mission requests and the Mission Record endpoint", () => {
+  it("requires a positive lifetime inside the signed request or in the form and applies the approval ceiling", async () => {
+    for (const seconds of [0, -1, 1.5, "123", null, undefined, 2 ** 53]) {
+      const jar = await signedRequestObject({ mission_intent: ENVELOPE, mission_expires_in: seconds });
+      expect(await pushRequestObject(jar), String(seconds)).toMatchObject({ status: 400, body: { error: "invalid_request" } });
+    }
+    const signed = await signedRequestObject({ mission_intent: ENVELOPE });
+    expect(await pushRequestObject(signed, { mission_expires_in: "1200" })).toMatchObject({ status: 400, body: { error: "invalid_request" } });
+    const params = await authorizationParams();
+    for (const seconds of ["0", "-2", "0.5", "1e3", " 10", "9007199254740992", ""]) {
+      expect(await push({ ...params, mission_intent: JSON.stringify(ENVELOPE), mission_expires_in: seconds }), seconds)
+        .toMatchObject({ status: 400, body: { error: "invalid_request" } });
+    }
+    expect((await push({ ...params, mission_intent: JSON.stringify(ENVELOPE) })).status).toBe(400);
+    expect((await push({ ...params, mission_expires_in: "500" })).status).toBe(400);
+    const form = await pushForm(JSON.stringify(ENVELOPE));
+    const { record } = await approve(String(form.body.request_uri));
+    expect(Date.parse(record!.expires_at) - Date.parse(record!.created_at)).toBeLessThanOrEqual(600000);
+    const { record: bounded, code } = await boundedApproval();
+    const duration = Date.parse(bounded!.expires_at) - Date.parse(bounded!.created_at);
+    expect(duration).toBeGreaterThan(118000);
+    expect(duration).toBeLessThanOrEqual(123000);
+    expect(await redeem(code!)).toMatchObject({ status: 200, body: {
+      mission_id: bounded!.id, mission_expires_at: bounded!.expires_at,
+      mission_intent_hash: intentHash(ISSUER, INTENT as never), mission_subject: { iss: ISSUER, sub: "alice" },
+    } });
+  });
+
+  it("advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE", async () => {
+    const meta = await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json();
+    expect(meta).toMatchObject({ issuer: ISSUER, mission_supported: true, mission_status_supported: true, mission_record_endpoint: records });
+    const oauth = await (await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)).json();
+    expect(oauth).toMatchObject({ issuer: ISSUER, mission_supported: true, mission_record_endpoint: records });
+    expect(oauth.mission_binding_profile_supported).toBeUndefined();
+    expect(oauth.mission_status_endpoint).toBeUndefined();
+    expect(meta.mission_status_endpoint).toBeUndefined();
+    expect(meta.mission_bound_authorization_supported).toBeUndefined();
+    const keys = createLocalJWKSet(await (await fetch(meta.jwks_uri)).json());
+    const read = await managementToken("mission:read");
+    const end = await managementToken("mission:end");
+    const { record } = await boundedApproval();
+    const url = `${records}/${record!.id}`;
+    const get = (authorization: string, extra = {}, path = url) => fetch(path, { headers: { authorization, ...extra } });
+    const del = (authorization: string, path = url) => fetch(path, { method: "DELETE", headers: { authorization } });
+    const none = await fetch(url);
+    expect(none.status).toBe(401);
+    expect(none.headers.get("www-authenticate")).not.toContain("error=");
+    expect((await get(stop)).status).toBe(401);
+    expect((await get("Bearer other")).status).toBe(401);
+    expect((await del("Basic d3Jvbmc=")).status).toBe(401);
+    expect((await del(read + ", " + stop)).status).toBe(400);
+    expect((await get(end)).status).toBe(403);
+    expect((await get(end, { accept: jwt, "mission-nonce": crypto.randomUUID() }, records + "/absent")).status).toBe(403);
+    const wrongType = await get(read, { accept: "application/other+jwt" });
+    expect(wrongType.status).toBe(406);
+    expect(await wrongType.json()).toMatchObject({ error: "not_acceptable" });
+    const resourceMeta = await (await fetch(`${ISSUER}/.well-known/oauth-protected-resource/missions`)).json();
+    expect(resourceMeta).toMatchObject({ resource: records, authorization_servers: [ISSUER] });
+    for (const path of [url, `${records}/unknown`]) {
+      const denied = await del(read, path);
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toEqual({ error: "insufficient_scope" });
+    }
+    const other = as.kernel.approve({
+      intent: INTENT, subject: record!.subject, approver: { iss: ISSUER, sub: "bob" },
+      clientId: "subagent-invoice-extractor", approvalEventId: crypto.randomUUID(),
+    });
+    for (const id of ["unknown", other.id]) {
+      const path = `${records}/${id}`;
+      expect((await get(read, {}, path)).status).toBe(404);
+      expect((await del(end, path)).status).toBe(404);
+      expect((await del(stop, path)).status).toBe(404);
+    }
+    const json = await get(read);
+    expect(json.headers.get("cache-control")).toBe("no-store");
+    expect(await json.json()).toEqual({ id: record!.id, issuer: ISSUER, state: "active", expires_at: record!.expires_at });
+    const nonce = crypto.randomUUID();
+    const signed = { accept: jwt, "mission-nonce": nonce };
+    expect((await get(read, { accept: jwt })).status).toBe(400);
+    expect((await get(read, { ...signed, "mission-nonce": nonce + ",other" })).status).toBe(400);
+    const withheld = await get(read, { ...signed, "mission-audience": "unknown" });
+    expect(withheld.status).toBe(404);
+    expect(await withheld.json()).toMatchObject({ error: "not_found", error_description: expect.any(String), nonce });
+    expect((await get(read, signed, url + "?a=1")).status).toBe(400);
+    const scoped = await get(read, { ...signed, "mission-audience": RESOURCE });
+    const proof = await jwtVerify(await scoped.text(), keys, { algorithms: ["ES256"], issuer: ISSUER, audience: RESOURCE, typ: "mission-status-response+jwt" });
+    expect(proof.payload).toMatchObject({ sub: CLIENT, nonce, authorization_details: expect.any(Array) });
+    const old = await fetch(url + "/lifecycle", {
+      method: "POST", headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
+    });
+    expect(old.status).toBe(400);
+    expect(await old.json()).toMatchObject({ error: "invalid_request" });
+    expect(as.kernel.get(record!.id)?.state).toBe("active");
+    expect((await del(stop)).status).toBe(204);
+    expect(await (await get(read)).json()).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    const version = as.kernel.get(record!.id)?.version;
+    expect((await del(end)).status).toBe(204);
+    expect(as.kernel.get(record!.id)?.version).toBe(version);
+    const second = crypto.randomUUID();
+    const result = await get(read, { accept: jwt, "mission-nonce": second });
+    expect(result.headers.get("vary")).toContain("Accept");
+    expect(result.headers.get("content-type")).toContain(jwt);
+    const { payload } = await jwtVerify(await result.text(), keys, { algorithms: ["ES256"], issuer: ISSUER, audience: CLIENT, typ: "mission-status-response+jwt" });
+    expect(payload).toMatchObject({ sub: CLIENT, nonce: second, mission: { id: record!.id, state: "terminated", termination: { reason: "revoked" } } });
+    expect(payload.authorization_details).toBeUndefined();
+    const next = (await boundedApproval()).record!;
+    expect((await del(end, `${records}/${next.id}`)).status).toBe(204);
+    expect(as.kernel.get(next.id)?.termination?.reason).toBe("revoked");
+    const done = (await boundedApproval()).record!;
+    as.kernel.transition(done.id, "complete");
+    expect((await del(stop, `${records}/${done.id}`)).status).toBe(204);
+    expect(as.kernel.get(done.id)?.termination?.reason).toBe("completed");
   });
 });

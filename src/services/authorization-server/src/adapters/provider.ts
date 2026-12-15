@@ -4,6 +4,7 @@
  * Wiring facts verified by the pre-flight spike (src/spikes/SPIKE-REPORT.md).
  */
 
+import { serveRecord, validateRecordPolicy } from "./mission-record.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
   type MissionStatusRateLimit,
@@ -1332,6 +1333,8 @@ export interface AdapterOptions {
    * MUST omit this.
    */
   testClientCredentials?: boolean;
+  /** Enable the base record endpoint and require bounded Mission requests at PAR. */
+  missionRecords?: import("./mission-record.js").RecordPolicy;
   /**
    * @spec id-continuation-assertion — the RFC 8693 token-exchange continuation
    * grant wiring. All are composed in src/index.ts; when any is unset the grant
@@ -1514,7 +1517,11 @@ export interface ProtectedEventSource {
 }
 
 
-interface KoaCtx {
+function lifetimeCeiling(params: Record<string, unknown>): { requestedLifetimeS?: number } {
+  return params.mission_expires_in === undefined ? {} : { requestedLifetimeS: Number(params.mission_expires_in) };
+}
+
+export interface KoaCtx {
   method: string;
   path: string;
   status: number;
@@ -1695,10 +1702,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
     [DEVICE_CODE_GRANT_TYPE, enabled("device-authorization")],
   ]);
   // Filtered under an absent set too: the opt-in device grant is off there.
+  if (opts.missionRecords) validateRecordPolicy(opts.missionRecords, opts.clients);
   const clients = opts.clients.map((c) => {
     const grantTypes = (c as { grant_types?: unknown }).grant_types;
     return Array.isArray(grantTypes)
-      ? { ...c, grant_types: grantTypes.filter((g) => grantEnabled.get(String(g)) !== false) }
+      ? { ...c, grant_types: [...new Set([
+          ...grantTypes.filter((g) => grantEnabled.get(String(g)) !== false),
+          ...(opts.missionRecords?.clients.some((entry) => entry.id === c.client_id) ? ["client_credentials"] : []),
+        ])] }
       : c;
   });
 
@@ -2775,12 +2786,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // TEST-ONLY (#1531, D741): the reference implements no client
       // credentials issuance; a test enables the grant to exercise the
       // governed-resource rule on it.
-      clientCredentials: { enabled: opts.testClientCredentials === true },
+      clientCredentials: { enabled: !!opts.missionRecords || opts.testClientCredentials === true },
       // @spec device-authorization (#1202): the RFC 8628 device flow carries
       // a Mission Intent only (the `mission_intent` validator below refuses
       // any other device request), and only where the opt-in capability is on.
       deviceFlow: deviceFlowFeature(enabled("device-authorization")),
-      revocation: { enabled: enabled("token-revocation") },
+      revocation: { enabled: !!opts.missionRecords || enabled("token-revocation") },
       // With OIDC off, no grant can carry `openid`; userinfo and RP-initiated
       // logout are removed too, so their routes answer 404.
       userinfo: { enabled: enabled("oidc") },
@@ -2803,6 +2814,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
           const oidc = (ctx as unknown as {
             oidc?: { route?: string; params?: { grant_type?: unknown }; entities?: { Grant?: { jti?: string } } };
           }).oidc;
+          if (opts.missionRecords && resourceIndicator === `${opts.issuer}/missions`) {
+            const id = ctx.oidc.client?.clientId;
+            const grant = opts.missionRecords.clients.find((c) => c.id === id);
+            if (!grant || oidc?.params?.grant_type !== "client_credentials") throw new errors.InvalidTarget();
+            // This local resource accepts opaque bearer tokens only.
+            if (ctx.get("dpop")) throw new errors.InvalidRequest("record tokens use bearer authentication");
+            return { audience: resourceIndicator, scope: grant.scopes.join(" "), accessTokenTTL: 300, accessTokenFormat: "opaque" } as ResourceServer;
+          }
+          if (opts.missionRecords && oidc?.params?.grant_type === "client_credentials" && !opts.testClientCredentials) {
+            throw new errors.InvalidTarget();
+          }
           if (oidc?.route === "token") refuseGovernedOutsideMission([resourceIndicator], oidc.entities?.Grant?.jti);
           const info = resourceServerInfoFor(resourceIndicator, opts.accessTokenTTL ?? 300);
           // The test-only client_credentials grant reads the resource
@@ -2829,6 +2851,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // pushed alongside mission_intent (@spec mission#authority-proposal);
       // the Intent itself carries no authority members (an Intent with the
       // retired proposed_authority member fails the closed-top-level rule).
+      // Validate the pair together, after lifting the signed submission.
+      mission_expires_in() {},
       async mission_intent(ctx, value) {
         const oidc = (ctx as {
           oidc: { params: Record<string, unknown>; client?: { clientId: string } };
@@ -2883,6 +2907,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
         const requestObject = takeRequestObjectIntake((ctx as { req: IncomingMessage }).req);
         const submitted = requestObject !== undefined ? requestObject.submission : value;
         if (requestObject !== undefined) params.mission_intent = submitted;
+        if (requestObject?.lifetime !== undefined) params.mission_expires_in = String(requestObject.lifetime);
+        const seconds = params.mission_expires_in;
+        if (seconds !== undefined && (submitted === undefined || typeof seconds !== "string" ||
+            !/^[1-9][0-9]*$/.test(seconds) || !Number.isSafeInteger(Number(seconds)))) {
+          throw new errors.InvalidRequest("mission_expires_in requires a positive integer and a Mission Intent");
+        }
+        if (opts.missionRecords && !device && submitted !== undefined && seconds === undefined) {
+          throw new errors.InvalidRequest("a Mission request requires mission_expires_in");
+        }
         if (submitted === undefined) {
           if (lifted) {
             params.authorization_details = lifted.proposal;
@@ -3210,6 +3243,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // unchanged. A partial ttl override deep-merges with the defaults. Regular
     // functions (not arrows) satisfy checkTTL.
     ttl: {
+      ...(opts.missionRecords ? { ClientCredentials: 300 } : {}),
       // The resource server's lifetime (resourceServerInfoFor), or 1 hour.
       AccessToken: function AccessTokenTTL(_ctx, token) {
         const t = token as { grantId?: string; resourceServer?: { accessTokenTTL?: number } };
@@ -5022,9 +5056,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * is served, and advertised, exactly where the deployment enables one of its
    * operations (adapters/capabilities.ts).
    */
-  const lifecycleServed = Object.values(LIFECYCLE_OPERATION_CAPABILITY).some(enabled);
+  const lifecycleServed = Object.values(LIFECYCLE_OPERATION_CAPABILITY).some((cap) => enabled(cap) && !(opts.missionRecords && cap === "lifecycle-revoke"));
 
   return async (ctx: KoaCtx, next: () => Promise<void>) => {
+    if (opts.missionRecords && ctx.method === "GET" && ctx.path === "/.well-known/oauth-protected-resource/missions") {
+      ctx.status = 200;
+      ctx.body = { resource: `${opts.issuer}/missions`, authorization_servers: [opts.issuer],
+        scopes_supported: ["mission:read", "mission:end"], bearer_methods_supported: ["header"] };
+      return;
+    }
     // --- Approval interaction (minimal approver surface + headless path) ---
     const interactionMatch = ctx.path.match(/^\/interaction\/([^/]+)$/);
     if (interactionMatch && ctx.method === "GET") {
@@ -5409,7 +5449,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // rendered to, superseding that principal's earlier rendering. The page
       // shows the effective `expires_at` an approval now commits, the one a
       // decision on this revision commits.
-      const expiresAt = kernel.resolveEffectiveExpiry({ requested: intent.expires_at, createdAt: kernel.nowDate().toISOString() });
+      const expiresAt = kernel.resolveEffectiveExpiry({ requested: intent.expires_at, createdAt: kernel.nowDate().toISOString(), ceilings: lifetimeCeiling(params) });
       let rendered: ReturnType<typeof approvalContext>;
       try {
         rendered = approvalContext({
@@ -5563,8 +5603,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       };
       return true;
     };
+    const recordPath = ctx.path.match(/^\/missions\/([^/]+)$/);
+    if (opts.missionRecords && recordPath?.[1] && (ctx.method === "GET" || ctx.method === "DELETE")) {
+      return serveRecord(ctx, recordPath[1], opts.missionRecords, provider, kernel, opts.issuer,
+        enabled("status") ? MISSION_STATUS_RESPONSE_MEDIA_TYPE : undefined, statusRateLimited);
+    }
     const statusMatch = ctx.path.match(/^\/missions\/([^/]+)\/status$/);
-    if (statusMatch && ctx.method === "GET" && enabled("status")) {
+    if (!opts.missionRecords && statusMatch && ctx.method === "GET" && enabled("status")) {
       const principal = authenticateService(ctx);
       if (!principal) return;
       const statusNonce = str(ctx.query.nonce);
@@ -5626,7 +5671,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     // `mission_status` grant the deployment binds to that client. The
     // `GET /missions/{id}/status` route above is a development convenience
     // over the service-token stand-in, not advertised.
-    if (ctx.path === STATUS_ENDPOINT_PATH && ctx.method === "POST" && enabled("status")) {
+    if (!opts.missionRecords && ctx.path === STATUS_ENDPOINT_PATH && ctx.method === "POST" && enabled("status")) {
       const refuse = (status: number, error: string, description: string, nonce: string | undefined) => {
         ctx.status = status;
         ctx.set("cache-control", "no-store");
@@ -6017,7 +6062,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       const operationCapability = Object.hasOwn(LIFECYCLE_OPERATION_CAPABILITY, operation)
         ? LIFECYCLE_OPERATION_CAPABILITY[operation]
         : undefined;
-      if (operationCapability === undefined) {
+      if (operationCapability === undefined || (opts.missionRecords && operation === "revoke")) {
         refuseInvalidRequest(`operation ${operation} is not supported`);
         return;
       }
@@ -7602,9 +7647,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     await next();
 
     // --- AS metadata flags (@spec mission#as-metadata) ---
-    if (ctx.path === "/.well-known/openid-configuration" && ctx.status === 200) {
+    if ((ctx.path === "/.well-known/openid-configuration" ||
+        (opts.missionRecords && ctx.path === "/.well-known/oauth-authorization-server")) && ctx.status === 200) {
       const meta = ctx.body as Record<string, unknown>;
-      meta.mission_bound_authorization_supported = true;
+      if (!opts.missionRecords) meta.mission_bound_authorization_supported = true;
       // @spec status#as-metadata, status#status-operational — issuer ceiling
       // shared with the runtime's published, enforced per-class bounds.
       // @spec status#revocation-enforcement-classes, status#conformance
@@ -7677,7 +7723,21 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // @spec authority-server#discovery (#1454): `mission_join_assertion_endpoint`,
       // "Present when the MAS mints Mission Join Assertions".
       if (opts.joinAssertionService) meta.mission_join_assertion_endpoint = `${opts.issuer}${JOIN_ASSERTION_ENDPOINT_PATH}`;
-      if (enabled("status")) {
+      if (opts.missionRecords) {
+        meta.mission_supported = true;
+        meta.mission_record_endpoint = `${opts.issuer}/missions`;
+        meta.mission_derivation_supported = true;
+        meta.mission_intent_supported = true;
+        meta.mission_approval_ceremony_supported = true;
+        meta.mission_commitments_supported = true;
+        // Only assert issuer-wide composition for the code-only deployment.
+        if (!enabled("templates") && !enabled("deferred") && !enabled("device-authorization") &&
+            !enabled("deferred-approval") && !enabled("standing-payment-dispatch") &&
+            !enabled("child-delegation") && !enabled("expansion") && !enabled("cross-org") && !enabled("continuation")) {
+          meta.mission_binding_profile_supported = true;
+        }
+        if (enabled("status")) meta.mission_status_supported = true;
+      } else if (enabled("status")) {
         meta.mission_status_endpoint = `${opts.issuer}${STATUS_ENDPOINT_PATH}`;
         meta.mission_status_endpoint_auth_methods_supported = [...STATUS_ENDPOINT_AUTH_METHODS];
         meta.mission_status_endpoint_auth_signing_alg_values_supported = [...LIFECYCLE_CLIENT_ASSERTION_ALGS];
@@ -8812,7 +8872,7 @@ async function decide(
       clientId: String(params.client_id),
       subject,
       scopeProjection: opts.scopeProjection,
-      expiresAt: decisionExpiry(opts.kernel, (intent as MissionIntent).expires_at, held.context.expires_at),
+      expiresAt: decisionExpiry(opts.kernel, (intent as MissionIntent).expires_at, held.context.expires_at, lifetimeCeiling(params)),
       ...(submissionEvidence ? { submissionEvidence } : {}),
     });
   let rendered: RenderRevision | undefined;
@@ -8865,6 +8925,7 @@ async function decide(
     authentication: { acr: principal.acr, auth_time: principal.auth_time, interactive },
     clientId: String(params.client_id),
     approvalEventId,
+    ...lifetimeCeiling(params),
     ...(rendered ? { renderedExpiresAt: rendered.context.expires_at } : {}),
   };
 

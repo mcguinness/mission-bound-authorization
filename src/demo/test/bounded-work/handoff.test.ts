@@ -118,16 +118,18 @@ async function handoff(path: 'exchange' | 'direct') {
       .run(hash(code), id, now());
     return ok.changes ? c.json({}) : c.json({}, 409);
   });
+  let partition = false;
   a.post('/decision', async (c) => {
     if (c.req.header('authorization') !== `Bearer ${secret}`) return c.json({}, 403);
+    if (partition) return c.json({}, 503);
     const { id, result, max, deadline, code, recover } = await c.req.json();
     const ref = hash(
       JSON.stringify([consumer, issuer, 'W', id, 'agent', jkt, target, max, deadline, result]),
     );
     if (recover) {
       const ok = db
-        .prepare('SELECT 1 FROM grants WHERE id=? AND result=? AND deadline>?')
-        .get(id, ref, now());
+        .prepare("SELECT 1 FROM grants WHERE id=? AND result=? AND deadline>? AND EXISTS(SELECT 1 FROM work WHERE id='W' AND active=1 AND ceiling>=?)")
+        .get(id, ref, now(), max);
       return ok ? c.json({ ref }) : c.json({}, 409);
     }
     // One write orders release with competing consumption, revocation and policy.
@@ -191,16 +193,16 @@ async function handoff(path: 'exchange' | 'direct') {
         )
           return c.json({}, 409);
         await beforeCommit();
-        const decision = await post(
-          issuer,
-          '/decision',
-          { id, deadline, max, result: hash(token), code },
-          secret,
-        );
-        if (decision.status !== 200) {
+        // Transport failure is ambiguous. Keep the exact preparation for
+        // recovery and never release on timeout, 5xx or a different result.
+        const result = hash(token);
+        const expected = hash(JSON.stringify([consumer, issuer, 'W', id, 'agent', jkt, target, max, deadline, result]));
+        const decision = await post(issuer, '/decision', { id, deadline, max, result, code }, secret).catch(() => undefined);
+        if (decision?.status === 409) {
           journal.prepare('DELETE FROM prepared WHERE id=? AND delivered=0').run(id);
           return c.json({}, 409);
         }
+        if (decision?.status !== 200 || decision.ref !== expected) return c.json({}, 503);
         if (loseReply) return c.json({}, 503);
         journal.prepare('UPDATE prepared SET delivered=1 WHERE id=?').run(id);
         return c.json({ access_token: token });
@@ -267,6 +269,16 @@ async function handoff(path: 'exchange' | 'direct') {
     expect(payload.authorization_details).toEqual([entry(20000)]);
     expect(payload.exp).toBeLessThanOrEqual(checked.payload.exp!);
     expect(payload.authority_hash).toBeUndefined();
+    const stranded = await mint();
+    partition = true;
+    const failed = await redeem(one.url, stranded.token);
+    expect(failed.status).toBe(503);
+    expect(failed.access_token).toBeUndefined();
+    expect(journal.prepare('SELECT delivered FROM prepared WHERE id=?').get(stranded.id)?.delivered).toBe(0);
+    // No new preparation may race an unresolved result.
+    expect((await redeem(two.url, stranded.token)).status).toBe(409);
+    partition = false;
+    expect(db.prepare('SELECT result FROM grants WHERE id=?').get(stranded.id)?.result).toBeNull();
     loseReply = true;
     expect((await redeem(one.url, lost.token)).status).toBe(503);
     journal.close();
@@ -289,10 +301,19 @@ async function handoff(path: 'exchange' | 'direct') {
       deadline: original.exp,
       result: hash(result),
     };
+    expect((await post(issuer, '/decision', query, operator)).status).toBe(403);
+    partition = true;
+    expect((await post(issuer, '/decision', query, secret)).status).toBe(503);
+    expect(journal.prepare('SELECT delivered FROM prepared WHERE id=?').get(lost.id)?.delivered).toBe(0);
+    partition = false;
     expect(
       (await post(issuer, '/decision', { ...query, result: hash('different') }, secret)).status,
     ).toBe(409);
-    expect((await post(issuer, '/decision', query, secret)).status).toBe(200);
+    const recovered = await post(issuer, '/decision', query, secret);
+    expect(recovered.status).toBe(200);
+    expect(recovered.ref).toBe(hash(JSON.stringify([
+      consumer, issuer, 'W', lost.id, 'agent', jkt, target, original.max, original.exp, hash(result),
+    ])));
     expect(
       journal.prepare('UPDATE prepared SET delivered=1 WHERE id=? AND delivered=0').run(lost.id)
         .changes,
@@ -303,6 +324,7 @@ async function handoff(path: 'exchange' | 'direct') {
       await post(issuer, '/policy', { max: 10000 }, operator);
     };
     expect((await redeem(one.url, narrow.token)).status).toBe(409);
+    expect((await post(issuer, '/decision', query, secret)).status).toBe(409);
     expect((await redeem(two.url, narrow.token, 5000)).status).toBe(200);
     beforeCommit = async () => {
       await post(issuer, '/policy', { max: 10000, end: true }, operator);
