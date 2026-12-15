@@ -397,10 +397,10 @@ describe("an authority source the decision cannot establish is refused access_de
 
 describe("a workload or organizational Mission never has a person as its Subject (@spec approval-ceremony#sources, approval-ceremony#errors, #2095)", () => {
   for (const [label, harness, client, source] of [
-    ["service_owned", () => workload, "ledger-reconciler", "service_owned"],
-    ["organizational", () => main, "governed-agent", "organizational"],
+    ["a service_owned", () => workload, "ledger-reconciler", "service_owned"],
+    ["an organizational", () => main, "governed-agent", "organizational"],
   ] as const) {
-    it(`refuses a ${label} approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission`, async () => {
+    it(`refuses ${label} approval whose Subject is a person, at the page and at the approval, and the kernel store holds no Mission`, async () => {
       const h = harness();
       const before = h.as.kernel.allMissions().length;
       // Bob approves for Alice, a person, and may activate the source this client resolves for her.
@@ -416,7 +416,7 @@ describe("a workload or organizational Mission never has a person as its Subject
       expect(JSON.parse(page.text)).toEqual({ error: "access_denied", error_description: human });
       expect(decided.status).toBe(409);
       // The approval itself, on the same kernel: refused, and nothing is stored.
-      const approvalEventId = `apev-person-subject-${label}`;
+      const approvalEventId = `apev-person-subject-${source}`;
       let refused: unknown;
       try {
         h.as.kernel.approve({
