@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: floor
-Generated: 2026-12-14T18:29:14Z
-Source repository commit: e04c4602ed1a75fde6437d8baa67577d8bfe3130
+Generated: 2026-12-15T03:24:54Z
+Source repository commit: 794a8c8be477cc20f6192ff76b914925e840cb6d
 Member count: 7
 
 Reading order:
@@ -28,8 +28,8 @@ Reading order:
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Informational                          14 December 2026
-Expires: 17 June 2027
+Intended status: Informational                          15 December 2026
+Expires: 18 June 2027
 
 
             An Architecture for Mission-Bound Authorization
@@ -82,7 +82,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -6914,8 +6914,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                      Mission Substrate Requirements
@@ -6973,7 +6973,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -8525,8 +8525,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                Mission-Bound Authorization for OAuth 2.0
@@ -8570,7 +8570,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -8731,9 +8731,10 @@ Table of Contents
      20.4.  OAuth Token Introspection Response Registration
      20.5.  OAuth Authorization Server Metadata Registration
      20.6.  OAuth Protected Resource Metadata Registration
-     20.7.  Mission Lifecycle States Registry
-     20.8.  Mission Termination Reasons Registry
-     20.9.  Mission Intent Members Registry
+     20.7.  OAuth URI Registration
+     20.8.  Mission Lifecycle States Registry
+     20.9.  Mission Termination Reasons Registry
+     20.10. Mission Intent Members Registry
    21. References
      21.1.  Normative References
      21.2.  Informative References
@@ -11300,15 +11301,15 @@ Table of Contents
    ([I-D.draft-mcguinness-oauth-mission-base], Section "Issuance
    Gating").  The AS refuses with HTTP status code 503 (Section 15.6.4
    of [RFC9110]) and temporarily_unavailable when it cannot establish
-   the dependency ([I-D.draft-mcguinness-oauth-mission-issuance-grant]
-   registers that error code for the token endpoint).  When it knows the
-   dependency is withdrawn or has observed an applicable invalidation,
-   it refuses with invalid_grant, or at a Token Exchange with
-   invalid_request ([I-D.draft-mcguinness-oauth-mission-base],
-   Section "Token Exchange").  Either refusal carries neither
-   mission_error nor mission_refusal, leaves the Mission unchanged, and
-   does not consume, rotate or revoke the presented grant, including an
-   authorization code at its first issuance.
+   the dependency (registered for the token endpoint in Section 20.2).
+   When it knows the dependency is withdrawn or has observed an
+   applicable invalidation, it refuses with invalid_grant, or at a Token
+   Exchange with invalid_request
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Token
+   Exchange").  Either refusal carries neither mission_error nor
+   mission_refusal, leaves the Mission unchanged, and does not consume,
+   rotate or revoke the presented grant, including an authorization code
+   at its first issuance.
 
 7.1.2.  Mission Error Member
 
@@ -11582,15 +11583,15 @@ Table of Contents
    subject_token of a Token Exchange ([RFC8693]) with no actor, to
    obtain a narrowed token (for example, a single-audience one).
    Because it names no actor, such an exchange does not delegate: it re-
-   scopes the agent's own authority downward.  A designation
+   scopes the agent's own authority downward.  A designation request
    (Section 8.1) names a delegate, so it is not a self-exchange, and
-   these rules do not apply to it.  An exchange whose subject_token is a
-   designation is a delegated exchange (Section 8.2), not a no-actor
-   exchange, even when it carries no actor_token.  Issuance applies the
-   issuance procedure of Section 7.1 as it states for a self-exchange.
-   Section 4.3.3 states a self-exchange request's exemption from
-   mission_intent and the checks that still apply to it.  A no-actor
-   exchange is subject to the following:
+   these rules do not apply to it.  An exchange whose subject_token_type
+   is the designation token type is a delegated exchange (Section 8.2),
+   not a no-actor exchange, even when it carries no actor_token.
+   Issuance applies the issuance procedure of Section 7.1 as it states
+   for a self-exchange.  Section 4.3.3 states a self-exchange request's
+   exemption from mission_intent and the checks that still apply to it.
+   A no-actor exchange is subject to the following:
 
    1.  The AS MUST refuse a no-actor exchange with the invalid_request
        error code (Section 2.2.2 of [RFC8693]) unless the authenticated
@@ -11634,13 +11635,21 @@ Table of Contents
 
    A credential the Mission Issuer derives MUST have an exp that does
    not exceed the Mission's expires_at, so that no credential outlives
-   the approved Mission.
+   the approved Mission.  When an active Mission has less than one
+   second before its expires_at, no credential lifetime can be
+   represented: the AS refuses the request as a condition of the
+   request, with invalid_request at a Token Exchange and invalid_grant
+   otherwise, and with neither mission_error nor mission_refusal
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Issuance
+   Gating").
 
    Within that bound, a derived token's lifetime is the AS's policy,
-   which Section 7.1.3 recommends keeping short.  Token Exchange does
-   not tightly couple an issued token's lifetime to its subject_token's
-   (Section 2.1 of [RFC8693]); Section 8.1 states how this applies to a
-   designation and to the delegated token issued from it.
+   limited as Section 7.1.3 states.  A token issued by Token Exchange
+   expires no later than its subject_token
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Token
+   Exchange"), which Section 2.1 of [RFC8693] does not require;
+   Section 8.1 states how this applies to a designation and to the
+   delegated token issued from it.
 
 7.7.  Scope Projection
 
@@ -11924,6 +11933,8 @@ Table of Contents
      | Token Exchange:          |                            |
      | subject_token =          |                            |
      | Mission-bound token,     |                            |
+     | requested_token_type =   |                            |
+     | designation type,        |                            |
      | audience = delegate ---->|                            |
      |<------ designation ------|                            |
      |---------------------- designation ------------------->|
@@ -11935,15 +11946,24 @@ Table of Contents
 8.1.  Designation
 
    A designation is the delegating party's authorization for one
-   delegate to obtain delegated tokens.  The holder of a Mission-bound
-   access token obtains it by Token Exchange ([RFC8693]): it presents
-   that token as the subject_token, proves possession of the token's
-   confirmation key, and names another client's identifier as audience,
-   with requested_token_type urn:ietf:params:oauth:token-
-   type:access_token.  Only a sender-constrained token can therefore be
-   designated.  The holder is the Mission's approved agent for a token
-   that carries no act claim, and otherwise the delegate that the AS's
-   accounting records as the token's outermost actor (Section 8.4).
+   delegate to obtain delegated tokens.  It is a grant for another
+   client ([I-D.draft-mcguinness-oauth-mission-base], Section "Grants
+   for Another Client") of the token type urn:ietf:params:oauth:token-
+   type:mission-designation (Section 20.7).  The holder of a Mission-
+   bound access token obtains it by Token Exchange ([RFC8693]): it
+   presents that token as the subject_token, proves possession of the
+   token's confirmation key, names the delegate's client identifier as
+   audience, and sends the designation token type as
+   requested_token_type, which selects this operation.  Only a sender-
+   constrained token can therefore be designated.  The holder is the
+   Mission's approved agent for a token that carries no act claim, and
+   otherwise the delegate that the AS's accounting records as the
+   token's outermost actor (Section 8.4).  This check replaces the
+   base's check that the requesting client is the Mission's client
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Grants for
+   Another Client").  An audience never selects designation; in a
+   request for an access token it names the target of a self-exchange
+   (Section 7.5).
 
    Issuing a designation applies the issuance procedure of Section 7.1
    as it states for a designation.  A designation request is a token
@@ -11968,6 +11988,10 @@ Table of Contents
    *  MUST expire shortly after it is issued, and no later than the
       presented token or the Mission's expires_at.
 
+   The response carries the designation as access_token, with
+   issued_token_type set to the designation token type and token_type
+   N_A (Section 2.2.1 of [RFC8693]).
+
    A designation's aud names its redeemer and reassigns no entry's
    original approved audience (Section 5.5.1).  For a designation, the
    audience rules of Section 7.3 test the resource audiences associated
@@ -11984,12 +12008,12 @@ Table of Contents
 
    A designation names a delegate and adds none.  Whether one may be
    redeemed more than once within its lifetime is the AS's policy; each
-   redemption is a delegated exchange of its own (Section 8.2).  Its
-   expiry bounds when it can be redeemed, not the lifetime of a
-   delegated token issued from it (Section 7.6).  That delegated token
-   can outlive both the designation and the credential the designation
-   was derived from.  Revoking the grant state backing that credential
-   still refuses every later redemption (Section 8.2).
+   redemption is a delegated exchange of its own (Section 8.2).  A
+   delegated token issued at its redemption expires no later than the
+   designation ([I-D.draft-mcguinness-oauth-mission-base],
+   Section "Token Exchange"), and so no later than the credential the
+   designation was derived from.  Revoking the grant state backing that
+   credential refuses every later redemption (Section 8.2).
 
    A designation authorizes no resource access.  A designated client's
    identifier MUST NOT be an audience that any resource server accepts
@@ -12013,13 +12037,15 @@ Table of Contents
    *  *The exchange is explicit.* The subject_token is a designation
       this AS issued naming the authenticated requesting client
       (Section 8.1), with subject_token_type
-      urn:ietf:params:oauth:token-type:access_token, and the
+      urn:ietf:params:oauth:token-type:mission-designation, and the
       requested_token_type is urn:ietf:params:oauth:token-
-      type:access_token.  The AS MUST refuse any other subject_token
-      with invalid_request (Section 2.2.2 of [RFC8693]); an access token
-      issued for resource access is never sufficient.  The delegate is
-      identified by its own client authentication, and the AS asserts
-      the actor itself (Section 8.4).
+      type:access_token.  The AS MUST refuse with invalid_request
+      (Section 2.2.2 of [RFC8693]) any other subject_token, a
+      designation presented under another subject_token_type, and any
+      other requested_token_type; an access token issued for resource
+      access is never sufficient.  The delegate is identified by its own
+      client authentication, and the AS asserts the actor itself
+      (Section 8.4).
 
    *  *The delegate authenticates.* The AS MUST authenticate the
       requesting client, whether or not the request carries an
@@ -12031,12 +12057,13 @@ Table of Contents
       invalid_request (Section 2.2.2 of [RFC8693]), issuing no token.  A
       claimed client_id, possession of the designation, or proof of an
       independently chosen key, such as a DPoP key, does not
-      authenticate a client.  This document does not support a public
-      client as a delegate: Section 2.3 of [RFC6749] lets an AS
-      establish a client authentication method with a public client but
-      not rely on it to identify the client.  Only an extension that
-      defines an explicit binding of a designation to its delegate
-      admits one; deployment policy alone does not.
+      authenticate a client.  A public client is never a delegate:
+      Section 2.3 of [RFC6749] lets an AS establish a client
+      authentication method with a public client but not rely on it to
+      identify the client, and the base requires that reliance when a
+      grant for another client is redeemed
+      ([I-D.draft-mcguinness-oauth-mission-base], Section "Grants for
+      Another Client").
 
    *  *Subject is stable.* sub remains the Mission's Subject.  The
       delegate is an actor, not the Subject.
@@ -12907,8 +12934,8 @@ Table of Contents
 
                   Table 2: Mission lifecycle transitions
 
-   The Mission Lifecycle States registry (Section 20.7) holds these
-   states, and the Mission Termination Reasons registry (Section 20.8)
+   The Mission Lifecycle States registry (Section 20.8) holds these
+   states, and the Mission Termination Reasons registry (Section 20.9)
    holds the reasons.  A companion profile MAY register an additional
    state for a lifecycle it introduces (for example, a paused state).  A
    companion profile that defines a further way for a Mission to end
@@ -12940,7 +12967,7 @@ Table of Contents
    Mission in any other state carries none.  Its members are:
 
    reason:  REQUIRED.  A string, a value of the Mission Termination
-      Reasons registry (Section 20.8): revoked or expired in this
+      Reasons registry (Section 20.9): revoked or expired in this
       document, or a reason a companion profile registers.
 
    terminated_at:  REQUIRED, except as described below.  A string.  An
@@ -13222,87 +13249,87 @@ Table of Contents
 
              Table 4: PAR and authorization endpoint failures
 
-   +===================================+===============================+
-   | Surface / failing input           | Base OAuth error and optional |
-   |                                   | detail                        |
-   +===================================+===============================+
-   | Token exchange: a                 | invalid_request               |
-   | subject_token or actor_token      | (Section 2.2.2 of [RFC8693]), |
-   | that is invalid, whose sender     | unless a Token Exchange       |
-   | constraint is not proven, or      | profile assigns the failure   |
-   | that is unacceptable for the      | its own code.  Detail: safe   |
-   | exchange                          | error_description             |
-   +-----------------------------------+-------------------------------+
-   | Token exchange: a required        | invalid_dpop_proof (Section 5 |
-   | DPoP proof that is missing, or    | of [RFC9449]): the failure is |
-   | a DPoP proof that fails its       | not an unproven sender        |
-   | own validation                    | constraint, so the row above  |
-   |                                   | does not apply.  Detail: safe |
-   |                                   | error_description             |
-   +-----------------------------------+-------------------------------+
-   | Token exchange: a DPoP proof      | use_dpop_nonce with a DPoP-   |
-   | lacking the current DPoP          | Nonce header (Section 8 of    |
-   | nonce, where the authorization    | [RFC9449]), not               |
-   | server requires one               | invalid_dpop_proof.  Detail:  |
-   |                                   | safe error_description        |
-   +-----------------------------------+-------------------------------+
-   | Token exchange with no actor      | invalid_request               |
-   | (Section 7.5): the                | (Section 2.2.2 of [RFC8693]). |
-   | authenticated client is not       | Detail: safe                  |
-   | the Mission's approved agent      | error_description             |
-   +-----------------------------------+-------------------------------+
-   | Token exchange with no actor      | unsupported_grant_type        |
-   | (Section 7.5) at an AS that       | (Section 5.2 of [RFC6749]) if |
-   | does not support self-exchange    | the AS does not support the   |
-   |                                   | Token Exchange grant type;    |
-   |                                   | otherwise invalid_request     |
-   |                                   | (Section 2.2.2 of [RFC8693])  |
-   +-----------------------------------+-------------------------------+
-   | Delegated token exchange          | invalid_client (Section 5.2   |
-   | (Section 8.2): the AS does not    | of [RFC6749]).  Detail: safe  |
-   | authenticate the requesting       | error_description             |
-   | client by a method it relies      |                               |
-   | on to identify the client,        |                               |
-   | which no public client meets      |                               |
-   +-----------------------------------+-------------------------------+
-   | Delegated token exchange          | invalid_request               |
-   | (Section 8.2): the AS has         | (Section 2.2.2 of [RFC8693]). |
-   | authenticated the requesting      | Detail: safe                  |
-   | client, and the request           | error_description             |
-   | carries an actor_token            |                               |
-   +-----------------------------------+-------------------------------+
-   | Delegated token exchange          | invalid_request               |
-   | (Section 8.2): the                | (Section 2.2.2 of [RFC8693]). |
-   | subject_token is not a            | Detail: safe                  |
-   | designation this AS issued        | error_description             |
-   | naming the authenticated          |                               |
-   | requesting client                 |                               |
-   +-----------------------------------+-------------------------------+
-   | Designation (Section 8.1): the    | invalid_target (Section 2.2.2 |
-   | AS cannot establish that no       | of [RFC8693]).  Detail: safe  |
-   | resource server accepts the       | error_description             |
-   | named client's identifier as      |                               |
-   | an audience for its access        |                               |
-   | tokens, including an alias it     |                               |
-   | never issues                      |                               |
-   +-----------------------------------+-------------------------------+
-   | Delegated token exchange          | invalid_target (Section 2.2.2 |
-   | (Section 8.4): narrowing          | of [RFC8693]).  Detail: safe  |
-   | leaves no entries for the         | error_description             |
-   | delegate                          |                               |
-   +-----------------------------------+-------------------------------+
-   | Token exchange using              | invalid_client_attestation.   |
-   | Section 8.3: required Client      | Detail: no instance-identity  |
-   | Attestation fails validation      | disclosure                    |
-   +-----------------------------------+-------------------------------+
-   | Token exchange using              | invalid_request               |
-   | Section 8.3: required             | (Section 2.2.2 of [RFC8693]). |
-   | instance-to-delegate or           | Detail: no instance-identity  |
-   | output-key association cannot     | disclosure                    |
-   | be established                    |                               |
-   +-----------------------------------+-------------------------------+
+   +==================================+===============================+
+   | Surface / failing input          | Base OAuth error and optional |
+   |                                  | detail                        |
+   +==================================+===============================+
+   | Token exchange: a subject_token  | invalid_request               |
+   | or actor_token that is invalid,  | (Section 2.2.2 of [RFC8693]), |
+   | whose sender constraint is not   | unless a Token Exchange       |
+   | proven, or that is unacceptable  | profile assigns the failure   |
+   | for the exchange                 | its own code.  Detail: safe   |
+   |                                  | error_description             |
+   +----------------------------------+-------------------------------+
+   | Token exchange: a required DPoP  | invalid_dpop_proof (Section 5 |
+   | proof that is missing, or a DPoP | of [RFC9449]): the failure is |
+   | proof that fails its own         | not an unproven sender        |
+   | validation                       | constraint, so the row above  |
+   |                                  | does not apply.  Detail: safe |
+   |                                  | error_description             |
+   +----------------------------------+-------------------------------+
+   | Token exchange: a DPoP proof     | use_dpop_nonce with a DPoP-   |
+   | lacking the current DPoP nonce,  | Nonce header (Section 8 of    |
+   | where the authorization server   | [RFC9449]), not               |
+   | requires one                     | invalid_dpop_proof.  Detail:  |
+   |                                  | safe error_description        |
+   +----------------------------------+-------------------------------+
+   | Token exchange with no actor     | invalid_request               |
+   | (Section 7.5): the authenticated | (Section 2.2.2 of [RFC8693]). |
+   | client is not the Mission's      | Detail: safe                  |
+   | approved agent                   | error_description             |
+   +----------------------------------+-------------------------------+
+   | Token exchange with no actor     | unsupported_grant_type        |
+   | (Section 7.5) at an AS that does | (Section 5.2 of [RFC6749]) if |
+   | not support self-exchange        | the AS does not support the   |
+   |                                  | Token Exchange grant type;    |
+   |                                  | otherwise invalid_request     |
+   |                                  | (Section 2.2.2 of [RFC8693])  |
+   +----------------------------------+-------------------------------+
+   | Delegated token exchange         | invalid_client (Section 5.2   |
+   | (Section 8.2): the AS does not   | of [RFC6749]).  Detail: safe  |
+   | authenticate the requesting      | error_description             |
+   | client by a method it relies on  |                               |
+   | to identify the client, which no |                               |
+   | public client meets              |                               |
+   +----------------------------------+-------------------------------+
+   | Delegated token exchange         | invalid_request               |
+   | (Section 8.2): the AS has        | (Section 2.2.2 of [RFC8693]). |
+   | authenticated the requesting     | Detail: safe                  |
+   | client, and the request carries  | error_description             |
+   | an actor_token                   |                               |
+   +----------------------------------+-------------------------------+
+   | Delegated token exchange         | invalid_request               |
+   | (Section 8.2): the subject_token | (Section 2.2.2 of [RFC8693]). |
+   | is not a designation this AS     | Detail: safe                  |
+   | issued naming the authenticated  | error_description             |
+   | requesting client, or its        |                               |
+   | subject_token_type is not the    |                               |
+   | designation token type           |                               |
+   +----------------------------------+-------------------------------+
+   | Designation (Section 8.1): the   | invalid_target (Section 2.2.2 |
+   | AS cannot establish that no      | of [RFC8693]).  Detail: safe  |
+   | resource server accepts the      | error_description             |
+   | named client's identifier as an  |                               |
+   | audience for its access tokens,  |                               |
+   | including an alias it never      |                               |
+   | issues                           |                               |
+   +----------------------------------+-------------------------------+
+   | Delegated token exchange         | invalid_target (Section 2.2.2 |
+   | (Section 8.4): narrowing leaves  | of [RFC8693]).  Detail: safe  |
+   | no entries for the delegate      | error_description             |
+   +----------------------------------+-------------------------------+
+   | Token exchange using             | invalid_client_attestation.   |
+   | Section 8.3: required Client     | Detail: no instance-identity  |
+   | Attestation fails validation     | disclosure                    |
+   +----------------------------------+-------------------------------+
+   | Token exchange using             | invalid_request               |
+   | Section 8.3: required instance-  | (Section 2.2.2 of [RFC8693]). |
+   | to-delegate or output-key        | Detail: no instance-identity  |
+   | association cannot be            | disclosure                    |
+   | established                      |                               |
+   +----------------------------------+-------------------------------+
 
-                      Table 5: Token Exchange failures
+                     Table 5: Token Exchange failures
 
    +=====================+=============================================+
    | Surface / failing   | Base OAuth error and optional detail        |
@@ -13529,7 +13556,7 @@ Table of Contents
    *  *Mission Intent members.* The Mission Intent's top level
       (Section 4) is open to members a companion profile defines, under
       a short name it registers in the Mission Intent Members registry
-      (Section 20.9) before use, or under a collision-resistant name.
+      (Section 20.10) before use, or under a collision-resistant name.
       The owning specification defines, produces, and enforces each such
       member, and a recognized member never grants or widens authority
       beyond what that specification states.  Closed-top-level
@@ -13563,10 +13590,10 @@ Table of Contents
    *  *Lifecycle state and termination reason.* The lifecycle state
       space (Section 10) is open to additional states that companion
       profiles register in the Mission Lifecycle States registry
-      (Section 20.7) for lifecycles they introduce.  The termination
+      (Section 20.8) for lifecycles they introduce.  The termination
       reasons (Section 10.1) are likewise open to reasons that companion
       profiles register in the Mission Termination Reasons registry
-      (Section 20.8).  Under the forward-compatibility rule of
+      (Section 20.9).  Under the forward-compatibility rule of
       Section 10, only active permits issuance.  A companion interface
       changing Mission state leaves Section 10.2 in force; a terminated
       Mission stays terminal.
@@ -13614,8 +13641,8 @@ Table of Contents
    *  *Registry-backed.* A namespace whose values determine fail-closed
       behavior and span multiple documents is backed by an IANA
       registry.  This document creates the Mission Lifecycle States
-      (Section 20.7), Mission Termination Reasons (Section 20.8), and
-      Mission Intent Members (Section 20.9) registries and seeds each
+      (Section 20.8), Mission Termination Reasons (Section 20.9), and
+      Mission Intent Members (Section 20.10) registries and seeds each
       with the values it defines; every further document that defines a
       value requests that value's registration, carrying any Internet-
       Draft reference as a publication dependency under the registry's
@@ -14542,7 +14569,22 @@ Table of Contents
    Intent registers invalid_mission_intent_evidence in the "OAuth
    Extensions Error" registry
    ([I-D.draft-mcguinness-oauth-mission-intent]).  This document uses
-   that registration and requests none.
+   that registration.
+
+   IANA is requested to register the following in the "OAuth Extensions
+   Error" registry [RFC6749].  The name is the existing OAuth error code
+   of Section 4.1.2.1 of [RFC6749], registered only for the
+   authorization endpoint; this entry adds its token-endpoint use.
+
+   *  Name: temporarily_unavailable
+
+   *  Usage Location: token error response
+
+   *  Protocol Extension: Mission-Bound Authorization for OAuth 2.0
+
+   *  Change Controller: IETF
+
+   *  Specification Document(s): Section 7.1.1 of this document
 
 20.3.  JSON Web Token Claims Registration
 
@@ -14571,17 +14613,30 @@ Table of Contents
 
    The base registers mission_required.
 
-20.7.  Mission Lifecycle States Registry
+20.7.  OAuth URI Registration
+
+   This document requests registration of the following value in the
+   "OAuth URI" registry established by [RFC6755]:
+
+   URN:  urn:ietf:params:oauth:token-type:mission-designation
+
+   Common Name:  Mission Designation Token Type
+
+   Change Controller:  IETF
+
+   Specification Document:  this document, Section 8.1
+
+20.8.  Mission Lifecycle States Registry
 
    The base maintains the Mission Lifecycle States registry.  Only
    active permits reliance (Section 10).
 
-20.8.  Mission Termination Reasons Registry
+20.9.  Mission Termination Reasons Registry
 
    Use the base's Mission Termination Reasons registry for additional
    terminal events (Section 10.1).
 
-20.9.  Mission Intent Members Registry
+20.10.  Mission Intent Members Registry
 
    IANA is requested to create the "Mission Intent Members" registry.
    The registration policy is Specification Required [RFC8126].
@@ -14755,6 +14810,10 @@ Table of Contents
               Framework: Bearer Token Usage", RFC 6750,
               DOI 10.17487/RFC6750, October 2012,
               <https://www.rfc-editor.org/rfc/rfc6750>.
+
+   [RFC6755]  Campbell, B. and H. Tschofenig, "An IETF URN Sub-Namespace
+              for OAuth", RFC 6755, DOI 10.17487/RFC6755, October 2012,
+              <https://www.rfc-editor.org/rfc/rfc6755>.
 
    [RFC6920]  Farrell, S., Kutscher, D., Dannewitz, C., Ohlman, B.,
               Keranen, A., and P. Hallam-Baker, "Naming Things with
@@ -14962,12 +15021,6 @@ Table of Contents
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission-cross-
               domain.html>.
-
-   [I-D.draft-mcguinness-oauth-mission-issuance-grant]
-              McGuinness, K., "Mission Issuance Grant for OAuth 2.0",
-              2026, <https://mcguinness.github.io/mission-bound-
-              authorization/draft-mcguinness-oauth-mission-issuance-
-              grant.html>.
 
    [I-D.draft-mcguinness-oauth-mission-resource-access]
               McGuinness, K., "Mission Resource Access Profile for OAuth
@@ -15791,6 +15844,19 @@ Appendix E.  Document History
       invalid_grant (invalid_request at Token Exchange) when it is known
       withdrawn, with neither Mission member, the grant kept and the
       Mission unchanged (#2095).
+   *  Delegation by token type: a designation is a grant for another
+      client of the mission-designation token type, which selects it at
+      request (requested_token_type) and at redemption
+      (subject_token_type). audience names the delegate and never
+      selects designation, and a delegated token expires no later than
+      its designation (#2095).
+   *  Last second: under one second before expires_at, an active
+      Mission's request is refused as a condition of the request,
+      invalid_request at Token Exchange and invalid_grant otherwise,
+      with neither Mission member (#2095).
+   *  Registrations: the binding requests the mission-designation token
+      type and the token-endpoint use of temporarily_unavailable, which
+      Issuance Grant requested before (#2095).
 
    *Examples*
 
@@ -16022,8 +16088,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                Mission Status and Lifecycle for OAuth 2.0
@@ -16075,7 +16141,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -18497,8 +18563,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                    Mission-Bound Runtime Enforcement
@@ -18557,7 +18623,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -24174,8 +24240,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                         Mission Runtime Evidence
@@ -24225,7 +24291,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -27383,8 +27449,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
            Mission-Bound Runtime Enforcement: AuthZEN Profile
@@ -27434,7 +27500,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 

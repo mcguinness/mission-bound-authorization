@@ -1056,7 +1056,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 17 June 2027</td>
+<td class="center">Expires 18 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1072,12 +1072,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-14" class="published">14 December 2026</time>
+<time datetime="2026-12-15" class="published">15 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-17">17 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-18">18 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1128,7 +1128,7 @@ their own description and approval mechanisms.<a href="#section-abstract-1" clas
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 17 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 18 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1653,13 +1653,16 @@ their own description and approval mechanisms.<a href="#section-abstract-1" clas
                 <p id="section-toc.1-1.20.2.6.1"><a href="#section-20.6" class="auto internal xref">20.6</a>.  <a href="#name-oauth-protected-resource-me" class="internal xref">OAuth Protected Resource Metadata Registration</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.20.2.7">
-                <p id="section-toc.1-1.20.2.7.1"><a href="#section-20.7" class="auto internal xref">20.7</a>.  <a href="#name-mission-lifecycle-states-re" class="internal xref">Mission Lifecycle States Registry</a></p>
+                <p id="section-toc.1-1.20.2.7.1"><a href="#section-20.7" class="auto internal xref">20.7</a>.  <a href="#name-oauth-uri-registration" class="internal xref">OAuth URI Registration</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.20.2.8">
-                <p id="section-toc.1-1.20.2.8.1"><a href="#section-20.8" class="auto internal xref">20.8</a>.  <a href="#name-mission-termination-reasons" class="internal xref">Mission Termination Reasons Registry</a></p>
+                <p id="section-toc.1-1.20.2.8.1"><a href="#section-20.8" class="auto internal xref">20.8</a>.  <a href="#name-mission-lifecycle-states-re" class="internal xref">Mission Lifecycle States Registry</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.20.2.9">
-                <p id="section-toc.1-1.20.2.9.1"><a href="#section-20.9" class="auto internal xref">20.9</a>.  <a href="#name-mission-intent-members-regi" class="internal xref">Mission Intent Members Registry</a></p>
+                <p id="section-toc.1-1.20.2.9.1"><a href="#section-20.9" class="auto internal xref">20.9</a>.  <a href="#name-mission-termination-reasons" class="internal xref">Mission Termination Reasons Registry</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.20.2.10">
+                <p id="section-toc.1-1.20.2.10.1"><a href="#section-20.10" class="auto internal xref">20.10</a>. <a href="#name-mission-intent-members-regi" class="internal xref">Mission Intent Members Registry</a></p>
 </li>
             </ul>
 </li>
@@ -4980,9 +4983,8 @@ rather than of the Mission, so a refusal under it is not a refusal by
 the Mission gate (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
 "Issuance Gating"). The AS refuses with HTTP status code 503
 (<span><a href="https://rfc-editor.org/rfc/rfc9110#section-15.6.4" class="relref">Section 15.6.4</a> of [<a href="#RFC9110" class="cite xref">RFC9110</a>]</span>) and <code>temporarily_unavailable</code> when it
-cannot establish the dependency
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span> registers that
-error code for the token endpoint). When it knows the dependency is
+cannot establish the dependency (registered for the token endpoint in
+<a href="#oauth-extensions-error-registration" class="auto internal xref">Section 20.2</a>). When it knows the dependency is
 withdrawn or has observed an applicable invalidation, it refuses with
 <code>invalid_grant</code>, or at a Token Exchange with <code>invalid_request</code>
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Token
@@ -5305,11 +5307,12 @@ than the one requested.<a href="#section-7.4-4" class="pilcrow">¶</a></p>
 <code>subject_token</code> of a Token Exchange (<span>[<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>) with no actor, to
 obtain a narrowed token (for example, a single-audience one). Because
 it names no actor, such an exchange does not delegate: it re-scopes
-the agent's own authority downward. A designation (<a href="#designation" class="auto internal xref">Section 8.1</a>)
-names a delegate, so it is not a self-exchange, and these rules do not
-apply to it. An exchange whose <code>subject_token</code> is a designation is a
-delegated exchange (<a href="#delegated-exchange" class="auto internal xref">Section 8.2</a>), not a no-actor exchange,
-even when it carries no <code>actor_token</code>. Issuance applies the issuance
+the agent's own authority downward. A designation request
+(<a href="#designation" class="auto internal xref">Section 8.1</a>) names a delegate, so it is not a self-exchange, and
+these rules do not apply to it. An exchange whose <code>subject_token_type</code>
+is the designation token type is a delegated exchange
+(<a href="#delegated-exchange" class="auto internal xref">Section 8.2</a>), not a no-actor exchange, even when it
+carries no <code>actor_token</code>. Issuance applies the issuance
 procedure of <a href="#issuance-gating" class="auto internal xref">Section 7.1</a> as it states for a self-exchange.
 <a href="#mission-governed" class="auto internal xref">Section 4.3.3</a> states a self-exchange request's exemption from
 <code>mission_intent</code> and the checks that still apply to it. A no-actor
@@ -5363,13 +5366,20 @@ a Mission-bound token's authority; a <code>scope</code> claim
 carry per-entry <code>constraints</code>.<a href="#section-7.6-3" class="pilcrow">¶</a></p>
 <p id="section-7.6-4">A credential the Mission Issuer derives <span class="bcp14">MUST</span> have an <code>exp</code> that does
 not exceed the Mission's <code>expires_at</code>, so that no credential outlives
-the approved Mission.<a href="#section-7.6-4" class="pilcrow">¶</a></p>
+the approved Mission. When an active Mission has less than one second
+before its <code>expires_at</code>, no credential lifetime can be represented: the
+AS refuses the request as a condition of the request, with
+<code>invalid_request</code> at a Token Exchange and <code>invalid_grant</code> otherwise,
+and with neither <code>mission_error</code> nor <code>mission_refusal</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Issuance
+Gating").<a href="#section-7.6-4" class="pilcrow">¶</a></p>
 <p id="section-7.6-5">Within that bound, a derived token's lifetime is the AS's policy,
-which <a href="#derived-token-lifetime" class="auto internal xref">Section 7.1.3</a> recommends keeping short. Token
-Exchange does not tightly couple an issued token's lifetime to its
-<code>subject_token</code>'s (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>); <a href="#designation" class="auto internal xref">Section 8.1</a>
-states how this applies to a designation and to the delegated token
-issued from it.<a href="#section-7.6-5" class="pilcrow">¶</a></p>
+limited as <a href="#derived-token-lifetime" class="auto internal xref">Section 7.1.3</a> states. A token
+issued by Token Exchange expires no later than its <code>subject_token</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Token
+Exchange"), which <span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span> does not require;
+<a href="#designation" class="auto internal xref">Section 8.1</a> states how this applies to a designation and to the
+delegated token issued from it.<a href="#section-7.6-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="scope-projection">
@@ -5729,6 +5739,8 @@ Delegating party            AS                        Delegate
   | Token Exchange:          |                            |
   | subject_token =          |                            |
   | Mission-bound token,     |                            |
+  | requested_token_type =   |                            |
+  | designation type,        |                            |
   | audience = delegate ----&gt;|                            |
   |&lt;------ designation ------|                            |
   |---------------------- designation -------------------&gt;|
@@ -5744,16 +5756,25 @@ Delegating party            AS                        Delegate
 <a href="#section-8.1" class="section-number selfRef">8.1. </a><a href="#name-designation" class="section-name selfRef">Designation</a>
         </h3>
 <p id="section-8.1-1">A designation is the delegating party's authorization for one
-delegate to obtain delegated tokens. The holder of a Mission-bound
-access token obtains it by Token Exchange (<span>[<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>): it presents
-that token as the <code>subject_token</code>, proves possession of the token's
-confirmation key, and names another client's identifier as
-<code>audience</code>, with <code>requested_token_type</code>
-          <code>urn:ietf:params:oauth:token-type:access_token</code>. Only a
+delegate to obtain delegated tokens. It is a grant for another client
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Grants for
+Another Client") of the token type
+<code>urn:ietf:params:oauth:token-type:mission-designation</code>
+(<a href="#oauth-uri-registration" class="auto internal xref">Section 20.7</a>). The holder of a Mission-bound access
+token obtains it by Token Exchange (<span>[<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>): it presents that
+token as the <code>subject_token</code>, proves possession of the token's
+confirmation key, names the delegate's client identifier as
+<code>audience</code>, and sends the designation token type as
+<code>requested_token_type</code>, which selects this operation. Only a
 sender-constrained token can therefore be designated. The holder is
 the Mission's approved agent for a token that carries no <code>act</code> claim,
 and otherwise the delegate that the AS's accounting records as the
-token's outermost actor (<a href="#delegation-constraints" class="auto internal xref">Section 8.4</a>).<a href="#section-8.1-1" class="pilcrow">¶</a></p>
+token's outermost actor (<a href="#delegation-constraints" class="auto internal xref">Section 8.4</a>). This check
+replaces the base's check that the requesting client is the Mission's
+client (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Grants
+for Another Client"). An <code>audience</code> never selects designation; in a
+request for an access token it names the target of a self-exchange
+(<a href="#self-exchange" class="auto internal xref">Section 7.5</a>).<a href="#section-8.1-1" class="pilcrow">¶</a></p>
 <p id="section-8.1-2">Issuing a designation applies the issuance procedure of
 <a href="#issuance-gating" class="auto internal xref">Section 7.1</a> as it states for a designation. A designation
 request is a token request under an existing Mission-bound grant
@@ -5783,7 +5804,10 @@ and the delegated token's <code>act</code> renders the AS's accounting
 presented token or the Mission's <code>expires_at</code>.<a href="#section-8.1-4.4.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
-<p id="section-8.1-5">A designation's <code>aud</code> names its redeemer and reassigns no entry's
+<p id="section-8.1-5">The response carries the designation as <code>access_token</code>, with
+<code>issued_token_type</code> set to the designation token type and
+<code>token_type</code> <code>N_A</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.1" class="relref">Section 2.2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>).<a href="#section-8.1-5" class="pilcrow">¶</a></p>
+<p id="section-8.1-6">A designation's <code>aud</code> names its redeemer and reassigns no entry's
 original approved audience (<a href="#transformation-capabilities" class="auto internal xref">Section 5.5.1</a>). For a
 designation, the audience rules of <a href="#token-response" class="auto internal xref">Section 7.3</a> test the resource
 audiences associated with the entries it carries, never the designated
@@ -5796,17 +5820,16 @@ would carry no entry is refused with <code>invalid_target</code>. Its redemption
 issues an entry only as <a href="#transformation-capabilities" class="auto internal xref">Section 5.5.1</a> and
 <a href="#delegated-exchange" class="auto internal xref">Section 8.2</a> permit, including their <code>narrowing</code> condition.
 The delegated token issued at its redemption is subject to every rule
-of <a href="#token-response" class="auto internal xref">Section 7.3</a> unchanged.<a href="#section-8.1-5" class="pilcrow">¶</a></p>
-<p id="section-8.1-6">A designation names a delegate and adds none. Whether one may be
+of <a href="#token-response" class="auto internal xref">Section 7.3</a> unchanged.<a href="#section-8.1-6" class="pilcrow">¶</a></p>
+<p id="section-8.1-7">A designation names a delegate and adds none. Whether one may be
 redeemed more than once within its lifetime is the AS's policy; each
 redemption is a delegated exchange of its own (<a href="#delegated-exchange" class="auto internal xref">Section 8.2</a>).
-Its expiry bounds when it can be redeemed, not the lifetime of a
-delegated token issued from it (<a href="#token-authentication-lifetime" class="auto internal xref">Section 7.6</a>).
-That delegated token can outlive both the designation and the
-credential the designation was derived from. Revoking the grant state
-backing that credential still refuses every later redemption
-(<a href="#delegated-exchange" class="auto internal xref">Section 8.2</a>).<a href="#section-8.1-6" class="pilcrow">¶</a></p>
-<p id="section-8.1-7">A designation authorizes no resource access. A designated client's
+A delegated token issued at its redemption expires no later than the
+designation (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
+"Token Exchange"), and so no later than the credential the designation
+was derived from. Revoking the grant state backing that credential
+refuses every later redemption (<a href="#delegated-exchange" class="auto internal xref">Section 8.2</a>).<a href="#section-8.1-7" class="pilcrow">¶</a></p>
+<p id="section-8.1-8">A designation authorizes no resource access. A designated client's
 identifier <span class="bcp14">MUST NOT</span> be an audience that any resource server accepts
 for this AS's access tokens, throughout the designation's lifetime.
 That includes an alias a resource server accepts but the AS never
@@ -5816,7 +5839,7 @@ for which it cannot establish that separation. A resource server that
 validates a JWT access token's audience (<span><a href="https://rfc-editor.org/rfc/rfc9068#section-4" class="relref">Section 4</a> of [<a href="#RFC9068" class="cite xref">RFC9068</a>]</span>)
 therefore rejects a designation, and at introspection
 (<a href="#composite-active" class="auto internal xref">Section 9.2.2</a>) the AS <span class="bcp14">MUST</span> return <code>active: false</code> for one,
-with no <code>mission</code> member.<a href="#section-8.1-7" class="pilcrow">¶</a></p>
+with no <code>mission</code> member.<a href="#section-8.1-8" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="delegated-exchange">
@@ -5834,12 +5857,14 @@ AS issues the delegated token subject to all of the following:<a href="#section-
             <p id="section-8.2-2.1.1"><strong>The exchange is explicit.</strong> The <code>subject_token</code> is a designation
 this AS issued naming the authenticated requesting client
 (<a href="#designation" class="auto internal xref">Section 8.1</a>), with <code>subject_token_type</code>
-              <code>urn:ietf:params:oauth:token-type:access_token</code>, and the
+              <code>urn:ietf:params:oauth:token-type:mission-designation</code>, and the
 <code>requested_token_type</code> is
 <code>urn:ietf:params:oauth:token-type:access_token</code>. The AS <span class="bcp14">MUST</span> refuse
-any other <code>subject_token</code> with <code>invalid_request</code>
-(<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>); an access token issued for resource
-access is never sufficient. The delegate is identified by its own
+with <code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>) any other
+<code>subject_token</code>, a designation presented under another
+<code>subject_token_type</code>, and any other <code>requested_token_type</code>; an
+access token issued for resource access is never sufficient. The
+delegate is identified by its own
 client authentication, and the AS asserts the actor itself
 (<a href="#delegation-constraints" class="auto internal xref">Section 8.4</a>).<a href="#section-8.2-2.1.1" class="pilcrow">¶</a></p>
 </li>
@@ -5854,12 +5879,13 @@ issuing no token. Once it has so authenticated the client, the AS
 <code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>), issuing no token.
 A claimed <code>client_id</code>, possession of the designation, or proof of
 an independently chosen key, such as a DPoP key, does not
-authenticate a client. This document does not
-support a public client as a delegate: <span><a href="https://rfc-editor.org/rfc/rfc6749#section-2.3" class="relref">Section 2.3</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>
-lets an AS establish a client authentication method with a public
-client but not rely on it to identify the client. Only an extension
-that defines an explicit binding of a designation to its delegate
-admits one; deployment policy alone does not.<a href="#section-8.2-2.2.1" class="pilcrow">¶</a></p>
+authenticate a client. A public client is never a delegate:
+<span><a href="https://rfc-editor.org/rfc/rfc6749#section-2.3" class="relref">Section 2.3</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> lets an AS establish a client
+authentication method with a public client but not rely on it to
+identify the client, and the base requires that reliance when a
+grant for another client is redeemed
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Grants for
+Another Client").<a href="#section-8.2-2.2.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-8.2-2.3">
             <p id="section-8.2-2.3.1"><strong>Subject is stable.</strong> <code>sub</code> remains the Mission's Subject. The
@@ -6922,9 +6948,9 @@ when it was revoked (<a href="#revocation" class="auto internal xref">Section 10
           </tr>
         </tbody>
       </table>
-<p id="section-10-5">The Mission Lifecycle States registry (<a href="#iana-lifecycle-states" class="auto internal xref">Section 20.7</a>)
+<p id="section-10-5">The Mission Lifecycle States registry (<a href="#iana-lifecycle-states" class="auto internal xref">Section 20.8</a>)
 holds these states, and the Mission Termination Reasons registry
-(<a href="#iana-termination-reasons" class="auto internal xref">Section 20.8</a>) holds the reasons. A companion profile
+(<a href="#iana-termination-reasons" class="auto internal xref">Section 20.9</a>) holds the reasons. A companion profile
 <span class="bcp14">MAY</span> register an additional state for a lifecycle it introduces (for
 example, a paused state). A companion
 profile that defines a further way for a Mission to end registers a
@@ -6959,7 +6985,7 @@ it; a Mission in any other state carries none. Its members are:<a href="#section
 <code>reason</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-10.1-2.2">
             <p id="section-10.1-2.2.1"><span class="bcp14">REQUIRED</span>. A string, a value of the Mission Termination Reasons
-registry (<a href="#iana-termination-reasons" class="auto internal xref">Section 20.8</a>): <code>revoked</code> or <code>expired</code> in
+registry (<a href="#iana-termination-reasons" class="auto internal xref">Section 20.9</a>): <code>revoked</code> or <code>expired</code> in
 this document, or a reason a companion profile registers.<a href="#section-10.1-2.2.1" class="pilcrow">¶</a></p>
 </dd>
           <dd class="break"></dd>
@@ -7271,7 +7297,7 @@ exchange rows of the third table.<a href="#section-11-4" class="pilcrow">¶</a><
 </td>
           </tr>
           <tr>
-            <td class="text-left" rowspan="1" colspan="1">Delegated token exchange (<a href="#delegated-exchange" class="auto internal xref">Section 8.2</a>): the <code>subject_token</code> is not a designation this AS issued naming the authenticated requesting client</td>
+            <td class="text-left" rowspan="1" colspan="1">Delegated token exchange (<a href="#delegated-exchange" class="auto internal xref">Section 8.2</a>): the <code>subject_token</code> is not a designation this AS issued naming the authenticated requesting client, or its <code>subject_token_type</code> is not the designation token type</td>
             <td class="text-left" rowspan="1" colspan="1">
               <code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>). Detail: safe <code>error_description</code>
 </td>
@@ -7528,7 +7554,7 @@ ignoring it. A verified entry is policy input, never authority
             <p id="section-14.1-2.3.1"><strong>Mission Intent members.</strong> The Mission Intent's top level
 (<a href="#mission-intent" class="auto internal xref">Section 4</a>) is open to members a companion profile
 defines, under a short name it registers in the Mission Intent
-Members registry (<a href="#iana-intent-members" class="auto internal xref">Section 20.9</a>) before use, or under a
+Members registry (<a href="#iana-intent-members" class="auto internal xref">Section 20.10</a>) before use, or under a
 collision-resistant name. The owning specification defines,
 produces, and enforces each such member, and a recognized member
 never grants or widens authority beyond what that specification
@@ -7567,10 +7593,10 @@ names, as <a href="#mission-record" class="auto internal xref">Section 6.2</a> s
             <p id="section-14.1-2.7.1"><strong>Lifecycle state and termination reason.</strong> The lifecycle state
 space (<a href="#lifecycle" class="auto internal xref">Section 10</a>) is open to additional states that companion
 profiles register in the Mission Lifecycle States registry
-(<a href="#iana-lifecycle-states" class="auto internal xref">Section 20.7</a>) for lifecycles they introduce. The
+(<a href="#iana-lifecycle-states" class="auto internal xref">Section 20.8</a>) for lifecycles they introduce. The
 termination reasons (<a href="#termination" class="auto internal xref">Section 10.1</a>) are likewise open to reasons
 that companion profiles register in the Mission Termination Reasons
-registry (<a href="#iana-termination-reasons" class="auto internal xref">Section 20.8</a>). Under the
+registry (<a href="#iana-termination-reasons" class="auto internal xref">Section 20.9</a>). Under the
 forward-compatibility rule of <a href="#lifecycle" class="auto internal xref">Section 10</a>, only <code>active</code> permits
 issuance. A companion interface changing Mission state leaves
 <a href="#revocation" class="auto internal xref">Section 10.2</a> in force; a <code>terminated</code> Mission stays terminal.<a href="#section-14.1-2.7.1" class="pilcrow">¶</a></p>
@@ -7627,9 +7653,9 @@ states the general rule these extension points follow.<a href="#section-14.1-3" 
             <p id="section-14.2-2.1.1"><strong>Registry-backed.</strong> A namespace whose values determine fail-closed
 behavior and span multiple documents is backed by an IANA registry.
 This document creates the Mission Lifecycle States
-(<a href="#iana-lifecycle-states" class="auto internal xref">Section 20.7</a>), Mission Termination Reasons
-(<a href="#iana-termination-reasons" class="auto internal xref">Section 20.8</a>), and Mission Intent Members
-(<a href="#iana-intent-members" class="auto internal xref">Section 20.9</a>) registries and seeds each with the values
+(<a href="#iana-lifecycle-states" class="auto internal xref">Section 20.8</a>), Mission Termination Reasons
+(<a href="#iana-termination-reasons" class="auto internal xref">Section 20.9</a>), and Mission Intent Members
+(<a href="#iana-intent-members" class="auto internal xref">Section 20.10</a>) registries and seeds each with the values
 it defines; every further document that defines a value requests
 that value's registration, carrying any Internet-Draft reference as
 a publication dependency under the registry's policy.<a href="#section-14.2-2.1.1" class="pilcrow">¶</a></p>
@@ -8778,7 +8804,28 @@ which no IANA registry exists; no action is required for it.<a href="#section-20
 <p id="section-20.2-1">Intent registers <code>invalid_mission_intent_evidence</code> in the "OAuth
 Extensions Error" registry
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>). This document uses
-that registration and requests none.<a href="#section-20.2-1" class="pilcrow">¶</a></p>
+that registration.<a href="#section-20.2-1" class="pilcrow">¶</a></p>
+<p id="section-20.2-2">IANA is requested to register the following in the "OAuth Extensions
+Error" registry <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>. The name is the existing OAuth error code
+of <span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.1.2.1" class="relref">Section 4.1.2.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>, registered only for the
+authorization endpoint; this entry adds its token-endpoint use.<a href="#section-20.2-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-20.2-3.1">
+            <p id="section-20.2-3.1.1">Name: <code>temporarily_unavailable</code><a href="#section-20.2-3.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-20.2-3.2">
+            <p id="section-20.2-3.2.1">Usage Location: token error response<a href="#section-20.2-3.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-20.2-3.3">
+            <p id="section-20.2-3.3.1">Protocol Extension: Mission-Bound Authorization for OAuth 2.0<a href="#section-20.2-3.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-20.2-3.4">
+            <p id="section-20.2-3.4.1">Change Controller: IETF<a href="#section-20.2-3.4.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-20.2-3.5">
+            <p id="section-20.2-3.5.1">Specification Document(s): <a href="#refusing-a-derivation" class="auto internal xref">Section 7.1.1</a> of this document<a href="#section-20.2-3.5.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
 </section>
 </div>
 <div id="json-web-token-claims-registration">
@@ -8823,75 +8870,106 @@ authorized projection in <a href="#introspection" class="auto internal xref">Sec
 <p id="section-20.6-1">The base registers <code>mission_required</code>.<a href="#section-20.6-1" class="pilcrow">¶</a></p>
 </section>
 </div>
-<div id="iana-lifecycle-states">
+<div id="oauth-uri-registration">
 <section id="section-20.7">
-        <h3 id="name-mission-lifecycle-states-re">
-<a href="#section-20.7" class="section-number selfRef">20.7. </a><a href="#name-mission-lifecycle-states-re" class="section-name selfRef">Mission Lifecycle States Registry</a>
+        <h3 id="name-oauth-uri-registration">
+<a href="#section-20.7" class="section-number selfRef">20.7. </a><a href="#name-oauth-uri-registration" class="section-name selfRef">OAuth URI Registration</a>
         </h3>
-<p id="section-20.7-1">The base maintains the Mission Lifecycle States registry.
-Only <code>active</code> permits reliance (<a href="#lifecycle" class="auto internal xref">Section 10</a>).<a href="#section-20.7-1" class="pilcrow">¶</a></p>
+<p id="section-20.7-1">This document requests registration of the following value in the
+"OAuth URI" registry established by <span>[<a href="#RFC6755" class="cite xref">RFC6755</a>]</span>:<a href="#section-20.7-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-20.7-2">
+          <dt id="section-20.7-2.1">URN:</dt>
+          <dd style="margin-left: 1.5em" id="section-20.7-2.2">
+            <p id="section-20.7-2.2.1"><code>urn:ietf:params:oauth:token-type:mission-designation</code><a href="#section-20.7-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-20.7-2.3">Common Name:</dt>
+          <dd style="margin-left: 1.5em" id="section-20.7-2.4">
+            <p id="section-20.7-2.4.1">Mission Designation Token Type<a href="#section-20.7-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-20.7-2.5">Change Controller:</dt>
+          <dd style="margin-left: 1.5em" id="section-20.7-2.6">
+            <p id="section-20.7-2.6.1">IETF<a href="#section-20.7-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-20.7-2.7">Specification Document:</dt>
+          <dd style="margin-left: 1.5em" id="section-20.7-2.8">
+            <p id="section-20.7-2.8.1">this document, <a href="#designation" class="auto internal xref">Section 8.1</a><a href="#section-20.7-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="iana-lifecycle-states">
+<section id="section-20.8">
+        <h3 id="name-mission-lifecycle-states-re">
+<a href="#section-20.8" class="section-number selfRef">20.8. </a><a href="#name-mission-lifecycle-states-re" class="section-name selfRef">Mission Lifecycle States Registry</a>
+        </h3>
+<p id="section-20.8-1">The base maintains the Mission Lifecycle States registry.
+Only <code>active</code> permits reliance (<a href="#lifecycle" class="auto internal xref">Section 10</a>).<a href="#section-20.8-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="iana-termination-reasons">
-<section id="section-20.8">
+<section id="section-20.9">
         <h3 id="name-mission-termination-reasons">
-<a href="#section-20.8" class="section-number selfRef">20.8. </a><a href="#name-mission-termination-reasons" class="section-name selfRef">Mission Termination Reasons Registry</a>
+<a href="#section-20.9" class="section-number selfRef">20.9. </a><a href="#name-mission-termination-reasons" class="section-name selfRef">Mission Termination Reasons Registry</a>
         </h3>
-<p id="section-20.8-1">Use the base's Mission Termination Reasons registry for additional
-terminal events (<a href="#termination" class="auto internal xref">Section 10.1</a>).<a href="#section-20.8-1" class="pilcrow">¶</a></p>
+<p id="section-20.9-1">Use the base's Mission Termination Reasons registry for additional
+terminal events (<a href="#termination" class="auto internal xref">Section 10.1</a>).<a href="#section-20.9-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="iana-intent-members">
-<section id="section-20.9">
+<section id="section-20.10">
         <h3 id="name-mission-intent-members-regi">
-<a href="#section-20.9" class="section-number selfRef">20.9. </a><a href="#name-mission-intent-members-regi" class="section-name selfRef">Mission Intent Members Registry</a>
+<a href="#section-20.10" class="section-number selfRef">20.10. </a><a href="#name-mission-intent-members-regi" class="section-name selfRef">Mission Intent Members Registry</a>
         </h3>
-<p id="section-20.9-1">IANA is requested to create the "Mission Intent Members" registry.
-The registration policy is Specification Required <span>[<a href="#RFC8126" class="cite xref">RFC8126</a>]</span>.<a href="#section-20.9-1" class="pilcrow">¶</a></p>
-<p id="section-20.9-2">A Designated Expert reviews a submission for:<a href="#section-20.9-2" class="pilcrow">¶</a></p>
+<p id="section-20.10-1">IANA is requested to create the "Mission Intent Members" registry.
+The registration policy is Specification Required <span>[<a href="#RFC8126" class="cite xref">RFC8126</a>]</span>.<a href="#section-20.10-1" class="pilcrow">¶</a></p>
+<p id="section-20.10-2">A Designated Expert reviews a submission for:<a href="#section-20.10-2" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="section-20.9-3.1">
-            <p id="section-20.9-3.1.1">a <code>Name</code> not already registered by a different owning
-specification; and<a href="#section-20.9-3.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="section-20.10-3.1">
+            <p id="section-20.10-3.1.1">a <code>Name</code> not already registered by a different owning
+specification; and<a href="#section-20.10-3.1.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-20.9-3.2">
-            <p id="section-20.9-3.2.1">a <code>Semantics</code> sentence naming what the member means and which
+          <li class="normal" id="section-20.10-3.2">
+            <p id="section-20.10-3.2.1">a <code>Semantics</code> sentence naming what the member means and which
 specification defines its schema, production, and enforcement in
-full.<a href="#section-20.9-3.2.1" class="pilcrow">¶</a></p>
+full.<a href="#section-20.10-3.2.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
-<p id="section-20.9-4">The registry resolves ownership of a short top-level name, so that
+<p id="section-20.10-4">The registry resolves ownership of a short top-level name, so that
 two independently implemented specifications cannot assign it
 incompatible schemas. Registration defines no member semantics and
 confers no authority (<a href="#extensibility" class="auto internal xref">Section 14</a>). A companion profile can
-instead use a collision-resistant name without registering it.<a href="#section-20.9-4" class="pilcrow">¶</a></p>
-<p id="section-20.9-5">Each registration records:<a href="#section-20.9-5" class="pilcrow">¶</a></p>
+instead use a collision-resistant name without registering it.<a href="#section-20.10-4" class="pilcrow">¶</a></p>
+<p id="section-20.10-5">Each registration records:<a href="#section-20.10-5" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="section-20.9-6.1">
-            <p id="section-20.9-6.1.1"><strong>Name</strong>: the member's top-level key in the Mission Intent.<a href="#section-20.9-6.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="section-20.10-6.1">
+            <p id="section-20.10-6.1.1"><strong>Name</strong>: the member's top-level key in the Mission Intent.<a href="#section-20.10-6.1.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-20.9-6.2">
-            <p id="section-20.9-6.2.1"><strong>Status</strong>: <code>stable</code> or <code>experimental</code>. An <code>experimental</code> entry's
+          <li class="normal" id="section-20.10-6.2">
+            <p id="section-20.10-6.2.1"><strong>Status</strong>: <code>stable</code> or <code>experimental</code>. An <code>experimental</code> entry's
 owning specification has not completed that specification's own
 promotion criteria for the member. A Designated Expert <span class="bcp14">MUST NOT</span>
 register a member as <code>stable</code> without confirming that its owning
 specification's promotion criteria are met, and <span class="bcp14">MUST NOT</span> treat
 registration itself as a promotion event for an experimental
-member.<a href="#section-20.9-6.2.1" class="pilcrow">¶</a></p>
+member.<a href="#section-20.10-6.2.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-20.9-6.3">
-            <p id="section-20.9-6.3.1"><strong>Semantics</strong>: one sentence stating what the member means and
-pointing to the section that fully defines it.<a href="#section-20.9-6.3.1" class="pilcrow">¶</a></p>
+          <li class="normal" id="section-20.10-6.3">
+            <p id="section-20.10-6.3.1"><strong>Semantics</strong>: one sentence stating what the member means and
+pointing to the section that fully defines it.<a href="#section-20.10-6.3.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-20.9-6.4">
-            <p id="section-20.9-6.4.1"><strong>Change Controller</strong>: IETF, or the registrant for any other
-registration.<a href="#section-20.9-6.4.1" class="pilcrow">¶</a></p>
+          <li class="normal" id="section-20.10-6.4">
+            <p id="section-20.10-6.4.1"><strong>Change Controller</strong>: IETF, or the registrant for any other
+registration.<a href="#section-20.10-6.4.1" class="pilcrow">¶</a></p>
 </li>
-          <li class="normal" id="section-20.9-6.5">
-            <p id="section-20.9-6.5.1"><strong>Reference</strong>: the specification defining the member.<a href="#section-20.9-6.5.1" class="pilcrow">¶</a></p>
+          <li class="normal" id="section-20.10-6.5">
+            <p id="section-20.10-6.5.1"><strong>Reference</strong>: the specification defining the member.<a href="#section-20.10-6.5.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
-<p id="section-20.9-7">This document seeds the registry with the members it defines itself:<a href="#section-20.9-7" class="pilcrow">¶</a></p>
+<p id="section-20.10-7">This document seeds the registry with the members it defines itself:<a href="#section-20.10-7" class="pilcrow">¶</a></p>
 <span id="name-core-defined-mission-intent"></span><table class="center" id="table-7">
           <caption>
 <a href="#table-7" class="selfRef">Table 7</a>:
@@ -8969,8 +9047,8 @@ registration.<a href="#section-20.9-6.4.1" class="pilcrow">¶</a></p>
             </tr>
           </tbody>
         </table>
-<p id="section-20.9-9">Each further document that defines a Mission Intent member requests that
-member's registration in its own IANA considerations.<a href="#section-20.9-9" class="pilcrow">¶</a></p>
+<p id="section-20.10-9">Each further document that defines a Mission Intent member requests that
+member's registration in its own IANA considerations.<a href="#section-20.10-9" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -9057,6 +9135,10 @@ member's registration in its own IANA considerations.<a href="#section-20.9-9" c
 <dt id="RFC6750">[RFC6750]</dt>
         <dd>
 <span class="refAuthor">Jones, M.</span> and <span class="refAuthor">D. Hardt</span>, <span class="refTitle">"The OAuth 2.0 Authorization Framework: Bearer Token Usage"</span>, <span class="seriesInfo">RFC 6750</span>, <span class="seriesInfo">DOI 10.17487/RFC6750</span>, <time datetime="2012-10" class="refDate">October 2012</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6750" class="reader-edition-ext-link" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc6750</a><span class="reader-edition-ext-marker"> (opens in a new tab)</span>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6755">[RFC6755]</dt>
+        <dd>
+<span class="refAuthor">Campbell, B.</span> and <span class="refAuthor">H. Tschofenig</span>, <span class="refTitle">"An IETF URN Sub-Namespace for OAuth"</span>, <span class="seriesInfo">RFC 6755</span>, <span class="seriesInfo">DOI 10.17487/RFC6755</span>, <time datetime="2012-10" class="refDate">October 2012</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6755" class="reader-edition-ext-link" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc6755</a><span class="reader-edition-ext-marker"> (opens in a new tab)</span>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="RFC6920">[RFC6920]</dt>
         <dd>
@@ -9222,10 +9304,6 @@ member's registration in its own IANA considerations.<a href="#section-20.9-9" c
 <dt id="I-D.draft-mcguinness-oauth-mission-cross-domain">[I-D.draft-mcguinness-oauth-mission-cross-domain]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Cross-Domain Projection for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html" class="reader-edition-ext-link" target="_blank" rel="noopener">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-cross-domain.html</a><span class="reader-edition-ext-marker"> (opens in a new tab)</span>&gt;</span>. </dd>
-<dd class="break"></dd>
-<dt id="I-D.draft-mcguinness-oauth-mission-issuance-grant">[I-D.draft-mcguinness-oauth-mission-issuance-grant]</dt>
-        <dd>
-<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Issuance Grant for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-issuance-grant.html" class="reader-edition-ext-link" target="_blank" rel="noopener">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-issuance-grant.html</a><span class="reader-edition-ext-marker"> (opens in a new tab)</span>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-resource-access">[I-D.draft-mcguinness-oauth-mission-resource-access]</dt>
         <dd>
@@ -10134,6 +10212,25 @@ authority dependency does not hold is 503 <code>temporarily_unavailable</code>
 when it cannot be established and <code>invalid_grant</code> (<code>invalid_request</code>
 at Token Exchange) when it is known withdrawn, with neither Mission
 member, the grant kept and the Mission unchanged (#2095).<a href="#appendix-E-4.11.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.12">
+          <p id="appendix-E-4.12.1">Delegation by token type: a designation is a grant for another
+client of the <code>mission-designation</code> token type, which selects it at
+request (<code>requested_token_type</code>) and at redemption
+(<code>subject_token_type</code>). <code>audience</code> names the delegate and never
+selects designation, and a delegated token expires no later than its
+designation (#2095).<a href="#appendix-E-4.12.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.13">
+          <p id="appendix-E-4.13.1">Last second: under one second before <code>expires_at</code>, an active
+Mission's request is refused as a condition of the request,
+<code>invalid_request</code> at Token Exchange and <code>invalid_grant</code> otherwise,
+with neither Mission member (#2095).<a href="#appendix-E-4.13.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="compact" id="appendix-E-4.14">
+          <p id="appendix-E-4.14.1">Registrations: the binding requests the <code>mission-designation</code> token
+type and the token-endpoint use of <code>temporarily_unavailable</code>, which
+Issuance Grant requested before (#2095).<a href="#appendix-E-4.14.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-E-5"><strong>Examples</strong><a href="#appendix-E-5" class="pilcrow">¶</a></p>

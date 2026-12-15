@@ -1061,7 +1061,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 17 June 2027</td>
+<td class="center">Expires 18 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1074,12 +1074,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-issuance-grant-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-14" class="published">14 December 2026</time>
+<time datetime="2026-12-15" class="published">15 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-17">17 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-18">18 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1135,7 +1135,7 @@ its lifecycle stay at the Mission Authority Server.<a href="#section-abstract-1"
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 17 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 18 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -2327,9 +2327,9 @@ without terminating the Mission.<a href="#section-6.3.2-4" class="pilcrow">¶</a
 <code>unavailable</code> or <code>rate_limited</code>), fails verification, or reports a
 state <code>version</code> older than one already observed for this Mission is a
 transient failure, never authority exhaustion, and is refused in a
-machine-readable shape: this profile defines a token-endpoint use of
-the OAuth <code>temporarily_unavailable</code> error code <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>
-(<a href="#oauth-error-registration" class="auto internal xref">Section 14.4</a>), carried with HTTP status 503. The
+machine-readable shape: the OAuth <code>temporarily_unavailable</code> error
+code <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> at the token endpoint (<a href="#oauth-error-registration" class="auto internal xref">Section 14.4</a>),
+carried with HTTP status 503. The
 response <span class="bcp14">MAY</span> carry <code>Retry-After</code> per the deployment's declared
 state-recovery policy, which also governs any value forwarded from a
 Mission Status <code>Retry-After</code>. A transient failure cannot authorize
@@ -2956,28 +2956,10 @@ Requests (<a href="#par-carriage" class="auto internal xref">Section 7</a>):<a h
         <h3 id="name-oauth-extensions-error-regi">
 <a href="#section-14.4" class="section-number selfRef">14.4. </a><a href="#name-oauth-extensions-error-regi" class="section-name selfRef">OAuth Extensions Error Registration</a>
         </h3>
-<p id="section-14.4-1">IANA is requested to register the following in the "OAuth Extensions
-Error" registry <span>[<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>. The name is the existing OAuth error code
-of <span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.1.2.1" class="relref">Section 4.1.2.1</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>, registered only for the
-authorization endpoint; this entry adds its token-endpoint use
-(<a href="#transient-failure" class="auto internal xref">Section 6.3.3</a>), as <span>[<a href="#RFC8628" class="cite xref">RFC8628</a>]</span> did for <code>access_denied</code>.<a href="#section-14.4-1" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="section-14.4-2.1">
-            <p id="section-14.4-2.1.1">Name: <code>temporarily_unavailable</code><a href="#section-14.4-2.1.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-14.4-2.2">
-            <p id="section-14.4-2.2.1">Usage Location: token error response<a href="#section-14.4-2.2.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-14.4-2.3">
-            <p id="section-14.4-2.3.1">Protocol Extension: Mission Issuance Grant<a href="#section-14.4-2.3.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-14.4-2.4">
-            <p id="section-14.4-2.4.1">Change Controller: IETF<a href="#section-14.4-2.4.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-14.4-2.5">
-            <p id="section-14.4-2.5.1">Specification Document(s): <a href="#transient-failure" class="auto internal xref">Section 6.3.3</a> of this document<a href="#section-14.4-2.5.1" class="pilcrow">¶</a></p>
-</li>
-        </ul>
+<p id="section-14.4-1"><span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> registers the token-endpoint use
+of <code>temporarily_unavailable</code> (Section "OAuth Extensions Error
+Registration"). This document uses that registration and requests
+none.<a href="#section-14.4-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="oauth-authorization-server-metadata-registration">
@@ -3151,10 +3133,6 @@ Mission Issuance Grant parameter in Pushed Authorization Requests<a href="#secti
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission Resource Access Profile for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
-<dt id="RFC8628">[RFC8628]</dt>
-        <dd>
-<span class="refAuthor">Denniss, W.</span>, <span class="refAuthor">Bradley, J.</span>, <span class="refAuthor">Jones, M.</span>, and <span class="refAuthor">H. Tschofenig</span>, <span class="refTitle">"OAuth 2.0 Device Authorization Grant"</span>, <span class="seriesInfo">RFC 8628</span>, <span class="seriesInfo">DOI 10.17487/RFC8628</span>, <time datetime="2019-08" class="refDate">August 2019</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8628">https://www.rfc-editor.org/rfc/rfc8628</a>&gt;</span>. </dd>
-<dd class="break"></dd>
 <dt id="RFC8725">[RFC8725]</dt>
       <dd>
 <span class="refAuthor">Sheffer, Y.</span>, <span class="refAuthor">Hardt, D.</span>, and <span class="refAuthor">M. Jones</span>, <span class="refTitle">"JSON Web Token Best Current Practices"</span>, <span class="seriesInfo">BCP 225</span>, <span class="seriesInfo">RFC 8725</span>, <span class="seriesInfo">DOI 10.17487/RFC8725</span>, <time datetime="2020-02" class="refDate">February 2020</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8725">https://www.rfc-editor.org/rfc/rfc8725</a>&gt;</span>. </dd>
@@ -3172,34 +3150,38 @@ Mission Issuance Grant parameter in Pushed Authorization Requests<a href="#secti
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">Require holder proof and coordinated single use. Replace local
+          <p id="appendix-A-2.1.1">The token-endpoint registration of <code>temporarily_unavailable</code> moves
+to the OAuth binding, which Transient Source Failure cites.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.2">
+          <p id="appendix-A-2.2.1">Require holder proof and coordinated single use. Replace local
 refresh families with fresh MAS grants and reserve PAR deliveries.
 Separate terminal signals from temporary refusals. Issuance requires
 current Mission state, so the deployment statement no longer
-declares containment- or discharge-aware issuance.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+declares containment- or discharge-aware issuance.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">Mission-Binding Profile states the grant, authority bound, state
+        <li class="normal" id="appendix-A-2.3">
+          <p id="appendix-A-2.3.1">Mission-Binding Profile states the grant, authority bound, state
 check (with and without a Mission-state integration), and consumer
 checks under which a consuming AS's tokens carry the <code>mission</code>
 claim, as the issuance profile's Claim Reservation requires. No
-requirement changed (#1531).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+requirement changed (#1531).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">Redemption Errors says how a client recovers a refresh refused
+        <li class="normal" id="appendix-A-2.4">
+          <p id="appendix-A-2.4.1">Redemption Errors says how a client recovers a refresh refused
 during a suspension: after a resume it may present the same
 still-valid refresh token, which the consuming AS checks as any
 refresh, and a resume restores no removed authority. After
 termination every later refresh in the family is refused, with no
-added revocation duty (#1583, D702).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">Transient Source Failure names Mission Status's <code>rate_limited</code> as
-transient, beside <code>unavailable</code>; a forwarded <code>Retry-After</code> stays
-under the deployment's state-recovery policy (#1582, D702).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+added revocation duty (#1583, D702).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">Normative follow-ups to the tightening pass (D685). The grant
+          <p id="appendix-A-2.5.1">Transient Source Failure names Mission Status's <code>rate_limited</code> as
+transient, beside <code>unavailable</code>; a forwarded <code>Retry-After</code> stays
+under the deployment's state-recovery policy (#1582, D702).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.6">
+          <p id="appendix-A-2.6.1">Normative follow-ups to the tightening pass (D685). The grant
 admits any supported authorization-details type under that type's
 semantics and fails closed on an unsupported transformation. Its
 <code>sub</code> is an injective MAS-local mapping of the recorded Subject, and
@@ -3225,10 +3207,10 @@ endpoint, the PAR endpoint, redemption, code exchange and refresh.
 PAR errors are named, the consuming AS's issuance record is a
 requirement, the causal-attribution rule for <code>authority_contained</code>
 moves to Containment, the scope statement moves to Trust, and a
-deployment statement is required.<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+deployment statement is required.<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.6">
-          <p id="appendix-A-2.6.1">Tightened throughout with no requirement change. Each rule has one
+        <li class="normal" id="appendix-A-2.7">
+          <p id="appendix-A-2.7.1">Tightened throughout with no requirement change. Each rule has one
 home: the <code>cnf</code> possession check is in Grant Validation, the <code>jti</code>
 record in Single Use, the <code>typ</code> refusal in Grant Validation, the
 per-resource version rule in Mission State Source, and the MAS's
@@ -3244,15 +3226,15 @@ error object, and Derivation Limits' counting rule are pointers.
 The equivalent-source properties bind the consuming AS. The Mission
 Authority Server Metadata registration uses that registry's
 template fields. The Substrate, Architecture, and Consent Evidence
-references are removed.<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+references are removed.<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.7">
-          <p id="appendix-A-2.7.1">Redemption Errors separates a <code>suspended</code> Mission, which a <code>resume</code>
+        <li class="normal" id="appendix-A-2.8">
+          <p id="appendix-A-2.8.1">Redemption Errors separates a <code>suspended</code> Mission, which a <code>resume</code>
 restores and a fresh grant then cures, from a <code>terminated</code> one,
 which neither a retry nor a fresh grant cures. The <code>mission_error</code>
 values follow the lifecycle migration and include <code>suspended</code> and
 <code>completed</code>, and <code>mission_not_active</code> at the MAS is no longer called
-an unconditional signal to stop. No requirement changes.<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
+an unconditional signal to stop. No requirement changes.<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>

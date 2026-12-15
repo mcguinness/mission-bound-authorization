@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                  Mission Child Delegation for OAuth 2.0
@@ -55,7 +55,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -739,10 +739,12 @@ Table of Contents
 
    The parent provides the child client with the submitted Intent and
    expected local Subject through their authenticated task channel,
-   bound to the child identifier.  The first token response to the child
-   on redemption includes a refresh token, mission_intent_hash and
-   mission_subject.  It is the first token response under the Child
-   Mission to its client, so it starts the Child Mission's grant lineage
+   bound to the child identifier.  Each token response to the child on
+   redemption includes a refresh token, mission_intent_hash and
+   mission_subject, so a child that missed an earlier response confirms
+   the Intent and Subject from a later one.  The first such response is
+   the first token response under the Child Mission to its client, so it
+   starts the Child Mission's grant lineage
    ([I-D.draft-mcguinness-oauth-mission-base], Sections "Mission Grant
    Lineage" and "Other Creation Paths"); a later redemption issues
    another refresh token of that lineage, which replaces none.  The
@@ -2732,7 +2734,8 @@ Appendix B.  Document History
       redemption, the first token response under the Child Mission to
       its client, starts the Child Mission's grant lineage, and a
       recovered creation delivery to the parent carries no refresh
-      token.
+      token.  Every redemption response to the child carries
+      mission_intent_hash and mission_subject.
 
    *  Changes requirements (#2094).  Request a child lifetime and check
       the confirmations at redemption by the child.

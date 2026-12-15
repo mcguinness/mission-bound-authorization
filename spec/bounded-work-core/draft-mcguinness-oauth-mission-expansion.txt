@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                     Mission Expansion for OAuth 2.0
@@ -56,7 +56,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -1807,12 +1807,14 @@ Table of Contents
       mission_continuation (Section 5.3).  The reservation is made at
       initiation, so a retry cannot start a second approval ceremony.
 
-   *  A completed operation whose delivery credential is still valid
-      returns that credential.
+   *  A completed operation whose delivery credential is still valid,
+      and carries no authority the successor has since lost, returns
+      that credential.
 
-   *  A completed operation whose delivery credential has expired is
-      recovered by minting a fresh delivery credential for the already-
-      created successor, provided that successor remains active and the
+   *  A completed operation whose delivery credential has expired, or
+      carries authority the successor has since lost, is recovered by
+      minting a fresh delivery credential for the already-created
+      successor, provided that successor remains active and the
       requester re-establishes the recorded authorization context
       (Section 11.4).  The fresh credential is a delivery event with
       ordinary issuance accounting; it MUST NOT repeat creation
@@ -2754,8 +2756,10 @@ Appendix B.  Document History
       successor's client carries a fresh one, which replaces none and
       which the recorded outcome does not hold.  The deferred poll and
       an in-ceiling drawdown response carry that first refresh token.
-      Creation idempotency is adopted by Child Delegation and Template,
-      both of which create a Mission.
+      Recovery returns a still valid delivery credential only while it
+      carries no authority the successor has since lost; otherwise it
+      mints a fresh one.  Creation idempotency is adopted by Child
+      Delegation and Template, both of which create a Mission.
 
    *  A failed check 3 where the token-exchange response completes an
       expansion answers invalid_request, as Section 2.2.2 of RFC 8693

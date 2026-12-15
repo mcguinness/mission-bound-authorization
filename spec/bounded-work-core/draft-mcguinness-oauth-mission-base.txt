@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        14 December 2026
-Expires: 17 June 2027
+Intended status: Standards Track                        15 December 2026
+Expires: 18 June 2027
 
 
                            OAuth 2.0 Mission
@@ -52,7 +52,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 17 June 2027.
+   This Internet-Draft will expire on 18 June 2027.
 
 Copyright Notice
 
@@ -85,8 +85,10 @@ Table of Contents
      6.3.  The mission Claim
      6.4.  The Subset Rule
      6.5.  Token Exchange
-       6.5.1.  Delegation
-       6.5.2.  Other Issuers
+       6.5.1.  Other Token Types
+       6.5.2.  Delegation
+       6.5.3.  Grants for Another Client
+       6.5.4.  Other Issuers
      6.6.  Issuance Gating
      6.7.  Mission-Governed Resources
    7.  Lifecycle
@@ -472,7 +474,7 @@ Table of Contents
 
    Any other token response under a Mission SHOULD carry mission_id and
    mission_expires_at.  A receiving issuer issues no refresh token
-   (Section 6.5.2.2).  Before it uses a token response for the work, a
+   (Section 6.5.4.2).  Before it uses a token response for the work, a
    client confirms each extension it requires, as Section 12 describes.
 
    A public client's refresh token MUST be sender-constrained or rotated
@@ -522,10 +524,10 @@ Table of Contents
 
    Every access token the authorization server issues under a Mission,
    and every credential that carries a Mission to another issuer
-   (Section 6.5.2), has an audience.  Such a credential is a carrying
-   token, which Token Exchange issues (Section 6.5.2.1), or a direct
+   (Section 6.5.4), has an audience.  Such a credential is a carrying
+   token, which Token Exchange issues (Section 6.5.4.1), or a direct
    grant, which the Mission's issuer issues from its record
-   (Section 6.5.2.2).  For an access token, the audience is the resource
+   (Section 6.5.4.2).  For an access token, the audience is the resource
    the request names with resource ([RFC8707]), with resource or
    audience at Token Exchange ([RFC8693]), or one the authorization
    server assigns when the request names none.  For a credential
@@ -545,7 +547,7 @@ Table of Contents
        grant, the bound is the Approved Authority, as further limited by
        the specification that defines the grant.  At a receiving issuer,
        the bound at redemption and each later issuance is the redeemed
-       credential's authorization_details (Section 6.5.2.2).
+       credential's authorization_details (Section 6.5.4.2).
 
    2.  *Within the request.* Where the request carries
        authorization_details, the entry is a requested entry or a
@@ -557,8 +559,12 @@ Table of Contents
        audience value, compared as strings, or its type defines how it
        applies to that audience.  Only for a carrying token or direct
        grant can the issuer relationship define how an entry applies to
-       the receiving issuer (Section 6.5.2).  An entry with none of
-       these applies nowhere.
+       the receiving issuer (Section 6.5.4).  An entry with none of
+       these applies nowhere.  For a grant issued under Section 6.5.3,
+       the authorization server determines the applicability of each
+       entry using its approved resource audiences, not the grant's own
+       audience; the recipient of the grant does not replace or expand
+       those audiences.
 
    Where the request carries no authorization_details, the authorization
    server issues the entries of the bound that apply to the audience,
@@ -596,12 +602,14 @@ Table of Contents
    it recognizes but does not support.  An audience alone never selects
    delegation or a new approval.
 
-   A client exchanges a Mission-bound access token for another with a
-   Token Exchange request (Section 2.1 of [RFC8693]) whose subject_token
-   is that access token, with subject_token_type
-   urn:ietf:params:oauth:token-type:access_token.  Only the Mission's
-   client exchanges, unless a specification defines delegation
-   (Section 6.5.1), and only a subject token it shows it holds:
+   A client exchanges a Mission-bound access token, or a token of a type
+   defined under Section 6.5.1, using a Token Exchange request
+   (Section 2.1 of [RFC8693]).  The subject_token_type MUST identify the
+   type of the presented credential, urn:ietf:params:oauth:token-
+   type:access_token for an access token.  Only the Mission's client
+   exchanges, unless a specification defines delegation (Section 6.5.2)
+   or a grant for another client (Section 6.5.3), and only a subject
+   token it shows it holds:
 
    *  a refresh token is never a subject token;
 
@@ -615,15 +623,17 @@ Table of Contents
       exchanges only sender-constrained subject tokens.
 
    The issued token is an access token (the response's issued_token_type
-   is urn:ietf:params:oauth:token-type:access_token), except the
-   distinct token type an issuer relationship names (Section 6.5.2).  It
-   carries the same mission claim, meets the subset rule (Section 6.4),
-   has an expiry no later than the subject token's, is bound to the key
-   of the request's proof of possession where there is one, and is gated
-   on the same Mission (Section 6.6).  The authorization server MUST
-   refuse, with invalid_request, an exchange whose requested_token_type
-   names another token type, except the distinct token type an issuer
-   relationship names (Section 6.5.2), and MUST NOT include a
+   is urn:ietf:params:oauth:token-type:access_token), unless a
+   specification defines another token type (Section 6.5.1).  It carries
+   the same mission claim, meets the subset rule (Section 6.4), has an
+   expiry no later than the subject token's, and is gated on the same
+   Mission (Section 6.6).  A token issued for the requesting client's
+   own use is bound to the key of the request's proof of possession
+   where there is one; a grant for another client is bound to that
+   client instead (Section 6.5.3).  The authorization server MUST
+   refuse, with invalid_request, an exchange whose subject_token_type or
+   requested_token_type names a token type that is neither an access
+   token nor one it supports under Section 6.5.1, and MUST NOT include a
    refresh_token in its response, although Section 2.2.1 of [RFC8693]
    permits one: the Mission's grant lineage (Section 6.2) is its only
    refresh path.
@@ -638,8 +648,11 @@ Table of Contents
    invalid_request (Section 2.2.2 of [RFC8693]) unless a step names
    another code:
 
-   1.  that the subject token is a Mission-bound access token the
+   1.  that the subject token is a Mission-bound access token, or a
+       token of a type a specification defines (Section 6.5.1), that the
        authorization server issued, by its signature or its own record;
+       that it is of the type its subject_token_type names; and that
+       this exchange accepts that type as its subject token;
 
    2.  that the client is that Mission's client: by its authentication,
        or, for a public client, by the client_id it presents together
@@ -667,7 +680,18 @@ Table of Contents
    an active Mission is refused at step 5, with invalid_request and no
    mission_error.
 
-6.5.1.  Delegation
+6.5.1.  Other Token Types
+
+   A specification can define a token type for the subject token or the
+   issued token of an exchange under a Mission.  It MUST define the
+   token's purpose, who presents it and to whom, the proof its presenter
+   gives, its authority, lifetime and replay handling, and how it
+   follows the Mission's lifecycle.  Every rule of Section 6.5 applies
+   to such an exchange, except where Section 6.5.2, Section 6.5.3 or
+   Section 6.5.4 lets the specification replace it, and so do the limits
+   of Section 12.
+
+6.5.2.  Delegation
 
    A specification that defines delegation can admit a party other than
    the Mission's client to exchange, such as a delegate that presents an
@@ -677,7 +701,31 @@ Table of Contents
    the party, such as in the act claim.  Every other rule of this
    section applies, and so do the limits of Section 12.
 
-6.5.2.  Other Issuers
+6.5.3.  Grants for Another Client
+
+   A specification can define an exchange that issues a grant for a
+   client other than the requesting client to redeem.  At issuance of
+   the grant, the specification defines how the authorization server
+   establishes that the requesting client is entitled to obtain the
+   grant; this check replaces step 2 of Section 6.5.  The requesting
+   client MUST demonstrate possession of the subject token as that
+   section requires.  The grant names exactly one client that can redeem
+   it and MUST NOT authorize access to a protected resource.  It is
+   bound to that client, not to the key of the request's proof of
+   possession.
+
+   At redemption, the authorization server MUST authenticate the
+   redeeming client by a method it relies on to identify the client
+   (Section 2.3 of [RFC6749]), verify that it is the client the grant
+   names, and verify the client's proof of possession.  It MUST bind
+   each access token it issues to the key of that proof.  A redemption
+   by Token Exchange replaces the holder rules and steps 2 and 3 of
+   Section 6.5 with these checks.  The specification defines the grant's
+   token type (Section 6.5.1), its lifetime and replay handling, and how
+   the client redeems it.  Issuance gating (Section 6.6) applies at both
+   requests, and so do the limits of Section 12.
+
+6.5.4.  Other Issuers
 
    A specification can let another issuer issue access tokens for a
    Mission.  It defines how the two issuers trust each other, which
@@ -685,15 +733,15 @@ Table of Contents
    receiving issuer verifies the Mission reference, the intended
    recipient, the holder, the authority, and the expiry.
 
-6.5.2.1.  Exchange at the Mission's Issuer
+6.5.4.1.  Exchange at the Mission's Issuer
 
    For Token Exchange, the specification names a distinct token type
-   that carries the Mission to the receiving issuer.  Each carrying
-   token has one presented Mission-bound access token as its source.
-   Its audience is the receiving issuer.  Its authority and expiry are
-   bounded by the source token (Section 6.5).  To carry authority for a
-   resource, the client first obtains an access token with entries that
-   apply to that resource.
+   (Section 6.5.1) that carries the Mission to the receiving issuer.
+   Each carrying token has one presented Mission-bound access token as
+   its source.  Its audience is the receiving issuer.  Its authority and
+   expiry are bounded by the source token (Section 6.5).  To carry
+   authority for a resource, the client first obtains an access token
+   with entries that apply to that resource.
 
    A client MAY present the same access token in another exchange.  The
    Mission's issuer MUST apply every exchange check again, including the
@@ -704,7 +752,7 @@ Table of Contents
    carrying token active after redemption or while the Mission is
    inactive.
 
-6.5.2.2.  Redemption and Issuance
+6.5.4.2.  Redemption and Issuance
 
    These requirements also apply when a specification adopts them for a
    direct grant, which the Mission's issuer issues from its record.
@@ -793,7 +841,7 @@ Table of Contents
    another specification defines, such as an exhausted budget, it
    refuses at refresh with the error code mission_refused and at Token
    Exchange with invalid_request (Section 2.2.2 of [RFC8693]).  A
-   specification that defines an issuer relationship (Section 6.5.2) can
+   specification that defines an issuer relationship (Section 6.5.4) can
    name another error code for such a refusal at its own exchange.
    Except for a first issuance through an authorization code, the
    authorization server MUST add this member in place of mission_error:
@@ -897,7 +945,7 @@ Table of Contents
    derives from the Mission's grant lineage, is a creation path's
    issuance for the Mission (Section 4.2), derives from an exchange of a
    Mission-bound token, or derives from a token or grant an issuer
-   relationship names (Section 6.5.2).  A token for the Mission Record
+   relationship names (Section 6.5.4).  A token for the Mission Record
    endpoint (Section 8) is not a token for a Mission-governed resource.
    Authentication, syntax, and grant-validation failures keep their own
    errors and precedence.
@@ -1020,7 +1068,7 @@ Table of Contents
    resource server learn its value and applicable method before relying
    on it.  Without such an agreement the client can rely only on the
    upper bound above.  A specification that defines an issuer
-   relationship (Section 6.5.2) keeps every hop within the same window.
+   relationship (Section 6.5.4) keeps every hop within the same window.
 
    For example, with synchronized clocks and a 60-second profile, a
    local token expiring at 12:00:45 cannot be used at that instant.  If
@@ -1306,8 +1354,10 @@ Table of Contents
    several attach: a description of the work or a completion criterion,
    as request parameters and record members (Section 4.1); approval by
    another party or with no person at the decision (Section 4); other
-   creation paths (Section 4.2); derived authority (Section 4.3);
-   delegation (Section 6.5.1); and other issuers (Section 6.5.2).
+   creation paths (Section 4.2); derived authority (Section 4.3); token
+   types for an exchange (Section 6.5.1); delegation (Section 6.5.2);
+   grants for another client (Section 6.5.3); and other issuers
+   (Section 6.5.4).
 
    An extension using the exchange envelope to create a different
    Mission MUST authenticate the source holder and independently
@@ -1318,9 +1368,10 @@ Table of Contents
 
    A specification replaces a rule of this document only where this
    document says it can (Section 4, Section 4.2, Section 4.3,
-   Section 6.5.1, Section 6.5.2).  Whatever it adds or replaces, a
-   specification that extends Missions MUST NOT let any issuer,
-   including another issuer under Section 6.5.2:
+   Section 6.5.1, Section 6.5.2, Section 6.5.3, Section 6.5.4).
+   Whatever it adds or replaces, a specification that extends Missions
+   MUST NOT let any issuer, including another issuer under
+   Section 6.5.4:
 
    *  issue an access token under a Mission that does not identify the
       Mission as Section 6.3 defines, or whose authorization_details do
@@ -1344,7 +1395,9 @@ Table of Contents
       holds that token;
 
    *  leave such a token unbound to the key of the party's proof of
-      possession, where the request carries one; or
+      possession, where the request carries one, unless it is a grant
+      for another client, bound to the client it names (Section 6.5.3);
+      or
 
    *  create a Mission without recording what decided it: an
       authenticated party, a named policy, or a standing approval that
@@ -1416,7 +1469,7 @@ Table of Contents
    holds, and an exchange issues nothing that outlives its subject token
    (Section 6.5).  A token carried to another issuer is redeemed there
    once, only by a party that proves it holds it, and what the receiving
-   issuer issues is sender-constrained (Section 6.5.2, Section 12).  A
+   issuer issues is sender-constrained (Section 6.5.4, Section 12).  A
    resource server that receives a token therefore cannot turn it into
    others.  It cannot use a sender-constrained token, lacking its key,
    and a bearer token works only at its audiences; a bearer token with
@@ -1725,7 +1778,7 @@ The Bounded Work Framework's Requirements
       +----------+--------------------------------------------------+
       | R4       | Section 6.6.  After ending, test every enabled   |
       |          | issuance path, including at other issuers under  |
-      |          | Section 6.5.2.                                   |
+      |          | Section 6.5.4.                                   |
       +----------+--------------------------------------------------+
       | R5       | Section 8.  An authorized operator can end one   |
       |          | Mission while token issuance is unavailable.     |
@@ -1859,6 +1912,15 @@ Document History
    *  A refresh token that resolves to a Mission but does not belong to
       its grant lineage is refused invalid_grant with neither Mission
       member.
+
+   *  Token Exchange admits a token type that a specification defines,
+      named by subject_token_type and checked against its role, and
+      refuses any other.  A specification can define a grant for another
+      client: one named redeemer, no resource access, bound to that
+      client, and redeemed with client authentication and proof of
+      possession.  The requester-key binding applies to tokens for the
+      requester's own use, and the subset rule judges a grant's entries
+      by their approved resource audiences.
 
 Author's Address
 

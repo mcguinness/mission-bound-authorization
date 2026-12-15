@@ -1058,7 +1058,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 17 June 2027</td>
+<td class="center">Expires 18 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1071,12 +1071,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-base-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-14" class="published">14 December 2026</time>
+<time datetime="2026-12-15" class="published">15 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-17">17 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-18">18 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1129,7 +1129,7 @@ supply the work description, decision procedure or permission type.<a href="#sec
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 17 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 18 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1208,10 +1208,16 @@ supply the work description, decision procedure or permission type.<a href="#sec
                 <p id="section-toc.1-1.6.2.5.1"><a href="#section-6.5" class="auto internal xref">6.5</a>.  <a href="#name-token-exchange" class="internal xref">Token Exchange</a></p>
 <ul class="compact toc ulBare ulEmpty">
 <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5.2.1">
-                    <p id="section-toc.1-1.6.2.5.2.1.1"><a href="#section-6.5.1" class="auto internal xref">6.5.1</a>.  <a href="#name-delegation" class="internal xref">Delegation</a></p>
+                    <p id="section-toc.1-1.6.2.5.2.1.1"><a href="#section-6.5.1" class="auto internal xref">6.5.1</a>.  <a href="#name-other-token-types" class="internal xref">Other Token Types</a></p>
 </li>
                   <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5.2.2">
-                    <p id="section-toc.1-1.6.2.5.2.2.1"><a href="#section-6.5.2" class="auto internal xref">6.5.2</a>.  <a href="#name-other-issuers" class="internal xref">Other Issuers</a></p>
+                    <p id="section-toc.1-1.6.2.5.2.2.1"><a href="#section-6.5.2" class="auto internal xref">6.5.2</a>.  <a href="#name-delegation" class="internal xref">Delegation</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5.2.3">
+                    <p id="section-toc.1-1.6.2.5.2.3.1"><a href="#section-6.5.3" class="auto internal xref">6.5.3</a>.  <a href="#name-grants-for-another-client" class="internal xref">Grants for Another Client</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5.2.4">
+                    <p id="section-toc.1-1.6.2.5.2.4.1"><a href="#section-6.5.4" class="auto internal xref">6.5.4</a>.  <a href="#name-other-issuers" class="internal xref">Other Issuers</a></p>
 </li>
                 </ul>
 </li>
@@ -1822,7 +1828,7 @@ the Mission's.<a href="#section-6.1-2.4.1" class="pilcrow">¶</a></p>
 </dl>
 <p id="section-6.1-3">Any other token response under a Mission <span class="bcp14">SHOULD</span> carry <code>mission_id</code>
 and <code>mission_expires_at</code>. A receiving issuer issues no refresh
-token (<a href="#receiving-issuer" class="auto internal xref">Section 6.5.2.2</a>). Before it uses a token response for the
+token (<a href="#receiving-issuer" class="auto internal xref">Section 6.5.4.2</a>). Before it uses a token response for the
 work, a client confirms each extension it requires, as
 <a href="#extension-points" class="auto internal xref">Section 12</a> describes.<a href="#section-6.1-3" class="pilcrow">¶</a></p>
 <p id="section-6.1-4">A public client's refresh token <span class="bcp14">MUST</span> be sender-constrained or rotated
@@ -1894,10 +1900,10 @@ member grants or widens authority.<a href="#section-6.3-4" class="pilcrow">¶</a
         </h3>
 <p id="section-6.4-1">Every access token the authorization server issues under a Mission,
 and every credential that carries a Mission to another issuer
-(<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>), has an audience. Such a credential is a carrying
-token, which Token Exchange issues (<a href="#carrying-token" class="auto internal xref">Section 6.5.2.1</a>), or a direct
+(<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>), has an audience. Such a credential is a carrying
+token, which Token Exchange issues (<a href="#carrying-token" class="auto internal xref">Section 6.5.4.1</a>), or a direct
 grant, which the Mission's issuer issues from its record
-(<a href="#receiving-issuer" class="auto internal xref">Section 6.5.2.2</a>). For an access token, the audience is
+(<a href="#receiving-issuer" class="auto internal xref">Section 6.5.4.2</a>). For an access token, the audience is
 the resource the request names with <code>resource</code> (<span>[<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>), with
 <code>resource</code> or <code>audience</code> at Token Exchange (<span>[<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>), or one the
 authorization server assigns when the request names none. For a
@@ -1919,7 +1925,7 @@ narrows. For a direct grant, the bound is the Approved Authority,
 as further limited by the specification that defines the grant.
 At a receiving issuer, the bound at redemption and each later
 issuance is the redeemed credential's <code>authorization_details</code>
-(<a href="#receiving-issuer" class="auto internal xref">Section 6.5.2.2</a>).<a href="#section-6.4-2.1.1" class="pilcrow">¶</a></p>
+(<a href="#receiving-issuer" class="auto internal xref">Section 6.5.4.2</a>).<a href="#section-6.4-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-6.4-2.2">
             <p id="section-6.4-2.2.1"><strong>Within the request.</strong> Where the request carries
@@ -1933,8 +1939,12 @@ credential: its <code>locations</code> (<span><a href="https://rfc-editor.org/rf
 audience value, compared as strings, or its type defines how it
 applies to that audience. Only for a carrying token or direct
 grant can the issuer relationship define how an entry applies
-to the receiving issuer (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>). An entry with none
-of these applies nowhere.<a href="#section-6.4-2.3.1" class="pilcrow">¶</a></p>
+to the receiving issuer (<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>). An entry with none
+of these applies nowhere. For a grant issued under
+<a href="#another-client" class="auto internal xref">Section 6.5.3</a>, the authorization server determines the
+applicability of each entry using its approved resource audiences,
+not the grant's own audience; the recipient of the grant does not
+replace or expand those audiences.<a href="#section-6.4-2.3.1" class="pilcrow">¶</a></p>
 </li>
         </ol>
 <p id="section-6.4-3">Where the request carries no <code>authorization_details</code>, the
@@ -1976,12 +1986,14 @@ server <span class="bcp14">MUST</span> refuse with <code>invalid_request</code>,
 issues anything, a request that selects more than one operation it
 recognizes, or one operation it recognizes but does not support. An
 audience alone never selects delegation or a new approval.<a href="#section-6.5-1" class="pilcrow">¶</a></p>
-<p id="section-6.5-2">A client exchanges a Mission-bound access token for another with a
-Token Exchange request (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>) whose
-<code>subject_token</code> is that access token, with <code>subject_token_type</code>
-          <code>urn:ietf:params:oauth:token-type:access_token</code>. Only the Mission's
-client exchanges, unless a specification defines delegation
-(<a href="#delegation-exchange" class="auto internal xref">Section 6.5.1</a>), and only a subject token it shows it holds:<a href="#section-6.5-2" class="pilcrow">¶</a></p>
+<p id="section-6.5-2">A client exchanges a Mission-bound access token, or a token of a type
+defined under <a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>, using a Token Exchange request
+(<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>). The <code>subject_token_type</code> <span class="bcp14">MUST</span> identify
+the type of the presented credential,
+<code>urn:ietf:params:oauth:token-type:access_token</code> for an access token.
+Only the Mission's client exchanges, unless a specification defines
+delegation (<a href="#delegation-exchange" class="auto internal xref">Section 6.5.2</a>) or a grant for another client
+(<a href="#another-client" class="auto internal xref">Section 6.5.3</a>), and only a subject token it shows it holds:<a href="#section-6.5-2" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-6.5-3.1">
             <p id="section-6.5-3.1.1">a refresh token is never a subject token;<a href="#section-6.5-3.1.1" class="pilcrow">¶</a></p>
@@ -2000,15 +2012,17 @@ only sender-constrained subject tokens.<a href="#section-6.5-3.3.1" class="pilcr
         </ul>
 <p id="section-6.5-4">The issued token is an access token (the response's
 <code>issued_token_type</code> is <code>urn:ietf:params:oauth:token-type:access_token</code>),
-except the distinct token type an issuer relationship names
-(<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>).
+unless a specification defines another token type (<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>).
 It carries the same <code>mission</code> claim, meets the subset rule
-(<a href="#subset" class="auto internal xref">Section 6.4</a>), has an expiry no later than the subject token's, is bound
-to the key of the request's proof of possession where there is one,
-and is gated on the same Mission (<a href="#gating" class="auto internal xref">Section 6.6</a>). The authorization server
+(<a href="#subset" class="auto internal xref">Section 6.4</a>), has an expiry no later than the subject token's, and is
+gated on the same Mission (<a href="#gating" class="auto internal xref">Section 6.6</a>). A token issued for the
+requesting client's own use is bound to the key of the request's proof
+of possession where there is one; a grant for another client is bound
+to that client instead (<a href="#another-client" class="auto internal xref">Section 6.5.3</a>). The authorization server
 <span class="bcp14">MUST</span> refuse, with <code>invalid_request</code>, an exchange whose
-<code>requested_token_type</code> names another token type, except the distinct
-token type an issuer relationship names (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>), and <span class="bcp14">MUST NOT</span> include a
+<code>subject_token_type</code> or <code>requested_token_type</code> names a token type that
+is neither an access token nor one it supports under <a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>,
+and <span class="bcp14">MUST NOT</span> include a
 <code>refresh_token</code> in its response, although <span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.1" class="relref">Section 2.2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>
 permits one: the Mission's grant lineage (<a href="#lineage" class="auto internal xref">Section 6.2</a>) is its only
 refresh path.<a href="#section-6.5-4" class="pilcrow">¶</a></p>
@@ -2022,8 +2036,11 @@ order, and <span class="bcp14">MUST</span> refuse it at the first failure with <
 (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>) unless a step names another code:<a href="#section-6.5-5" class="pilcrow">¶</a></p>
 <ol start="1" type="1" class="normal type-1" id="section-6.5-6">
 <li id="section-6.5-6.1">
-            <p id="section-6.5-6.1.1">that the subject token is a Mission-bound access token the
-authorization server issued, by its signature or its own record;<a href="#section-6.5-6.1.1" class="pilcrow">¶</a></p>
+            <p id="section-6.5-6.1.1">that the subject token is a Mission-bound access token, or a token
+of a type a specification defines (<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>), that the
+authorization server issued, by its signature or its own record;
+that it is of the type its <code>subject_token_type</code> names; and that
+this exchange accepts that type as its subject token;<a href="#section-6.5-6.1.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-6.5-6.2">
             <p id="section-6.5-6.2.1">that the client is that Mission's client: by its authentication,
@@ -2056,74 +2073,116 @@ over the token's own expiry or revocation, including when the token
 expires with its Mission. A token revoked on its own under an active
 Mission is refused at step 5, with <code>invalid_request</code> and no
 <code>mission_error</code>.<a href="#section-6.5-7" class="pilcrow">¶</a></p>
-<div id="delegation-exchange">
+<div id="exchange-types">
 <section id="section-6.5.1">
-          <h4 id="name-delegation">
-<a href="#section-6.5.1" class="section-number selfRef">6.5.1. </a><a href="#name-delegation" class="section-name selfRef">Delegation</a>
+          <h4 id="name-other-token-types">
+<a href="#section-6.5.1" class="section-number selfRef">6.5.1. </a><a href="#name-other-token-types" class="section-name selfRef">Other Token Types</a>
           </h4>
-<p id="section-6.5.1-1">A specification that defines delegation can admit a party other than
+<p id="section-6.5.1-1">A specification can define a token type for the subject token or the
+issued token of an exchange under a Mission. It <span class="bcp14">MUST</span> define the
+token's purpose, who presents it and to whom, the proof its presenter
+gives, its authority, lifetime and replay handling, and how it follows
+the Mission's lifecycle. Every rule of <a href="#exchange" class="auto internal xref">Section 6.5</a> applies to such an
+exchange, except where <a href="#delegation-exchange" class="auto internal xref">Section 6.5.2</a>, <a href="#another-client" class="auto internal xref">Section 6.5.3</a> or
+<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a> lets the specification replace it, and so do the
+limits of <a href="#extension-points" class="auto internal xref">Section 12</a>.<a href="#section-6.5.1-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="delegation-exchange">
+<section id="section-6.5.2">
+          <h4 id="name-delegation">
+<a href="#section-6.5.2" class="section-number selfRef">6.5.2. </a><a href="#name-delegation" class="section-name selfRef">Delegation</a>
+          </h4>
+<p id="section-6.5.2-1">A specification that defines delegation can admit a party other than
 the Mission's client to exchange, such as a delegate that presents an
 <code>actor_token</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>). It replaces the holder
 rules above and steps 2 and 3 with how each party it admits shows that
 it holds what it presents, and states how the issued token identifies
 the party, such as in the <code>act</code> claim. Every other rule of this
-section applies, and so do the limits of <a href="#extension-points" class="auto internal xref">Section 12</a>.<a href="#section-6.5.1-1" class="pilcrow">¶</a></p>
+section applies, and so do the limits of <a href="#extension-points" class="auto internal xref">Section 12</a>.<a href="#section-6.5.2-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="another-client">
+<section id="section-6.5.3">
+          <h4 id="name-grants-for-another-client">
+<a href="#section-6.5.3" class="section-number selfRef">6.5.3. </a><a href="#name-grants-for-another-client" class="section-name selfRef">Grants for Another Client</a>
+          </h4>
+<p id="section-6.5.3-1">A specification can define an exchange that issues a grant for a
+client other than the requesting client to redeem. At issuance of the
+grant, the specification defines how the authorization server
+establishes that the requesting client is entitled to obtain the
+grant; this check replaces step 2 of <a href="#exchange" class="auto internal xref">Section 6.5</a>. The requesting
+client <span class="bcp14">MUST</span> demonstrate possession of the subject token as that
+section requires. The grant names exactly one client that can redeem
+it and <span class="bcp14">MUST NOT</span> authorize access to a protected resource. It is bound
+to that client, not to the key of the request's proof of possession.<a href="#section-6.5.3-1" class="pilcrow">¶</a></p>
+<p id="section-6.5.3-2">At redemption, the authorization server <span class="bcp14">MUST</span> authenticate the
+redeeming client by a method it relies on to identify the client
+(<span><a href="https://rfc-editor.org/rfc/rfc6749#section-2.3" class="relref">Section 2.3</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), verify that it is the client the grant
+names, and verify the client's proof of possession. It <span class="bcp14">MUST</span> bind each
+access token it issues to the key of that proof. A redemption by
+Token Exchange replaces the holder rules and steps 2 and 3 of
+<a href="#exchange" class="auto internal xref">Section 6.5</a> with these checks. The specification defines the grant's
+token type (<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>), its lifetime and replay handling, and
+how the client redeems it. Issuance gating (<a href="#gating" class="auto internal xref">Section 6.6</a>) applies at
+both requests, and so do the limits of <a href="#extension-points" class="auto internal xref">Section 12</a>.<a href="#section-6.5.3-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="other-issuers">
-<section id="section-6.5.2">
+<section id="section-6.5.4">
           <h4 id="name-other-issuers">
-<a href="#section-6.5.2" class="section-number selfRef">6.5.2. </a><a href="#name-other-issuers" class="section-name selfRef">Other Issuers</a>
+<a href="#section-6.5.4" class="section-number selfRef">6.5.4. </a><a href="#name-other-issuers" class="section-name selfRef">Other Issuers</a>
           </h4>
-<p id="section-6.5.2-1">A specification can let another issuer issue access tokens for a
+<p id="section-6.5.4-1">A specification can let another issuer issue access tokens for a
 Mission. It defines how the two issuers trust each other, which
 entries apply to the receiving issuer (<a href="#subset" class="auto internal xref">Section 6.4</a>), and how the
 receiving issuer verifies the Mission reference, the intended
-recipient, the holder, the authority, and the expiry.<a href="#section-6.5.2-1" class="pilcrow">¶</a></p>
+recipient, the holder, the authority, and the expiry.<a href="#section-6.5.4-1" class="pilcrow">¶</a></p>
 <div id="carrying-token">
-<section id="section-6.5.2.1">
+<section id="section-6.5.4.1">
             <h5 id="name-exchange-at-the-missions-is">
-<a href="#section-6.5.2.1" class="section-number selfRef">6.5.2.1. </a><a href="#name-exchange-at-the-missions-is" class="section-name selfRef">Exchange at the Mission's Issuer</a>
+<a href="#section-6.5.4.1" class="section-number selfRef">6.5.4.1. </a><a href="#name-exchange-at-the-missions-is" class="section-name selfRef">Exchange at the Mission's Issuer</a>
             </h5>
-<p id="section-6.5.2.1-1">For Token Exchange, the specification names a distinct token type
-that carries the Mission to the receiving issuer. Each carrying
+<p id="section-6.5.4.1-1">For Token Exchange, the specification names a distinct token type
+(<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>) that carries the Mission to the receiving issuer.
+Each carrying
 token has one presented Mission-bound access token as its source.
 Its audience is the receiving issuer. Its authority and expiry
 are bounded by the source token (<a href="#exchange" class="auto internal xref">Section 6.5</a>). To carry authority
 for a resource, the client first obtains an access token with
-entries that apply to that resource.<a href="#section-6.5.2.1-1" class="pilcrow">¶</a></p>
-<p id="section-6.5.2.1-2">A client <span class="bcp14">MAY</span> present the same access token in another exchange.
+entries that apply to that resource.<a href="#section-6.5.4.1-1" class="pilcrow">¶</a></p>
+<p id="section-6.5.4.1-2">A client <span class="bcp14">MAY</span> present the same access token in another exchange.
 The Mission's issuer <span class="bcp14">MUST</span> apply every exchange check again,
 including the Mission gate and any applicable limit. Each success
 produces a distinct carrying token with its own single use. A new
 exchange neither restores a spent token nor resets any limit a
 specification places on the Mission. At introspection the issuer
 <span class="bcp14">MUST NOT</span> report a carrying token active after redemption or while
-the Mission is inactive.<a href="#section-6.5.2.1-2" class="pilcrow">¶</a></p>
+the Mission is inactive.<a href="#section-6.5.4.1-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="receiving-issuer">
-<section id="section-6.5.2.2">
+<section id="section-6.5.4.2">
             <h5 id="name-redemption-and-issuance">
-<a href="#section-6.5.2.2" class="section-number selfRef">6.5.2.2. </a><a href="#name-redemption-and-issuance" class="section-name selfRef">Redemption and Issuance</a>
+<a href="#section-6.5.4.2" class="section-number selfRef">6.5.4.2. </a><a href="#name-redemption-and-issuance" class="section-name selfRef">Redemption and Issuance</a>
             </h5>
-<p id="section-6.5.2.2-1">These requirements also apply when a specification adopts them
+<p id="section-6.5.4.2-1">These requirements also apply when a specification adopts them
 for a direct grant, which the Mission's issuer issues from its
 record. That specification defines how the Mission's issuer
 authenticates and authorizes the requester, checks that the Mission
 is active, and bounds the grant within the Approved Authority and
 the Mission's <code>expires_at</code>. A direct grant has one receiving issuer
 and a bound holder. It does not require the Mission's issuer to
-issue an access token or perform Token Exchange.<a href="#section-6.5.2.2-1" class="pilcrow">¶</a></p>
-<p id="section-6.5.2.2-2">The receiving issuer <span class="bcp14">MUST</span> verify the credential's issuer and
+issue an access token or perform Token Exchange.<a href="#section-6.5.4.2-1" class="pilcrow">¶</a></p>
+<p id="section-6.5.4.2-2">The receiving issuer <span class="bcp14">MUST</span> verify the credential's issuer and
 integrity, its own audience, the client and holder binding, and
 expiry before disclosing a Mission refusal. It <span class="bcp14">MUST</span> accept a
 carrying token or direct grant only from its proven holder and
 at most once, including concurrent presentations. The issuers
 <span class="bcp14">MUST</span> coordinate consumption so that only one redemption can
 succeed across all instances. A replay establishes no authority
-and reveals no Mission state.<a href="#section-6.5.2.2-2" class="pilcrow">¶</a></p>
-<p id="section-6.5.2.2-3">For any later issuance the specification permits, the receiving
+and reveals no Mission state.<a href="#section-6.5.4.2-2" class="pilcrow">¶</a></p>
+<p id="section-6.5.4.2-3">For any later issuance the specification permits, the receiving
 issuer retains the verified Mission reference, holder binding,
 authority and expiry of the redeemed credential. That issuance
 requires a fresh proof by the holder and a fresh check of the
@@ -2131,8 +2190,8 @@ Mission with the Mission's issuer, independent of the spent
 credential. The specification defines that check, how to
 authenticate it and which error codes carry the signals in
 <a href="#gating" class="auto internal xref">Section 6.6</a>. An unavailable check establishes neither termination nor
-a reason for refusal.<a href="#section-6.5.2.2-3" class="pilcrow">¶</a></p>
-<p id="section-6.5.2.2-4">At redemption and at each later issuance, the receiving issuer
+a reason for refusal.<a href="#section-6.5.4.2-3" class="pilcrow">¶</a></p>
+<p id="section-6.5.4.2-4">At redemption and at each later issuance, the receiving issuer
 <span class="bcp14">MUST</span> establish that the Mission is active. It <span class="bcp14">MUST</span> order its
 final decision to release each result with the revocation commit
 of the Mission's issuer (<a href="#gating" class="auto internal xref">Section 6.6</a>). For example, the Mission's
@@ -2140,14 +2199,14 @@ issuer can commit the decision for one specific prepared result
 together with its state check and, at redemption, the single use. An
 earlier introspection response alone cannot establish that order.
 If the issuer cannot establish the state or that order, it <span class="bcp14">MUST</span>
-issue nothing.<a href="#section-6.5.2.2-4" class="pilcrow">¶</a></p>
-<p id="section-6.5.2.2-5">The receiving issuer issues only sender-constrained access tokens
+issue nothing.<a href="#section-6.5.4.2-4" class="pilcrow">¶</a></p>
+<p id="section-6.5.4.2-5">The receiving issuer issues only sender-constrained access tokens
 that preserve the Mission reference and stay within the authority
 and expiry of the redeemed credential. It <span class="bcp14">MUST NOT</span> issue a refresh
 token. Renewal requires a new exchange or a new direct grant at the
 Mission's issuer. The limits of <a href="#extension-points" class="auto internal xref">Section 12</a> bind the
 receiving issuer. A resource server accepts its tokens only under
-the specified relationship (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-6.5.2.2-5" class="pilcrow">¶</a></p>
+the specified relationship (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-6.5.4.2-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -2200,7 +2259,7 @@ because of a condition of the Mission as a whole that another
 specification defines, such as an exhausted budget, it refuses at
 refresh with the error code <code>mission_refused</code> and at Token Exchange
 with <code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>). A specification
-that defines an issuer relationship (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>) can name
+that defines an issuer relationship (<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>) can name
 another error code for such a refusal at its own exchange. Except for a
 first issuance through an authorization code, the authorization
 server <span class="bcp14">MUST</span> add this member in place of <code>mission_error</code>:<a href="#section-6.6-5" class="pilcrow">¶</a></p>
@@ -2311,7 +2370,7 @@ token. An issuance is under a Mission when it starts or derives from the
 Mission's grant lineage, is a creation path's issuance for the Mission
 (<a href="#creation-paths" class="auto internal xref">Section 4.2</a>), derives from an exchange of a Mission-bound
 token, or derives from a token or grant an issuer relationship names
-(<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>). A token for the Mission Record endpoint
+(<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>). A token for the Mission Record endpoint
 (<a href="#management" class="auto internal xref">Section 8</a>) is not a token for a Mission-governed resource.
 Authentication, syntax, and grant-validation failures keep their own
 errors and precedence.<a href="#section-6.7-1" class="pilcrow">¶</a></p>
@@ -2481,7 +2540,7 @@ clock error, <span class="bcp14">MUST</span> refuse the operation.<a href="#sect
 resource server learn its value and applicable method before relying
 on it. Without such an agreement the client can rely only on the
 upper bound above. A specification that defines an issuer
-relationship (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>) keeps every hop within the same
+relationship (<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>) keeps every hop within the same
 window.<a href="#section-7.1-6" class="pilcrow">¶</a></p>
 <p id="section-7.1-7">For example, with synchronized clocks and a 60-second profile, a
 local token expiring at 12:00:45 cannot be used at that instant. If
@@ -2827,8 +2886,9 @@ several attach: a description of the work or a completion criterion,
 as request parameters and record members (<a href="#decision" class="auto internal xref">Section 4.1</a>); approval by
 another party or with no person at the decision (<a href="#approval" class="auto internal xref">Section 4</a>); other
 creation paths (<a href="#creation-paths" class="auto internal xref">Section 4.2</a>); derived authority
-(<a href="#derivation" class="auto internal xref">Section 4.3</a>); delegation (<a href="#delegation-exchange" class="auto internal xref">Section 6.5.1</a>); and other
-issuers (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>).<a href="#section-12-1" class="pilcrow">¶</a></p>
+(<a href="#derivation" class="auto internal xref">Section 4.3</a>); token types for an exchange (<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>);
+delegation (<a href="#delegation-exchange" class="auto internal xref">Section 6.5.2</a>); grants for another client
+(<a href="#another-client" class="auto internal xref">Section 6.5.3</a>); and other issuers (<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>).<a href="#section-12-1" class="pilcrow">¶</a></p>
 <p id="section-12-2">An extension using the exchange envelope to create a different
 Mission <span class="bcp14">MUST</span> authenticate the source holder and independently
 authorize the resulting grant. It <span class="bcp14">MUST NOT</span> treat wider authority as
@@ -2837,9 +2897,10 @@ creation path specifies which restrictions survive, when it
 rechecks the predecessor and how retries recover one decision.<a href="#section-12-2" class="pilcrow">¶</a></p>
 <p id="section-12-3">A specification replaces a rule of this document only where this
 document says it can (<a href="#approval" class="auto internal xref">Section 4</a>, <a href="#creation-paths" class="auto internal xref">Section 4.2</a>, <a href="#derivation" class="auto internal xref">Section 4.3</a>,
-<a href="#delegation-exchange" class="auto internal xref">Section 6.5.1</a>, <a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>). Whatever it adds or
+<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>, <a href="#delegation-exchange" class="auto internal xref">Section 6.5.2</a>, <a href="#another-client" class="auto internal xref">Section 6.5.3</a>,
+<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>). Whatever it adds or
 replaces, a specification that extends Missions <span class="bcp14">MUST NOT</span> let any issuer,
-including another issuer under <a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>:<a href="#section-12-3" class="pilcrow">¶</a></p>
+including another issuer under <a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>:<a href="#section-12-3" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-12-4.1">
           <p id="section-12-4.1.1">issue an access token under a Mission that does not identify the
@@ -2870,7 +2931,8 @@ holds that token;<a href="#section-12-4.5.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-12-4.6">
           <p id="section-12-4.6.1">leave such a token unbound to the key of the party's proof of
-possession, where the request carries one; or<a href="#section-12-4.6.1" class="pilcrow">¶</a></p>
+possession, where the request carries one, unless it is a grant for
+another client, bound to the client it names (<a href="#another-client" class="auto internal xref">Section 6.5.3</a>); or<a href="#section-12-4.6.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-12-4.7">
           <p id="section-12-4.7.1">create a Mission without recording what decided it: an
@@ -2955,7 +3017,7 @@ specification admits, exchanges, and only for a token it shows it
 holds, and an exchange issues nothing that outlives
 its subject token (<a href="#exchange" class="auto internal xref">Section 6.5</a>). A token carried to another issuer is
 redeemed there once, only by a party that proves it holds it, and what
-the receiving issuer issues is sender-constrained (<a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>,
+the receiving issuer issues is sender-constrained (<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>,
 <a href="#extension-points" class="auto internal xref">Section 12</a>). A resource server that receives a token
 therefore cannot turn it into others. It cannot use a
 sender-constrained token, lacking its key, and a bearer token works
@@ -3365,7 +3427,7 @@ framework for approved bounded work
           <tr>
             <td class="text-left" rowspan="1" colspan="1">R4</td>
             <td class="text-left" rowspan="1" colspan="1">
-              <a href="#gating" class="auto internal xref">Section 6.6</a>. After ending, test every enabled issuance path, including at other issuers under <a href="#other-issuers" class="auto internal xref">Section 6.5.2</a>.</td>
+              <a href="#gating" class="auto internal xref">Section 6.6</a>. After ending, test every enabled issuance path, including at other issuers under <a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>.</td>
           </tr>
           <tr>
             <td class="text-left" rowspan="1" colspan="1">R5</td>
@@ -3526,6 +3588,16 @@ one.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
           <p id="appendix-C-3.3.1">A refresh token that resolves to a Mission but does not belong to
 its grant lineage is refused <code>invalid_grant</code> with neither Mission
 member.<a href="#appendix-C-3.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-C-3.4">
+          <p id="appendix-C-3.4.1">Token Exchange admits a token type that a specification defines,
+named by <code>subject_token_type</code> and checked against its role, and
+refuses any other. A specification can define a grant for another
+client: one named redeemer, no resource access, bound to that
+client, and redeemed with client authentication and proof of
+possession. The requester-key binding applies to tokens for the
+requester's own use, and the subset rule judges a grant's entries by
+their approved resource audiences.<a href="#appendix-C-3.4.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
