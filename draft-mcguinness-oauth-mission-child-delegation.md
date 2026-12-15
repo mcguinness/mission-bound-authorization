@@ -840,10 +840,12 @@ parent ({{child-client-identity}}).
 
 The parent provides the child client with the submitted Intent
 and expected local Subject through their authenticated task channel,
-bound to the child identifier. The first token response to the child
-on redemption includes a refresh token, `mission_intent_hash` and
-`mission_subject`. It is the first token response under the Child
-Mission to its client, so it starts the Child Mission's grant lineage
+bound to the child identifier. Each token response to the child on
+redemption includes a refresh token, `mission_intent_hash` and
+`mission_subject`, so a child that missed an earlier response confirms
+both from a later one. The first is the first token response under the
+Child Mission to its client, so it starts the Child Mission's grant
+lineage
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
 Lineage" and "Other Creation Paths"); a later redemption issues another
 refresh token of that lineage, which replaces none. The child verifies
