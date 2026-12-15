@@ -1062,10 +1062,11 @@ export function isActivatingCommit(
  * @spec mission#the-mission-claim (#702) — the baseline token projection of
  * the record is exactly `{id, issuer}`; they identify the Mission and carry
  * no authority of their own. `authority_hash`, `expires_at`, and
- * `approval_basis` are NOT part of the baseline claim — they are added only
+ * `approval_basis` are NOT part of the baseline claim: they are added only
  * by a companion profile that owns them as its own extension member (e.g.
- * child-delegation's `parent` ref, the attenuation/cross-domain/cross-org
- * lineage anchor, or issuance-grant), never inherited here. A caller that
+ * child-delegation's `parent` ref, or the attenuation chain's lineage
+ * anchor, the only token that carries `authority_hash`, @spec
+ * commitments#disclosure, #2095), never inherited here. A caller that
  * needs the Mission's remaining lifetime reads the token's own `exp`, or
  * introspects for the record's `expires_at` under the profile that requires
  * it.

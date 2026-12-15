@@ -802,7 +802,8 @@ async function poll(
   // @spec txn-authorization#transaction-token — `parameter_digest` is copied
   // only after it has been verified against the challenge (the approval above
   // is bound to the same value), and `mission` is the challenge's profiled
-  // members, value-equal by construction.
+  // members less `authority_hash`, which the mint drops
+  // (@spec commitments#disclosure, #2095).
   //
   // The mint runs BEFORE the issuance slot is taken: a signing error here
   // leaves nothing reserved, so a later poll completes cleanly instead of

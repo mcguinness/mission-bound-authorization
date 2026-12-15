@@ -5465,8 +5465,10 @@ export class MissionKernel {
    * `{id, issuer}`. `authority_hash`, `expires_at`, and `approval_basis` are
    * NOT added here: a companion profile that needs one of them adds it as
    * its own extension member at its own call site (see
-   * {@link childMissionClaim} and the attenuation/cross-domain/cross-org/
-   * issuance-grant profiles), and introspection discloses `authority_hash`/
+   * {@link childMissionClaim}, whose `parent` member omits the Parent's
+   * `authority_hash`), and only the attenuation chain's tokens carry
+   * `authority_hash` (@spec commitments#disclosure, #2095). Introspection
+   * discloses `authority_hash`/
    * `approval_basis` separately under the caller's disclosure privilege
    * ({@link introspectionProjection}), never by widening this method.
    */
