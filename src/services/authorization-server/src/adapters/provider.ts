@@ -64,6 +64,7 @@ import {
   delegatedRoutingRefusal,
   earlyScopeRefusal,
   entryOverlapsResource,
+  isSubsetEntry,
   isSubsetSetUnderIgnoringCapabilitySources,
   type MissionAccessProfile,
   projectScope,
@@ -5336,9 +5337,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // binding means. A binding that cannot be resolved is refused against
       // the derived set it was binding (#1802), so the disclosure checks still
       // see that set's authority.
+      // @spec approval-ceremony#presentation (#2095): the entries the client
+      // requested, compared with the derived set to state any narrowing.
+      const scopeRequested = requestedScopeKey(opts.scopeProjection, params, intent);
       let derived: AuthorityEntry[];
       try {
-        derived = kernel.derive(intent, proposal, requestedScopeKey(opts.scopeProjection, params, intent));
+        derived = kernel.derive(intent, proposal, scopeRequested);
       } catch (e) {
         if (e instanceof IntentError) {
           refuse(rendering, e);
@@ -5488,7 +5492,18 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // rendered to, superseding that principal's earlier rendering. The page
       // shows the effective `expires_at` an approval now commits, the one a
       // decision on this revision commits.
-      const expiresAt = kernel.resolveEffectiveExpiry({ requested: intent.expires_at, createdAt: kernel.nowDate().toISOString(), ceilings: lifetimeCeiling(params) });
+      // @spec approval-ceremony#presentation (#2095): one clock read, so the
+      // requested lifetime is measured from the instant the expiry is.
+      const renderedAt = kernel.nowDate();
+      const lifetime = lifetimeCeiling(params);
+      const expiresAt = kernel.resolveEffectiveExpiry({ requested: intent.expires_at, createdAt: renderedAt.toISOString(), ceilings: lifetime });
+      const requestedExpiry = laterRequestedExpiry(expiresAt, renderedAt, {
+        deadline: intent.expires_at,
+        lifetimeS: lifetime.requestedLifetimeS,
+      });
+      const requestedEntries = proposal ?? scopeRequested;
+      const narrowed = requestedEntries !== undefined && requestNarrowed(opts.issuer, requestedEntries, authority);
+      const requestedScope = proposal ? [] : splitScope(params.scope).resource;
       let rendered: ReturnType<typeof approvalContext>;
       try {
         rendered = approvalContext({
@@ -5540,7 +5555,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           : undefined,
         derivation,
         ceilingOffer,
-        { revision, changed: ctx.query.changed === "1", expiresAt, bindings, ...(subject !== approver ? { subject } : {}) },
+        {
+          revision,
+          changed: ctx.query.changed === "1",
+          expiresAt,
+          bindings,
+          ...(subject !== approver ? { subject } : {}),
+          requestedExpiry,
+          requestedScope,
+          narrowed,
+        },
       );
       return;
     }
@@ -9508,6 +9532,112 @@ ${bounds}${rest}</section>
 }
 
 /**
+ * @spec approval-ceremony#presentation (#2095): the client's requested
+ * ceiling on the Mission's expiry, each part shown only when it is later than
+ * the Approved expiry. `deadline` is the Intent's `expires_at`; `lifetimeS`
+ * is the `mission_expires_in` lifetime, measured from the rendering instant.
+ */
+interface RequestedExpiry {
+  deadline?: string;
+  lifetimeS?: number;
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the requested parts of the
+ * expiry that are later than `approved`, the effective expiry resolved at
+ * `renderedAt` from the same request. A part equal to or earlier than
+ * `approved` is left out.
+ */
+function laterRequestedExpiry(
+  approved: string,
+  renderedAt: Date,
+  requested: { deadline: string; lifetimeS?: number | undefined },
+): RequestedExpiry {
+  const approvedMs = Date.parse(approved);
+  const lifetimeS = requested.lifetimeS;
+  return {
+    ...(Date.parse(requested.deadline) > approvedMs ? { deadline: requested.deadline } : {}),
+    ...(lifetimeS !== undefined && renderedAt.getTime() + lifetimeS * 1000 > approvedMs ? { lifetimeS } : {}),
+  };
+}
+
+/** An entry with the members the authorization server attaches from configuration set aside. */
+function withoutAttachedMembers(entry: AuthorityEntry): AuthorityEntry {
+  const { resource_contract: _contract, capability_sources: _sources, ...rest } = entry;
+  return rest as AuthorityEntry;
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): whether the derived authority
+ * narrows what the client requested. Each requested action is compared on its
+ * own, so an entry derived across several ceiling entries is compared per
+ * fragment: the request is narrowed when one of its actions, with its
+ * resource, constraints and delegation, is not within a derived entry. An
+ * entry of a deployment-defined type is compared by equality. A
+ * `resource_contract` assembled from configuration, a capability binding and
+ * a `delegation` grant inherited from the ceiling narrow nothing.
+ */
+function requestNarrowed(
+  issuer: string,
+  requested: readonly AuthorityEntry[],
+  derived: readonly AuthorityEntry[],
+): boolean {
+  const builtIn = derived.filter((d) => d.type === "mission_resource_access").map(withoutAttachedMembers);
+  return requested.some((entry) => {
+    if (entry.type !== "mission_resource_access" || !Array.isArray(entry.actions)) {
+      const same = candidateHash(issuer, [entry]);
+      return !derived.some((d) => candidateHash(issuer, [d]) === same);
+    }
+    const asked = withoutAttachedMembers(entry);
+    return asked.actions.some(
+      (action) => !builtIn.some((d) => isSubsetEntry({ ...asked, actions: [action] }, d)),
+    );
+  });
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the statement that this
+ * authorization server narrowed the client's request, shown after the
+ * derived authority.
+ */
+const NARROWING_NOTICE =
+  "This authorization server narrowed the client's request. Approval grants the derived authority above, not the authority the client requested.";
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the `scope` values a request
+ * with no authority proposal names, as the client's request, attributed to
+ * the client. Each value is inert text.
+ */
+function renderRequestedScope(values: readonly string[], clientId: string): string {
+  return `<h2>Requested scope (submitted, untrusted)</h2>${renderSuppliedBy(clientId)}<ul class="requested-scope">${values
+    .map((v) => `<li><code>${inertClientText(v)}</code></li>`)
+    .join("")}</ul>`;
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the Mission's expiry, labelled
+ * Approved expiry, and the client's requested ceiling where it is later:
+ * Requested deadline and Requested lifetime. The requested values are the
+ * client's request, attributed to it, and never presented as the enforced
+ * bound.
+ */
+function renderExpiry(expiresAt: string, requested: RequestedExpiry, clientId: string): string {
+  const approved = `<h2>Mission expiry (when the approved authority ends)</h2><p>Approved expiry: <time class="mission-expires-at" datetime="${escapeHtml(expiresAt)}">${escapeHtml(expiresAt)}</time></p>\n`;
+  if (requested.deadline === undefined && requested.lifetimeS === undefined) return approved;
+  const deadline =
+    requested.deadline !== undefined
+      ? `<p>Requested deadline: <time class="requested-deadline" datetime="${escapeHtml(requested.deadline)}">${escapeHtml(requested.deadline)}</time></p>\n`
+      : "";
+  const lifetime =
+    requested.lifetimeS !== undefined
+      ? `<p>Requested lifetime: <data class="requested-lifetime" value="${requested.lifetimeS}">${requested.lifetimeS} seconds</data></p>\n`
+      : "";
+  return `${approved}<div class="requested-expiry"><p class="requested-by">Requested by the client <code class="requested-by-client">${escapeHtml(clientId)}</code>, as this authorization server identifies it. No party enforces this request; the Approved expiry is the bound this authorization server enforces.</p>
+${deadline}${lifetime}</div>
+`;
+}
+
+/**
  * @spec mission#approval-preparation (#1802): the description a refusal of the
  * approval page carries to a principal who has not passed steps 1 to 3 for the
  * request: nothing from the request. The error code still names the class.
@@ -9543,15 +9673,35 @@ function renderApprovalPage(
    * whether the request changed since the last, and the effective `expires_at`
    * an approval on it commits. `subject` is the Subject step 2 established,
    * given when it is not the Approver (#1802).
+   * @spec approval-ceremony#presentation (#2095): `requestedExpiry` is the
+   * client's requested ceiling where it is later than `expiresAt`;
+   * `requestedScope` is the `scope` values a request with no proposal names;
+   * `narrowed` says the derived authority narrows the client's request.
    */
-  render: { revision?: string; changed?: boolean; expiresAt?: string; bindings?: string; subject?: string } = {},
+  render: {
+    revision?: string;
+    changed?: boolean;
+    expiresAt?: string;
+    bindings?: string;
+    subject?: string;
+    requestedExpiry?: RequestedExpiry;
+    requestedScope?: readonly string[];
+    narrowed?: boolean;
+  } = {},
 ): string {
   // @spec mission#approval-event — the rendering distinguishes the submitted
   // proposal (untrusted client input) from the derived Authority Set (what
   // approval grants); the proposal section appears only when one was submitted.
+  // @spec approval-ceremony#presentation (#2095): with no proposal, the
+  // `scope` values the client requested, attributed to the client.
   const proposalSection = proposal
     ? `<h2>Proposed authority (submitted, untrusted)</h2>${renderSuppliedBy(client.clientId)}<pre>${escapeHtml(JSON.stringify(proposal, null, 2))}</pre>`
-    : "";
+    : render.requestedScope?.length
+      ? renderRequestedScope(render.requestedScope, client.clientId)
+      : "";
+  // @spec approval-ceremony#presentation (#2095): the statement that this
+  // authorization server narrowed the client's request.
+  const narrowingNotice = render.narrowed ? `<p class="narrowing-notice">${escapeHtml(NARROWING_NOTICE)}</p>\n` : "";
   // @spec mission#intent-submission-evidence — MATERIAL verified provenance is
   // rendered to the Approver as normalized FACTS (never raw artifacts); the
   // section appears only when evidence verified.
@@ -9656,7 +9806,7 @@ ${deviceSection}${clientSection}${sourceSection}
 ${proposalSection}
 ${provenanceSection}
 ${renderIntentClientText(intent, client.clientId)}<h2>Derived authority (what approval grants)</h2><pre>${escapeHtml(JSON.stringify(authority, null, 2))}</pre>
-${renderTargetResources(intent.target_resources)}${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? `<h2>Mission expiry (when the approved authority ends)</h2><p><time class="mission-expires-at" datetime="${escapeHtml(render.expiresAt)}">${escapeHtml(render.expiresAt)}</time></p>\n` : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
+${renderTargetResources(intent.target_resources)}${narrowingNotice}${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? renderExpiry(render.expiresAt, render.requestedExpiry ?? {}, client.clientId) : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
 ${render.revision ? `<input type="hidden" name="render_revision" value="${escapeHtml(render.revision)}">\n` : ""}${deviceConfirmations}<button name="decision" value="approve">Approve</button>
 <button name="decision" value="deny">Deny</button></form>`;
 }
