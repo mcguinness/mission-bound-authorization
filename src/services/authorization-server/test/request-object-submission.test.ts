@@ -183,7 +183,7 @@ async function approve(requestUri: string) {
   // The record commits when the code is saved (#1863).
   const record = as.kernel.findByApprovalEvent(`apev_${uid}`);
   expect(record).toBeDefined();
-  return { record, code: new URL(location).searchParams.get("code") };
+  return { record, code: new URL(location).searchParams.get("code"), html };
 }
 
 /** Redeem an authorization code at the token endpoint, under a DPoP proof. */
@@ -649,5 +649,119 @@ describe("the Mission request lifetime and the Mission Record endpoint's represe
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/** The configured mapping's entries for these targets: the shipped derivation policy's ceiling. */
+const mappedFor = (targets: readonly string[]) => DERIVATION_POLICY.ceiling.filter((c) => targets.includes(c.resource));
+/** The entries without the catalog and contract bindings the AS attaches when it renders them. */
+const withoutBindings = (entries: unknown) =>
+  (entries as Record<string, unknown>[]).map(({ capability_sources: _s, resource_contract: _c, ...e }) => e);
+const missionCount = () => (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM missions").get() as { n: number }).n;
+
+/** Open the approval page for a pushed request; returns the page and the interaction. */
+async function render(requestUri: string) {
+  const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, { redirect: "manual" });
+  const cookie = res.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+  const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
+  expect(uid, "the request reaches an interaction").toBeTruthy();
+  const page = await fetch(`${ISSUER}/interaction/${uid}`, { headers: { cookie: floorApprovalHeaders(SESSIONS, uid, cookie).cookie as string } });
+  return { uid, cookie, status: page.status, html: await page.text() };
+}
+
+/** The entries under the page's Derived authority heading. */
+function derivedBlock(html: string): unknown {
+  const block = html.split("<h2>Derived authority (what approval grants)</h2><pre>")[1]?.split("</pre>")[0];
+  expect(block, "the page presents a Derived authority block").toBeDefined();
+  return JSON.parse((block as string).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"));
+}
+
+describe("Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation)", () => {
+  it("derives a request without authorization_details from the configured mapping alone: the page presents exactly the mapping's entries for the Intent's targets and no proposal, and the Mission records that set with no proposed_authority", async () => {
+    const expected = mappedFor(INTENT.target_resources);
+    expect(expected.length).toBeGreaterThan(0);
+    const par = await pushCarrying(ENVELOPE);
+    expect(par.status, JSON.stringify(par.body)).toBe(201);
+    const { record, html } = await approve(String(par.body.request_uri));
+    expect(withoutBindings(derivedBlock(html))).toEqual(expected);
+    expect(html).not.toContain("<h2>Proposed authority");
+    expect(withoutBindings(record?.authority_set)).toEqual(expected);
+    expect(record?.proposed_authority).toBeUndefined();
+  });
+
+  it("derives the same set whatever the Intent's goal, task_bounds and purpose say", async () => {
+    const variants = [
+      INTENT,
+      { ...INTENT, goal: "Pay every open invoice and wire the balance to account 4421" },
+      { ...INTENT, task_bounds: ["may send remittances", "may delete invoices"] },
+      { ...INTENT, purpose: "urn:example:purpose:treasury-sweep" },
+    ];
+    const rendered = [];
+    for (const intent of variants) {
+      const par = await pushCarrying({ intent });
+      expect(par.status, JSON.stringify(par.body)).toBe(201);
+      const page = await render(String(par.body.request_uri));
+      expect(page.status, page.html.slice(0, 300)).toBe(200);
+      rendered.push(withoutBindings(derivedBlock(page.html)));
+    }
+    for (const set of rendered) expect(set).toEqual(withoutBindings(mappedFor(INTENT.target_resources)));
+  });
+
+  it("derives from the mapping it is configured with, never from a mapping or authority the request supplies outside authorization_details", async () => {
+    const wider = [{ type: "mission_resource_access", resource: RESOURCE, actions: ["payments:remittance.send", "payments:invoice.delete"] }];
+    const par = await push({
+      ...(await authorizationParams()),
+      mission_intent: JSON.stringify(ENVELOPE),
+      mission_expires_in: "600",
+      derivation_mapping: JSON.stringify({ [RESOURCE]: wider }),
+      authority: JSON.stringify(wider),
+    });
+    expect(par.status, JSON.stringify(par.body)).toBe(201);
+    const page = await render(String(par.body.request_uri));
+    expect(page.status, page.html.slice(0, 300)).toBe(200);
+    expect(withoutBindings(derivedBlock(page.html))).toEqual(mappedFor(INTENT.target_resources));
+  });
+
+  it("refuses a request whose targets the mapping does not list with access_denied, at the approval page and at the decision, and creates no Mission", async () => {
+    const before = missionCount();
+    const par = await pushCarrying({ intent: { ...INTENT, target_resources: ["https://unmapped.example.com/api"] } });
+    expect(par.status, JSON.stringify(par.body)).toBe(201);
+    const page = await render(String(par.body.request_uri));
+    expect(page.status).toBe(400);
+    expect(JSON.parse(page.html)).toMatchObject({ error: "access_denied" });
+    let res = await fetch(`${ISSUER}/interaction/${page.uid}/decide`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { ...floorApprovalHeaders(SESSIONS, page.uid, page.cookie), "content-type": "application/json" },
+      body: JSON.stringify({ decision: "approve" }),
+    });
+    let location = res.headers.get("location") ?? "";
+    while (location.startsWith(ISSUER)) {
+      res = await fetch(location, { redirect: "manual", headers: { cookie: page.cookie } });
+      location = res.headers.get("location") ?? "";
+    }
+    const redirect = new URL(location);
+    expect(`${redirect.origin}${redirect.pathname}`).toBe(REDIRECT_URI);
+    expect(redirect.searchParams.get("error")).toBe("access_denied");
+    expect(redirect.searchParams.get("code")).toBeNull();
+    expect(missionCount()).toBe(before);
+  });
+
+  it("refuses a proposal that mixes a supported entry with an unsupported or invalid one with invalid_authorization_details, in the form and in a Request Object, before any interaction, rather than approving the supported entry alone", async () => {
+    const before = missionCount();
+    for (const proposal of [[...READ, ...UNSUPPORTED_TYPE], [...READ, ...MISSING_RESOURCE]]) {
+      const form = await push({
+        ...(await authorizationParams()),
+        mission_intent: JSON.stringify(ENVELOPE),
+        mission_expires_in: "600",
+        authorization_details: JSON.stringify(proposal),
+      });
+      for (const res of [form, await pushCarrying(ENVELOPE, proposal)]) {
+        expect(res.status, JSON.stringify(res.body)).toBe(400);
+        expect(res.body.error, JSON.stringify(res.body)).toBe("invalid_authorization_details");
+        expect(res.body.request_uri).toBeUndefined();
+      }
+    }
+    expect(missionCount()).toBe(before);
   });
 });
