@@ -570,8 +570,8 @@ the store.
      resume or steps 1 to 4.
 
   The first decision on an interaction is final (#2095). `decisionStanding`
-  checks the mark on the interaction as the decision read it, again before
-  step 1's `findByApprovalEvent` and step 2, and again in step 6. A contrary
+  checks the mark on the interaction as the decision read it, again at the
+  start of the commit, before steps 1 and 2, and again in step 6. A contrary
   decision is refused as an unknown interaction before it writes. A repeat
   of a decision that completed as a refusal receives the first redirect to
   the resume and decides nothing again. At the resume, the response the
