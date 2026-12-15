@@ -424,6 +424,7 @@ describe("Intent member validation at PAR (@spec intent#envelope, intent#process
   });
 
   it("accepts an expires_at with a numeric offset, fractional seconds, or a lowercase t and z, and approves the lowercase one", async () => {
+    // Each value is after the controlled instant; 2028-02-29 is a leap day. date-literal: controlled-clock
     for (const value of ["2026-11-09T14:00:00+02:00", "2026-11-09T07:30:00-04:30", "2026-11-09T12:00:00.123456Z", "2028-02-29T12:00:00Z"]) {
       expectAccepted(await pushForm(JSON.stringify(withIntent({ expires_at: value }))), value);
     }
