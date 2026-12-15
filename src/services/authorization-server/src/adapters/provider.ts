@@ -811,7 +811,7 @@ import {
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
 import { ExpiryPassedError, IntentError } from "../kernel/intent.js";
 import { actionClassesAt, evaluateApprovalFloor } from "../kernel/approval-floor.js";
-import { ActivationRefusedError } from "../kernel/authority-source.js";
+import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
   type DischargeReceiptObservation,
@@ -5244,11 +5244,31 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         ctx.body = { error: e.code, error_description: mayLearn(p, derived) ? e.message : REFUSAL_WITHHELD };
       };
       /**
+       * @spec approval-ceremony#errors (#2095): a source refusal no Approver
+       * can lift, found by step 3 for a principal who passed steps 1 and 2,
+       * completes the request `access_denied` through the authorization
+       * response or the device session, as the decision's refusal does. Its
+       * description follows the disclosure rule above.
+       */
+      let terminal: { error: string; error_description: string } | undefined;
+      const completeTerminal = async () => {
+        const result = terminal as { error: string; error_description: string };
+        if (deviceJti) {
+          await endDeviceSessionRefused(provider, ctx, details, deviceJti, result, false);
+          return;
+        }
+        const sessionAccount = details.session?.accountId;
+        const isolated = !rendering?.interactive || (sessionAccount !== undefined && sessionAccount !== rendering.sub);
+        await completeAuthorization(provider, ctx, details, isolated, result);
+      };
+      /**
        * Steps 1 to 3 for principal `p` over the derived set, in the order the
        * decision runs them; the established source on success. Otherwise the
        * page has answered: a step-up notice (401) or a refusal of this
        * Approver (403), each carrying nothing from the request and leaving the
-       * interaction pending, or a refusal no Approver can lift (400).
+       * interaction pending; a refusal no Approver can lift (400), leaving it
+       * pending too; or a source refusal no Approver can lift, which sets
+       * `terminal` for the caller to complete the request with.
        */
       const steps1to3 = (p: Principal, derived: readonly AuthorityEntry[]) => {
         // Step 1, continued (@spec mission#approval-authentication, #826,
@@ -5288,6 +5308,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         } catch (e) {
           if (e instanceof ActivationRefusedError) {
             notice(403, "access_denied", "This Approver may not activate the authority this request draws on.");
+            return undefined;
+          }
+          if (e instanceof DefinitiveSourceRefusalError) {
+            terminal = { error: "access_denied", error_description: mayLearn(p, derived) ? e.message : REFUSAL_WITHHELD };
             return undefined;
           }
           if (e instanceof IntentError) {
@@ -5362,7 +5386,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         }
         throw e;
       }
-      if (!steps1to3(rendering, authority)) return;
+      if (!steps1to3(rendering, authority)) {
+        if (terminal) await completeTerminal();
+        return;
+      }
       // @spec mission#intent-submission-evidence — MATERIAL verified
       // provenance is INPUT to the approval rendering: the Approver sees the
       // normalized verified facts (never the raw artifacts), re-verified from
@@ -5408,7 +5435,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         return;
       }
       const established = steps1to3(current, authority);
-      if (!established) return;
+      if (!established) {
+        if (terminal) await completeTerminal();
+        return;
+      }
       if (evidenceRefusal) {
         ctx.status = 400;
         ctx.body = { error: evidenceRefusal.code, error_description: evidenceRefusal.message };
@@ -8443,6 +8473,72 @@ export function acceptedPushedSubmission(details: {
     : {};
 }
 
+/**
+ * @spec device-authorization#outcomes: the `denied` outcome. The next poll
+ * receives `access_denied`, or `invalid_scope` where the OAuth binding
+ * assigns it (an `openid` request whose Approver is not the Subject). The
+ * session is claimed for the write, so it never races a committing approval;
+ * `claimed` says the caller already holds that claim. The claim is released
+ * either way.
+ */
+async function endDeviceSessionRefused(
+  provider: Provider,
+  ctx: KoaCtx,
+  details: Awaited<ReturnType<Provider["interactionDetails"]>>,
+  jti: string,
+  result: Record<string, unknown>,
+  claimed: boolean,
+): Promise<void> {
+  const notPending = () => {
+    ctx.status = 400;
+    ctx.body = { error: "invalid_request", error_description: "the device authorization session is no longer pending" };
+  };
+  if (!claimed && !claimDeviceDecision(jti)) {
+    notPending();
+    return;
+  }
+  try {
+    const current = await loadDeviceSession(provider, jti);
+    if (!devicePending(current)) {
+      notPending();
+      return;
+    }
+    current.error = result.error === "invalid_scope" ? "invalid_scope" : "access_denied";
+    current.errorDescription = typeof result.error_description === "string" ? result.error_description : undefined;
+    await current.save();
+    await details.destroy();
+    ctx.status = 200;
+    ctx.set("content-type", "text/html; charset=utf-8");
+    ctx.body = deviceDecisionPage("denied");
+  } finally {
+    releaseDeviceDecision(jti);
+  }
+}
+
+/**
+ * @spec mission#approval-authentication (#826): completes the authorization
+ * request with `result`. An `isolated` completion, a refusal or a denial as
+ * much as a success, is marked for the isolated-resume middleware and detached
+ * from the session this user agent held when the interaction began, so its
+ * resume neither reads nor refreshes that session. The detachment is needed
+ * because oidc-provider's resume compares the interaction's session with its
+ * own before it handles an error result, and this resume runs without the
+ * user agent's session.
+ */
+async function completeAuthorization(
+  provider: Provider,
+  ctx: KoaCtx,
+  details: Awaited<ReturnType<Provider["interactionDetails"]>>,
+  isolated: boolean,
+  result: Record<string, unknown>,
+): Promise<void> {
+  if (isolated && details.session?.uid) {
+    delete (details.session as { uid?: string }).uid;
+    await details.save(Math.max(1, (details.exp ?? 0) - Math.floor(Date.now() / 1000)));
+  }
+  await provider.interactionFinished(ctx.req, ctx.res, isolated ? { ...result, [HEADLESS_APPROVAL_RESULT]: true } : result);
+}
+
 async function decide(
   provider: Provider,
   opts: AdapterOptions,
@@ -8513,26 +8609,9 @@ async function decide(
   // assigns it (an `openid` request whose Approver is not the Subject). The
   // session is claimed for the write, so it never races a committing approval.
   const finishDevice = async (jti: string, result: Record<string, unknown>) => {
-    if (!deviceClaimed && !claimDeviceDecision(jti)) {
-      devicePendingRefusal();
-      return;
-    }
-    deviceClaimed = true;
     try {
-      const current = await loadDeviceSession(provider, jti);
-      if (!devicePending(current)) {
-        devicePendingRefusal();
-        return;
-      }
-      current.error = result.error === "invalid_scope" ? "invalid_scope" : "access_denied";
-      current.errorDescription = typeof result.error_description === "string" ? result.error_description : undefined;
-      await current.save();
-      await details.destroy();
-      ctx.status = 200;
-      ctx.set("content-type", "text/html; charset=utf-8");
-      ctx.body = deviceDecisionPage("denied");
+      await endDeviceSessionRefused(provider, ctx, details, jti, result, deviceClaimed);
     } finally {
-      releaseDeviceDecision(jti);
       deviceClaimed = false;
     }
   };
@@ -8557,15 +8636,7 @@ async function decide(
       await finishDevice(deviceJti, result);
       return;
     }
-    if (isolated && details.session?.uid) {
-      delete (details.session as { uid?: string }).uid;
-      await details.save(Math.max(1, (details.exp ?? 0) - Math.floor(Date.now() / 1000)));
-    }
-    await provider.interactionFinished(
-      ctx.req,
-      ctx.res,
-      isolated ? { ...result, [HEADLESS_APPROVAL_RESULT]: true } : result,
-    );
+    await completeAuthorization(provider, ctx, details, isolated, result);
   };
   // @spec mission#grant-binding-resolution (#1259): no Mission approval is
   // pending on an interaction for a request carrying no `mission_intent`, so a

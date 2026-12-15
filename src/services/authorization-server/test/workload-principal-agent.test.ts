@@ -111,7 +111,8 @@ async function submitAndApprove(
   errorDescription?: string;
   decideStatus: number;
   cookies: string[];
-  rendered: { status: number; html: string };
+  /** The page's answer, and what the client receives when the page completes the request (#2095). */
+  rendered: { status: number; html: string; completion?: URLSearchParams };
 }> {
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
   const par = await fetch(`${ISSUER}/request`, {
@@ -156,8 +157,18 @@ async function submitAndApprove(
   // The approval service reviews the page first; a principal the page refuses
   // (#1802) is shown nothing and gets no revision, and its decision names none.
   const { "content-type": _type, ...viewing } = decideHeaders;
-  const page = await fetch(`${ISSUER}/interaction/${uid}`, { headers: viewing });
-  const rendered = { status: page.status, html: await page.text() };
+  const page = await fetch(`${ISSUER}/interaction/${uid}`, { headers: viewing, redirect: "manual" });
+  keep(page);
+  const rendered: { status: number; html: string; completion?: URLSearchParams } = { status: page.status, html: await page.text() };
+  if (page.status === 303) {
+    let to = page.headers.get("location") ?? "";
+    while (to.startsWith(ISSUER)) {
+      const step = await fetch(to, { redirect: "manual", headers: { cookie: cookie() } });
+      keep(step);
+      to = step.headers.get("location") ?? "";
+    }
+    rendered.completion = new URL(to).searchParams;
+  }
   const render_revision = page.headers.get(RENDER_REVISION_HEADER) ?? undefined;
   beforeDecide?.();
   res = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
@@ -296,13 +307,14 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     const before = as.kernel.allMissions().length;
     // payment.schedule lies within the deployment ceiling but not within the
     // agent's own provisioned authority. No Approver can lift it, so the page
-    // refuses it before rendering, as a derivation refusal (#1802).
+    // completes the request access_denied before rendering (#1802, #2095).
     const r = await submitAndApprove(ADMIN, WORKLOAD, SCHEDULE);
-    expect(r.rendered.status).toBe(400);
-    expect(JSON.parse(r.rendered.html)).toMatchObject({ error: "access_denied" });
-    expect(JSON.parse(r.rendered.html).error_description).toMatch(/exceeds the authority of the service_owned source 'ledger-reconciler'/);
-    // The decision names no rendering, so it approves nothing.
-    expect(r.decideStatus).toBe(409);
+    expect(r.rendered.status).toBe(303);
+    expect(r.rendered.completion?.get("error")).toBe("access_denied");
+    expect(r.rendered.completion?.get("error_description")).toMatch(/exceeds the authority of the service_owned source 'ledger-reconciler'/);
+    expect(r.rendered.completion?.get("code")).toBeNull();
+    // A decision on the completed request approves nothing.
+    expect(r.decideStatus).not.toBe(303);
     expect(r.code).toBeUndefined();
     expect(as.kernel.allMissions()).toHaveLength(before);
   });

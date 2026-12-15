@@ -1052,6 +1052,29 @@ describe("the verification page renders only after steps 1 to 3 (@spec mission#a
     await stillPending(s);
   });
 
+  it("ends the session access_denied from the verification page when the requested authority lies outside its source, creating no Mission (@spec approval-ceremony#errors, #2095)", async () => {
+    const s = await pendingSession();
+    // The source's own authority covers nothing this request derives.
+    const resolver = (as.kernel as unknown as { sourceResolver: AuthoritySourceResolver }).sourceResolver;
+    const original = resolver.resolveForApproval.bind(resolver);
+    const narrowed = vi.spyOn(resolver, "resolveForApproval").mockImplementation((input) => {
+      const r = original(input);
+      return { ...r, entry: { ...r.entry, ceiling: [] } };
+    });
+    try {
+      const page = await approvalPage(s.uid, s.headers);
+      expect(page.status).toBe(200);
+      expect(page.html).toContain("Mission not approved");
+      expectNothingOfTheRequest(page.html, s.userCode);
+    } finally {
+      narrowed.mockRestore();
+    }
+    expect(missionOf(s.uid)).toBeUndefined();
+    const polled = await poll(PUBLIC, s.deviceCode, await newKeys());
+    expect(polled.body.error).toBe("access_denied");
+    expect(polled.body.access_token).toBeUndefined();
+  });
+
   it("ends the session access_denied when the Approver's approve-for authority over the selected Subject is withdrawn after the rendering, creating no Mission (@spec approval-ceremony#principals, #2095)", async () => {
     const s = await pendingSession(PUBLIC, ALICE_BY_BOB);
     const render_revision = await renderedRevision(ISSUER, s.uid, s.headers);

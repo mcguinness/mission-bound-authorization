@@ -188,6 +188,24 @@ async function render(h: Harness, uid: string, headers: Record<string, string>) 
   return { status: res.status, revision: res.headers.get(RENDER_REVISION_HEADER), text: await res.text() };
 }
 
+/**
+ * Render, and where the page completes the request (#2095), follow the
+ * completion to the client's redirect URI: what the client receives.
+ */
+async function renderToClient(h: Harness, uid: string, headers: Record<string, string>) {
+  const { "x-csrf-token": _csrf, ...viewing } = headers;
+  const res = await fetch(`${h.issuer}/interaction/${uid}`, { headers: viewing, redirect: "manual" });
+  const page = { status: res.status, revision: res.headers.get(RENDER_REVISION_HEADER), text: await res.text() };
+  if (res.status !== 303) return { ...page, completion: undefined };
+  let location = res.headers.get("location") ?? "";
+  while (location.startsWith(h.issuer)) {
+    const step = await fetch(location, { redirect: "manual", headers: { cookie: headers.cookie ?? "" } });
+    location = step.headers.get("location") ?? "";
+  }
+  expect(location.startsWith(REDIRECT_URI), location).toBe(true);
+  return { ...page, completion: new URL(location).searchParams };
+}
+
 /** What a decision answers: the approval surface's response, or what the client receives at its redirect URI. */
 interface Decided {
   status: number;
@@ -310,23 +328,30 @@ describe("an Approver not authorized for the Subject or under policy is refused 
 });
 
 describe("authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095)", () => {
-  it("refuses authority the governed policy does not cover before rendering, and no decision on the request creates a Mission, code or grant", async () => {
+  it("completes the request access_denied from the approval page when the governed policy does not cover the requested authority, creating no Mission, code or grant", async () => {
     const before = main.as.kernel.allMissions().length;
     // Bob may activate the organizational source and approves for its principal.
     const flow = await open(main, "governed-agent", SCHEDULE);
     const bob = floorApprovalHeaders(main.sessions, flow.uid, flow.cookie, { subject: "acme-accounts-payable" });
-    const page = await render(main, flow.uid, bob);
-    const decided = await decide(main, flow.uid, bob, page.revision);
-    expect(decided.code).toBeUndefined();
-    await expectNothingCreated(main, flow.uid, before);
-    expect(page.status).toBe(400);
+    // No Approver can lift it, so the page renders nothing and completes the request.
+    const page = await renderToClient(main, flow.uid, bob);
+    expect(page.status).toBe(303);
     expect(page.revision).toBeNull();
-    const refusal = JSON.parse(page.text) as { error: string; error_description: string };
-    expect(refusal.error).toBe("access_denied");
-    expect(refusal.error_description).toBe(
+    expect(page.completion?.get("code")).toBeNull();
+    expect(page.completion?.get("error")).toBe("access_denied");
+    expect(page.completion?.get("error_description")).toBe(
       "the derived Authority Set exceeds the authority of the organizational source 'acme-accounts-payable'",
     );
-    expect(decided.status).toBe(409);
+    // A decision on the completed request finds no pending interaction and approves nothing.
+    const decided = await fetch(`${main.issuer}/interaction/${flow.uid}/decide`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { ...bob, "content-type": "application/json" },
+      body: JSON.stringify({ decision: "approve" }),
+    });
+    expect(decided.status).toBe(400);
+    expect(decided.headers.get("location")).toBeNull();
+    await expectNothingCreated(main, flow.uid, before);
   });
 
   it("completes the request access_denied when the governed policy the source resolves at the decision does not cover the rendered authority, creating no Mission, code or grant", async () => {
@@ -397,6 +422,33 @@ describe("an authority source the decision cannot establish is refused access_de
       (original) => (input) => original({ ...input, subject: { iss: main.issuer, sub: "bob" } }),
       "the authority-source resolver answered for a different Subject, client, deployment or source",
     );
+  });
+
+  it("leaves the request pending when the source resolver is unavailable at the rendering, and a rendering after it recovers approves", async () => {
+    const before = main.as.kernel.allMissions().length;
+    const flow = await open(main, "ap-agent", READ);
+    const bob = floorApprovalHeaders(main.sessions, flow.uid, flow.cookie);
+    const resolver = sourceResolver(main);
+    const down = vi.spyOn(resolver, "resolveForApproval").mockImplementation(() => {
+      throw new Error("connect ECONNREFUSED");
+    });
+    let page: Awaited<ReturnType<typeof renderToClient>>;
+    try {
+      page = await renderToClient(main, flow.uid, bob);
+    } finally {
+      down.mockRestore();
+    }
+    // An outage is no refusal of the request: the page answers, and nothing reaches the client.
+    expect(page.status).toBe(400);
+    expect(page.completion).toBeUndefined();
+    expect(page.revision).toBeNull();
+    expect(JSON.parse(page.text)).toMatchObject({ error: "access_denied" });
+    expect(main.as.kernel.allMissions()).toHaveLength(before);
+    const shown = await render(main, flow.uid, bob);
+    expect(shown.status, shown.text.slice(0, 300)).toBe(200);
+    const decided = await decide(main, flow.uid, bob, shown.revision);
+    expect(decided.status).toBe(303);
+    expect(decided.code).toBeDefined();
   });
 });
 
