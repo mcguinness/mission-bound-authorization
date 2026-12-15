@@ -597,12 +597,13 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     }
   });
 
-  it("refuses a proposal holding an unpaired surrogate or a noncharacter in a string value it would otherwise accept", async () => {
-    const withAction = (action: string) =>
-      `[{"type":"mission_resource_access","resource":${JSON.stringify(RESOURCE)},"actions":["payments:invoice.read","${action}"]}]`;
-    expectAccepted(await pushRaw(withAction("payments:invoice.list")), "control: a second action");
-    for (const proposal of [withAction("payments:\\ud800"), withAction("payments:\\udfff.read"), withAction("payments:\\ufdd0")]) {
-      expectRefused(await pushRaw(proposal), "invalid_authorization_details", proposal);
+  it("refuses a proposal holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept", async () => {
+    // The deployment-defined type admits any non-empty action string, so only the I-JSON check refuses these.
+    const targets = withIntent({ target_resources: [RESOURCE] });
+    const records = (action: string) => [{ type: RECORDS_TYPE, resource: RESOURCE, actions: ["records:read", action] }];
+    expectAccepted(await pushTypes(targets, records("records:list")), "control: a second action");
+    for (const action of ["records:\ud800", "records:\udfff.read", "records:\ufdd0", "records:\u{10fffe}"]) {
+      expectRefused(await pushTypes(targets, records(action)), "invalid_authorization_details", JSON.stringify(action));
     }
   });
 
