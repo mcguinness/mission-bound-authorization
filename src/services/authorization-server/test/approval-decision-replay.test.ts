@@ -316,6 +316,7 @@ function pauseAtEvidence() {
     return verify(...args);
   });
   return {
+    isReached: () => reached,
     reached: async () => {
       for (let i = 0; i < 400 && !reached; i++) await new Promise((r) => setTimeout(r, 5));
       expect(reached, "the decision did not reach its evidence check").toBe(true);
@@ -635,32 +636,58 @@ describe("the recovered authorization response is bound to the first decision, i
     expect((await flow.decide("approve", flow.service())).headers.get("location")).toBe(location);
   });
 
-  it("an approval that read the interaction before a decline completed it is refused 403 approval_forbidden at its reservation, the decline's outcome row is never taken for one, and no grant, code or Mission is stored", async () => {
+  it("an approval that read the decline its interaction records is refused 400 invalid_request and writes nothing, even when the decline's resume consumes the interaction before the approval would reserve", async () => {
     const flow = await open();
     const missions = missionCount();
+    await flow.rendering;
     const declined = await flow.decide("deny");
     expect(declined.status).toBe(303);
-    let reached = false;
-    let release!: () => void;
-    const gate = new Promise<void>((r) => {
-      release = r;
-    });
-    const verify = as.kernel.verifySubmissionEvidence.bind(as.kernel);
-    const paused = vi.spyOn(as.kernel, "verifySubmissionEvidence").mockImplementationOnce(async (...args: Parameters<typeof verify>) => {
-      reached = true;
-      await gate;
-      return verify(...args);
-    });
+    const paused = pauseAtEvidence();
+    let location: string;
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      let answered = false;
+      const late = flow.decide("approve").then((res) => {
+        answered = true;
+        return res;
+      });
+      // Were the approval to go on past the decline it read, the decline's
+      // resume consumes the interaction before the approval reserves.
+      for (let i = 0; i < 400 && !answered && !paused.isReached(); i++) await new Promise((r) => setTimeout(r, 5));
+      location = await flow.resume(declined);
+      expect(new URL(location).searchParams.get("error")).toBe("access_denied");
+      paused.release();
+      await expectUnknownInteraction(await late);
+      expect(grants.count(), "the approval saved a grant").toBe(0);
+      expect(codes.count(), "the approval stored an authorization code").toBe(0);
+    } finally {
+      paused.restore();
+      codes.restore();
+      grants.restore();
+    }
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+    // The decline stands.
+    expect((await flow.decide("deny")).headers.get("location")).toBe(location);
+  });
+
+  it("an approval that read the interaction before a decline was decided, reaching its reservation after the decline's resume consumed the interaction, is refused 403 approval_forbidden at its reservation, the decline's outcome row is never taken for one, and no grant, code or Mission is stored", async () => {
+    const flow = await open();
+    const missions = missionCount();
+    await flow.rendering;
+    const paused = pauseAtEvidence();
     let location: string;
     const codes = codeWrites();
     const grants = grantSaves();
     try {
       const late = flow.decide("approve");
-      for (let i = 0; i < 400 && !reached; i++) await new Promise((r) => setTimeout(r, 5));
-      expect(reached, "the approval did not read the interaction").toBe(true);
+      await paused.reached();
+      const declined = await flow.decide("deny");
+      expect(declined.status, await declined.clone().text()).toBe(303);
       location = await flow.resume(declined);
       expect(new URL(location).searchParams.get("error")).toBe("access_denied");
-      release();
+      paused.release();
       const res = await late;
       expect(grants.count(), "the approval saved a grant").toBe(0);
       expect(codes.count(), "the approval stored an authorization code").toBe(0);
@@ -670,8 +697,7 @@ describe("the recovered authorization response is bound to the first decision, i
         error_description: "this interaction's approval is reserved for another Approver, Subject or client",
       });
     } finally {
-      release();
-      paused.mockRestore();
+      paused.restore();
       codes.restore();
       grants.restore();
     }
