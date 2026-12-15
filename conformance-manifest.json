@@ -126964,7 +126964,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "The fixture returns an equal outcome to every repeat, after expiry too (independent.test.ts:135, 140, 559). The reference shows one Mission and one code but refuses a repeat after the code."
+   "notes": "Before the code is saved, a retried or concurrent delivery of one decision receives the first response (303 to the same resume URL), and one Mission and one code result. Once the first decision has completed and its code was delivered, a repeated delivery is refused 400 invalid_request (the provider no longer finds the interaction session), not the first outcome; no second Mission, grant or code results (#2095). The base requires the outcome of the first, so the row stays partial until the reference replays it or the owner rules. The independent fixture returns an equal outcome to every repeat, after expiry too."
   },
   {
    "id": "commitments.approval-event.allocate-self",
@@ -127057,7 +127057,7 @@
     "normative": "A decision is recognized as a duplicate by its approval interaction, not by a request_uri or other client-supplied value."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -127070,9 +127070,33 @@
      "name": "the approval decision's order of writes (@spec mission#approval-event, #916, D415) > concurrent duplicate decisions on one interaction commit one Mission, one grant identity and one binding",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-event-interaction-binding.test.ts",
+     "name": "approval_event_id is allocated before the decision commits and names the approval interaction on the Mission Record configuration (@spec commitments#approval-event, #2095) > a decision delivered twice on one interaction names the one approval event the first delivery reserved before any Mission existed, and its code commits one Mission recording that event",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-event-interaction-binding.test.ts",
+     "name": "approval_event_id is allocated before the decision commits and names the approval interaction on the Mission Record configuration (@spec commitments#approval-event, #2095) > two concurrent deliveries of one decision on one interaction reserve one approval event, and the code commits one Mission recording it",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-event-interaction-binding.test.ts",
+     "name": "approval_event_id is bound to the approval interaction, never to a request_uri or a value the client supplies, on the Mission Record configuration (@spec commitments#approval-event, #2095) > the identical Request Object, state included, pushed twice opens two interactions that hold two approval events, and each commits its own Mission recording its own event, which contains neither the request_uri nor the state",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-event-interaction-binding.test.ts",
+     "name": "approval_event_id is bound to the approval interaction, never to a request_uri or a value the client supplies, on the Mission Record configuration (@spec commitments#approval-event, #2095) > one request_uri opened twice starts two interactions that hold two approval events, neither containing the request_uri, so a decision on the second is not taken for a repeat of the first",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Independent HTTP fixture (#2095, D1383 I): opening a pushed request consumes its request_uri and starts an interaction the AS allocates, with its approval_event_id. The approval helper asserts that a second open gets no interaction, that a decision naming the request_uri is refused access_denied, and that competing and retried decisions naming the interaction receive the first outcome, one Mission identifier and one code. Proved by leaving the request_uri unconsumed at open, and by dropping the interaction's recorded outcome. Partial: that approval_event_id is allocated before the decision commits and bound to the interaction is not asserted; allocating it at the decision survives the suite. The reference keys approval_event_id on the interaction (apev_<uid>)."
+   "notes": "On the Mission Record configuration a decision delivered twice, in sequence or concurrently, names the one approval event the first delivery reserved before any Mission existed, and the code commits one Mission recording it. The identical Request Object pushed twice, state included, and one request_uri opened twice each start two interactions holding two approval events, neither containing the request_uri or the state (#2095). Proved by allocating per delivery, from the client's state, from the request_uri's digest, from the pushed request's jti, and at the commit. Allocating the interaction's identifier at the decision is an equivalent mutant: the browser decision is held until the code is saved, so it is allocated before the commit either way. The reference lets one request_uri open two interactions (RFC 9126 permits a repeated request); the independent fixture consumes it at open."
   },
   {
    "id": "commitments.approval-event.late-decision",
@@ -127138,9 +127162,15 @@
      "name": "profile isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/cross-domain-continuation.test.ts",
+     "name": "the cross-domain grant's Mission claim (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095) > carries the Mission's id, issuer, expires_at and subject unchanged and no authority_hash, on the legacy and the continuation path",
+     "level": "unit",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The code-path access token claim is {id, issuer} in both modes (kernel.ts:5445). The cross-domain grant and the cross-org token carry authority_hash."
+   "notes": "Classification (#2095, mine): the rule covers access tokens and every token or grant presented to another issuer. The code-path, child, dispatch and delegation tokens carry the mission claim {id, issuer}; the cross-domain grant carries id, issuer, expires_at and subject, and no authority_hash (fixed in #2095). The cross-organization local access token carries authority_hash, as the cross-organization delegation profile requires of the mission claim on every hop and local token; it is served only under the cross-org capability, and the conflict awaits an owner decision. Attenuation roots carry it as that profile requires and are minted by the kernel library only; no endpoint serves them. Outside the rule: the Join Assertion (mission-join+jwt to a consuming PDP), Status and introspection responses (disclosure responses) and signed records and evidence. No token carries approval_event_id or an entry commitment."
   },
   {
    "id": "commitments.confirming.read",
@@ -127161,7 +127191,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The Mission Record endpoint does not serve approval_event_id, so a client has nothing to read there."
+   "notes": "No surface discloses approval_event_id to the client on the Mission Record configuration or the minimal baseline: the Mission Record endpoint's GET returns id, issuer, state and expires_at (with termination and authority_set where they apply), introspection's projection omits it and serves registered resource servers, and the minimal baseline serves no introspection (#2095). A client therefore cannot confirm the Commitments facts for its Mission."
   },
   {
    "id": "commitments.confirming.no-reliance",
@@ -127203,7 +127233,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The reference does not advertise the member (#2095): the authorization server requirements of this document are not all met and verified, and its rows name what remains."
+   "notes": "The reference does not advertise the member (#2095). Open: approval-event.idempotency (a repeated delivery after completion is refused, not answered with the first outcome) and disclosure.not-on-tokens (the cross-organization local token carries authority_hash, pending an owner decision); and no surface discloses approval_event_id for a client to confirm the facts."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
