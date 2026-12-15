@@ -343,17 +343,14 @@ describe("a repeated delivery of an approval decision after its interaction comp
 });
 
 describe("the recovered authorization response is bound to the first decision, its Approver and its interaction on the Mission Record configuration (@spec mission-base#approval, #2095)", () => {
-  it("a decline after a completed approval, and an approval after a completed decline, are refused 400 invalid_request as an unknown interaction and change nothing", async () => {
-    const approved = await open();
-    const approvedAt = await approved.resume(await approved.decide("approve"));
-    const declined = await open();
-    const declinedAt = await declined.resume(await declined.decide("deny"));
+  it("a decline after a completed approval is refused 400 invalid_request as an unknown interaction and changes nothing", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.decide("approve"));
     const missions = missionCount();
     const codes = codeWrites();
     const grants = grantSaves();
     try {
-      await expectUnknownInteraction(await approved.decide("deny"));
-      await expectUnknownInteraction(await declined.decide("approve"));
+      await expectUnknownInteraction(await flow.decide("deny"));
       expect(codes.count()).toBe(0);
       expect(grants.count()).toBe(0);
     } finally {
@@ -361,10 +358,38 @@ describe("the recovered authorization response is bound to the first decision, i
       grants.restore();
     }
     expect(missionCount()).toBe(missions);
-    expect(missionsFor(declined.approvalEventId)).toEqual([]);
-    // Each first outcome stands.
-    expect((await approved.decide("approve")).headers.get("location")).toBe(approvedAt);
-    expect((await declined.decide("deny")).headers.get("location")).toBe(declinedAt);
+    expect(missionsFor(flow.approvalEventId)).toHaveLength(1);
+    // The first outcome stands.
+    expect((await flow.decide("approve")).headers.get("location")).toBe(location);
+  });
+
+  it("an approval after a completed decline is refused 400 invalid_request as an unknown interaction and changes nothing", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.decide("deny"));
+    const missions = missionCount();
+    const codes = codeWrites();
+    const grants = grantSaves();
+    try {
+      await expectUnknownInteraction(await flow.decide("approve"));
+      expect(codes.count()).toBe(0);
+      expect(grants.count()).toBe(0);
+    } finally {
+      codes.restore();
+      grants.restore();
+    }
+    expect(missionCount()).toBe(missions);
+    expect(missionsFor(flow.approvalEventId)).toEqual([]);
+    // The first outcome stands.
+    expect((await flow.decide("deny")).headers.get("location")).toBe(location);
+  });
+
+  it("the same Approver selecting another Subject on the same interaction is refused 400 invalid_request as an unknown interaction", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.decide("approve"));
+    const missions = missionCount();
+    await expectUnknownInteraction(await flow.decide("approve", flow.session("bob", "acme-accounts-payable")));
+    expect(missionCount()).toBe(missions);
+    expect((await flow.decide("approve")).headers.get("location")).toBe(location);
   });
 
   it("another Approver's session on the same interaction, and a trusted approval service acting as another Approver, are refused 400 invalid_request as an unknown interaction, while the service acting as the first Approver receives the Location", async () => {
