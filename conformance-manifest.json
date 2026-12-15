@@ -126673,7 +126673,7 @@
     "normative": "The authority_hash the server emits for a Mission is the same for every token of that Mission, however narrowed, and equals the anchor over the recorded Approved Authority."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/implied-anchors.test.ts",
@@ -126692,9 +126692,15 @@
      "name": "authority_hash disclosure on Mission Status Responses (@spec status#mission-status-response, #1682, D795) > carries authority_hash, the Mission's committed anchor, on a Status read by a client holding the provenance privilege",
      "level": "endpoint",
      "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitments-authority-hash.test.ts",
+     "name": "the authority commitment is resolved from the recorded Approved Authority (@spec commitments#authority-commitment, #2095) > emits one authority_hash, the anchor over the recorded Approved Authority, for a full token, a token narrowed by Token Exchange and a token narrowed by refresh, never the anchor over a token's own subset (@spec commitments#authority-commitment, #2095)",
+     "level": "endpoint",
+     "surface": "introspection"
     }
    ],
-   "notes": "The projection takes only the record, so the value is token-independent by construction. No test shows it for two narrowed tokens."
+   "notes": "One Mission approving two entries issues a full token, a token narrowed by Token Exchange and a token narrowed by refresh; introspection emits one authority_hash for all three, the anchor over the recorded Approved Authority, never the anchor over either narrowed token's subset (#2095). The projection takes only the record, and the containment and Status witnesses show the same for authority narrowed after approval and a projection served. Proved by hashing the token's own authorization_details, and the served projection, at introspection."
   },
   {
    "id": "commitments.authority-commitment.every-mission",
@@ -126799,7 +126805,7 @@
     "normative": "An entry commitment is the sha-256 anchor over the JCS envelope with typ mission-authority-entry, the issuer, and the recorded entry."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/packages/mission-core/test/anchors.test.ts",
@@ -126818,9 +126824,15 @@
      "name": "the discharge operation on the lifecycle endpoint > discharges over HTTP, returning the signed discharge_result beside `mission`",
      "level": "endpoint",
      "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "the entry commitment the authorization server computes (@spec commitments#entry-commitment, #2095) > reproduces the Commitments draft's entry commitment vector through the server's entryDigest: typ mission-authority-entry, iss the issuer, value the recorded entry (@spec commitments#entry-commitment, #2095)",
+     "level": "unit",
+     "surface": "commitment"
     }
    ],
-   "notes": "The chain holds by code (a one-line wrapper over the pinned function) but no AS-role test closes it. The Commitments draft's own vectors recompute correctly and no test pins them."
+   "notes": "The server's entryDigest reproduces the Commitments draft's entry commitment vector, typ mission-authority-entry, iss the issuer and value the recorded entry, and the draft's canonical bytes hash independently to the same value (#2095). Proved by changing the typ and the iss input. The draft's two authority_hash vectors are not pinned here."
   },
   {
    "id": "commitments.entry-commitment.bind-mission",
@@ -126839,16 +126851,22 @@
     "normative": "A protocol that selects or cites an entry by its commitment also carries, or integrity-protects, the Mission's issuer and identifier."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/discharge.test.ts",
      "name": "the discharge operation on the lifecycle endpoint > discharges over HTTP, returning the signed discharge_result beside `mission`",
      "level": "endpoint",
      "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "the discharge operation on the lifecycle endpoint > signs the entry commitment it selected with the Mission's issuer and identifier: the discharge_result verifies under the published Mission Status key beside mission.id and mission.issuer, and the same signature never verifies for another Mission sharing the commitment (@spec commitments#entry-commitment, #2095)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
     }
    ],
-   "notes": "Discharge is the only reference protocol that selects an entry by commitment (discharge.ts:69-71). The issuer binding rests on the response signature, which the test does not verify."
+   "notes": "Discharge is the only reference protocol that selects an entry by its commitment. Its signed discharge_result verifies under the published Mission Status key, and the verified payload names the Mission's id and issuer beside the entry commitment it selected; a second Mission approving the same authority shares the commitment (#2095). Proved by signing a copy naming another Mission while returning the original payload, and by dropping mission.issuer from the signed envelope."
   },
   {
    "id": "commitments.approval-event.required",
