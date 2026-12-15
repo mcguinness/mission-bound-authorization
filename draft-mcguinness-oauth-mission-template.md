@@ -1230,8 +1230,8 @@ selects another exchange, such as a Child Mission creation parameter
 ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); it never
 treats such a request as another exchange. It then MUST:
 
-1. verify the subject token, and that the DPoP proof's key is the key
-   the token is bound to;
+1. verify the subject token's signature and type, and that the DPoP
+   proof's key is the key the token is bound to;
 2. verify that the authenticated client is the client the subject token
    was issued to, the Dispatcher, a check that replaces the base's
    check that the requesting client is the Mission's client
@@ -1239,9 +1239,13 @@ treats such a request as another exchange. It then MUST:
    Another Client");
 3. verify that the Mission carries the `template` lineage member
    ({{template-member}}) and is `active`;
-4. take the recipient from the instance's recorded `client_id`, the
+4. verify, after step 3, that the subject token itself is still valid
+   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+   Exchange"), so an ended instance takes precedence over the token's
+   own expiry or revocation;
+5. take the recipient from the instance's recorded `client_id`, the
    selected Agent, never from the request; and
-5. confine the handed-off authority to the subject token's authority
+6. confine the handed-off authority to the subject token's authority
    and the instance's current Effective Authority Set
    ({{I-D.draft-mcguinness-oauth-mission}}), refusing with
    `invalid_authorization_details` a requested `authorization_details`
@@ -1249,8 +1253,8 @@ treats such a request as another exchange. It then MUST:
    authority is the subject token's authority narrowed by the Effective
    Authority Set.
 
-A failure of steps 1 or 2, or a Mission without the `template` lineage
-member, is refused with `invalid_request`
+A failure of steps 1, 2 or 4, or a Mission without the `template`
+lineage member, is refused with `invalid_request`
 ({{Section 2.2.2 of RFC8693}}) and with neither `mission_error` nor
 `mission_refusal`. A Mission that is not `active`
 is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}),
@@ -1400,10 +1404,11 @@ refresh is bounded by the instance's Approved Authority
 Rule").
 
 The Dispatcher provides the Agent with the instance's submitted Intent
-and expected local Subject through their authenticated channel, bound
-to the handoff grant. Each redemption response carries
+and expected local Subject through their authenticated channel,
+together with the handoff grant. Each redemption response carries
 `mission_intent_hash` and `mission_subject`, so an Agent that missed an
-earlier response confirms both from a later one. The Agent verifies
+earlier response confirms both from the redemption of a later handoff
+grant. The Agent verifies
 both confirmations against what the Dispatcher provided before using
 the result. Missing or mismatched input prevents use.
 
@@ -1963,8 +1968,10 @@ IANA action. Following the restraint of the sibling profiles:
   type, which replaces the `mission_dispatch_handoff` parameter. The
   handoff grant is a grant for another client under the base, never
   outlasts its subject token, and its `exp` bounds only redemption. A
-  handoff exchange refused at its first two steps answers
-  `invalid_request` with neither Mission member. Every redemption
+  handoff exchange refused at its first two steps, or for the subject
+  token's own expiry or revocation, which it checks after the
+  instance's state, answers `invalid_request` with neither Mission
+  member. Every redemption
   response carries `mission_intent_hash` and `mission_subject`, which
   the Agent checks against the Intent and Subject the Dispatcher
   provides over an authenticated channel.

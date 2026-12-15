@@ -64077,7 +64077,7 @@
    "id": "template.handoff.exchange-possession",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "verify the subject token, and that the DPoP proof's key is the key the token is bound to",
+   "text": "verify the subject token's signature and type, and that the DPoP proof's key is the key the token is bound to",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -64106,7 +64106,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D357 acceptance bar item 1 (the Dispatcher proves possession of the instance token's key). Shares the child and expansion exchanges' possession check. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1178: the shared possession check answers in each caller's contract; the Template's is invalid_grant. #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
+   "notes": "D357 acceptance bar item 1 (the Dispatcher proves possession of the instance token's key). Shares the child and expansion exchanges' possession check. Proved by disabling the check (dispatch-handoff mutation harness, #1158). #1178: the shared possession check answers in each caller's contract; the Template's was invalid_grant before #2095. #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
   },
   {
    "id": "template.handoff.exchange-client",
@@ -64177,6 +64177,41 @@
     }
    ],
    "notes": "The lineage case presents an AS-signed token for an ordinary Mission (the test holds the AS token key). Proved by disabling the check (dispatch-handoff mutation harness, #1158). D369, D1371: the inactive-instance refusal at this exchange is invalid_request, with mission_error for an ended instance and mission_refusal for a suspended one (template.handoff.exchange-inactive-refusal); the redemption answers invalid_grant or mission_refused (template.handoff.redemption-refusal-signal). #2095 (D1383 A, D1386): a failure of steps 1 or 2, or a Mission without the template member, answers invalid_request with neither mission_error nor mission_refusal, as a Token Exchange's invalid subject token does."
+  },
+  {
+   "id": "template.handoff.exchange-subject-validity",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "dispatch-handoff",
+   "text": "verify, after step 3, that the subject token itself is still valid ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Token Exchange\"), so an ended instance takes precedence over the token's own expiry or revocation",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "under an active instance, a subject token that has expired or has under one second left, or whose grant no longer exists, is refused invalid_request with neither mission_error nor mission_refusal and no handoff grant, an expired one counting nothing; the same expired token under a revoked or expired instance is refused invalid_request with that instance's mission_error, counting nothing"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry after the gate (@spec mission-base#exchange steps 4 and 5): an expired subject token, or one with under one second left, is refused invalid_request with neither Mission member under an active instance, and with the instance's mission_error under a revoked or expired one; none issues a grant or counts anything",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > a Dispatcher's delivered token whose delivery grant no longer exists hands off nothing while the instance is active: refused invalid_request with neither Mission member (@spec mission-base#exchange step 5, D1383 P0 and A)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 cold read: the base's step 5 at the handoff, after the instance's state (step 3). Proved by disabling the deferral of the token's expiry, the expiry check, and the standing refusal's code (each fails a cited test). The grant-revocation case asserts no count of its own."
   },
   {
    "id": "template.handoff.exchange-inactive-refusal",
@@ -64710,7 +64745,7 @@
    "id": "template.handoff.redemption-confirmations",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "Each redemption response carries `mission_intent_hash` and `mission_subject`, so an Agent that missed an earlier response confirms both from a later one.",
+   "text": "Each redemption response carries `mission_intent_hash` and `mission_subject`, so an Agent that missed an earlier response confirms both from the redemption of a later handoff grant.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -64739,7 +64774,7 @@
    "id": "template.handoff.dispatcher-provides-inputs",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "The Dispatcher provides the Agent with the instance's submitted Intent and expected local Subject through their authenticated channel, bound to the handoff grant.",
+   "text": "The Dispatcher provides the Agent with the instance's submitted Intent and expected local Subject through their authenticated channel, together with the handoff grant.",
    "role": "client",
    "strength": "stated",
    "applicability": {
