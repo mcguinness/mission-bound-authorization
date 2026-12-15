@@ -2561,6 +2561,26 @@ describe("the handoff grant is a grant for another client (@spec mission-templat
     }
   });
 
+  it("source expiry: a subject token with no exp is refused invalid_request, issuing no grant and counting nothing", async () => {
+    await atFixedInstant(async () => {
+      const instance = await dispatchInstance();
+      const { iat: _iat, exp: _exp, jti: _jti, nbf: _nbf, ...claims } = decodeJwt(instance.token) as Record<string, unknown>;
+      const noExp = await new SignJWT(claims)
+        .setProtectedHeader({ alg: TOPOLOGY.keys.asToken.alg, kid: TOPOLOGY.keys.asToken.kid, typ: "at+jwt" })
+        .setIssuedAt()
+        .setJti(crypto.randomUUID())
+        .sign(tokenKey);
+      const before = as.kernel.get(instance.missionId)?.derivation_count;
+      const res = await err(await handoff(issuedAsInstance(noExp, instance)));
+      expect(res.status, JSON.stringify(res)).toBe(400);
+      expect(res.error).toBe("invalid_request");
+      expect(res.error_description).toBe("subject_token carries no expiry to bound the handoff grant");
+      expect(res.mission_error).toBeUndefined();
+      expect(res.mission_refusal).toBeUndefined();
+      expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before);
+    });
+  });
+
   it("redemption authenticates the client the grant names: the Agent's client_id with a DPoP proof and no client authentication is refused invalid_client, and the grant stays redeemable", async () => {
     await atFixedInstant(async () => {
       const instance = await dispatchInstance();
