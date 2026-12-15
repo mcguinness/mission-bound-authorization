@@ -13,9 +13,10 @@
 import { type Server } from "node:http";
 import { DERIVATION_POLICY } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountFinder } from "../src/adapters/provider.js";
 import { APPROVAL_SUBJECT_HEADER, ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -573,6 +574,66 @@ describe("Approver and Subject stay separate identities (@spec mission#approval-
     expectAliceUntouched(o);
     expect(o.missions).toBe(0);
     expect(o.grants).toBe(0);
+  });
+
+  it("Bob's browser rendering for Alice in her user agent completes a request whose authority lies outside its source access_denied isolated: her session is untouched and nothing is created (@spec approval-ceremony#errors, #2095)", async () => {
+    const aliceTime = Math.floor(Date.now() / 1000) - 600;
+    const first = await authorize({ scope: "openid", approval: { browser: { sub: "alice", acr: "mfa", auth_time: aliceTime } } });
+    expect(first.code, first.error).toBeTruthy();
+    const jar = first.jar;
+    const aliceSession = jar.get("_session") as string;
+    const missionsBefore = as.kernel.allMissions().length;
+    const par = await push("ap-agent", {});
+    expect(par.status, await par.clone().text()).toBe(201);
+    const { request_uri } = (await par.json()) as { request_uri: string };
+    let res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: "ap-agent", request_uri })}`, {
+      redirect: "manual",
+      headers: { cookie: cookieOf(jar) },
+    });
+    keep(jar, res);
+    const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
+    const { "x-csrf-token": _csrf, ...viewing } = browserApprovalHeaders(SESSIONS, uid, { sub: "bob", acr: "mfa", subject: "alice" }, cookieOf(jar));
+    // The source's own authority covers nothing this request derives: no Approver can lift that.
+    const resolver = (as.kernel as unknown as { sourceResolver: AuthoritySourceResolver }).sourceResolver;
+    const original = resolver.resolveForApproval.bind(resolver);
+    const narrowed = vi.spyOn(resolver, "resolveForApproval").mockImplementation((input) => {
+      const r = original(input);
+      return { ...r, entry: { ...r.entry, ceiling: [] } };
+    });
+    const expBefore = ((await as.provider.Session.find(aliceSession)) as StoredSession | undefined)?.exp;
+    const saved: string[] = [];
+    const onSaved = (session: { id?: string }) => {
+      if (session.id) saved.push(session.id);
+    };
+    const resumeCookies: string[] = [];
+    let received: URLSearchParams;
+    try {
+      res = await fetch(`${ISSUER}/interaction/${uid}`, { redirect: "manual", headers: viewing });
+      expect(res.status).toBe(303);
+      as.provider.on("session.saved", onSaved);
+      let location = res.headers.get("location") ?? "";
+      while (location.startsWith(ISSUER)) {
+        res = await fetch(location, { redirect: "manual", headers: { cookie: cookieOf(jar) } });
+        resumeCookies.push(...res.headers.getSetCookie());
+        keep(jar, res);
+        location = res.headers.get("location") ?? "";
+      }
+      received = new URL(location).searchParams;
+    } finally {
+      as.provider.off("session.saved", onSaved);
+      narrowed.mockRestore();
+    }
+    expect(received.get("error")).toBe("access_denied");
+    expect(received.get("code")).toBeNull();
+    expect(saved).not.toContain(aliceSession);
+    expect(resumeCookies.filter((l) => /^_session(?:\.sig)?=/.test(l))).toEqual([]);
+    expect(jar.get("_session")).toBe(aliceSession);
+    const after = (await as.provider.Session.find(aliceSession)) as StoredSession | undefined;
+    expect(expBefore).toBeDefined();
+    expect(after?.exp).toBe(expBefore);
+    expect(after?.accountId).toBe("alice");
+    expect(after?.loginTs).toBe(aliceTime);
+    expect(as.kernel.allMissions()).toHaveLength(missionsBefore);
   });
 
   it("Bob's own browser approval in Alice's user agent completes isolated too: it issues for Bob without openid, refuses openid, and leaves her session untouched", async () => {
