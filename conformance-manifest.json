@@ -171,8 +171,8 @@
     "content_sha256": "fe159a5625c69346e976a1592312ef1244cb1da114b70cc193f8618ee5aad646"
    },
    "draft-mcguinness-oauth-mission-approval-ceremony.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "03a656fa1df71e0e76051774b350111ea45fed08c369db50f0d069b8c4928cef"
+    "revision": "b12720c8512c953f0bd20e8b52babdd37b85422e",
+    "content_sha256": "5854af50ba47493515f0a90e4104c6bff1ed6f3740ecfabc1e2acf7b345f78ff"
    },
    "draft-mcguinness-oauth-mission-base.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -358,6 +358,7 @@
    "device-authorization.carriage",
    "approval-ceremony.codeless-creation",
    "approval-ceremony.external-subject",
+   "approval-ceremony.owner-ends-at-record",
    "intent.direct-submission",
    "core.dpop-nonce",
    "runtime.authority-dependency",
@@ -11021,7 +11022,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "an Approver who is not the Subject and whom local policy does not authorize to approve for the selected Subject is refused before the approval rendering shows anything of the request, and refused at the approval decision, and no Mission is created",
-    "local": "the reference's local policy is identity.json's approves_for list; on the approval page (browser, device and headless) the refusal is HTTP 403 approval_forbidden after derivation and the authentication checks and before the source gates and any rendering, with a notice carrying nothing of the request, no render revision, and the interaction left pending (#1802); at the decision, before derivation, the source gates or any record, including for authority withdrawn after an authorized rendering, the request completes with the authorization error response access_denied (#2095); a refusal no Approver can lift (derivation, unclassified authority, a source gate other than activation) carries its detailed description only to a principal who passes the Approver checks that can be evaluated, and a generic one, with the same status and error code, to any other"
+    "local": "the reference's local policy is identity.json's approves_for list; on the approval page (browser, device and headless) the refusal is HTTP 403 approval_forbidden after derivation and the authentication checks and before the source gates and any rendering, with a notice carrying nothing of the request, no render revision, and the interaction left pending (#1802); at the decision, before derivation, the source gates or any record, including for authority withdrawn after an authorized rendering, the request completes with the authorization error response access_denied (#2095); a refusal no Approver can lift (derivation, unclassified authority, a source gate other than activation) carries its detailed description only to a principal who passes the Approver checks that can be evaluated, and a generic one, with the same status or completion and error code, to any other; of these, authority outside the source or its governed policy and a source of unrecognized type complete the request access_denied from the page for a principal who passed steps 1 and 2, and the others answer 400 with the interaction pending (#2095)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -123098,9 +123099,15 @@
      "name": "Intent member validation at PAR (@spec intent#envelope, intent#processing step 2) > refuses a goal_lang that is not a well-formed BCP 47 tag with invalid_request, and accepts one that is",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Intent member validation at PAR (@spec intent#envelope, intent#processing step 2) > refuses an expires_at at second 60 with invalid_request: RFC 3339 permits it only at an actual leap second, which this server cannot represent, and it never moves the deadline (a stated limitation, #2095)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "On the Mission Record configuration expires_at is held to RFC 3339 date-time with a real date and time (a leap second is refused), purpose to an absolute URI, goal to 4096 code points, and goal_lang to a well-formed BCP 47 tag, each refused invalid_request (#2095). Missing members and the other forms are witnessed by the earlier citations through the same validator. Known limitation (#2095): an expires_at at second 60 is refused invalid_request. RFC 3339 Section 5.7 permits 60 only at an actual leap second; the server keeps no table of leap seconds and its clock cannot represent one, and it never moves the deadline to another instant. The refusal departs from this row only for a value naming an announced positive leap second. It is recorded here and in the issuance-only deployment's limitations, not as a gap row, pending an owner decision."
+   "notes": "On the Mission Record configuration expires_at is held to RFC 3339 date-time with a real date and time (a leap second is refused), purpose to an absolute URI, goal to 4096 code points, and goal_lang to a well-formed BCP 47 tag, each refused invalid_request (#2095). Missing members and the other forms are witnessed by the earlier citations through the same validator. Known limitation (#2095): an expires_at at second 60 is refused invalid_request, witnessed. RFC 3339 Section 5.7 permits 60 only at an actual leap second; the server keeps no table of leap seconds and its clock cannot represent one, and it never moves the deadline to another instant. This row is tested for the refusals it witnesses; the reference claims no acceptance of every RFC 3339 value, and departs from it only for a value naming an announced positive leap second. The issuance-only deployment states the limitation."
   },
   {
    "id": "intent.ceiling.resources",
@@ -124349,22 +124356,30 @@
    "id": "approval-ceremony.reading.approver-ends",
    "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
    "anchor": "reading",
-   "text": "The authorization server authorizes the Approver, as it does the resource owner, to end the Mission at the base's Mission Record endpoint.",
+   "text": "Where the authorization server authorizes the resource owner to end a Mission through the Mission Record endpoint, it MUST also authorize the Approver to end that Mission.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "approval-ceremony.owner-ends-at-record"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The Approver's authorized DELETE at the Mission Record endpoint ends the Mission."
+    "normative": "Where the resource owner may end a Mission through the Mission Record endpoint, the Approver's authorized DELETE there ends that Mission too."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "The Mission Record endpoint admits a client_credentials token of the record's client and an operator; no token there carries a person, and the interaction surface serves Mission requests only (#1259), so the Approver cannot end the Mission there. Meeting this needs a delegated token lane at that endpoint or an owner reading of the sentence (#2095)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record endpoint authorizes no resource owner to end a Mission on the Mission Record configuration (@spec approval-ceremony#reading, #2095) > refuses the resource owner's Mission-bound access token at the Mission Record endpoint's DELETE and GET, and the Mission stays active",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Applies where the authorization server authorizes the resource owner to end a Mission through the Mission Record endpoint. The reference does not: the endpoint admits a client_credentials token of the record's client and an operator, and refuses the resource owner's Mission-bound access token, so it does not claim approval-ceremony.owner-ends-at-record and grants the Approver no right there either. Partial until a deployment that authorizes the resource owner exercises the Approver's ending (#2095)."
   },
   {
    "id": "approval-ceremony.activation.verify",
@@ -125050,7 +125065,7 @@
     "normative": "An approval whose authority exceeds the source, or the governed policy for organizational, is refused with access_denied."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/authority-source.test.ts",
@@ -125072,12 +125087,30 @@
     },
     {
      "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
-     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses authority the governed policy does not cover before rendering, and no decision on the request creates a Mission, code or grant",
+     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied from the approval page when the governed policy does not cover the requested authority, creating no Mission, code or grant",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 1b (source ceiling): a request beyond the service_owned source's own authority is refused access_denied, creating no Mission",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "the verification page renders only after steps 1 to 3 (@spec mission#approval-preparation, device-authorization#approval, #1802) > ends the session access_denied from the verification page when the requested authority lies outside its source, creating no Mission (@spec approval-ceremony#errors, #2095)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approver-subject-separation.test.ts",
+     "name": "Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > Bob's browser rendering for Alice in her user agent completes a request whose authority lies outside its source access_denied isolated: her session is untouched and nothing is created (@spec approval-ceremony#errors, #2095)",
      "level": "endpoint",
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "Authority exceeding a user_delegated or service_owned source, or an organizational source's governed policy, creates no Mission, code or grant. At the decision the request completes with access_denied; the organizational decision case is constructed by resolving, at the decision, a governed policy that no longer covers the rendered authority (#2095). On the approval page a refusal no Approver can lift answers the user agent 400 access_denied, and a decision on that request answers 409 rendering_required, so the request is never completed to the client (#1802). Whether a request never completed meets the errors section's authorization error response awaits an owner reading (#2095)."
+   "notes": "Authority exceeding a user_delegated or service_owned source, or an organizational source's governed policy, creates no Mission, code or grant and reaches the client as access_denied: at the decision, and from the approval page, which completes the request through the authorization response (isolated in another account's user agent) or ends a device session. The organizational decision case is constructed by resolving, at the decision, a governed policy that no longer covers the rendered authority. On the approval page, for a principal who passed steps 1 and 2, authority outside the source or its governed policy and a source of unrecognized type complete the request access_denied through the authorization response or the device session (#2095); every other source refusal, an unavailable resolver among them, leaves the request pending, so a later rendering can approve."
   },
   {
    "id": "approval-ceremony.sources.refuse-unestablished",
@@ -125096,7 +125129,7 @@
     "normative": "When either source check cannot be established, the approval is refused with access_denied and no Mission exists."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/authority-source.test.ts",
@@ -125121,9 +125154,15 @@
      "name": "an authority source the decision cannot establish is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied when a source resolver that answers for another Subject answers the decision, creating no Mission, code or grant",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
+     "name": "an authority source the decision cannot establish is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > leaves the request pending when the source resolver is unavailable at the rendering, and a rendering after it recovers approves",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "A source the decision cannot establish (an unavailable resolver, or one that answers for another Subject) completes the request access_denied and creates no Mission, code or grant; the kernel refuses an Approver's authorization it cannot establish the same way (#2095). On the approval page a refusal no Approver can lift answers the user agent 400 access_denied, and a decision on that request answers 409 rendering_required, so the request is never completed to the client (#1802). Whether a request never completed meets the errors section's authorization error response awaits an owner reading (#2095)."
+   "notes": "A source the decision cannot establish (an unavailable resolver, or one that answers for another Subject) completes the request access_denied and creates no Mission, code or grant; the kernel refuses an Approver's authorization it cannot establish the same way. On the approval page an unavailable resolver refuses no approval: the request stays pending, and a rendering after the resolver recovers approves (#2095). On the approval page, for a principal who passed steps 1 and 2, authority outside the source or its governed policy and a source of unrecognized type complete the request access_denied through the authorization response or the device session (#2095); every other source refusal, an unavailable resolver among them, leaves the request pending, so a later rendering can approve."
   },
   {
    "id": "approval-ceremony.sources.unknown-source",
@@ -126084,7 +126123,7 @@
    "surface": "authorization-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "After any refusal in the approval refusals table, no Mission exists and no code or other grant for one is issued."
+    "normative": "After any refusal in the approval refusals table other than an activation's, no Mission exists and no code or other grant for one is issued."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -126151,7 +126190,7 @@
     },
     {
      "file": "src/services/authorization-server/test/approval-ceremony-refusals.test.ts",
-     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > refuses authority the governed policy does not cover before rendering, and no decision on the request creates a Mission, code or grant",
+     "name": "authority outside an organizational source's governed policy is refused access_denied (@spec approval-ceremony#sources, approval-ceremony#errors, #2095) > completes the request access_denied from the approval page when the governed policy does not cover the requested authority, creating no Mission, code or grant",
      "level": "endpoint",
      "surface": "authorization-endpoint"
     },
@@ -126186,6 +126225,41 @@
      "surface": "authorization-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization polling (@spec device-authorization#polling, #1202) > answers access_denied after a decline, a refused creation commit or an abort, and invalid_scope for openid when the Approver is not the Subject",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "the verification page renders only after steps 1 to 3 (@spec mission#approval-preparation, device-authorization#approval, #1802) > ends the session access_denied from the verification page when the requested authority lies outside its source, creating no Mission (@spec approval-ceremony#errors, #2095)",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "Every row of the approval refusals table but the activation row leaves no Mission and no code or grant: openid for another Subject (invalid_scope), a decline, a missed floor or requested strength, an Approver not authorized for the Subject, an Approver whose source activation is withdrawn after the rendering (on the device path the session ends access_denied at its next poll), and an unrecognized or exceeded source, at the decision and when the approval page completes the request. The activation row is approval-ceremony.errors.no-mission-activation, under core.standing-consent (#2095)."
+  },
+  {
+   "id": "approval-ceremony.errors.no-mission-activation",
+   "spec": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "anchor": "errors",
+   "text": "No refused approval creates a Mission or a grant for one.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.standing-consent"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "After an activation under a standing approval is refused, no Mission exists and no grant for one is issued."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
      "file": "src/services/authorization-server/test/template-standing-payment.test.ts",
      "name": "a same-id floor tightened after consent is not met by the retained consent (@spec mission#approval-authentication, #2032) > refuses dispatch_prohibited_class when the bound floor keeps its id but no longer accepts the retained acr, committing no Mission, and dispatches a consent recorded at the stricter acr",
      "level": "endpoint",
@@ -126196,15 +126270,9 @@
      "name": "a same-id floor tightened after consent is not met by the retained consent (@spec mission#approval-authentication, #2032) > refuses dispatch_prohibited_class when the bound floor keeps its id but lowers its maximum authentication age below the retained consent's age at the decision, committing no Mission",
      "level": "endpoint",
      "surface": "authorization-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/device-authorization.test.ts",
-     "name": "Mission Device Authorization polling (@spec device-authorization#polling, #1202) > answers access_denied after a decline, a refused creation commit or an abort, and invalid_scope for openid when the Approver is not the Subject",
-     "level": "endpoint",
-     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Every row of the approval refusals table leaves no Mission and no code or grant: openid for another Subject (invalid_scope), a decline, a missed floor or requested strength, an Approver not authorized for the Subject, an Approver whose source activation is withdrawn after the rendering (on the device path the session ends access_denied at its next poll), and an unrecognized or exceeded source. For a standing activation, the witnessed refusal is a retained authentication that no longer meets the floor (dispatch_prohibited_class, the dispatch path's own error), which commits no Mission; no activation path evaluates account selection or a requested strength (approval-ceremony.activation.evaluate), and standing activation applies under core.standing-consent (#2095)."
+   "notes": "The witnessed activation refusal is a retained authentication that no longer meets the floor (dispatch_prohibited_class, the dispatch path's own error), which commits no Mission. No activation path evaluates account selection or a requested strength (approval-ceremony.activation.evaluate), so those refusals are not exercised (#2095)."
   },
   {
    "id": "approval-ceremony.metadata.flag",
