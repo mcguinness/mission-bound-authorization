@@ -126866,7 +126866,7 @@
      "surface": "deployment-documentation"
     }
    ],
-   "notes": "Discharge is the only reference protocol that selects an entry by its commitment. Its signed discharge_result verifies under the published Mission Status key, and the verified payload names the Mission's id and issuer beside the entry commitment it selected; a second Mission approving the same authority shares the commitment (#2095). Proved by signing a copy naming another Mission while returning the original payload, and by dropping mission.issuer from the signed envelope."
+   "notes": "Discharge is the only reference protocol that selects an entry by its commitment. Its signed discharge_result verifies under the published Mission Status key, and the verified payload names the Mission's id and issuer beside the entry commitment it selected; a second Mission approving the same authority shares the commitment (#2095). Proved by signing a copy naming another Mission while returning the original payload. Dropping mission.issuer alone also fails the test, though the JWT iss still names the issuer."
   },
   {
    "id": "commitments.approval-event.required",
