@@ -14731,12 +14731,12 @@
     },
     {
      "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the record operator and the separate lifecycle console > the lifecycle console authenticates a suspension by private_key_jwt with the issuer as sole audience",
+     "name": "the record operator and the separate lifecycle console > without the record endpoint, the Mission's own client holds no lifecycle grant: its revoke is answered as for an unknown Mission, and the console's revoke ends it (@spec status#lifecycle-authorization)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Lifecycle tests cover a caller outside the grant. The record endpoint separately checks the operator and owner policy before DELETE."
+   "notes": "In the configuration that serves Lifecycle revoke, the Mission's own client, which holds no lifecycle grant, is refused revoke with the not-found response an unknown Mission receives, and the console holding the grant revokes. The record endpoint separately checks the operator and owner policy before DELETE."
   },
   {
    "id": "core.revocation.no-role-entitlement",
@@ -28634,9 +28634,15 @@
      "name": "the record operator and the separate lifecycle console > the lifecycle console authenticates a suspension by private_key_jwt with the issuer as sole audience",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the record operator and the separate lifecycle console > without the record endpoint, the Mission's own client holds no lifecycle grant: its revoke is answered as for an unknown Mission, and the console's revoke ends it (@spec status#lifecycle-authorization)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The authenticated Mission client without a Lifecycle grant receives the same 404 for suspend. The console holds the separate grant and succeeds."
+   "notes": "The authenticated Mission client without a Lifecycle grant receives the not-found response for suspend and for revoke, the same as for an unknown Mission. The console holds the separate grant and succeeds."
   },
   {
    "id": "status.lifecycle.acting-party-reflected",

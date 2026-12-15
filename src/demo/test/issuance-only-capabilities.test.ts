@@ -641,6 +641,42 @@ describe("the record operator and the separate lifecycle console", () => {
     }
   });
 
+  it("without the record endpoint, the Mission's own client holds no lifecycle grant: its revoke is answered as for an unknown Mission, and the console's revoke ends it (@spec status#lifecycle-authorization)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Math.floor(Date.now() / 1000) * 1000);
+    const consoleClient = await newLifecycleConsole();
+    const service = await boot(15688, { lifecycleClients: [consoleClient.registration] });
+    try {
+      const m = service.as.kernel.approve({
+        intent: { goal: "Read the quarterly reports", target_resources: [PLAIN_RS_AUDIENCE], expires_at: new Date(Date.now() + 86_400_000).toISOString() },
+        subject: { iss: service.issuer, sub: "alice" }, approver: { iss: service.issuer, sub: "bob" },
+        clientId: "ap-agent", approvalEventId: randomUUID(),
+      });
+      const asOwnClient = async (missionId: string) => {
+        const res = await fetch(`${service.issuer}/mission/lifecycle`, {
+          method: "POST",
+          body: new URLSearchParams({
+            mission_id: missionId, operation: "revoke", nonce: randomUUID(), client_assertion_type: ASSERTION_TYPE,
+            client_assertion: await agentAssertion(service.issuer, service.as),
+          }),
+        });
+        return { status: res.status, error: (await readJson(res)).error };
+      };
+      const own = await asOwnClient(m.id);
+      expect(own).toEqual({ status: 404, error: "not_found" });
+      expect(own).toEqual(await asOwnClient("mission-that-does-not-exist"));
+      expect(service.as.kernel.get(m.id)?.state).toBe("active");
+      const revoked = await requestLifecycle(service.issuer, consoleClient.credentials, {
+        mission_id: m.id, operation: "revoke", nonce: randomUUID(),
+      });
+      expect(revoked.status, revoked.text).toBe(200);
+      expect(service.as.kernel.get(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    } finally {
+      await service.close();
+      vi.useRealTimers();
+    }
+  });
+
   it("the issuance-only server has no legacy lifecycle endpoint", async () => {
     const m = await issueBase();
     const res = await fetch(`${asUrl}/mission/lifecycle`, {
