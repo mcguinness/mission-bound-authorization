@@ -31,6 +31,7 @@ import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
 import {
   consumedInteractionGuard,
+  contradictsFirstDecision,
   DECISION_RESULT,
   type DecisionRecord,
   recordResumeOutcome,
@@ -8730,11 +8731,26 @@ async function decide(
     subject: { iss: opts.issuer, sub: principal.subject ?? principal.sub },
     channel: interactive ? "interactive" : "service",
   };
+  // @spec mission-base#approval, commitments#approval-event (#2095): the
+  // first decision on an interaction is final. Just before this decision's
+  // first write (its reservation, or the interaction result), the interaction
+  // is read again; a decision contrary to the one it records is refused as an
+  // unknown interaction is. The route's recovery then answers it as it
+  // answers a contrary decision after the resume, 400 `invalid_request`, a
+  // resume landing meanwhile included. A repeat of the same decision
+  // proceeds. The device path keeps its own pending-session check.
+  const refuseContraryDecision = async (): Promise<void> => {
+    if (deviceJti) return;
+    if (contradictsFirstDecision(await provider.Interaction.find(details.uid), decisionRecord.decision)) {
+      throw new errors.SessionNotFound("interaction session not found");
+    }
+  };
   const finish = async (result: Record<string, unknown>) => {
     if (deviceJti) {
       await finishDevice(deviceJti, result);
       return;
     }
+    await refuseContraryDecision();
     await completeAuthorization(provider, ctx, details, isolated, result, decisionRecord);
   };
   // @spec mission#grant-binding-resolution (#1259): no Mission approval is
@@ -9233,6 +9249,7 @@ async function decide(
   const commitApproval = (mode: "commit" | "hold"): Promise<
     { record: MissionRecord | undefined; effective: ReturnType<typeof opts.kernel.effectiveAuthoritySet> } | undefined
   > => serializeApprovalEvent(provider, approvalEventId, async () => {
+    await refuseContraryDecision();
     const existing = opts.kernel.findByApprovalEvent(approvalEventId);
     // A retry recovers the committed approval only when it is the same decision:
     // the same Approver, Subject and client as the committed record. Anything

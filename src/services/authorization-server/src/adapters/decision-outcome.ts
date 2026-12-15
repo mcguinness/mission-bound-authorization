@@ -65,6 +65,18 @@ function decisionOf(result: unknown): DecisionRecord | undefined {
   return mark;
 }
 
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): whether
+ * `decision` contradicts the first decision made on an interaction, as the
+ * interaction's stored result marks it. The first decision is final. An
+ * interaction no decision has completed, or one no longer stored,
+ * contradicts nothing.
+ */
+export function contradictsFirstDecision(interaction: { result?: unknown } | undefined, decision: DecisionRecord["decision"]): boolean {
+  const first = decisionOf(interaction?.result);
+  return first !== undefined && first.decision !== decision;
+}
+
 /** The resumes of one provider in flight, by interaction uid. */
 export class ResumeTracker {
   private readonly inFlight = new Map<string, Promise<void>>();
