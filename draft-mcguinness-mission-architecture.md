@@ -4657,10 +4657,10 @@ Delegation:
 
 Cross-Domain:
 : Exercises Lifecycle-Gated Authorization, Structured Authority,
-  Monotonic Derivation, and Credential-Bound. Carries these four
+  Monotonic Derivation, and Credential-Bound. Carries these three
   always-supplied guarantees across the domain hop: the Mission
-  reference and the `authority_hash` the projection carries,
-  intact, authority that only narrows, and projection gated on active state, while adding an
+  reference, intact, authority that only narrows, and projection
+  gated on active state, while adding an
   interoperable projection surface the guarantees alone do not
   provide. It does not become Portable Evidence by crossing a
   domain: that claim activates only when an Evidence, Mandate, or
