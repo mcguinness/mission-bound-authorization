@@ -2648,6 +2648,26 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     expect(optedIn.access_token).toBe(completed.access_token);
   });
 
+  it("a retry of the completed operation whose successor's grant no longer exists delivers nothing while the successor is active: refused invalid_grant with neither Mission member, counting nothing (#2095, D1383 P0)", async () => {
+    const { pred, creationRequestId, code } = await openDeferral();
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      approveDeferral(code);
+      const completed = await read(await pollExpansion(code));
+      expect(completed.status, JSON.stringify(completed)).toBe(200);
+      const successorId = completed.mission_id as string;
+      await as.provider.Grant.adapter.destroy(as.kernel.get(successorId)?.grant_id as string);
+      const count = as.kernel.get(successorId)?.derivation_count;
+      const refused = await initiate(pred.accessToken, creationRequestId, "deferred");
+      expect(refused.status, JSON.stringify(refused)).toBe(400);
+      expect(refused.error).toBe("invalid_grant");
+      expect(refused.error_description).toBe("the successor mission's grant is no longer valid");
+      expect(refused).not.toHaveProperty("mission_error");
+      expect(refused).not.toHaveProperty("access_token");
+      expect(as.kernel.get(successorId)?.derivation_count).toBe(count);
+      expect(as.kernel.currentRecord(successorId)?.state).toBe("active");
+    });
+  });
+
   it("a recovered delivery of the completed operation carries a fresh refresh token of the successor's lineage and stores none with the delivery: the stored access token is returned counting nothing, a fresh one once it has expired counts one, and each refresh token refreshes the successor (@spec expansion#creation-recovery, #2095, D1379, N-Q11)", async () => {
     const { pred, creationRequestId, code } = await openDeferral();
     // The approval fixture's session runs on the real clock; the completion
