@@ -1457,7 +1457,9 @@ describe("runtime enablement is opt-in (@spec mission#conformance, D449)", () =>
     const target = await designate(off, accessToken, SUBAGENT, undefined, undefined, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE });
     expect(target.status).toBe(400);
     expect(target.body.error).toBe("invalid_target");
-    expect(target.body.error_description).toMatch(/is not an original approved audience/);
+    // @spec intent#ceiling: as a narrowing target, the client identifier is
+    // refused by the Intent's audience bound, which opens the subset step.
+    expect(target.body.error_description).toMatch(/is not among the Mission Intent's target_resources/);
     expect(derivations(off, missionId)).toBe(before);
   });
 
@@ -1717,7 +1719,8 @@ describe("the delegated exchange carries only the entries approved for the reque
       const agent = dpop.get("ap-agent") as Keys;
       const pending = mapped.as.expansionDeferrals.open({
         predecessorId: base.missionId,
-        intent: validateMissionIntent(JSON.stringify({ goal: "Read and schedule Acme invoices", target_resources: [RESOURCE], expires_at: "2027-01-01T00:00:00Z" })),
+        // @spec intent#ceiling: the origin audience the delegated token is for is among the targets.
+        intent: validateMissionIntent(JSON.stringify({ goal: "Read and schedule Acme invoices", target_resources: [RESOURCE, ORIGIN_AUDIENCE], expires_at: "2027-01-01T00:00:00Z" })),
         proposedAuthority: [delegable(), schedule] as never,
         clientId: "ap-agent",
         jkt: await jktOf(agent),
@@ -1816,7 +1819,9 @@ describe("a designation keeps its entries' resource-audience associations, and i
   });
 
   it("a redemption for a resource audience the carried entry is not approved for is refused invalid_target, issuing nothing and counting nothing, while the same designation redeems for its approved audience", async () => {
-    const { missionId, accessToken } = await baseMission(h);
+    // @spec intent#ceiling: the origin audience is among the Intent's targets,
+    // so the refusal below is the approved-audience rule's.
+    const { missionId, accessToken } = await baseMission(h, undefined, [RESOURCE, ORIGIN_AUDIENCE]);
     expect(approvedAudiencesOf(missionId, "payments:invoice.read")).toEqual([RESOURCE]);
     const payments = mapping.audiences[RESOURCE] as Record<string, unknown>;
     // The mapping then names the payments origin, Mission-aware: the read

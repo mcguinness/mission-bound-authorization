@@ -127,7 +127,8 @@ async function approve(
     code_challenge_method: "S256",
     login_hint: "alice",
     mission_intent: JSON.stringify({
-      intent: { goal: "Read invoices", target_resources: targets, expires_at: expiresAt },
+      // @spec intent#ceiling: each token audience is among the targets.
+      intent: { goal: "Read invoices", target_resources: [...new Set([...targets, ...resources])], expires_at: expiresAt },
     }),
     authorization_details: JSON.stringify(proposal),
     client_assertion: await clientAssertion(),
