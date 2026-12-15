@@ -2814,8 +2814,8 @@ the Mission gate ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
 "Issuance Gating"). The AS refuses with HTTP status code 503
 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it
 cannot establish the dependency
-({{I-D.draft-mcguinness-oauth-mission-issuance-grant}} registers that
-error code for the token endpoint). When it knows the dependency is
+({{oauth-extensions-error-registration}} registers that error code for
+the token endpoint). When it knows the dependency is
 withdrawn or has observed an applicable invalidation, it refuses with
 `invalid_grant`, or at a Token Exchange with `invalid_request`
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
@@ -5735,7 +5735,18 @@ which no IANA registry exists; no action is required for it.
 Intent registers `invalid_mission_intent_evidence` in the "OAuth
 Extensions Error" registry
 ({{I-D.draft-mcguinness-oauth-mission-intent}}). This document uses
-that registration and requests none.
+that registration.
+
+IANA is requested to register the following in the "OAuth Extensions
+Error" registry {{RFC6749}}. The name is the existing OAuth error code
+of {{Section 4.1.2.1 of RFC6749}}, registered only for the
+authorization endpoint; this entry adds its token-endpoint use.
+
+- Name: `temporarily_unavailable`
+- Usage Location: token error response
+- Protocol Extension: Mission-Bound Authorization for OAuth 2.0
+- Change Controller: IETF
+- Specification Document(s): {{refusing-a-derivation}} of this document
 
 ## JSON Web Token Claims Registration {#json-web-token-claims-registration}
 

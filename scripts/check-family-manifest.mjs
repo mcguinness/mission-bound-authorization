@@ -209,7 +209,7 @@ export const GRANDFATHERED_WIRE_NAMES = new Set([
   // error name of RFC 6749 Section 4.1.2.1, registered only to add its
   // token-endpoint usage location. The name keeps its upstream spelling
   // (CONTRIBUTING, Wire Names Convention); this is not a new wire name.
-  "draft-mcguinness-oauth-mission-issuance-grant|OAuth Extensions Error|temporarily_unavailable",
+  "draft-mcguinness-oauth-mission|OAuth Extensions Error|temporarily_unavailable",
 ]);
 
 // `mission` as a distinct name component: bounded by a non-alphanumeric
