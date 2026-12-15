@@ -382,6 +382,23 @@ describe("Submission envelope intake refuses an envelope that is not I-JSON (@sp
   });
 });
 
+describe("Request Object payload intake (@spec intent#intent-hash)", () => {
+  it("refuses a Request Object whose payload bytes inside the mission_intent claim are not UTF-8 with invalid_request, rather than reading them as U+FFFD", async () => {
+    const marker = "NOT-UTF8-MARKER";
+    const exp = Math.floor(Date.now() / 1000) + 60;
+    const claims = await requestObjectClaims({ iss: CLIENT, aud: ISSUER, exp, mission_intent: withIntent({ goal: `Reconcile ${marker} invoices` }) });
+    const [before, after] = JSON.stringify(claims).split(marker) as [string, string];
+    const encoder = new TextEncoder();
+    for (const bytes of [[0xff], [0xc3], [0xed, 0xa0, 0x80]]) {
+      const payload = new Uint8Array([...encoder.encode(before), ...bytes, ...encoder.encode(after)]);
+      expectRefused(await postPar(await formBody({ request: await signedRawRequestObject(payload) })), "invalid_request", JSON.stringify(bytes));
+    }
+    // Control: the same payload with a UTF-8 character is accepted.
+    const control = encoder.encode(`${before}\u00e9${after}`);
+    expectAccepted(await postPar(await formBody({ request: await signedRawRequestObject(control) })), "U+00E9");
+  });
+});
+
 describe("Intent member validation at PAR (@spec intent#envelope, intent#processing step 2)", () => {
   it("refuses an expires_at that is not an RFC 3339 date-time naming a real date and time, with invalid_request", async () => {
     for (const value of [

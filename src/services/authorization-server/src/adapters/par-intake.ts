@@ -219,9 +219,9 @@ export function takeParIntake(req: IncomingMessage): ParIntake | undefined {
  *   did before Request Objects were enabled.
  * - A `mission_intent` the push carried outside the Request Object is refused
  *   `invalid_request` (the Request Object is authoritative).
- * - A client-signed payload is re-parsed strictly: a duplicate member name
- *   anywhere in it is refused `invalid_request`, as a duplicate in a form
- *   value of `mission_intent` is. The provider's own pushed request object
+ * - A client-signed payload is re-parsed strictly: a payload that is not
+ *   UTF-8, or a duplicate member name anywhere in it, is refused
+ *   `invalid_request`, as a duplicate in a form value of `mission_intent` is. The provider's own pushed request object
  *   for a form push (`alg` none, built after the form passed this intake)
  *   carries the form's values and is not read.
  * - A `mission_intent` claim must be a JSON object, the Submission envelope
@@ -243,9 +243,18 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     if (header.alg === "none") return;
     const jws = (ctx.oidc.params as { request?: unknown } | undefined)?.request;
     const segment = typeof jws === "string" ? jws.split(".")[1] : undefined;
+    // @spec intent#intent-hash: the payload is read as UTF-8 and refused
+    // invalid_request when it is not, as a duplicate member name is, rather
+    // than read with its bytes replaced by U+FFFD.
+    let text: string;
+    try {
+      text = UTF8.decode(Buffer.from(segment ?? "", "base64url"));
+    } catch {
+      throw new errors.InvalidRequest("Request Object payload is not UTF-8");
+    }
     let payload: JsonValue;
     try {
-      payload = parseStrictJson(Buffer.from(segment ?? "", "base64url").toString("utf8"));
+      payload = parseStrictJson(text);
     } catch (e) {
       if (e instanceof DuplicateMemberError) {
         throw new errors.InvalidRequest(`Request Object payload: ${e.message}`);
