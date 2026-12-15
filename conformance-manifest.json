@@ -123100,7 +123100,7 @@
      "surface": "par"
     }
    ],
-   "notes": "On the Mission Record configuration expires_at is held to RFC 3339 date-time with a real date and time (a leap second is refused), purpose to an absolute URI, goal to 4096 code points, and goal_lang to a well-formed BCP 47 tag, each refused invalid_request (#2095). Missing members and the other forms are witnessed by the earlier citations through the same validator. Known limitation (#2095): an expires_at at second 60 is refused invalid_request. RFC 3339 Section 5.7 permits that value at an actual positive leap second, but the server's clock cannot represent one; it never moves the deadline to another instant. No row requires accepting such a value, so the gap is recorded here and in the issuance-only deployment's limitations."
+   "notes": "On the Mission Record configuration expires_at is held to RFC 3339 date-time with a real date and time (a leap second is refused), purpose to an absolute URI, goal to 4096 code points, and goal_lang to a well-formed BCP 47 tag, each refused invalid_request (#2095). Missing members and the other forms are witnessed by the earlier citations through the same validator. Known limitation (#2095): an expires_at at second 60 is refused invalid_request. RFC 3339 Section 5.7 permits 60 only at an actual leap second; the server keeps no table of leap seconds and its clock cannot represent one, and it never moves the deadline to another instant. The refusal departs from this row only for a value naming an announced positive leap second. It is recorded here and in the issuance-only deployment's limitations, not as a gap row, pending an owner decision."
   },
   {
    "id": "intent.ceiling.resources",
@@ -125756,9 +125756,21 @@
      "name": "approval basis (@spec approval-governance#standing-consent-bases, mission-template#template-lineage) > records a template basis, round-tripped through the store, with the Dispatcher distinct from the consenting human",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization approval (@spec device-authorization#approval, #1202) > records the Approver and the acr and auth_time the verification surface verified on the Mission a device decision creates (@spec approval-ceremony#record, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the recorded approval facts are not carried on tokens (@spec approval-ceremony#disclosure, #2095) > discloses neither approver nor approver_authentication in the Mission Record endpoint's GET representation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Every Mission Record carries approver, the approval basis's consent principal: the creation funnel commits it in the NOT NULL approver_* columns and every read returns it. Witnessed for an approval for another principal (bob for alice) and a self-approval, where it equals subject, on the Mission Record configuration, and for child and template Missions read back from the store (#2095). Read from the kernel store, the Mission Record itself; the Mission Record endpoint's GET does not disclose it, which the document permits (disclosure: MAY)."
+   "notes": "Every Mission Record carries approver, the approval basis's consent principal: the creation funnel commits it in the NOT NULL approver_* columns and every read returns it. Witnessed for an approval for another principal (bob for alice) and a self-approval, where it equals subject, on the Mission Record configuration, for a device decision, and for child and template Missions read back from the store (#2095). Read from the kernel store, the Mission Record itself; the Mission Record endpoint's GET does not disclose it, which the document permits (disclosure: MAY)."
   },
   {
    "id": "approval-ceremony.record.subject",
@@ -125848,7 +125860,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Every Mission Record a direct approval creates carries approver_authentication with the acr and auth_time the approval surface verified; amr appears only where the surface supplies it."
+    "normative": "Every Mission Record an authorization-code or device approval decision creates carries approver_authentication with the acr and auth_time the approval surface verified; amr appears only where the surface supplies it."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -125870,9 +125882,21 @@
      "name": "the recorded Approver and authentication come from the approval surface, never from client input (@spec approval-ceremony#authentication, #2095) > records the surface's Approver, acr and auth_time whatever login_hint and Approver-like members the client sends",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization approval (@spec device-authorization#approval, #1202) > records the Approver and the acr and auth_time the verification surface verified on the Mission a device decision creates (@spec approval-ceremony#record, #2095)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the recorded approval facts are not carried on tokens (@spec approval-ceremony#disclosure, #2095) > discloses neither approver nor approver_authentication in the Mission Record endpoint's GET representation",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "A direct approval records the acr and auth_time its approval surface verified, in a column written once at creation; the authorization-code and device decisions and the approval hold always supply them. The surface supplies no amr, so none is recorded. A Mission another path derives (child, Dispatch, Expansion, drawdown, carryover, governed policy) records none; none of those paths is enabled on the Mission Record configuration. A row that predates the column records none and nothing reconstructs it. On the issuance-only launcher a headless service approves, so the recorded acr and auth_time are its registration's, set at boot, not a person's login (#2095). Read from the kernel store, the Mission Record itself; the Mission Record endpoint's GET does not disclose it, which the document permits (disclosure: MAY)."
+   "notes": "The authorization-code and device decisions record the acr and auth_time their approval surface verified, in a column written once at creation: the shared decision handler always supplies them, and the approval hold replays that input. The surface supplies no amr, so none is recorded. A Mission another path creates records none: child creation, Dispatch, drawdown, carryover and governed policy derive from an earlier consent, and Expansion, a fresh approval on its own surface, does not pass the authentication on; Deferred Mission Approval records it only when its caller supplies it. None of those paths is enabled on the Mission Record configuration. A row that predates the column records none and nothing reconstructs it. On the issuance-only launcher a headless service approves, so the recorded acr and auth_time are its registration's, set at boot, not a person's login (#2095). Read from the kernel store, the Mission Record itself; the Mission Record endpoint's GET does not disclose it, which the document permits (disclosure: MAY)."
   },
   {
    "id": "approval-ceremony.record.unknown-source-opaque",
@@ -126172,9 +126196,15 @@
      "name": "a same-id floor tightened after consent is not met by the retained consent (@spec mission#approval-authentication, #2032) > refuses dispatch_prohibited_class when the bound floor keeps its id but lowers its maximum authentication age below the retained consent's age at the decision, committing no Mission",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization polling (@spec device-authorization#polling, #1202) > answers access_denied after a decline, a refused creation commit or an abort, and invalid_scope for openid when the Approver is not the Subject",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Every row of the approval refusals table leaves no Mission and no code or grant: openid for another Subject (invalid_scope), a decline, a missed floor or requested strength, an Approver not authorized for the Subject or the source, an unrecognized or exceeded source, and a standing approval whose retained authentication no longer holds (refused through the dispatch path's own dispatch_prohibited_class) (#2095)."
+   "notes": "Every row of the approval refusals table leaves no Mission and no code or grant: openid for another Subject (invalid_scope), a decline, a missed floor or requested strength, an Approver not authorized for the Subject, an Approver whose source activation is withdrawn after the rendering (on the device path the session ends access_denied at its next poll), and an unrecognized or exceeded source. For a standing activation, the witnessed refusal is a retained authentication that no longer meets the floor (dispatch_prohibited_class, the dispatch path's own error), which commits no Mission; no activation path evaluates account selection or a requested strength (approval-ceremony.activation.evaluate), and standing activation applies under core.standing-consent (#2095)."
   },
   {
    "id": "approval-ceremony.metadata.flag",
