@@ -230,6 +230,23 @@ describe("the recorded Approver and authentication come from the approval surfac
   });
 });
 
+describe("the Mission Record endpoint authorizes no resource owner to end a Mission on the Mission Record configuration (@spec approval-ceremony#reading, #2095)", () => {
+  it("refuses the resource owner's Mission-bound access token at the Mission Record endpoint's DELETE and GET, and the Mission stays active", async () => {
+    const { record, code } = await approve(await push(), { sub: "alice", acr: "mfa", auth_time: nowS() - 10 });
+    const res = await redeem(code);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(decodeJwt(String(res.body.access_token)).sub).toBe("alice");
+    const url = `${ISSUER}/missions/${record.id}`;
+    for (const scheme of ["Bearer", "DPoP"]) {
+      const authorization = `${scheme} ${String(res.body.access_token)}`;
+      const ended = await fetch(url, { method: "DELETE", headers: { authorization } });
+      expect(ended.status).toBe(401);
+      expect((await fetch(url, { headers: { authorization } })).status).toBe(401);
+    }
+    expect(as.kernel.get(record.id)?.state).toBe("active");
+  });
+});
+
 describe("the recorded approval facts are not carried on tokens (@spec approval-ceremony#disclosure, #2095)", () => {
   it("discloses neither approver nor approver_authentication in the Mission Record endpoint's GET representation", async () => {
     const { record } = await approve(await push(), { sub: "bob", acr: "mfa", auth_time: nowS() - 10, subject: "alice" });
