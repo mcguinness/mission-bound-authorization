@@ -377,7 +377,10 @@ CREATE TABLE IF NOT EXISTS approval_reservations (
   subject_sub TEXT NOT NULL,
   client_id TEXT NOT NULL,
   grant_id TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  decision TEXT,
+  outcome_location TEXT,
+  outcome_expires_at TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS approval_reservations_created_at ON approval_reservations (created_at);
 CREATE TABLE IF NOT EXISTS lineage_revocations (
@@ -541,6 +544,24 @@ function migrateMissions(db: Database): void {
   // @spec mission#record-content-members, mission#integrity-anchors (#1917,
   // D1061): after every additive step, so the rebuilt table has every column.
   rebuildMissionsWithNullableAnchors(db);
+}
+
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): the
+ * authorization response that ended an approval interaction, kept on its
+ * approval event's row so a retried or duplicate delivery of the decision
+ * receives it. Additive and nullable with no backfill, each guarded by a
+ * `PRAGMA table_info` snapshot as {@link migrateMissions} is: a row that
+ * predates them records no outcome, so a repeat of its decision is refused
+ * as an unknown interaction is.
+ */
+function migrateApprovalReservations(db: Database): void {
+  const columns = new Set(
+    (db.prepare("PRAGMA table_info(approval_reservations)").all() as Array<{ name: string }>).map((c) => c.name),
+  );
+  for (const column of ["decision", "outcome_location", "outcome_expires_at"]) {
+    if (!columns.has(column)) db.exec(`ALTER TABLE approval_reservations ADD COLUMN ${column} TEXT`);
+  }
 }
 
 /** The anchor columns that a store created before #1917 declares NOT NULL. */
@@ -1433,6 +1454,7 @@ export class MissionKernel {
       throw e;
     }
     migrateMissions(this.db);
+    migrateApprovalReservations(this.db);
     this.sourceBindings = new SourceBindingStore(this.db);
     reconcileSourceBindings(
       this.db,
@@ -2323,6 +2345,94 @@ export class MissionKernel {
       held.client_id === input.clientId &&
       held.grant_id === input.grantId
     );
+  }
+
+  /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): record
+   * the authorization response that ended an approval interaction, once. The
+   * first recorded outcome is kept and never replaced. A decision that
+   * reserved the approval event records it on that reservation, and only for
+   * the Approver, Subject and client the reservation names. A decision that
+   * reserved nothing (a decline, or a refusal before the reservation) records
+   * it on a row of its own that names no grant, so no reservation matches it.
+   * `expiresAt` is when the interaction itself expires. Returns whether this
+   * call recorded the outcome.
+   */
+  recordApprovalOutcome(input: {
+    approvalEventId: string;
+    approver: { iss: string; sub: string };
+    subject: { iss: string; sub: string };
+    clientId: string;
+    decision: "approve" | "deny";
+    location: string;
+    expiresAt: string;
+  }): boolean {
+    this.pruneApprovalReservations(APPROVAL_RESERVATION_PRUNE_BATCH);
+    const inserted = this.db
+      .prepare(
+        `INSERT INTO approval_reservations (approval_event_id, approver_iss, approver_sub, subject_iss, subject_sub, client_id, grant_id, created_at, decision, outcome_location, outcome_expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?) ON CONFLICT (approval_event_id) DO NOTHING`,
+      )
+      .run(
+        input.approvalEventId,
+        input.approver.iss,
+        input.approver.sub,
+        input.subject.iss,
+        input.subject.sub,
+        input.clientId,
+        this.now().toISOString(),
+        input.decision,
+        input.location,
+        input.expiresAt,
+      );
+    if (inserted.changes === 1) return true;
+    const updated = this.db
+      .prepare(
+        `UPDATE approval_reservations SET decision = ?, outcome_location = ?, outcome_expires_at = ?
+         WHERE approval_event_id = ? AND outcome_location IS NULL
+           AND approver_iss = ? AND approver_sub = ? AND subject_iss = ? AND subject_sub = ? AND client_id = ?`,
+      )
+      .run(
+        input.decision,
+        input.location,
+        input.expiresAt,
+        input.approvalEventId,
+        input.approver.iss,
+        input.approver.sub,
+        input.subject.iss,
+        input.subject.sub,
+        input.clientId,
+      );
+    return updated.changes === 1;
+  }
+
+  /**
+   * @spec mission-base#approval (#2095): the outcome recorded for an approval
+   * event's interaction, with the decision, Approver, Subject and client it
+   * was recorded for. Undefined when none is recorded.
+   */
+  approvalOutcome(approvalEventId: string):
+    | {
+        decision: string;
+        approver: { iss: string; sub: string };
+        subject: { iss: string; sub: string };
+        clientId: string;
+        location: string;
+        expiresAt: string;
+      }
+    | undefined {
+    const row = this.db
+      .prepare("SELECT * FROM approval_reservations WHERE approval_event_id = ? AND outcome_location IS NOT NULL")
+      .get(approvalEventId) as Record<string, string> | undefined;
+    if (!row) return undefined;
+    return {
+      decision: row.decision as string,
+      approver: { iss: row.approver_iss as string, sub: row.approver_sub as string },
+      subject: { iss: row.subject_iss as string, sub: row.subject_sub as string },
+      clientId: row.client_id as string,
+      location: row.outcome_location as string,
+      expiresAt: row.outcome_expires_at as string,
+    };
   }
 
   /**

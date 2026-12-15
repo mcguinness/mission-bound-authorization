@@ -29,6 +29,16 @@ import {
 import { APPROVER_LOGIN_CALLBACK_PATH, ApproverLoginError, type ApproverLoginRelyingParty } from "./approver-login.js";
 import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
+import {
+  consumedInteractionGuard,
+  DECISION_RESULT,
+  type DecisionRecord,
+  recordResumeOutcome,
+  recoveredOutcome,
+  registerResumeTracker,
+  ResumeTracker,
+  resumeTrackerOf,
+} from "./decision-outcome.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   DERIVATION_POLICY,
@@ -2614,15 +2624,19 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // in-memory storage for every model, its authorization codes fenced so a
     // held approval commits when, and only when, its code is stored
     // (approval-hold.ts).
-    adapter: missionProviderAdapter({
-      rotations,
-      kernel,
-      holds: approvalHolds,
-      provider: () => {
-        if (!built) throw new Error("the provider is not built yet");
-        return built;
-      },
-    }),
+    // @spec mission-base#approval (#2095): an interaction the resume consumed
+    // is never stored again (decision-outcome.ts).
+    adapter: consumedInteractionGuard(
+      missionProviderAdapter({
+        rotations,
+        kernel,
+        holds: approvalHolds,
+        provider: () => {
+          if (!built) throw new Error("the provider is not built yet");
+          return built;
+        },
+      }),
+    ),
     clients: clients as never,
     jwks: opts.jwks as never,
     // @spec mission#scope-projection — the OIDC vocabulary only (the prior
@@ -3317,6 +3331,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
   const provider = new Provider(opts.issuer, configuration);
   built = provider;
   registerApprovalHolds(provider, approvalHolds);
+  const resumes = new ResumeTracker();
+  registerResumeTracker(provider, resumes);
 
   // @spec mission#introspection (issue #541 P1-2) — record EVERY minted access
   // token's issuance binding: (iss, jti) -> the grantId it was ACTUALLY minted
@@ -3908,6 +3924,24 @@ export function buildProvider(opts: AdapterOptions): Provider {
   provider.use(async (ctx, next) => {
     await next();
     await opts.kernel.drainLifecycleOutbox();
+  });
+
+  // @spec mission-base#approval, commitments#approval-event (#2095): the
+  // resume that answers a decision records the authorization response it
+  // gives the client, so a retried or duplicate delivery of that decision
+  // receives the same response or the same refusal (decision-outcome.ts).
+  // Registered from the resume cookie before anything is awaited, so a
+  // decision that finds the interaction consumed waits for this record. The
+  // resume is recognized by its cookie, as the middleware below recognizes it.
+  // A decision request, which waits for the resumes, is never one itself.
+  provider.use(async (ctx, next) => {
+    const resumeCookie = (provider as unknown as { cookieName(type: "resume"): string }).cookieName("resume");
+    const resumeId = ctx.cookies.get(resumeCookie);
+    if (!resumeId || (ctx.method === "POST" && /^\/interaction\/[^/]+\/decide$/.test(ctx.path))) return next();
+    await resumes.track(resumeId, async () => {
+      await next();
+      recordResumeOutcome(opts.kernel, (uid) => `apev_${uid}`, ctx as never);
+    });
   });
 
   // @spec mission#approval-authentication (#826): a headless approval, and a
@@ -5673,7 +5707,36 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       const principalKey = resolved.interactive
         ? opts.approvalSessions?.sessionKey(ctx.get("cookie"), uid)
         : serviceRenderKey(ctx.get("x-service-token"), resolved.principal.sub, resolved.principal.subject ?? resolved.principal.sub);
-      await decide(provider, opts, ctx, body, resolved.principal, resolved.interactive, principalKey);
+      try {
+        await decide(provider, opts, ctx, body, resolved.principal, resolved.interactive, principalKey);
+      } catch (e) {
+        // @spec mission-base#approval, commitments#approval-event (#2095): a
+        // decision that finds its interaction consumed, here or while it
+        // runs, receives the authorization response the first decision
+        // produced: the same Location, for the same decision by the same
+        // Approver and Subject on this interaction (its cookie and its uid).
+        // Anything else is refused as an unknown interaction is, with the
+        // same error. Nothing is written.
+        if (!(e instanceof errors.SessionNotFound)) throw e;
+        const location = await recoveredOutcome({
+          kernel: opts.kernel,
+          resumes: resumeTrackerOf(provider),
+          uid,
+          approvalEventId: `apev_${uid}`,
+          // Read as oidc-provider reads it (same name, the provider's default signing).
+          interactionCookie: (ctx as unknown as { cookies: { get(name: string): string | undefined } }).cookies.get(
+            (provider as unknown as { cookieName(type: "interaction"): string }).cookieName("interaction"),
+          ),
+          decision: body.decision,
+          approver: { iss: opts.issuer, sub: resolved.principal.sub },
+          subject: { iss: opts.issuer, sub: resolved.principal.subject ?? resolved.principal.sub },
+        });
+        if (location === undefined) throw e;
+        ctx.status = 303;
+        ctx.set("cache-control", "no-store");
+        ctx.set("location", location);
+        ctx.body = "";
+      }
       return;
     }
 
@@ -8537,6 +8600,10 @@ async function endDeviceSessionRefused(
  * because oidc-provider's resume compares the interaction's session with its
  * own before it handles an error result, and this resume runs without the
  * user agent's session.
+ *
+ * @spec mission-base#approval (#2095): a completion `decide()` makes carries
+ * the `decision` it completes, so the resume records the authorization
+ * response for a repeat of that decision (decision-outcome.ts).
  */
 async function completeAuthorization(
   provider: Provider,
@@ -8544,12 +8611,14 @@ async function completeAuthorization(
   details: Awaited<ReturnType<Provider["interactionDetails"]>>,
   isolated: boolean,
   result: Record<string, unknown>,
+  decision?: DecisionRecord,
 ): Promise<void> {
   if (isolated && details.session?.uid) {
     delete (details.session as { uid?: string }).uid;
     await details.save(Math.max(1, (details.exp ?? 0) - Math.floor(Date.now() / 1000)));
   }
-  await provider.interactionFinished(ctx.req, ctx.res, isolated ? { ...result, [HEADLESS_APPROVAL_RESULT]: true } : result);
+  const decided = decision ? { ...result, [DECISION_RESULT]: decision } : result;
+  await provider.interactionFinished(ctx.req, ctx.res, isolated ? { ...decided, [HEADLESS_APPROVAL_RESULT]: true } : decided);
 }
 
 async function decide(
@@ -8644,12 +8713,19 @@ async function decide(
   // oidc-provider's resume compares the interaction's session with its own
   // before it handles an error result, and this resume runs without the user
   // agent's session.
+  // @spec mission-base#approval (#2095): the decision this request makes,
+  // and the Approver and Subject it is made by, as the resume records them.
+  const decisionRecord: DecisionRecord = {
+    decision: body.decision === "approve" ? "approve" : "deny",
+    approver: { iss: opts.issuer, sub: principal.sub },
+    subject: { iss: opts.issuer, sub: principal.subject ?? principal.sub },
+  };
   const finish = async (result: Record<string, unknown>) => {
     if (deviceJti) {
       await finishDevice(deviceJti, result);
       return;
     }
-    await completeAuthorization(provider, ctx, details, isolated, result);
+    await completeAuthorization(provider, ctx, details, isolated, result, decisionRecord);
   };
   // @spec mission#grant-binding-resolution (#1259): no Mission approval is
   // pending on an interaction for a request carrying no `mission_intent`, so a
