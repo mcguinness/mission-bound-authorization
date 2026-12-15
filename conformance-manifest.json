@@ -122452,7 +122452,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The default-mode citations run the same firstIssuanceConfirmations (provider.ts:474-482). The missionRecords redemption is witnessed directly in request-object-submission."
+   "notes": "Independent HTTP fixture and the reference AS on the code, device, deferred approval, Dispatch, child creation, carryover retrieval, deferred expansion and ceiling drawdown responses, with their lost-response recovery, and on the child's jwt-bearer redemption of its child-bound grant, a carryover replacement's included. Every redemption of a child-bound grant carries both members, a later one and one of a re-minted grant included, so a child that missed an earlier response confirms both from a later one; a refused redemption carries neither (#2095, D1383 D, replacing D1378 ruling 4's first-only rule). The Dispatch Handoff redemption carries both members on every redemption too (template.handoff.redemption-confirmations). Mutants killed: never stamp the child redemption, never stamp the handoff redemption. The default-configuration citations run the same firstIssuanceConfirmations; the Mission Record configuration's redemption is witnessed directly."
   },
   {
    "id": "intent.request.par-carriage",
@@ -122870,7 +122870,7 @@
      "surface": "par"
     }
    ],
-   "notes": "Finding: the AS accepts a Submission envelope that is not I-JSON. The other clauses are witnessed, mostly in missionRecords mode."
+   "notes": "Finding: a Submission envelope with a lone surrogate, which is not I-JSON, is accepted at PAR on the Mission Record configuration. The other clauses are witnessed, mostly on that configuration."
   },
   {
    "id": "intent.processing.member-validation",
@@ -123502,7 +123502,7 @@
      "surface": "commitment"
     }
    ],
-   "notes": "The independent reference sorts keys like JCS; string escaping and number forms rely on the fixture vector. The bounded-work fixture is an independent AS."
+   "notes": "Witnessed on the independent fixture, which sorts keys as JCS does (#2095); string escaping and number forms rest on the fixture's vector."
   },
   {
    "id": "intent.intent-hash.reject-non-ijson",
@@ -123536,7 +123536,7 @@
      "surface": "par"
     }
    ],
-   "notes": "Finding shared with intent.processing.envelope-shape. Duplicates are witnessed in missionRecords mode."
+   "notes": "Finding: a Submission envelope with a lone surrogate is accepted at PAR, so the I-JSON clause is not met. Duplicate member names are refused on the Mission Record configuration."
   },
   {
    "id": "intent.confirming.client-recomputes",
@@ -123842,7 +123842,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The Mission Record endpoint's DELETE admits an operator and the record's own client only; the Approver cannot end the Mission there."
   },
   {
    "id": "approval-ceremony.activation.verify",
@@ -123935,7 +123935,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The Mission Record has no approver or approver_authentication member; an activated instance records approval_basis instead."
   },
   {
    "id": "approval-ceremony.activation.auth-time",
@@ -124136,7 +124136,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The record names one consent principal (approval_basis.consent_principal) and has no approver member."
   },
   {
    "id": "approval-ceremony.authentication.from-surface",
@@ -124157,7 +124157,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The decision takes the Approver from the approval surface, never from client input (principals.subject-not-from-client), but the Mission Record carries neither approver nor approver_authentication."
   },
   {
    "id": "approval-ceremony.authentication.floor-published",
@@ -125019,7 +125019,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The reference Mission Record has no approver member: the Approver is kept as approval_basis.consent_principal, and the Mission Record endpoint does not serve it."
   },
   {
    "id": "approval-ceremony.record.subject",
@@ -125114,7 +125114,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The reference Mission Record has no approver_authentication member; the achieved acr and auth_time reach only the optional Approval Governance Record."
   },
   {
    "id": "approval-ceremony.record.unknown-source-opaque",
@@ -125350,7 +125350,7 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Every direct-approval refusal leaves no Mission, with code absence asserted on all but the source-activation case. The Subject-authorization refusal answers approval_forbidden, and the activation refusal is not implemented."
+   "notes": "Every direct-approval refusal leaves no Mission, with code absence asserted on all but the source-activation case. The Subject-authorization refusal answers approval_forbidden, and the activation refusal is not witnessed."
   },
   {
    "id": "approval-ceremony.metadata.flag",
@@ -125565,7 +125565,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "A duplicate member name in a Mission proposal is refused invalid_request, not invalid_authorization_details."
   },
   {
    "id": "commitments.authority-commitment.hash-matches",
@@ -125990,7 +125990,7 @@
     "normative": "A decision is recognized as a duplicate by its approval interaction, not by a request_uri or other client-supplied value."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -126005,7 +126005,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "The fixture refuses a second open of a request_uri and a decision naming it (independent.test.ts:126-131). The reference keys the event on the interaction uid, and one request_uri can open two interactions (request-provenance-wiring.test.ts:1008)."
+   "notes": "Independent HTTP fixture (#2095, D1383 I): opening a pushed request consumes its request_uri and starts an interaction the AS allocates, with its approval_event_id. The approval helper asserts that a second open gets no interaction, that a decision naming the request_uri is refused access_denied, and that competing and retried decisions naming the interaction receive the first outcome, one Mission identifier and one code. Proved by leaving the request_uri unconsumed at open, and by dropping the interaction's recorded outcome. Partial: that approval_event_id is allocated before the decision commits and bound to the interaction is not asserted; allocating it at the decision survives the suite. The reference keys approval_event_id on the interaction (apev_<uid>)."
   },
   {
    "id": "commitments.approval-event.late-decision",
@@ -126094,7 +126094,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "The Mission Record endpoint does not serve approval_event_id, so a client has nothing to read there."
   },
   {
    "id": "commitments.confirming.no-reliance",
@@ -126243,7 +126243,7 @@
      "surface": "par"
     }
    ],
-   "notes": "The request-object test runs in missionRecords mode but not on a profile server; the validator is the same. The fixture witnesses the refusal code only."
+   "notes": "On the Mission Record configuration a request without mission_intent is refused invalid_request by the validator a profile server would run; the fixture witnesses the refusal code only. That no Mission results is not separately asserted."
   },
   {
    "id": "binding-profile.choices.governed-client",
@@ -126412,7 +126412,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Witnessed in missionRecords mode on the code path, the only creation path at a profile server. The fixture asserts both values (independent.test.ts:172-173)."
+   "notes": "Witnessed on the Mission Record configuration's code path, the only creation path a profile server offers, and on the fixture (independent.test.ts:172-173). The other creation paths carry both members too (intent.confirming.first-response, approval-ceremony.confirming.first-response)."
   },
   {
    "id": "binding-profile.choices.account-branch",
@@ -126514,7 +126514,7 @@
      "surface": "deployment-documentation"
     }
    ],
-   "notes": "Dispatch is the only reference path where another party submits, and templates withhold the profile flag (provider.ts:7734). The binding to the receiving client is AS output; the signed-task channel is the test's model."
+   "notes": "Dispatch is the only reference path where another party submits, and the reference advertises the profile under no configuration. The binding to the receiving client is AS output; the signed-task channel is the test's model."
   },
   {
    "id": "binding-profile.choices.activation-intent",
@@ -126555,7 +126555,7 @@
     "normative": "A server offering any creation path that does not apply the profile's choices does not advertise mission_binding_profile_supported."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
@@ -126576,7 +126576,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The reference advertises the member under no configuration (#2095), with or without the creation paths that carry no Intent, so a server offering such a path never advertises it."
+   "notes": "Holds because the reference advertises the member under no configuration (#2095). With no configuration that advertises it, the rule's line between creation paths that apply the profile's choices and those that do not is not exercised."
   },
   {
    "id": "binding-profile.conformance.layer-flags",
@@ -126870,9 +126870,15 @@
      "name": "recorded anchors: a match resolves to itself, a mismatch is refused and never replaced (@spec mission#integrity-anchors, #1917) > a recorded proposal_hash altered in storage is refused, and the stored value is never replaced",
      "level": "endpoint",
      "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > accepts a valid envelope with a valid proposal through PAR, approval, code redemption and token issuance",
+     "level": "endpoint",
+     "surface": "commitment"
     }
    ],
-   "notes": "Kernel-level witnesses of the shared record store."
+   "notes": "On the Mission Record configuration the recorded proposal_hash equals the value the recorded proposal implies; a stored value that differs is refused on read (implied-anchors)."
   },
   {
    "id": "derivation.mapping.no-free-text",
@@ -127002,9 +127008,15 @@
      "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > refuses a request whose targets the mapping does not list with access_denied, at the approval page and at the decision, and creates no Mission",
      "level": "endpoint",
      "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > refuses with access_denied, creating no Mission, a request whose scope-keyed candidates the Intent's target_resources removes entirely",
+     "level": "endpoint",
+     "surface": "derivation"
     }
    ],
-   "notes": "Inputs that match no mapping and a ceiling that covers nothing are refused access_denied with no Mission. On the Mission Record configuration the Intent's target_resources, a bound Mission Intent sets, removes every candidate of the configured mapping: access_denied at the page and at the decision, with no Mission."
+   "notes": "On the Mission Record configuration, targets the configured mapping does not list are refused access_denied at the page and the decision with no Mission, and so is a request whose scope-keyed candidates the Intent's target_resources, a bound Mission Intent sets, removes entirely. The ceiling case is witnessed on the default configuration."
   },
   {
    "id": "derivation.presentation.concrete",
@@ -127078,7 +127090,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "Default mode; the decide handler is the same in missionRecords mode."
+   "notes": "Witnessed on the default configuration; the Mission Record configuration runs the same decision, which refuses a decision whose rendered revision no longer matches the candidates."
   },
   {
    "id": "derivation.disclosure.no-claim",
@@ -127110,9 +127122,15 @@
      "name": "record + introspection vs claim (@spec mission#mission-record, #introspection) > introspection surfaces proposal_hash; the mission claim NEVER carries it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > accepts a valid envelope with a valid proposal through PAR, approval, code redemption and token issuance",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The claim is exactly {id, issuer}, so none of the three members can appear."
+   "notes": "On the Mission Record configuration the token's mission claim carries neither proposed_authority nor proposal_hash; the default-configuration witnesses run the same missionClaim."
   },
   {
    "id": "derivation.metadata.client-advertised",
