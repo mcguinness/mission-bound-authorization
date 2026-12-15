@@ -203,7 +203,8 @@ export async function submitMissionApproval(
 export async function redeemMissionApproval(
   asUrl: string,
   agentClientJwk: Record<string, unknown>,
-  opts: { code: string; par?: SubmittedApproval["par"]; expectedAccount?: string },
+  /** `par` is the request this client pushed: confirmation checks the response against it. */
+  opts: { code: string; par: SubmittedApproval["par"]; expectedAccount?: string },
 ): Promise<IssuedMission> {
   const { code } = opts;
   const clientAssertion = await clientAssertionSigner(asUrl, agentClientJwk);
@@ -246,7 +247,7 @@ export async function redeemMissionApproval(
     throw new Error(`token exchange failed: ${tokenRes.status} ${JSON.stringify(tokenBody)}`);
   }
   try {
-    const submitted = opts.par?.request.mission_intent;
+    const submitted = opts.par.request.mission_intent;
     if (!submitted) throw new Error("Missing original Mission request");
     confirmMission(asUrl, JSON.parse(submitted).intent, tokenBody, opts.expectedAccount);
   } catch (error) {
@@ -275,7 +276,7 @@ export async function redeemMissionApproval(
     dpopKeys,
     dpopJkt,
     artifacts: {
-      par: opts.par ?? { request: {}, response: { request_uri: "" } },
+      par: opts.par,
       decide: { request: { decision: "approve" }, code },
       token: { request: tokenParams, response: tokenBody },
     },
