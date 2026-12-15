@@ -271,6 +271,11 @@ export interface IssueGrantInput {
    * own `jti`, so the operation is reconcilable but not replayable.
    */
   operationId?: string;
+  /**
+   * @spec mission-base#exchange (#2095, D1383): the `exp` (seconds) of the
+   * subject token the grant is exchanged from. The grant never outlasts it.
+   */
+  notAfter?: number;
 }
 
 /**
@@ -397,7 +402,7 @@ async function signAdmittedGrant(
 
   const nowS = Math.floor(kernel.nowDate().getTime() / 1000);
   const missionExp = Math.floor(Date.parse(record.expires_at) / 1000);
-  const exp = Math.min(nowS + MAX_GRANT_LIFETIME_S, missionExp);
+  const exp = Math.min(nowS + MAX_GRANT_LIFETIME_S, missionExp, input.notAfter ?? Number.POSITIVE_INFINITY);
 
   // The five legacy claims, in their legacy insertion order. `sub` defaults to
   // the GLOBAL subject; an audience-local `sub` (when passed) replaces it. Any

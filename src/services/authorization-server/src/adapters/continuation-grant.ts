@@ -1085,6 +1085,9 @@ export async function handleTokenExchangeGrant(
       clientId: destinationClientId,
       cnfJkt: jkt,
       resourceToAs,
+      // @spec mission-base#exchange (#2095, D1383): the ID-JAG expires no
+      // later than the assertion it is exchanged from.
+      notAfter: ica.exp,
       sub: localSub,
       identityContinuationHandle: freshHandle,
       act: onwardAct as ActObject,

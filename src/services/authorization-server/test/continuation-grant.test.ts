@@ -510,6 +510,17 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(grant.exp - grant.iat).toBeLessThan(300);
   });
 
+  it("an assertion expiring inside the grant lifetime gets a continuation ID-JAG that expires no later than it (@spec mission-base#exchange, #2095, D1383)", async () => {
+    const { handle } = newLineage("apev-ica-exp-clamp");
+    const icaExp = Math.floor(Date.now() / 1000) + 60;
+    const res = await tokenExchange({ subjectToken: await mintICA(handle, { expSec: icaExp }) });
+    const body = (await res.json()) as { access_token?: string; expires_in?: number };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    const grant = decodeJwt(body.access_token as string) as { exp: number };
+    expect(grant.exp).toBe(icaExp);
+    expect(body.expires_in).toBeLessThanOrEqual(60);
+  });
+
   // @spec RFC 9449 Section 11.1 (#1173, D375): at the replay cache's bound.
   it("at the replay cache's bound refuses a new key proof temporarily_unavailable with Retry-After, and keeps a seen proof a replay", async () => {
     const { handle } = newLineage("apev-dpop-capacity");
