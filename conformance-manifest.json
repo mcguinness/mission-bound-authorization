@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "e245df8da2924f7d739af1f65132c5bb0baa53f6",
-    "content_sha256": "9969ba71e478cbff613866f88858c4dfb1c47d0c41a0167b535de91e720f3767"
+    "revision": "5d22dbb40593213efcd28dc363bc32971270c40d",
+    "content_sha256": "54fc63f679a19220b19b4d275c3cf80be3f290c01130c0add3b269e001fb6c52"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -83,8 +83,8 @@
     "content_sha256": "abc3c981207cb62dc26b217b7d56d6dbcd7954754ac1508fb110c2a424c30a1e"
    },
    "draft-mcguinness-oauth-mission-issuance-grant.md": {
-    "revision": "924ce7496874f9f2fd5880cad3596ef85de5acce",
-    "content_sha256": "a936e413477becb8fc1aa8bb764bb69d1e191ed48c92754cdffc43f78c142466"
+    "revision": "5d22dbb40593213efcd28dc363bc32971270c40d",
+    "content_sha256": "dc43d1f5aca11f83efc6c505f31e13fd05b60c1eceb42ef0be1f9a5f54837d05"
    },
    "draft-mcguinness-oauth-mission-progressive.md": {
     "revision": "62f8020393dadc2295029cbb114b5708bf352aea",
@@ -14350,7 +14350,7 @@
    "id": "core.issuance-gating.dependency-refusal",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "refusing-a-derivation",
-   "text": "The AS refuses with HTTP status code 503 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it cannot establish the dependency ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}} registers that error code for the token endpoint). When it knows the dependency is withdrawn or has observed an applicable invalidation, it refuses with `invalid_grant`, or at a Token Exchange with `invalid_request` ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Token Exchange\"). Either refusal carries neither `mission_error` nor `mission_refusal`, leaves the Mission unchanged, and does not consume, rotate or revoke the presented grant, including an authorization code at its first issuance.",
+   "text": "The AS refuses with HTTP status code 503 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it cannot establish the dependency (registered for the token endpoint in {{oauth-extensions-error-registration}}). When it knows the dependency is withdrawn or has observed an applicable invalidation, it refuses with `invalid_grant`, or at a Token Exchange with `invalid_request` ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Token Exchange\"). Either refusal carries neither `mission_error` nor `mission_refusal`, leaves the Mission unchanged, and does not consume, rotate or revoke the presented grant, including an authorization code at its first issuance.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -14506,7 +14506,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, the narrowing exchange's disabled Subject and its 503) and, for the child JWT-bearer redemption, the designation, the delegated exchange, the Dispatch Handoff exchange and redemption, the continuation exchange, the policy drawdown and the deferred expansion's completing poll, through the kernel gate's injected answer. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095): the narrowing exchange, the designation, the delegated exchange, the Dispatch Handoff exchange, the continuation exchange and the drawdown assert it; the Dispatch Handoff redemption and the deferred poll, not Token Exchanges, assert invalid_grant. The drawdown and the poll gate the predecessor's dependency before the successor is created, so their refusal leaves the predecessor active, unsuperseded and at its version, and the same creation_request_id or deferral_code completes after. Mutation proofs (#2095 part D): restoring invalid_grant for a known kind in exchangeGateRefusal fails the designation, delegated, narrowing and Dispatch Handoff exchange witnesses; dropping the redemption's dependency branch fails its 503 case; dropping the continuation gate's dependency branch fails both ICA cases; removing the drawdown's or the poll's pre-creation gate fails both of its cases, one because the successor is created and the predecessor superseded before the save-time gate refuses, the other on that gate's code; restoring the redemption's Token Exchange code for a known kind fails its invalidated case. Partial: a refresh refused for a known withdrawal is witnessed by the disabled-Subject test in authority-dependency-gates.test.ts (invalid_grant, no mission_error, the refresh token unspent and then redeeming), which asserts neither the absence of mission_refusal nor the Mission's version and derivation count unchanged. At a Token Exchange's save-time gate, after the exchange's own gate, dependency-refusal-kinds.test.ts witnesses both legs on the narrowing exchange: an observation gone stale is 503, and a delegation observed withdrawn is invalid_request (dependencyRefusal in adapters/provider.ts answers a known kind by whether the request is a Token Exchange); answering a known kind invalid_grant there fails the withdrawn case, and answering it invalid_request on every grant fails the code and device code cases. The deferred grant's resolving poll (an approved AROP deferral) checks the dependency once the deferral resolves and before it is spent: a stale observation is 503 and a withdrawn delegation invalid_grant, and the same deferral_code delivers once the dependency holds, while a pending deferral keeps authorization_pending and a denied one access_denied. Removing the deferred grant from the dependency-classified grants fails the stale case (invalid_grant instead of 503) and the withdrawn case's delivery; removing the check fails both cases' delivery (the deferral was spent); running it before the redemption, on every poll, fails the pending case (invalid_grant). The Mission approval deferral's resolving poll is witnessed through the kernel gate's injected answer, its Missions being service_owned and outside the shipped dependency: stale is 503 and withdrawn invalid_grant, the approval staying deliverable; removing the deferred grant from the classified grants fails the stale case, and dropping the delivery release on a failed mint fails both cases' delivery. Its withdrawn case's invalid_grant is also the unclassified answer, so that case witnesses deliverability, not the classification. The continuation exchange's counted derivation gate, after its continuation gate admitted the hop, is witnessed too (#2095 C): dropping the dependency's failure kind there fails its withdrawn case."
+   "notes": "#2095, owner ruling D1378 item 5. Witnessed through the real issuance gate over the deployment's declaration (dependency-refusal-kinds.test.ts, the narrowing exchange's disabled Subject and its 503) and, for the child JWT-bearer redemption, the designation, the delegated exchange, the Dispatch Handoff exchange and redemption, the continuation exchange, the policy drawdown and the deferred expansion's completing poll, through the kernel gate's injected answer. At a Token Exchange a known withdrawal is invalid_request (base Token Exchange step 5 and RFC 8693 Section 2.2.2; coordinator reading of D1378 item 5, #2095): the narrowing exchange, the designation, the delegated exchange, the Dispatch Handoff exchange, the continuation exchange and the drawdown assert it; the Dispatch Handoff redemption and the deferred poll, not Token Exchanges, assert invalid_grant. The drawdown and the poll gate the predecessor's dependency before the successor is created, so their refusal leaves the predecessor active, unsuperseded and at its version, and the same creation_request_id or deferral_code completes after. Mutation proofs (#2095 part D): restoring invalid_grant for a known kind in exchangeGateRefusal fails the designation, delegated, narrowing and Dispatch Handoff exchange witnesses; dropping the redemption's dependency branch fails its 503 case; dropping the continuation gate's dependency branch fails both ICA cases; removing the drawdown's or the poll's pre-creation gate fails both of its cases, one because the successor is created and the predecessor superseded before the save-time gate refuses, the other on that gate's code; restoring the redemption's Token Exchange code for a known kind fails its invalidated case. Partial: a refresh refused for a known withdrawal is witnessed by the disabled-Subject test in authority-dependency-gates.test.ts (invalid_grant, no mission_error, the refresh token unspent and then redeeming), which asserts neither the absence of mission_refusal nor the Mission's version and derivation count unchanged. At a Token Exchange's save-time gate, after the exchange's own gate, dependency-refusal-kinds.test.ts witnesses both legs on the narrowing exchange: an observation gone stale is 503, and a delegation observed withdrawn is invalid_request (dependencyRefusal in adapters/provider.ts answers a known kind by whether the request is a Token Exchange); answering a known kind invalid_grant there fails the withdrawn case, and answering it invalid_request on every grant fails the code and device code cases. The deferred grant's resolving poll (an approved AROP deferral) checks the dependency once the deferral resolves and before it is spent: a stale observation is 503 and a withdrawn delegation invalid_grant, and the same deferral_code delivers once the dependency holds, while a pending deferral keeps authorization_pending and a denied one access_denied. Removing the deferred grant from the dependency-classified grants fails the stale case (invalid_grant instead of 503) and the withdrawn case's delivery; removing the check fails both cases' delivery (the deferral was spent); running it before the redemption, on every poll, fails the pending case (invalid_grant). The Mission approval deferral's resolving poll is witnessed through the kernel gate's injected answer, its Missions being service_owned and outside the shipped dependency: stale is 503 and withdrawn invalid_grant, the approval staying deliverable; removing the deferred grant from the classified grants fails the stale case, and dropping the delivery release on a failed mint fails both cases' delivery. Its withdrawn case's invalid_grant is also the unclassified answer, so that case witnesses deliverability, not the classification. The continuation exchange's counted derivation gate, after its continuation gate admitted the hop, is witnessed too (#2095 C): dropping the dependency's failure kind there fails its withdrawn case. #2095 (D1383 F): re-quoted after this document took over the token-endpoint registration of temporarily_unavailable."
   },
   {
    "id": "core.revocation.revoke-by-mission-id",
@@ -14831,18 +14831,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
-     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
      "name": "the narrowing exchange's lifecycle and limit refusals (@spec mission-base#gating, mission#issuance-gating, #2095) > a Mission after %s is refused invalid_request with its Mission member, no token and no count; a proof under another key is refused at possession first, with no member",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -14914,7 +14902,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately. #2095 D1384 G: the narrowing and refresh last-second witnesses left this row, since a Mission with under one second left is active and its refusal is the request's (core.tokens.last-second-request-condition)."
   },
   {
    "id": "core.issuance-gating.after-acknowledged-revocation",
@@ -15207,17 +15195,25 @@
    "profiles": [],
    "surface": "token-endpoint",
    "level": "endpoint",
-   "tests": [],
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling rotates on its own; presenting a refresh token that rotation replaced ends the Mission revoked, and every other refresh token of the lineage, rotated or not, is then refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
    "id": "base.gating.refresh-unreplaced",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
    "text": "and, where refresh tokens rotate, that the token has not been replaced, treating the presentation of a replaced one as reuse",
    "assertion": "replay",
    "observation": {
-    "normative": "with several refresh tokens of one lineage outstanding, each that has not been replaced refreshes, and the presentation of a replaced one is treated as reuse"
+    "normative": "with several refresh tokens of one lineage outstanding, each that has not been replaced refreshes, and the presentation of a replaced one is treated as reuse",
+    "local": "Two refresh tokens of one lineage, neither replaced, each refresh and rotate; presenting the first one again, replaced by its rotation, is refused invalid_grant with no token and ends the Mission revoked, as reuse."
    },
-   "coverage": "todo",
-   "notes": "#2095 (cold-read finding 1; owner ruling D1380 item 2: the refresh check refuses a token replaced by rotation). Candidate witnesses: the Template later-redemption test (both refresh tokens refresh the instance) and child-lineage-refresh.test.ts N-Q8; replay of a replaced token is witnessed under base.gating.replay-revocation."
+   "coverage": "tested",
+   "notes": "#2095 (cold-read finding 1; owner ruling D1380 item 2: the refresh check refuses a token replaced by rotation). Witnessed by the rotation and reuse test of lineage-siblings.test.ts (D1383 H)."
   },
   {
    "role": "AS",
@@ -17904,19 +17900,19 @@
     },
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
-     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission with under one second left is refused at issuance gating with mission_error expired; a presented token with under one second left, under a live Mission, is refused with no Mission member",
+     "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G); a presented token with under one second left, under a live Mission, is refused with no Mission member",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with mission_error expired and no refresh token saved (@spec mission#mission-bound-tokens, mission#issuance-gating)",
+     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token lives exactly until expires_at, and a lineage refresh with 0.9 s left is refused invalid_grant with neither Mission member, no refresh token saved and the presented one kept (@spec mission#mission-bound-tokens, mission#issuance-gating, D1384 G)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/async-delegation.test.ts",
-     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens)",
+     "name": "the Mission's own grant lineage on refresh (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > fractional-second boundary: a lineage refresh token saved 0.9 s before an expires_at at .95 s is refused with no Mission member, never given the 1 s that would outlive the Mission (@spec mission#mission-bound-tokens, D1384 G)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17964,7 +17960,7 @@
     },
     {
      "file": "src/services/authorization-server/test/exp-clamp.test.ts",
-     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime: while the Mission is active, invalid_grant with neither Mission member (D1384 G)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17982,29 +17978,91 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
-     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime: on a Mission that outlasts a refresh token's lifetime, a rotation renews that lifetime, and a rotation near expires_at gives a token that lives exactly until expires_at; the Mission's grant and its refresh tokens outlive the 14-day Grant and session defaults (#48 re-home)",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > lineage refresh lifetime (D1384): a refresh token of a 30-day Mission's lineage lives to its expires_at, past the 14-day refresh, Grant and session defaults; it refreshes on day 15 without rotating, a rotation on day 22 keeps the same end, and after expires_at it is refused invalid_grant (#48 re-home)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
-     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > a Child Mission's lineage, bound at its redemption, refreshes past 14 days: its grant ends no earlier than the Child Mission's expires_at, and a rotation near it gives a refresh token that lives exactly until then",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > a Child Mission's lineage, bound at its redemption, refreshes past 14 days: its grant and its refresh token end at the Child Mission's expires_at, and a rotation on day 22 gives a refresh token that lives exactly until then (D1384)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ]
+  },
+  {
+   "id": "core.tokens.last-second-request-condition",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "token-authentication-lifetime",
+   "text": "When an active Mission has less than one second before its `expires_at`, no credential lifetime can be represented: the AS refuses the request as a condition of the request, with `invalid_request` at a Token Exchange and `invalid_grant` otherwise, and with neither `mission_error` nor `mission_refusal`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "With under one second before expires_at and the Mission still active, a token request is refused with invalid_request at a Token Exchange and invalid_grant otherwise, and with neither mission_error nor mission_refusal; from expires_at on, the Mission's expiry refuses it.",
+    "local": "Token Exchange (narrowing) 999 ms before expires_at: invalid_request naming the lifetime condition, neither member, nothing counted, the Mission active; 1,000 ms before, the same token narrows to a token expiring at expires_at; at expires_at and 1 ms after, mission_error expired. Refresh 999 ms before: invalid_grant, neither member, nothing counted, the presented refresh token not consumed; 1,000 ms before, it refreshes, the access and rotated refresh tokens expiring at expires_at. Code redemption 999 ms before: invalid_grant, neither member, twice, then the same code redeems 1,000 ms before. The designation and delegated exchange, and the save-time clamp itself, refuse with neither member"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G) > Token Exchange: 999 ms before expires_at no lifetime fits, refused invalid_request with neither Mission member and nothing counted; 1,000 ms before, the same token narrows to a token expiring at expires_at; at expires_at, and from the first instant after it, the Mission's expiry refuses with mission_error expired",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G) > refresh: 999 ms before expires_at the refresh is refused invalid_grant with neither Mission member, consuming nothing and counting nothing; 1,000 ms before, the same refresh token refreshes, its access and rotated refresh tokens expiring at expires_at; at expires_at that refresh token has expired with its Mission",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G) > the code redemption: 999 ms before expires_at it is refused invalid_grant with neither Mission member, twice, the code unspent; 1,000 ms before, the same code redeems for an access token expiring at expires_at",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a delegated exchange under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/exp-clamp.test.ts",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a credential minted with under one second of Mission left is refused, never given a 0 s or overrunning lifetime: while the Mission is active, invalid_grant with neither Mission member (D1384 G)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095, owner ruling D1383/D1384 G: the binding classes the last-second condition as the request's, as the base's Issuance Gating requires of a specification that defines a condition."
   },
   {
    "id": "core.tokens.backing-grant-revocation-refuses-redemption",
@@ -22055,7 +22113,7 @@
     },
     {
      "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
-     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission with under one second left is refused invalid_request with mission_error expired, counting nothing; the Mission stays active",
+     "name": "under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095) > a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -61064,7 +61122,7 @@
    "id": "issuance-grant.effective-set-projection.fail-closed-source",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "effective-set-projection",
-   "text": "A source that is unavailable or rate-limited (Mission Status's `unavailable` or `rate_limited`), fails verification, or reports a state `version` older than one already observed for this Mission is a transient failure, never authority exhaustion, and is refused in a machine-readable shape: this profile defines a token-endpoint use of the OAuth `temporarily_unavailable` error code",
+   "text": "A source that is unavailable or rate-limited (Mission Status's `unavailable` or `rate_limited`), fails verification, or reports a state `version` older than one already observed for this Mission is a transient failure, never authority exhaustion, and is refused in a machine-readable shape: the OAuth `temporarily_unavailable` error code {{RFC6749}} at the token endpoint",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -61081,7 +61139,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The earlier async-delegation witness used a refresh family and left with it (#2095, owner ruling D1378 item 1). Direct MAS redemption requires its own integration test."
+   "notes": "The earlier async-delegation witness used a refresh family and left with it (#2095, owner ruling D1378 item 1). Direct MAS redemption requires its own integration test. #2095 (D1383 F): re-quoted after the token-endpoint registration moved to the OAuth binding."
   },
   {
    "id": "issuance-grant.issued-authority.surviving-authority",
@@ -118755,12 +118813,26 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "issuing a refresh token of a lineage revokes no other token of it, and each of its refresh tokens rotates on its own"
+    "normative": "issuing a refresh token of a lineage revokes no other token of it, and each of its refresh tokens rotates on its own",
+    "local": "A self-dispatched instance's Dispatch and its lost-response retry issue two refresh tokens of one lineage; after the second is issued both refresh (A); past 70% of their life each rotates to a new value on its own, the other still refreshing (B)."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 (owner ruling D1380 item 2: a recovery or later redemption adds a refresh token and revokes none). Candidate witnesses, not yet mapped: the Template later-redemption test N-Q4 (both refresh tokens refresh the instance) and N-Q11 (an earlier token refreshing after a recovery is not asserted there). The refusal of a token rotation replaced is base.gating.refresh-unreplaced."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling refreshes, issuing one revoking none; RFC 7009 revocation of one ends the Mission revoked and the other is then refused invalid_grant, issuing nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling rotates on its own; presenting a refresh token that rotation replaced ends the Mission revoked, and every other refresh token of the lineage, rotated or not, is then refused",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (owner ruling D1380 item 2: a recovery or later redemption adds a refresh token and revokes none). Witnessed by the two sibling tests of lineage-siblings.test.ts (D1383 H)."
   },
   {
    "role": "AS",
@@ -120571,9 +120643,39 @@
      "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > the Agent's RFC 7009 revocation of the lineage's refresh token at the advertised revocation endpoint ends the instance revoked; the refresh token then refreshes nothing",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-grant-lifetime.test.ts",
+     "name": "a Mission's provider grant lives as long as the Mission (@spec mission#mission-bound-tokens, mission-base#token-response, #2095, D1379) > the client ends its Mission while it is active, past the 14-day default (D1384): on day 20 of a 30-day Mission, RFC 7009 revocation of the refresh token its creation issued is accepted and ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "a lineage revocation whose commit fails still ends the Mission (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > the parent's revoke commit fails inside the revocation: no later issuance succeeds under the parent or its Child Mission through any grant (the child's own lineage refresh, an unredeemed child grant, a new child from the parent's access token), nothing is counted, and the end then commits revoked, cascading to the child",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-lineage-refresh.test.ts",
+     "name": "a lineage revocation whose commit fails still ends the Mission (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > while the end cannot be committed either, every request under the revoked lineage is refused with the Mission stored active, and once the store writes again the next read commits the parent revoked and its child parent_terminated",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the instance's grant lineage starts at the Dispatch Handoff redemption (@spec mission-template#dispatch-handoff, mission-base#token-response, mission-base#lifecycle, #2095, D1379) > the Agent's revocation of the lineage whose revoke commit fails still ends the instance under every grant bound to it: the Dispatcher's delivered token, under its own delivery grant, hands off nothing further, a handoff grant issued before the revocation redeems nothing, and the lineage refresh token refreshes nothing; nothing is counted, and the next read commits the instance revoked (D1383 P0)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff-restart.test.ts",
+     "name": "a lineage revocation whose commit failed holds across a restart (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > the Agent revokes the lineage while the revoke commit fails; after a restart on the same kernel file the instance reads revoked, and the Dispatcher's delivered token, of its own delivery grant, is refused a handoff with mission_error revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed)."
+   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed). Durable under failure (D1383 P0): the AS records the accepted revocation (`lineage_revocations`) before the `revoked` transition, so a revoke commit that fails still ends the Mission at every later read, under every grant bound to it and through its descendants, and across a restart; mutation: dropping the recorded request lets the child refresh and the second handoff issue."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
@@ -123474,7 +123576,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer. The independent fixture repeats one decision and gets the first outcome, but it recognizes the repeat by request_uri, which this document forbids, so it does not witness recognition by approval_event_id. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
+   "notes": "Requires an independent witness for this layer. The independent fixture recognizes a repeated or competing decision by its AS-allocated interaction (D1383 I) and returns the first outcome, the same Mission identifier and code, but does not assert that no second Mission exists, so the row stays todo. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted."
   },
   {
    "id": "commitments.approval-event.allocate-self",
@@ -123535,9 +123637,16 @@
     "normative": "A decision is recognized as a duplicate by its approval interaction, not by a request_uri or other client-supplied value."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with local validation",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Independent HTTP fixture (#2095, D1383 I): opening a pushed request consumes its request_uri and starts an interaction the AS allocates, with its approval_event_id. The approval helper asserts that a second open gets no interaction, that a decision naming the request_uri is refused access_denied, and that competing and retried decisions naming the interaction receive the first outcome, one Mission identifier and one code. Proved by leaving the request_uri unconsumed at open, and by dropping the interaction's recorded outcome. Partial: that approval_event_id is allocated before the decision commits and bound to the interaction is not asserted; allocating it at the decision survives the suite."
   },
   {
    "id": "commitments.approval-event.late-decision",

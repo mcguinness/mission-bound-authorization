@@ -423,6 +423,49 @@ describe("an earlier recorded cause is preserved (#705 witness 5)", () => {
   });
 });
 
+describe("an accepted lineage revocation ends the Mission before its transition commits (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0)", () => {
+  it("while the termination write fails, the Mission and its child read terminated (revoked at the request's instant, parent_terminated) at every gate, an expires_at passing later does not replace the Mission's revoked, and the next read once writes succeed commits it", () => {
+    const parent = approve("2026-07-01T01:00:00Z");
+    const child = childOf(parent.id, "child-agent", "2026-07-01T01:00:00Z");
+    kernel.bindGrant(parent.id, "lineage-grant-1");
+    failTerminationWrites();
+    kernel.requestLineageRevocation("lineage-grant-1");
+    const revoked = { reason: "revoked", terminated_at: "2026-07-01T00:00:00.000Z" };
+    expect(kernel.get(parent.id)?.state).toBe("active");
+    expect(kernel.observedRecord(parent.id)?.termination).toEqual(revoked);
+    expect(gateReason(() => kernel.gateActive(parent.id))).toBe("mission_not_active");
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(parent.id))).toBe("revoked");
+    expect(kernel.observedRecord(child.id)?.termination?.reason).toBe("parent_terminated");
+    expect(gateReason(() => kernel.gateActive(child.id))).toBe("mission_not_active");
+    clock = new Date("2026-07-01T02:00:00Z");
+    expect(kernel.observedRecord(parent.id)?.termination).toEqual(revoked);
+    expect(kernel.get(parent.id)?.state).toBe("active");
+
+    restoreTerminationWrites();
+    expect(kernel.currentRecord(parent.id)?.termination).toMatchObject(revoked);
+    expect(kernel.get(parent.id)?.state).toBe("terminated");
+    expect(kernel.get(parent.id)?.termination).toMatchObject(revoked);
+    // The child's own expiry, passed by then, outranks the cascade (witness 6).
+    expect(kernel.get(child.id)?.state).toBe("terminated");
+  });
+
+  it("a request at or after expires_at leaves the Mission expired, and a recorded termination keeps its reason", () => {
+    const late = approve("2026-07-01T01:00:00Z");
+    kernel.bindGrant(late.id, "lineage-grant-2");
+    clock = new Date("2026-07-01T01:00:00Z");
+    kernel.requestLineageRevocation("lineage-grant-2");
+    expect(kernel.observedRecord(late.id)?.termination?.reason).toBe("expired");
+    expect(kernel.currentRecord(late.id)?.termination?.reason).toBe("expired");
+
+    const completed = approve();
+    kernel.bindGrant(completed.id, "lineage-grant-3");
+    const ended = kernel.transition(completed.id, "complete");
+    kernel.requestLineageRevocation("lineage-grant-3");
+    expect(kernel.observedRecord(completed.id)?.termination).toEqual(ended.termination);
+    expect(kernel.currentRecord(completed.id)?.termination).toEqual(ended.termination);
+  });
+});
+
 describe("a child's own expiry outranks its parent's termination (#705 witness 6, ordinary cascade)", () => {
   it("a child whose expires_at coincides with its parent's revocation terminates expired, not parent_terminated", () => {
     const parent = approve();

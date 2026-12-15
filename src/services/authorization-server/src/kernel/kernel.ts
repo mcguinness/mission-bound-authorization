@@ -377,6 +377,10 @@ CREATE TABLE IF NOT EXISTS approval_reservations (
   created_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS approval_reservations_created_at ON approval_reservations (created_at);
+CREATE TABLE IF NOT EXISTS lineage_revocations (
+  grant_id TEXT PRIMARY KEY,
+  requested_at TEXT NOT NULL
+) STRICT;
 `;
 
 /** Tables that hold no Mission state: the issuer record itself and the recovery marker. */
@@ -4909,9 +4913,11 @@ export class MissionKernel {
 
   /**
    * @spec mission#lifecycle, child-delegation#child-state: the record as
-   * every decision sees it, with no write. Its own expiry first: from
-   * `expires_at`, an `active` or `suspended` record is `terminated` with
-   * reason `expired` (no `version` until committed). Otherwise the
+   * every decision sees it, with no write. Its own ending first: an
+   * accepted revocation of its grant lineage made before `expires_at`
+   * ({@link observeLineageRevocation}), else from `expires_at` an `active`
+   * or `suspended` record is `terminated` with reason `expired` (no
+   * `version` until committed). Otherwise the
    * ancestor-termination projection: a child whose parent is (recorded or
    * observed) `terminated` is itself `terminated` with reason
    * `parent_terminated` before its own cascade commits. A record already
@@ -4931,7 +4937,7 @@ export class MissionKernel {
   }
 
   private observeAt(record: MissionRecord, nowMs: number, depth: number, dueRevoke: boolean): MissionRecord {
-    let own = observeExpiry(record, nowMs);
+    let own = this.observeLineageRevocation(record) ?? observeExpiry(record, nowMs);
     if (dueRevoke && own.state !== "terminated") own = observeDueRevoke(own, nowMs);
     if (own.state === "terminated" || !record.parent?.id || depth > 64) return own;
     const stored = this.get(record.parent.id);
@@ -4942,6 +4948,37 @@ export class MissionKernel {
       return { ...own, state: "terminated", termination: { reason: UNKNOWN_TERMINATION_REASON } };
     }
     return { ...own, state: "terminated", termination: parentTerminatedTermination(parent) };
+  }
+
+  /**
+   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0): record
+   * that the AS accepted the revocation of the grant lineage `grantId`, before
+   * the Mission's `revoked` transition commits. One statement, no compare-and-
+   * set: a write that fails throws, so the revocation is not answered as done.
+   * The record holds until that transition commits ({@link observe}).
+   */
+  requestLineageRevocation(grantId: string): void {
+    this.db
+      .prepare("INSERT OR IGNORE INTO lineage_revocations (grant_id, requested_at) VALUES (?, ?)")
+      .run(grantId, this.now().toISOString());
+  }
+
+  /**
+   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0): a
+   * Mission whose grant lineage has an accepted revocation
+   * ({@link requestLineageRevocation}) is observed `terminated` with reason
+   * `revoked` at the request's instant, until its transition commits, so
+   * neither it nor a descendant issues again. A recorded termination is
+   * kept, and a request at or after `expires_at` projects nothing: the
+   * Mission had expired.
+   */
+  private observeLineageRevocation(record: MissionRecord): MissionRecord | undefined {
+    if ((record.state !== "active" && record.state !== "suspended") || !record.grant_id) return undefined;
+    const row = this.db.prepare("SELECT requested_at FROM lineage_revocations WHERE grant_id = ?").get(record.grant_id) as
+      | { requested_at: string }
+      | undefined;
+    if (!row || Date.parse(row.requested_at) >= Date.parse(record.expires_at)) return undefined;
+    return { ...record, state: "terminated", termination: { reason: "revoked", terminated_at: row.requested_at } };
   }
 
   /** The observed record for `id` ({@link observe}), or undefined when unknown. */

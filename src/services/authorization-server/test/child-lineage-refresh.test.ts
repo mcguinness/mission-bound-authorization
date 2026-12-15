@@ -49,8 +49,15 @@ const AGENT = "ap-agent";
 const CHILD = "subagent-invoice-extractor";
 /** Another client, which creates children only while a test seeds the parent as its own. */
 const OTHER = "ledger-reconciler";
-/** Past 70% of a 14-day refresh token's life. */
-const PAST_SEVENTY_PERCENT_MS = 10 * 24 * 60 * 60 * 1000;
+/**
+ * The time from now to past 70% of a lineage refresh token's life, which
+ * ends at its Mission's `expires_at` (D1384): 75% of it, measured on the
+ * stored token.
+ */
+async function pastSeventyPercentMs(refreshToken: string): Promise<number> {
+  const rt = (await as.provider.RefreshToken.find(refreshToken)) as unknown as { iat: number; exp: number };
+  return Math.ceil((rt.iat + 0.75 * (rt.exp - rt.iat)) * 1000 - Date.now());
+}
 
 type DpopKeys = { privateKey: CryptoKey; jwk: JWK };
 type Reply = { status: number; body: Record<string, unknown> };
@@ -389,6 +396,136 @@ describe("the Child Mission's JWT-bearer redemption starts the child's own grant
 });
 
 // Last in the file: its setup moves the controlled clock forward.
+describe("a lineage revocation whose commit fails still ends the Mission (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0)", () => {
+  /** The client's RFC 7009 revocation of `parent`'s lineage refresh token. */
+  const revoke = async (parent: Parent): Promise<Response> =>
+    fetch(`${ISSUER}/token/revocation`, {
+      method: "POST",
+      headers: FORM,
+      body: new URLSearchParams({ token: parent.refreshToken, token_type_hint: "refresh_token", ...(await clientAuth(AGENT)) }).toString(),
+    });
+
+  /** {@link revoke}, while the revoke commit fails once. */
+  async function revokeWhileCommitFails(parent: Parent): Promise<void> {
+    const transition = vi.spyOn(as.kernel, "transition").mockImplementationOnce(() => {
+      throw new Error("injected: the revoke commit cannot be written");
+    });
+    try {
+      expect((await revoke(parent)).status).toBe(200);
+      expect(transition).toHaveBeenCalledTimes(1);
+    } finally {
+      transition.mockRestore();
+    }
+  }
+
+  /** A second child creation from the parent's access token, returned whatever its outcome. */
+  const anotherChild = (parent: Parent) =>
+    tokenAs(AGENT, parent.keys, {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: parent.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: JWT_TOKEN_TYPE,
+      creation_request_id: crypto.randomUUID(),
+      login_hint: "alice",
+      mission_intent: JSON.stringify({ intent: { goal: "Extract Acme invoices (after the revocation)", target_resources: [RESOURCE], expires_at: PARENT_EXP } }),
+      authorization_details: JSON.stringify(childAuthority()),
+      child_actor: JSON.stringify({ sub: CHILD, sub_profile: "ai_agent" }),
+      parent: parent.missionId,
+    });
+
+  it("the parent's revoke commit fails inside the revocation: no later issuance succeeds under the parent or its Child Mission through any grant (the child's own lineage refresh, an unredeemed child grant, a new child from the parent's access token), nothing is counted, and the end then commits revoked, cascading to the child", async () => {
+    const parent = await issueParent("Pay Acme invoices (revoked while its commit fails)");
+    const child = await createChild(parent, "Extract Acme invoices (under a revoked parent)");
+    const childTokens = await redeemed(child);
+    const unredeemed = await createChild(parent, "Extract Acme invoices (created, never redeemed)");
+    const parentCount = countOf(parent.missionId);
+    const childCount = countOf(child.missionId);
+
+    await revokeWhileCommitFails(parent);
+
+    const childRefresh = await refreshChild(childTokens.refreshToken);
+    expect(childRefresh.status, JSON.stringify(childRefresh.body)).toBe(400);
+    expect(childRefresh.body).not.toHaveProperty("access_token");
+    const lateRedemption = await redeemChild(unredeemed.assertion);
+    expect(lateRedemption.status, JSON.stringify(lateRedemption.body)).toBe(400);
+    expect(lateRedemption.body).not.toHaveProperty("access_token");
+    const second = await anotherChild(parent);
+    expect(second.status, JSON.stringify(second.body)).toBe(400);
+    expect(second.body).not.toHaveProperty("access_token");
+    expect(second.body.mission_denial_reason).toBe("parent_not_active");
+
+    expect(countOf(parent.missionId)).toBe(parentCount);
+    expect(countOf(child.missionId)).toBe(childCount);
+    // The next read of the parent commits its end, cascading to the child.
+    expect(as.kernel.currentRecord(parent.missionId)?.termination?.reason).toBe("revoked");
+    expect(as.kernel.get(parent.missionId)?.state).toBe("terminated");
+    expect(as.kernel.get(parent.missionId)?.termination?.reason).toBe("revoked");
+    expect(as.kernel.get(child.missionId)?.state).toBe("terminated");
+    expect(as.kernel.get(child.missionId)?.termination?.reason).toBe("parent_terminated");
+  });
+
+  it("while the end cannot be committed either, every request under the revoked lineage is refused with the Mission stored active, and once the store writes again the next read commits the parent revoked and its child parent_terminated", async () => {
+    const parent = await issueParent("Pay Acme invoices (revoked; the store refuses writes)");
+    const child = await createChild(parent, "Extract Acme invoices (the store refuses writes)");
+    const childTokens = await redeemed(child);
+    await revokeWhileCommitFails(parent);
+
+    const kernel = as.kernel as unknown as { setState: (...args: unknown[]) => unknown };
+    const writes = vi.spyOn(kernel, "setState").mockImplementation(() => {
+      throw new Error("injected: the store refuses writes");
+    });
+    try {
+      const childRefresh = await refreshChild(childTokens.refreshToken);
+      expect(childRefresh.status, JSON.stringify(childRefresh.body)).toBeGreaterThanOrEqual(400);
+      expect(childRefresh.body).not.toHaveProperty("access_token");
+      const second = await anotherChild(parent);
+      expect(second.status, JSON.stringify(second.body)).toBeGreaterThanOrEqual(400);
+      expect(second.body).not.toHaveProperty("access_token");
+      expect(as.kernel.get(parent.missionId)?.state).toBe("active");
+    } finally {
+      writes.mockRestore();
+    }
+    const after = await anotherChild(parent);
+    expect(after.status, JSON.stringify(after.body)).toBe(400);
+    expect(after.body.mission_denial_reason).toBe("parent_not_active");
+    expect(as.kernel.currentRecord(parent.missionId)?.termination?.reason).toBe("revoked");
+    expect(as.kernel.get(parent.missionId)?.state).toBe("terminated");
+    expect(as.kernel.get(parent.missionId)?.termination?.reason).toBe("revoked");
+    const childAfter = await refreshChild(childTokens.refreshToken);
+    expect(childAfter.status, JSON.stringify(childAfter.body)).toBe(400);
+    expect(as.kernel.get(child.missionId)?.termination?.reason).toBe("parent_terminated");
+  });
+  it("a revocation the AS can record neither as its end nor as a request is not answered as done", async () => {
+    const parent = await issueParent("Pay Acme invoices (the revocation cannot be recorded)");
+    const request = vi.spyOn(as.kernel, "requestLineageRevocation").mockImplementationOnce(() => {
+      throw new Error("injected: the store refuses writes");
+    });
+    try {
+      const res = await revoke(parent);
+      expect(res.status).toBeGreaterThanOrEqual(500);
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      request.mockRestore();
+    }
+  });
+
+  it("a parent access token whose grant no longer exists creates no child while the parent is active: refused invalid_request with neither Mission member and nothing counted", async () => {
+    const parent = await issueParent("Pay Acme invoices (its grant lost)");
+    const grantId = as.kernel.get(parent.missionId)?.grant_id as string;
+    await as.provider.Grant.adapter.destroy(grantId);
+    const count = countOf(parent.missionId);
+    const refused = await anotherChild(parent);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_request");
+    expect(refused.body.error_description).toBe("the presented token's grant is no longer valid");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_denial_reason");
+    expect(refused.body).not.toHaveProperty("access_token");
+    expect(countOf(parent.missionId)).toBe(count);
+    expect(as.kernel.currentRecord(parent.missionId)?.state).toBe("active");
+  });
+});
+
 describe("the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379)", () => {
   type Lineage = { parent: Parent; child: Child; refreshToken: string };
   let single: Lineage;
@@ -411,7 +548,8 @@ describe("the child's lineage over time: rotation and reuse (@spec child-delegat
     wiped = await lineage("Pay Acme invoices (the child's lineage is replayed)", "Extract Acme invoices (replayed after rotation)");
     capped = await lineage("Pay Acme invoices (the child's refreshes count)", "Extract Acme invoices (counted refreshes)");
     paused = await lineage("Pay Acme invoices (the parent pauses, then ends)", "Extract Acme invoices (under a paused parent)");
-    controlledClock.advance(PAST_SEVENTY_PERCENT_MS);
+    // The first fixture's token is the oldest, so every fixture is past 70%.
+    controlledClock.advance(await pastSeventyPercentMs(single.refreshToken));
   });
 
   it("a Child Mission naming one resource: past 70% of its refresh token's life, a lineage refresh naming no resource gets an access token for that resource and a rotated refresh token, which refreshes in turn (#31 re-home)", async () => {

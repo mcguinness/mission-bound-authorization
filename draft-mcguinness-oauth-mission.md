@@ -250,14 +250,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-issuance-grant:
-    title: "Mission Issuance Grant for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-issuance-grant.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-resource-access:
     title: "Mission Resource Access Profile for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-resource-access.html
@@ -2814,9 +2806,8 @@ rather than of the Mission, so a refusal under it is not a refusal by
 the Mission gate ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
 "Issuance Gating"). The AS refuses with HTTP status code 503
 ({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it
-cannot establish the dependency
-({{I-D.draft-mcguinness-oauth-mission-issuance-grant}} registers that
-error code for the token endpoint). When it knows the dependency is
+cannot establish the dependency (registered for the token endpoint in
+{{oauth-extensions-error-registration}}). When it knows the dependency is
 withdrawn or has observed an applicable invalidation, it refuses with
 `invalid_grant`, or at a Token Exchange with `invalid_request`
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
@@ -3152,7 +3143,13 @@ carry per-entry `constraints`.
 
 A credential the Mission Issuer derives MUST have an `exp` that does
 not exceed the Mission's `expires_at`, so that no credential outlives
-the approved Mission.
+the approved Mission. When an active Mission has less than one second
+before its `expires_at`, no credential lifetime can be represented: the
+AS refuses the request as a condition of the request, with
+`invalid_request` at a Token Exchange and `invalid_grant` otherwise,
+and with neither `mission_error` nor `mission_refusal`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating").
 
 Within that bound, a derived token's lifetime is the AS's policy,
 which {{derived-token-lifetime}} recommends keeping short. Token
@@ -5748,7 +5745,18 @@ which no IANA registry exists; no action is required for it.
 Intent registers `invalid_mission_intent_evidence` in the "OAuth
 Extensions Error" registry
 ({{I-D.draft-mcguinness-oauth-mission-intent}}). This document uses
-that registration and requests none.
+that registration.
+
+IANA is requested to register the following in the "OAuth Extensions
+Error" registry {{RFC6749}}. The name is the existing OAuth error code
+of {{Section 4.1.2.1 of RFC6749}}, registered only for the
+authorization endpoint; this entry adds its token-endpoint use.
+
+- Name: `temporarily_unavailable`
+- Usage Location: token error response
+- Protocol Extension: Mission-Bound Authorization for OAuth 2.0
+- Change Controller: IETF
+- Specification Document(s): {{refusing-a-derivation}} of this document
 
 ## JSON Web Token Claims Registration {#json-web-token-claims-registration}
 

@@ -101,7 +101,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  RFC8628:
   RFC8725:
   I-D.draft-ietf-oauth-rfc7523bis:
 
@@ -883,9 +882,9 @@ A source that is unavailable or rate-limited (Mission Status's
 `unavailable` or `rate_limited`), fails verification, or reports a
 state `version` older than one already observed for this Mission is a
 transient failure, never authority exhaustion, and is refused in a
-machine-readable shape: this profile defines a token-endpoint use of
-the OAuth `temporarily_unavailable` error code {{RFC6749}}
-({{oauth-error-registration}}), carried with HTTP status 503. The
+machine-readable shape: the OAuth `temporarily_unavailable` error
+code {{RFC6749}} at the token endpoint ({{oauth-error-registration}}),
+carried with HTTP status 503. The
 response MAY carry `Retry-After` per the deployment's declared
 state-recovery policy, which also governs any value forwarded from a
 Mission Status `Retry-After`. A transient failure cannot authorize
@@ -1312,17 +1311,10 @@ Requests ({{par-carriage}}):
 
 ## OAuth Extensions Error Registration {#oauth-error-registration}
 
-IANA is requested to register the following in the "OAuth Extensions
-Error" registry {{RFC6749}}. The name is the existing OAuth error code
-of {{Section 4.1.2.1 of RFC6749}}, registered only for the
-authorization endpoint; this entry adds its token-endpoint use
-({{transient-failure}}), as {{RFC8628}} did for `access_denied`.
-
-- Name: `temporarily_unavailable`
-- Usage Location: token error response
-- Protocol Extension: Mission Issuance Grant
-- Change Controller: IETF
-- Specification Document(s): {{transient-failure}} of this document
+{{I-D.draft-mcguinness-oauth-mission}} registers the token-endpoint use
+of `temporarily_unavailable` (Section "OAuth Extensions Error
+Registration"). This document uses that registration and requests
+none.
 
 ## OAuth Authorization Server Metadata Registration
 

@@ -295,6 +295,24 @@ describe("the approval decision's order of writes (@spec mission#approval-event,
     expect(grant.rar).toEqual(record?.authority_set);
   });
 
+  it("the competing redirects of two concurrent duplicate decisions cannot yield different usable codes: followed one after the other or together, one path delivers a code and the other none, and that code redeems for the interaction's one Mission (#2095, D1383 I)", async () => {
+    for (const together of [false, true]) {
+      const flow = await open();
+      const [a, b] = await Promise.all([flow.decide(), flow.decide()]);
+      expect([a.status, b.status]).toEqual([303, 303]);
+      const outcomes = together
+        ? await Promise.all([flow.outcome(a), flow.outcome(b)])
+        : [await flow.outcome(a), await flow.outcome(b)];
+      const codes = outcomes.map((o) => o.code).filter((c): c is string => typeof c === "string");
+      expect(codes).toHaveLength(1);
+      expect(outcomes.filter((o) => o.code === null && o.error === null && o.status === 400)).toHaveLength(1);
+      if (!together) expect(outcomes[0]?.code).toBe(codes[0]);
+      const { missionId } = await flow.redeem(codes[0] as string);
+      expect(missionId).toBe(as.kernel.findByApprovalEvent(flow.approvalEventId)?.id);
+      expect(boundGrantsOf(missionId)).toEqual([grantIdFor(flow.uid)]);
+    }
+  });
+
   it("a retry by another Approver, or selecting another Subject, is refused before the grant is touched, and the held decision's own retry still completes", async () => {
     const flow = await open();
     const first = await flow.decide();

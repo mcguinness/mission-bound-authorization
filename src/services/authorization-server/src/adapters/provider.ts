@@ -373,8 +373,8 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
  * has one, and a lazily bound Grant is saved before it is bound, so no
  * `ttl.Grant` function could resolve its Mission: each Mission path
  * constructs its Grant with this `exp`. Every other Grant keeps the default.
- * A refresh token keeps its own lifetime, renewed by rotation and clamped to
- * the Mission's `expires_at`.
+ * A refresh token of the lineage also lives to the Mission's `expires_at`
+ * (D1384).
  */
 export function missionGrantExp(expiresAt: string): number {
   return Math.max(Math.ceil(Date.parse(expiresAt) / 1000), Math.floor(Date.now() / 1000) + 1);
@@ -522,7 +522,8 @@ function refundUndelivered(kernel: MissionKernel, ctx: object): void {
  * refusal because of the audience or authority the request asks for, or a
  * transient one, since an unavailable check establishes no state. A known
  * dependency refusal at a first code redemption keeps the code too
- * ({@link knownDependencyRefusals}); no other `invalid_grant` does.
+ * ({@link knownDependencyRefusals}), and so does a token-lifetime refusal
+ * ({@link lifetimeRefusals}); no other `invalid_grant` does.
  */
 function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
   const body = ctx.body as { error?: unknown; mission_error?: unknown; mission_refusal?: unknown } | undefined;
@@ -534,7 +535,7 @@ function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
     error === "invalid_grant" &&
     body?.mission_error === undefined &&
     body?.mission_refusal === undefined &&
-    knownDependencyRefusals.has(ctx)
+    (knownDependencyRefusals.has(ctx) || lifetimeRefusals.has(ctx))
   );
 }
 
@@ -567,6 +568,25 @@ const DEPENDENCY_CLASSIFIED_GRANTS: ReadonlySet<unknown> = new Set([
 
 /** Token requests refused for a known dependency state at a first code redemption: the code stays usable. */
 const knownDependencyRefusals = new WeakSet<object>();
+
+/** Code redemptions refused because no token lifetime fits before `expires_at`: the code stays usable. */
+const lifetimeRefusals = new WeakSet<object>();
+
+/**
+ * @spec mission#mission-bound-tokens (#2095, D1384 G): a Mission still
+ * `active` with under one whole second before its `expires_at` leaves no
+ * lifetime a token can carry. That is a condition of the request, not of the
+ * Mission: the refusal carries neither `mission_error` nor `mission_refusal`,
+ * spends no grant and counts nothing. Once `expires_at` passes, the Mission's
+ * expiry refuses instead. `invalid_request` at a Token Exchange (RFC 8693
+ * Section 2.2.2), `invalid_grant` at every other grant.
+ */
+export function lifetimeRefusal(exchange: boolean, ctx?: unknown): Error {
+  const message = "no token lifetime fits before the Mission's expires_at";
+  if (exchange) return new MissionExchangeError(message);
+  if (ctx && typeof ctx === "object" && isCodeRedemption(ctx)) lifetimeRefusals.add(ctx);
+  return new MissionGrantError(message);
+}
 
 /**
  * @spec runtime#input-authority-dependency, mission-base#gating (#2095,
@@ -1993,7 +2013,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * derives MUST have an `exp` that does not exceed the Mission's
    * `expires_at`." The lifetime of a credential saved under a Mission-bound
    * grant is the configured lifetime or the Mission's remaining whole seconds,
-   * whichever is shorter. A non-Mission grant keeps `configured` unchanged.
+   * whichever is shorter; with `untilExpiry`, the Mission's remaining whole
+   * seconds alone. A non-Mission grant keeps `configured` unchanged.
    *
    * oidc-provider evaluates a token's lifetime BEFORE `extraTokenClaims` runs
    * the state gate (lib/models/formats/opaque.js 9.10.0 L28 before L39), and
@@ -2001,8 +2022,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * refresh_token grant, L168 before L216). So this hook is reached for a
    * Mission at or past `expires_at`, and it never returns a 0 or negative
    * lifetime: it runs the state gate itself, which commits the expiry and
-   * refuses exactly as the gate does, and a Mission with under one second left
-   * is refused the same way rather than given a token that outlives it.
+   * refuses exactly as the gate does. A Mission still active with under one
+   * second left is refused rather than given a token that outlives it, with
+   * neither Mission member ({@link lifetimeRefusal}, D1384 G).
    *
    * `surface` selects the refusal's error vocabulary. A token-endpoint mint
    * refuses `invalid_grant` (with `mission_error`), and a Token Exchange mint
@@ -2019,6 +2041,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     grantId: string | undefined,
     surface: "token-endpoint" | "token-exchange" | "authorization-endpoint" = "token-endpoint",
     ctx?: unknown,
+    untilExpiry = false,
   ): number {
     const authorization = surface === "authorization-endpoint";
     const exchange = surface === "token-exchange";
@@ -2059,7 +2082,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     }
     if (!record) return configured;
     const remaining = Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000);
-    if (remaining >= 1) return Math.min(configured, remaining);
+    if (remaining >= 1) return untilExpiry ? remaining : Math.min(configured, remaining);
     try {
       kernel.gateActive(record.id);
     } catch (e) {
@@ -2080,7 +2103,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
       throw e;
     }
-    throw expiring();
+    // @spec mission#mission-bound-tokens (D1384 G): still active, so no
+    // lifetime fits; the authorization endpoint's resume answers access_denied.
+    if (authorization) throw expiring();
+    throw lifetimeRefusal(exchange, ctx);
   }
 
   /**
@@ -3224,11 +3250,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ?.entities?.AccessToken;
         return clampToMission(60 * 60, at?.grantId, mintSurface(ctx), ctx);
       },
-      // oidc-provider's 14 days, clamped to the Mission's `expires_at` through
-      // the same clamp and refusal as every other credential.
+      // @spec mission-base#lineage, mission#mission-bound-tokens (#2095,
+      // D1384): a refresh token of a Mission's grant lineage lives to the
+      // Mission's `expires_at`, through the same clamp and refusal as every
+      // other credential, so the client can refresh under, and end, an active
+      // Mission of any length. A non-Mission grant keeps oidc-provider's 14 days.
       RefreshToken: function RefreshTokenTTL(_ctx, token) {
         const grantId = (token as { grantId?: string }).grantId;
-        return clampToMission(14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx);
+        return clampToMission(14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx, true);
       },
       // The interaction's lifetime bounds every decision on it, so the kernel
       // prunes approval reservations past it (#1922): one value for both.
@@ -3308,9 +3337,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // revocation route when the client revokes a refresh token (RFC 7009).
   // Only the Mission's own approval grant ends it, so the grant resolves by
   // `grant_id` (`kernel.findByGrant`), never through the bound-grant index
-  // the save-time gate also reads. A Mission already
+  // the save-time gate also reads. A Mission whose stored state is
   // terminated keeps its recorded reason. The replay refusal stays the
-  // provider's own `invalid_grant`, which carries no Mission member. Logout
+  // provider's own `invalid_grant`, which carries no Mission member.
+  // @spec mission-base#lifecycle (#2095, D1383 P0): the revocation is
+  // recorded before its transition, so the end holds when the transition
+  // cannot commit: every later read observes the Mission `revoked` and
+  // commits it then (`kernel.applyExpiry`). A request the AS cannot record
+  // throws, and the revocation is not answered as done. Logout
   // (end_session) revokes only a session's grants that do not persist
   // logout, and a Mission's grant persists it (`expiresWithSession` above,
   // owner ruling D1379 (4)); a logout revocation is never a lineage
@@ -3320,14 +3354,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
     (ctx: unknown, grantId: unknown) => {
       const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
       if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
+      const record = kernel.findByGrant(grantId);
+      if (!record || record.state === "terminated") return;
+      kernel.requestLineageRevocation(grantId);
       try {
-        const record = kernel.findByGrant(grantId);
-        if (!record || kernel.observedRecord(record.id)?.state === "terminated") return;
         kernel.transition(record.id, "revoke");
       } catch {
-        // A read or transition that cannot complete leaves the refusal as it
-        // is: the destroyed Grant already refuses every credential of the
-        // lineage.
+        // The recorded request already ends the Mission at every read, and
+        // the next read commits it; a Mission that expired first keeps
+        // `expired`.
       }
     },
   );
@@ -4520,6 +4555,24 @@ export async function isGrantLive(opts: AdapterOptions, provider: Provider, gran
   const bound = opts.kernel.missionBoundGrants.resolve(grantId);
   if (bound && RETIRED_DELEGATION_KINDS.has(bound.kind)) return false;
   return !!(await provider.Grant.find(grantId).catch(() => undefined));
+}
+
+/**
+ * @spec mission-base#gating (#2095, D1383 P0): whether `grantId`, the grant a
+ * request for `record` presents a token of or issues under, is no longer
+ * live while the Mission reads active. The Mission's own gate comes first: a
+ * Mission that does not read active is refused by that gate, with its
+ * `mission_error`, so this answers only for a grant revoked or lost under an
+ * active Mission.
+ */
+export async function grantEndedUnderActiveMission(
+  opts: AdapterOptions,
+  provider: Provider,
+  record: MissionRecord,
+  grantId: string,
+): Promise<boolean> {
+  if (opts.kernel.observedRecord(record.id)?.state !== "active") return false;
+  return !(await isGrantLive(opts, provider, grantId));
 }
 
 /**
@@ -8031,6 +8084,14 @@ async function handleMissionDispatchGrant(
   // instance's client, so its Dispatch starts the instance's grant lineage.
   const selfDispatch = record.client_id === client.clientId;
   const lineage = selfDispatch ? record.grant_id : undefined;
+  // @spec mission-base#gating (#2095, D1383 P0): an instance whose grant
+  // lineage was revoked or lost delivers nothing further under it.
+  if (lineage && (await grantEndedUnderActiveMission(opts, provider, record, lineage))) {
+    ctx.status = 400;
+    ctx.body = { error: "invalid_grant", error_description: "the instance's grant is no longer valid" };
+    ctx.set("cache-control", "no-store");
+    return;
+  }
   if (recovery) {
     const replayed = await replayDispatchDelivery(
       ctx,

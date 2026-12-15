@@ -48,6 +48,7 @@ import {
   isGrantLive,
   KNOWN_DEPENDENCY_FAILURES,
   lifecycleMissionError,
+  lifetimeRefusal,
   markDelegationHandle,
   markDelegationMint,
   MissionExchangeError,
@@ -130,16 +131,18 @@ const epochOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 export const underOneSecondLeft = (instantMs: number): boolean => instantMs - Date.now() < 1000;
 
 /**
- * @spec mission#mission-bound-tokens, mission#issuance-gating (#2095): a
- * Mission whose `expires_at` leaves under one whole second has no lifetime
- * left to issue under. It is refused as the save-time clamp refuses it:
- * issuance gating's expiry, with `mission_error` `expired`. The pinned
- * expiry below is in whole seconds, so it cannot see this boundary itself.
+ * @spec mission#mission-bound-tokens, mission#issuance-gating (#2095, D1384
+ * G): a Mission whose `expires_at` leaves under one whole second has no
+ * lifetime left to issue under. While it is still active that is a condition
+ * of the request, refused with neither Mission member, as the save-time clamp
+ * refuses it; from `expires_at` on it is the Mission's expiry, with
+ * `mission_error` `expired`. The pinned expiry below is in whole seconds, so
+ * it cannot see this boundary itself.
  */
 export function missionLifetimeExhausted(active: MissionRecord): Error | undefined {
-  return underOneSecondLeft(Date.parse(active.expires_at))
-    ? new MissionExchangeError("the Mission expires before a credential can be issued", "expired")
-    : undefined;
+  const expiresAtMs = Date.parse(active.expires_at);
+  if (!underOneSecondLeft(expiresAtMs)) return undefined;
+  return Date.now() >= expiresAtMs ? new MissionExchangeError("the Mission has expired", "expired") : lifetimeRefusal(true);
 }
 
 /**
