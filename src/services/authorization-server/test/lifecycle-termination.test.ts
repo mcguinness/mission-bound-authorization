@@ -722,7 +722,7 @@ describe("the Approval Context Manifest keeps its digest (#705 witness 10)", () 
     expect(approvalContextCommitment(ISS, manifest)).toBe("sha-256:3Z35U6yX7gpeQadv34CVadHIYUGgWFW-rvhFfXNk6j8");
     // And for a real record: the manifest's approver IS the consent principal.
     const real = approve();
-    expect(real).not.toHaveProperty("approver");
+    expect(real.approver).toEqual(real.approval_basis.consent_principal);
     expect(approvalContextManifest(kernel.approvalContextInput(real)).approver).toEqual(
       real.approval_basis.consent_principal,
     );

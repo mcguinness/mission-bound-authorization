@@ -676,8 +676,8 @@ describe("approval basis (@spec approval-governance#standing-consent-bases, miss
       approved_at: t.created_at,
     });
     // The Approver IS approval_basis.consent_principal (D48/O-38
-    // convergence); the record carries no separate `approver` alias (#705).
-    expect(persisted).not.toHaveProperty("approver");
+    // convergence), which the record carries as `approver` (#2095).
+    expect(persisted?.approver).toEqual(persisted?.approval_basis.consent_principal);
     // The Dispatcher (activation_actor) is distinct from the consenting human.
     expect(persisted?.approval_basis.activation_actor).not.toEqual(
       persisted?.approval_basis.consent_principal,

@@ -2823,6 +2823,11 @@ export class MissionKernel {
     } else {
       record.approved_audiences = record.authority_set.map((entry) => [...entryAudiences(entry)]);
     }
+    // @spec approval-ceremony#record (#2095): every creation path commits the
+    // approval basis's consent principal as the record's `approver`, the
+    // value the `approver_*` columns hold and every read returns.
+    const consentPrincipal = record.approval_basis.consent_principal;
+    record.approver = { iss: consentPrincipal.iss, sub: consentPrincipal.sub };
     withTransaction(this.db, () => {
       // @spec mission#mission-record, mission#approval-event (step 4) — the
       // creation-transaction expiry invariant, checked INDEPENDENTLY of whatever
