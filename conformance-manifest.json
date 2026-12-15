@@ -356,6 +356,7 @@
    "aauth-management.update-position",
    "aauth-management.delegation-tree",
    "device-authorization.carriage",
+   "intent.direct-submission",
    "core.dpop-nonce",
    "runtime.authority-dependency",
    "harness.work-item-attachment",
@@ -122520,16 +122521,28 @@
     "normative": "A front-channel authorization request carrying mission_intent without a pushed request_uri is refused with invalid_request; a mission_intent on the request that redeems a request_uri changes nothing."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/authorization-endpoint.test.ts",
      "name": "authorization endpoint: mission_intent requires a PAR-issued request_uri > rejects a front-channel mission_intent with invalid_request, delivered via the registered redirect_uri",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "mission_intent on the front channel (@spec mission-intent#request) > refuses invalid_request, creating no Mission, an authorization request carrying mission_intent without a pushed request_uri",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "mission_intent on the front channel (@spec mission-intent#request) > ignores a mission_intent on the request that redeems a pushed request_uri: the approval page and the Mission carry the pushed Intent and its intent_hash",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "The default-mode citation is admissible: the refusal comes from the global PAR requirement at provider.ts:2681, which both modes configure. The redeem-time clause is implemented by oidc-provider but unwitnessed."
+   "notes": "On the Mission Record configuration a front-channel mission_intent is refused invalid_request at the registered redirect_uri with no Mission, and one on the request that redeems a pushed request_uri changes neither the page nor the Mission, for a form push and a Request Object push (#2095). The refusal comes from the provider-wide PAR requirement and the redeem-time ignore from oidc-provider, which discards parameters outside the pushed request."
   },
   {
    "id": "intent.request.non-mission-refused",
@@ -122548,16 +122561,22 @@
     "normative": "A request that carries mission_intent but is not a Mission request is refused with invalid_request and creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
      "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "mission_intent outside a Mission request (@spec mission-intent#request, mission-base#requesting) > refuses invalid_request, creating no Mission, a push that carries mission_intent without mission_expires_in, in the form and in a Request Object",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Refusal is witnessed in missionRecords mode; the no-Mission clause needs its own assertion."
+   "notes": "On the Mission Record configuration a push carrying mission_intent without mission_expires_in is not a Mission request: it is refused invalid_request and no Mission results, in the form and in a Request Object (#2095)."
   },
   {
    "id": "intent.other-paths.path-definition",
@@ -122567,7 +122586,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "intent.direct-submission"
    },
    "profiles": [],
    "surface": "deployment-documentation",
@@ -122576,9 +122596,22 @@
     "normative": "A creation path that accepts direct submission documents its advertisement, the binding of the envelope, lifetime and authority inputs to the requesting client and pending request, and how replacement at approval or redemption is prevented."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization session binding (@spec device-authorization#session-binding, #1202) > ignores mission_intent, authorization_details and scope presented at the verification URI",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/services/authorization-server/test/device-authorization.test.ts",
+     "name": "Mission Device Authorization session binding (@spec device-authorization#session-binding, #1202) > ignores mission_intent on the device access token request: the Mission is the bound one, unchanged",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "A duty on a specification that defines another creation path, evaluated against that extension where a deployment enables one (intent.direct-submission). Device authorization specifies its advertisement, binds the envelope and lifetime to the client and device session, and ignores mission_intent at the verification URI and the device access token request; that both endpoints ignore mission_expires_in is untested (device-authorization.binding.lifetime-ignored). Child creation, Expansion and template dispatch are not evaluated against this row."
   },
   {
    "id": "intent.other-paths.client-advertised",
@@ -122628,7 +122661,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "intent.direct-submission"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -122670,7 +122704,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Device tests boot default mode with the device capability; the shared validator and kernel.approve are the same functions missionRecords runs. Lifetime and ceiling presentation on this path are unwitnessed."
+   "notes": "Device tests boot default mode with the device capability; the shared validator and kernel.approve are the same functions missionRecords runs. Lifetime and ceiling presentation on this path are unwitnessed. Applies where another creation path accepts the Submission envelope directly (intent.direct-submission); the reference withholds mission_intent_supported wherever one is enabled."
   },
   {
    "id": "intent.envelope.closed-members",
@@ -122723,16 +122757,62 @@
     "normative": "A submission whose envelope, Intent or arrays exceed the server's size bounds is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/submission-precedence.test.ts",
      "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a submission over a size bound together with a malformed proposal is refused at step 1, with invalid_request",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission size bounds at PAR (@spec intent#envelope) > refuses an envelope over the total byte bound with invalid_request and no request_uri",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission size bounds at PAR (@spec intent#envelope) > refuses target_resources and task_bounds over the array bound with invalid_request, and accepts them at the bound",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission size bounds at PAR (@spec intent#envelope) > refuses evidence over its entry-count bound or an entry over its size bound with invalid_request, and accepts it at the bounds",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Default-mode witness runs the shared mission_intent validator (provider.ts:2926 into kernel.validateSubmission). The total-byte bound is implemented but unexercised."
+   "notes": "On the Mission Record configuration an envelope over the total bound, target_resources or task_bounds over the array bound, and evidence over its entry-count or entry-size bound are refused invalid_request with no request_uri, and each is accepted at its bound (#2095). The total bound that refuses at PAR is the 56 KiB form bound, checked before client authentication; the Intent's own byte bound (MAX_INTENT_BYTES) sits above it and is unreachable there."
+  },
+  {
+   "id": "intent.envelope.purpose-never-widens",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "envelope",
+   "text": "It can contribute only to a refusal or stricter treatment, and never supplies, widens, or relaxes authority.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Two submissions that differ only in purpose produce the same approved authority, approved audiences and issued token."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-purpose.test.ts",
+     "name": "the Mission Intent's purpose on the Mission Record configuration (@spec intent#envelope, #2095) > never supplies, widens or relaxes authority: submissions that differ only in purpose approve the same authority and audiences and issue the same token",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "On the Mission Record configuration nothing reads purpose but validation. The governed-policy configuration can refuse an Intent without one (require_purpose), a stricter treatment."
   },
   {
    "id": "intent.envelope.evidence-refused",
@@ -122791,7 +122871,7 @@
     "normative": "A request failing several Intent checks receives the error of the earliest failing step: envelope shape, member validation, ceiling, then evidence."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/submission-precedence.test.ts",
@@ -122816,9 +122896,27 @@
      "name": "Mission Device Authorization request (@spec device-authorization#request, #1202) > refuses a submission failing two checks with the earliest step's error, as PAR does, issuing no device_code",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Processing order at PAR (@spec intent#processing) > an unsupported evidence entry alone is refused at the evidence step, with invalid_mission_intent_evidence",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Processing order at PAR (@spec intent#processing) > an Intent member failing validation together with an unsupported evidence entry is refused at step 2, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Processing order at PAR (@spec intent#processing) > a proposed entry outside target_resources together with an unsupported evidence entry is refused at step 3, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Default-mode witnesses run the same validator (provider.ts:2856-3005) missionRecords runs. Member validation over evidence is the one observable ordering left untested."
+   "notes": "On the Mission Record configuration an unsupported evidence entry alone answers invalid_mission_intent_evidence, and with a failing Intent member or an out-of-ceiling proposed entry the earlier step's invalid_request wins (#2095). The default-configuration witnesses cover the other step pairs with the same validator."
   },
   {
    "id": "intent.processing.envelope-shape",
@@ -122837,7 +122935,7 @@
     "normative": "An envelope that is not I-JSON, has duplicate member names, carries an undefined member, exceeds a size bound, or has an evidence entry that is not an object with type is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
@@ -122868,9 +122966,45 @@
      "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > an evidence entry of a type the AS does not support is refused invalid_mission_intent_evidence, and one without a type invalid_request (@spec mission#intent-submission-evidence, mission#conformance-roles)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses, in the form carriage, an envelope whose string value or member name holds an unpaired surrogate or a noncharacter, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses, in the Request Object carriage, a mission_intent claim whose string value or member name holds an unpaired surrogate or a noncharacter, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > accepts an astral character, written as itself or as an escaped surrogate pair, in both carriages",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses a form mission_intent whose percent-encoded bytes are not UTF-8 with invalid_request, rather than reading them as U+FFFD",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses a form mission_intent whose raw body bytes, written without percent-encoding, are not UTF-8 with invalid_request, rather than reading them as U+FFFD",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Request Object payload intake (@spec intent#intent-hash) > refuses a Request Object whose payload bytes inside the mission_intent claim are not UTF-8 with invalid_request, rather than reading them as U+FFFD",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Finding: a Submission envelope with a lone surrogate, which is not I-JSON, is accepted at PAR on the Mission Record configuration. The other clauses are witnessed, mostly on that configuration."
+   "notes": "On the Mission Record configuration an envelope whose member name or string value holds an unpaired surrogate or a noncharacter is refused invalid_request in both carriages, as are form bytes, percent-encoded or raw, and Request Object payload bytes that are not UTF-8; astral characters are accepted (#2095). The closed members, duplicate names, size bounds and evidence entry shape are witnessed by the earlier citations."
   },
   {
    "id": "intent.processing.member-validation",
@@ -122889,7 +123023,7 @@
     "normative": "An envelope without intent, or an Intent missing goal, target_resources or expires_at, with a member of the wrong form, a malformed goal_lang, or an expires_at that is malformed or past, is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/submission-envelope.test.ts",
@@ -122932,9 +123066,39 @@
      "name": "intent validation (@spec mission#submission-via-par) > rejects missing required members and bad expires_at",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Intent member validation at PAR (@spec intent#envelope, intent#processing step 2) > refuses an expires_at that is not an RFC 3339 date-time naming a real date and time, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Intent member validation at PAR (@spec intent#envelope, intent#processing step 2) > accepts an expires_at with a numeric offset, fractional seconds, or a lowercase t and z, and approves the lowercase one",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Intent member validation at PAR (@spec intent#envelope, intent#processing step 2) > refuses a purpose that is not an absolute URI with invalid_request, and accepts one that is",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Intent member validation at PAR (@spec intent#envelope, intent#processing step 2) > counts goal in code points: 4096 are accepted and 4097 refused with invalid_request, astral characters included",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Intent member validation at PAR (@spec intent#envelope, intent#processing step 2) > refuses a goal_lang that is not a well-formed BCP 47 tag with invalid_request, and accepts one that is",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Finding: expires_at and purpose forms are under-validated (intent.ts:1029, 1050-1052). Default-mode citations run kernel.validateSubmission, the same intake missionRecords calls at provider.ts:2926."
+   "notes": "On the Mission Record configuration expires_at is held to RFC 3339 date-time with a real date and time (a leap second is refused), purpose to an absolute URI, goal to 4096 code points, and goal_lang to a well-formed BCP 47 tag, each refused invalid_request (#2095). Missing members and the other forms are witnessed by the earlier citations through the same validator."
   },
   {
    "id": "intent.ceiling.resources",
@@ -122953,7 +123117,7 @@
     "normative": "Every requested, candidate and approved entry names, through locations and type-defined resource members, only resources byte-equal to a value of target_resources."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
@@ -122972,9 +123136,33 @@
      "name": "Submission Processing Order on the Request Object path (@spec mission#submission-processing, #1512) > accepts a valid envelope with a valid proposal through PAR, approval, code redemption and token issuance",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Deployment-defined types under the Intent ceiling (@spec intent#ceiling, Resources) > refuses an entry with a locations value outside target_resources with invalid_request",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Deployment-defined types under the Intent ceiling (@spec intent#ceiling, Resources) > refuses an entry naming no resource, with neither resource nor locations or with empty locations, with invalid_request",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Deployment-defined types under the Intent ceiling (@spec intent#ceiling, Resources) > accepts an entry whose locations, and resource when present, are all among target_resources",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > derives a request without authorization_details from the configured mapping alone: the page presents exactly the mapping's entries for the Intent's targets and no proposal, and the Mission records that set with no proposed_authority",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "The reference bounds the resource member and refuses locations. Candidate filtering is implemented at derive.ts:556-560 but only its all-fail case is tested."
+   "notes": "Requested entries of the built-in type are bounded by resource and refused when they carry locations; entries of a deployment-defined type are bounded by every locations value and by resource (#2095). Candidates outside target_resources are omitted, and the Approved Authority is drawn from the bounded entries and candidates."
   },
   {
    "id": "intent.ceiling.resource-refusal",
@@ -122993,7 +123181,7 @@
     "normative": "A request with a requested entry naming a resource outside target_resources, or naming no resource, is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
@@ -123006,9 +123194,27 @@
      "name": "Submission Processing Order refusal precedence at PAR (@spec mission#submission-processing) > a proposed entry outside target_resources together with a presented evidence entry that fails verification is refused at step 3, with invalid_request",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Deployment-defined types under the Intent ceiling (@spec intent#ceiling, Resources) > refuses an entry with a locations value outside target_resources with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Deployment-defined types under the Intent ceiling (@spec intent#ceiling, Resources) > refuses an entry naming no resource, with neither resource nor locations or with empty locations, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Deployment-defined types under the Intent ceiling (@spec intent#ceiling, Resources) > refuses an entry failing its type's definition with invalid_authorization_details, before the ceiling",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Finding: the intent layer asks invalid_request for an entry naming no resource, while the reference and the derivation layer treat it as a malformed entry (invalid_authorization_details). The outside-resource clause is witnessed through the shared kernel.validateProposal (provider.ts:2940)."
+   "notes": "An entry naming a resource or location outside target_resources, or naming none, is refused invalid_request on the Mission Record configuration (#2095). An entry that fails its own type's definition is refused invalid_authorization_details first: a built-in entry without resource fails its type, so the no-resource refusal arises for a type whose definition permits one."
   },
   {
    "id": "intent.ceiling.candidate-omitted",
@@ -123027,16 +123233,28 @@
     "normative": "A derived candidate outside target_resources is never presented or approved; when every candidate fails, the request is refused as one whose mapping yields no candidates."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
      "name": "derivation refusal at the authorization decision (@spec mission#error-mapping) > configured-mapping mode (no proposal) that derives nothing is access_denied",
      "level": "endpoint",
      "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > derives a request without authorization_details from the configured mapping alone: the page presents exactly the mapping's entries for the Intent's targets and no proposal, and the Mission records that set with no proposed_authority",
+     "level": "endpoint",
+     "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission Authority Derivation on the Mission Record configuration (@spec derivation#mapping, derivation#proposal, derivation#presentation) > refuses with access_denied, creating no Mission, a request whose scope-keyed candidates the Intent's target_resources removes entirely",
+     "level": "endpoint",
+     "surface": "derivation"
     }
    ],
-   "notes": "kernel.derive runs at render (provider.ts:5302) and decide (provider.ts:8687) in both modes. Only the all-fail case is witnessed."
+   "notes": "With no proposal, the page and the record carry exactly the mapping's entries for the Intent's targets while the mapping also lists other resources; with the target filter removed, both carry the others (#2095). A request whose candidates all fail is refused access_denied with no Mission, as one whose mapping yields none."
   },
   {
    "id": "intent.ceiling.lifetime",
@@ -123101,16 +123319,22 @@
     "normative": "An approval decided at or after the Intent's expires_at returns access_denied and no Mission or code exists."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/approval-context-changes.test.ts",
      "name": "a pushed request that no longer validates is refused, never a 500 (@spec mission#approval-event, mission#error-mapping, #1610) > a decision after the request's expires_at passed completes the request access_denied, with no Mission, grant or code (@spec mission#approval-commit, #1721)",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "an approval decision at the Intent's expires_at (@spec mission-intent#ceiling) > refuses access_denied, with no code and no Mission, a decision at expires_at and one a second later, and admits one a second earlier",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "The decide handler and decisionRefusal are shared by both modes. Only the exact boundary is untested."
+   "notes": "Witnessed on the Mission Record configuration at expires_at, one second after, and one second before, which approves (#2095). Four checks refuse it independently (decision-time Intent validation, the kernel's approval, the lifetime clamp and the approval hold), so only their combined removal fails the test."
   },
   {
    "id": "intent.ceiling.audience",
@@ -123129,16 +123353,34 @@
     "normative": "No resource token under an Intent-bound Mission, on any path, carries an audience that is neither in target_resources nor a recipient a member of an approved entry names, and a named recipient is an audience only for the entries that name it."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
      "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > takes the resource selected at the token endpoint and refuses one the pending request cannot honor",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at code redemption, a token for an audience the mapping approves but target_resources does not list, leaving the code usable and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at refresh under an active Mission, a token for an audience outside target_resources, leaving the refresh token usable and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at the base's Token Exchange under an active Mission, a token for an audience outside target_resources",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Witnessed on the deferred-approval redemption. On direct code redemption, refresh and Token Exchange the reference checks the mapping-approved audiences; no test shows each audience is among target_resources or a recipient an approved entry names."
+   "notes": "The reference's mission_resource_access type defines no recipient member, so the bound is exact membership in the recorded target_resources. Witnessed on the Mission Record configuration at code redemption, refresh and the base's Token Exchange with a mapping that approves an audience the Intent does not name (#2095), and on the deferred-approval redemption. Paths another specification adds are bounded by the same check at minting, and the reference withholds mission_intent_supported wherever one is enabled."
   },
   {
    "id": "intent.ceiling.audience-refusal",
@@ -123157,16 +123399,34 @@
     "normative": "A token request naming an audience outside the Intent's audience bound is refused with invalid_target."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
      "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > takes the resource selected at the token endpoint and refuses one the pending request cannot honor",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at code redemption, a token for an audience the mapping approves but target_resources does not list, leaving the code usable and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at refresh under an active Mission, a token for an audience outside target_resources, leaving the refresh token usable and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at the base's Token Exchange under an active Mission, a token for an audience outside target_resources",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Witnessed only on the deferred-approval path. Elsewhere invalid_target comes from the mapping-approved audience check, a different rule."
+   "notes": "Each refusal is invalid_target with no mission_error, on the Mission Record configuration (#2095) and on the deferred-approval redemption."
   },
   {
    "id": "intent.ceiling.audience-at-code",
@@ -123185,16 +123445,22 @@
     "normative": "After an out-of-bound audience is refused at code redemption, the Mission stays active and the same code redeems for an in-bound audience."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
      "name": "deferred Mission approval wire path (@spec deferred-approval#deferred-approval, deferred-approval#deferred-sequencing) > takes the resource selected at the token endpoint and refuses one the pending request cannot honor",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at code redemption, a token for an audience the mapping approves but target_resources does not list, leaving the code usable and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The deferred-approval redemption refuses invalid_target and leaves the code usable. No test exercises the bound on the direct code path."
+   "notes": "On the Mission Record configuration the refusal leaves the Mission's state and derivation count unchanged, and the same code then redeems for an audience inside the bound (#2095). The deferred-approval redemption also leaves its code usable."
   },
   {
    "id": "intent.ceiling.audience-at-refresh",
@@ -123213,9 +123479,22 @@
     "normative": "A refresh under an ended Mission naming an out-of-bound audience gets mission_error; under an active Mission an out-of-bound audience at refresh is refused with invalid_target and the Mission state is unchanged."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No test refreshes an Intent-bound Mission for an audience outside target_resources that no approved entry names."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at refresh under an active Mission, a token for an audience outside target_resources, leaving the refresh token usable and the Mission unchanged",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses a refresh or a Token Exchange under an ended Mission by issuance gating first, with mission_error, when it also names an audience outside target_resources",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Under an ended Mission (revoked at the kernel, its refresh token unexpired and unrevoked) a refresh naming an out-of-bound audience answers invalid_grant with mission_error; under an active Mission it answers invalid_target and the Mission and the refresh token stay usable (#2095)."
   },
   {
    "id": "intent.ceiling.audience-at-exchange",
@@ -123234,9 +123513,22 @@
     "normative": "An exchange under an ended Mission naming an out-of-bound audience gets invalid_request with mission_error; under an active Mission it gets invalid_target."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No test exercises the bound at Token Exchange."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses invalid_target, at the base's Token Exchange under an active Mission, a token for an audience outside target_resources",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses a refresh or a Token Exchange under an ended Mission by issuance gating first, with mission_error, when it also names an audience outside target_resources",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Under an ended Mission the base's Token Exchange naming an out-of-bound audience answers invalid_request with mission_error; under an active Mission it answers invalid_target and the Mission is unchanged (#2095)."
   },
   {
    "id": "intent.ceiling.both-failures",
@@ -123255,9 +123547,16 @@
     "normative": "A request outside both the audience bound and the subset rule is refused with invalid_target, not invalid_authorization_details."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "No test pairs the audience bound with a subset failure."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-audience-bound.test.ts",
+     "name": "the Mission Intent's audience bound on the Mission Record configuration (@spec intent#ceiling, #2095) > refuses with invalid_target, not invalid_authorization_details, a request outside both the audience bound and the subset rule, at code redemption, refresh and Token Exchange",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Each path first shows the entry alone failing the subset rule with invalid_authorization_details, then the same entry with an out-of-bound audience refused invalid_target (#2095)."
   },
   {
    "id": "intent.approval.presents-ceiling",
@@ -123276,9 +123575,16 @@
     "normative": "The approval presentation shows target_resources together with the authority."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-approval-presentation.test.ts",
+     "name": "the approval page presents the Intent with the authority on the Mission Record configuration (@spec mission-intent#approval, #2095) > presents each target_resources value in its own element directly after the derived authority, labelled as the limit on the resources the authority can name, and outside the client's text",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The page presents each target_resources value in its own element directly after the derived authority, labelled as the limit on the resources it can name, outside the client's attributed text (#2095)."
   },
   {
    "id": "intent.approval.inert-goal",
@@ -123297,7 +123603,7 @@
     "normative": "goal and task_bounds appear beside the authority as inert, client-attributed text, distinct from the authority and never shown as an enforced bound."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
@@ -123310,9 +123616,27 @@
      "name": "client-supplied text attributed to the client (@spec mission#rendering-safeguards, #1532) > takes the attribution from the AS's identification of the client, not from a name the client supplies",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-approval-presentation.test.ts",
+     "name": "the approval page presents the Intent with the authority on the Mission Record configuration (@spec mission-intent#approval, #2095) > renders goal and task_bounds as escaped text inside the client's element, and the page carries none of their markup",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-approval-presentation.test.ts",
+     "name": "the approval page presents the Intent with the authority on the Mission Record configuration (@spec mission-intent#approval, #2095) > attributes the client's element to the client as this authorization server identifies it",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-approval-presentation.test.ts",
+     "name": "the approval page presents the Intent with the authority on the Mission Record configuration (@spec mission-intent#approval, #2095) > labels task_bounds as the client's description that no party enforces, and presents no task_bounds value as part of the authority or the target resources",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Default-mode tests run the same renderApprovalPage missionRecords uses. Inert rendering and task_bounds are unwitnessed."
+   "notes": "On the Mission Record configuration goal and task_bounds render escaped in the client's attributed element, apart from the authority, with task_bounds labelled as the client's description that no party enforces (#2095). The default-configuration tests run the same renderApprovalPage."
   },
   {
    "id": "intent.approval.unicode",
@@ -123331,9 +123655,44 @@
     "normative": "Direction-override and confusable characters in goal and task_bounds are neutralized or flagged in the presentation."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-approval-presentation.test.ts",
+     "name": "the approval page presents the Intent with the authority on the Mission Record configuration (@spec mission-intent#approval, #2095) > isolates each client string and shows a direction-override character as its code point instead of applying it",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "Each client string is isolated with dir=auto and every bidirectional embedding, override and isolate control is shown as its code point instead of applied (#2095). Confusable characters are not mitigated."
+  },
+  {
+   "id": "intent.approval.goal-lang",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "approval",
+   "text": "uses `goal_lang`, when present, to render it.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "approval-ceremony",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The presented goal and task_bounds carry goal_lang as their language when the Intent has one."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-approval-presentation.test.ts",
+     "name": "the approval page presents the Intent with the authority on the Mission Record configuration (@spec mission-intent#approval, #2095) > renders goal and task_bounds in the goal_lang language",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    }
+   ],
+   "notes": "The goal and task_bounds elements carry goal_lang as their lang attribute (#2095)."
   },
   {
    "id": "intent.record.intent-recorded",
@@ -123423,10 +123782,10 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The recorded intent is readable, unchanged, by an authorized caller while the Mission is active and after it ends for the documented period."
+    "normative": "The recorded intent and intent_hash stay in the Mission Record, unchanged, while the Mission is active and after it ends, for the period the deployment documents, whether or not any caller may read them."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/kernel.test.ts",
@@ -123439,9 +123798,61 @@
      "name": "approved context commitment (@spec mission-substrate#approved-context) > all three Approved Context components (intent, proposal, derived authority_set) and their anchors survive successive state transitions unchanged",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "the recorded Intent after the Mission ends (@spec mission-intent#record) > keeps intent and intent_hash unchanged after an operator DELETE ends the Mission",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "the recorded Intent after the Mission ends (@spec mission-intent#record) > keeps intent and intent_hash unchanged after RFC 7009 revocation of the Mission's refresh token ends the Mission",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "the recorded Intent after the Mission ends (@spec mission-intent#record) > keeps intent and intent_hash unchanged after the Mission expires and the expiry clock records it",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Storage retention is witnessed at the kernel. The reference serves no reader of intent, so the readability clause cannot be met as written."
+   "notes": "Read from the kernel store, independent of disclosure: unchanged across transitions while active (kernel tests) and after an operator DELETE, a refresh-token revocation and a recorded expiry (#2095). The expiry case records the ending through the kernel, since an expired Mission's record is otherwise only observed as expired. The issuance-only deployment documents the period after the ending (src/docs/issuance-only-deployment.md, section 5): as long as the kernel store exists, and nothing purges a Mission Record."
+  },
+  {
+   "id": "intent.record.submission-evidence",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "record",
+   "text": "Present only when the Submission envelope carried evidence: the verified evidence facts that the evidence type's specification defines.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission created from an envelope carrying evidence records the verified evidence facts; one created from an envelope without evidence records no submission_evidence."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "submission_evidence (@spec mission-intent#record) > records no submission_evidence for a Mission created from an envelope that carried no evidence",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-provenance-wiring.test.ts",
+     "name": "the recorded facts (@spec request-provenance#recorded-facts, #939 slice 2a-2) > records on the Mission exactly signer, originator, channel, captured_at as RFC 3339, request_digest, assertion_id and capture_id, and nothing from an undefined claim or member",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Absence is witnessed on the Mission Record configuration, which supports no evidence type (#2095); the recorded facts are witnessed through PAR on a configuration that verifies Request Provenance evidence."
   },
   {
    "id": "intent.record.verification",
@@ -123521,7 +123932,7 @@
     "normative": "A Submission envelope that is not I-JSON or has duplicate member names is refused, never normalized and recorded."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
@@ -123534,9 +123945,39 @@
      "name": "Submission envelope parse (@spec mission#submission-via-par) > strict parse: duplicate member names in the envelope are refused",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses, in the form carriage, an envelope whose string value or member name holds an unpaired surrogate or a noncharacter, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses, in the Request Object carriage, a mission_intent claim whose string value or member name holds an unpaired surrogate or a noncharacter, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses a form mission_intent whose percent-encoded bytes are not UTF-8 with invalid_request, rather than reading them as U+FFFD",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses a form mission_intent whose raw body bytes, written without percent-encoding, are not UTF-8 with invalid_request, rather than reading them as U+FFFD",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Request Object payload intake (@spec intent#intent-hash) > refuses a Request Object whose payload bytes inside the mission_intent claim are not UTF-8 with invalid_request, rather than reading them as U+FFFD",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Finding: a Submission envelope with a lone surrogate is accepted at PAR, so the I-JSON clause is not met. Duplicate member names are refused on the Mission Record configuration."
+   "notes": "An envelope holding an unpaired surrogate or a noncharacter, or carried in bytes that are not UTF-8, is refused invalid_request in the form and Request Object carriages rather than adapted (#2095). Duplicate member names are refused by the earlier citations."
   },
   {
    "id": "intent.confirming.client-recomputes",
@@ -123673,9 +124114,64 @@
     "normative": "An authorization server implementing Intent advertises mission_intent_supported true."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "The reference does not advertise the member (#2095): the authorization server requirements of this document are not all met and verified, and its rows name what remains."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > is advertised where no capability adds another path that accepts a Submission envelope",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > is withheld where templates adds a path that accepts a Submission envelope directly",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > is withheld where child-delegation adds a path that accepts a Submission envelope directly",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > is withheld where expansion adds a path that accepts a Submission envelope directly",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > is withheld where device-authorization adds a path that accepts a Submission envelope directly",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > is withheld where deferred-approval adds a path that accepts a Submission envelope directly",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > names template dispatch, standing-payment dispatch, child creation, Expansion, device authorization and Deferred Mission Approval",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent and Mission Authority Derivation, withholds the Approval Ceremony, Commitments and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "The Mission Record configuration advertises mission_intent_supported true where no enabled capability adds another path that accepts the Submission envelope directly, the only configuration in which every applicable authorization server requirement of this document is met and verified; it withholds the member wherever template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval is enabled (#2095)."
   },
   {
    "id": "intent.metadata.client-advertised",
@@ -123707,9 +124203,15 @@
      "name": "stops before PAR where the issuer advertises the profile without Mission Intent, or without Mission Authority Derivation for a request that omits authorization_details, and pushes otherwise (@spec intent#metadata, derivation#metadata)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/demo/test/issuance-only-walkthrough.test.ts",
+     "name": "stops before PAR where the issuer does not advertise Mission Intent, and pushes where it does (@spec intent#metadata)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "The demo client checks mission_intent_supported before sending mission_intent only when it requires the profile; by default it submits without discovery. Confirmation of each Mission is witnessed."
+   "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client does when it requires the profile, with Mission Authority Derivation where it omits authorization_details (#2095). The demo client's default mode, which targets the default configuration that does not advertise the member, still submits without discovery. Confirmation of each Mission is witnessed."
   },
   {
    "id": "approval-ceremony.confirming.first-response",
@@ -126183,7 +126685,7 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base and Mission Authority Derivation, withholds the layer and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent and Mission Authority Derivation, withholds the Approval Ceremony, Commitments and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
     }
@@ -126565,7 +127067,7 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base and Mission Authority Derivation, withholds the layer and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent and Mission Authority Derivation, withholds the Approval Ceremony, Commitments and profile members, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
     },
