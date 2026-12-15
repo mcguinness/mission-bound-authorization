@@ -123350,7 +123350,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "No resource token under an Intent-bound Mission, on any path, carries an audience that is neither in target_resources nor a recipient a member of an approved entry names, and a named recipient is an audience only for the entries that name it."
+    "normative": "No resource token under an Intent-bound Mission, at code redemption, refresh or Token Exchange, carries an audience that is not among the recorded target_resources and that no approved entry names as a recipient."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -123380,7 +123380,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The reference's mission_resource_access type defines no recipient member, so the bound is exact membership in the recorded target_resources. Witnessed on the Mission Record configuration at code redemption, refresh and the base's Token Exchange with a mapping that approves an audience the Intent does not name (#2095), and on the deferred-approval redemption. Paths another specification adds are bounded by the same check at minting, and the reference withholds mission_intent_supported wherever one is enabled."
+   "notes": "The reference's mission_resource_access type defines no recipient member, so no audience qualifies as a recipient and the bound is exact membership in the recorded target_resources. Witnessed on the Mission Record configuration at code redemption, refresh and the base's Token Exchange with a mapping that approves an audience the Intent does not name (#2095), and on the deferred-approval redemption. Paths another specification adds are bounded by the same check at minting, and the reference withholds mission_intent_supported wherever one is enabled."
   },
   {
    "id": "intent.ceiling.audience-refusal",
@@ -123852,7 +123852,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Absence is witnessed on the Mission Record configuration, which supports no evidence type (#2095); the recorded facts are witnessed through PAR on a configuration that verifies Request Provenance evidence."
+   "notes": "Absence is witnessed on the Mission Record configuration, which supports no evidence type (#2095). The recorded facts are witnessed through PAR on the default configuration with Request Provenance evidence, whose recording runs the same kernel approval."
   },
   {
    "id": "intent.record.verification",
@@ -124169,9 +124169,15 @@
      "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-metadata.test.ts",
+     "name": "the Mission Intent member on the Mission Record configuration (@spec intent#metadata, intent#other-paths, #2095) > is advertised with every other capability enabled, where the token and device authorization endpoints accept no Submission envelope and create no Mission",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "The Mission Record configuration advertises mission_intent_supported true where no enabled capability adds another path that accepts the Submission envelope directly, the only configuration in which every applicable authorization server requirement of this document is met and verified; it withholds the member wherever template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval is enabled (#2095)."
+   "notes": "The Mission Record configuration advertises mission_intent_supported true where no enabled capability adds another path that accepts the Submission envelope directly, the only configuration in which every applicable authorization server requirement of this document is met and verified; it withholds the member wherever template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval is enabled (#2095). With every other capability enabled the member is advertised, Expansion and child creation by Token Exchange are refused as not enabled, the dispatch grant is unsupported, the device authorization endpoint is not served, and no Mission results."
   },
   {
    "id": "intent.metadata.client-advertised",
@@ -124209,9 +124215,15 @@
      "name": "stops before PAR where the issuer does not advertise Mission Intent, and pushes where it does (@spec intent#metadata)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/demo/test/approval-resolution-identity.test.ts",
+     "name": "in its default mode, discovers before PAR and stops where the issuer advertises the base without Mission Intent, and pushes where it advertises Mission Intent (@spec intent#metadata)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client does when it requires the profile, with Mission Authority Derivation where it omits authorization_details (#2095). The demo client's default mode, which targets the default configuration that does not advertise the member, still submits without discovery. Confirmation of each Mission is witnessed."
+   "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client discovers before every PAR: it requires the member, with Mission Authority Derivation where it omits authorization_details, when it requires the profile or the issuer advertises the base (#2095). Toward an issuer that does not advertise the base, the default configuration, the demo client still sends mission_intent without the member; that configuration advertises no layer member. Confirmation of each Mission is witnessed."
   },
   {
    "id": "approval-ceremony.confirming.first-response",
