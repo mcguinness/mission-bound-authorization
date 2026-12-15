@@ -1731,3 +1731,11 @@ HTTP/1.1 204 No Content
 - A refresh token that resolves to a Mission but does not belong to
   its grant lineage is refused `invalid_grant` with neither Mission
   member.
+- Token Exchange admits a token type that a specification defines,
+  named by `subject_token_type` and checked against its role, and
+  refuses any other. A specification can define a grant for another
+  client: one named redeemer, no resource access, bound to that
+  client, and redeemed with client authentication and proof of
+  possession. The requester-key binding applies to tokens for the
+  requester's own use, and the subset rule judges a grant's entries by
+  their approved resource audiences.

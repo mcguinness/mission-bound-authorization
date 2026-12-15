@@ -1960,6 +1960,16 @@ IANA action. Following the restraint of the sibling profiles:
 
 \[\[ To be removed from the final specification ]]
 
+- The handoff is requested by the `mission-dispatch-handoff` token
+  type, which replaces the `mission_dispatch_handoff` parameter. The
+  handoff grant is a grant for another client under the base, never
+  outlasts its subject token, and its `exp` bounds only redemption. A
+  handoff exchange refused at its first two steps answers
+  `invalid_request` with neither Mission member. Every redemption
+  response carries `mission_intent_hash` and `mission_subject`, which
+  the Agent checks against the Intent and Subject the Dispatcher
+  provides over an authenticated channel.
+
 - The Dispatch Handoff redemption issues an access token for the
   instance, and the first redemption, the first token response under
   the instance to its client, the Agent, starts the instance's grant

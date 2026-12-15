@@ -2565,7 +2565,9 @@ apply unchanged.
   profile's delegated refresh-token family. The child's first
   redemption, the first token response under the Child Mission to its
   client, starts the Child Mission's grant lineage, and a recovered
-  creation delivery to the parent carries no refresh token.
+  creation delivery to the parent carries no refresh token. Every
+  redemption response to the child carries `mission_intent_hash` and
+  `mission_subject`.
 
 - Changes requirements (#2094). Request a child lifetime and check
   the confirmations at redemption by the child.

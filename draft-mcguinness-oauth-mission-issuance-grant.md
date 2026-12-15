@@ -1347,6 +1347,9 @@ Server Metadata" registry {{RFC8414}}:
 
 \[\[ To be removed from the final specification ]]
 
+- The token-endpoint registration of `temporarily_unavailable` moves
+  to the OAuth binding, which Transient Source Failure cites.
+
 - Require holder proof and coordinated single use. Replace local
   refresh families with fresh MAS grants and reserve PAR deliveries.
   Separate terminal signals from temporary refusals. Issuance requires

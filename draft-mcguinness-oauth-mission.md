@@ -6555,6 +6555,19 @@ resolve before interoperating.
   when it cannot be established and `invalid_grant` (`invalid_request`
   at Token Exchange) when it is known withdrawn, with neither Mission
   member, the grant kept and the Mission unchanged (#2095).
+- Delegation by token type: a designation is a grant for another
+  client of the `mission-designation` token type, which selects it at
+  request (`requested_token_type`) and at redemption
+  (`subject_token_type`). `audience` names the delegate and never
+  selects designation, and a delegated token expires no later than its
+  designation (#2095).
+- Last second: under one second before `expires_at`, an active
+  Mission's request is refused as a condition of the request,
+  `invalid_request` at Token Exchange and `invalid_grant` otherwise,
+  with neither Mission member (#2095).
+- Registrations: the binding requests the `mission-designation` token
+  type and the token-endpoint use of `temporarily_unavailable`, which
+  Issuance Grant requested before (#2095).
 {: spacing="compact"}
 
 **Examples**
