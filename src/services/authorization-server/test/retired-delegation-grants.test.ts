@@ -19,6 +19,7 @@ import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJW
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ALL_PROVIDER_CAPABILITIES } from "../src/adapters/capabilities.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import type { MissionBoundGrantKind } from "../src/kernel/mission-bound-grant-store.js";
 import { aiAgents } from "./actor-profiles.helper.js";
@@ -362,7 +363,7 @@ describe("an access token under a grant the retired async delegation family or i
           grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
           subject_token: accessToken,
           subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          requested_token_type: DESIGNATION_TOKEN_TYPE,
           audience: DESIGNEE,
         });
 

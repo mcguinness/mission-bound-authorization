@@ -121,6 +121,7 @@ import {
 } from "./dispatch-handoff.js";
 import {
   DESIGNATION_CONFLICTS,
+  DESIGNATION_TOKEN_TYPE,
   EXPANSION_SELECTORS,
   handleDelegatedExchange,
   handleDesignationExchange,
@@ -452,8 +453,9 @@ export async function verifyTokenEndpointDpop(
 }
 
 /**
- * @spec mission#designation, mission-base#exchange (#2095): whether the
- * request's subject token is a designation: an access token this AS signed,
+ * @spec mission#designation, mission-base#exchange (#2095, D1386): whether an
+ * access-token exchange's subject token is in fact a designation, presented
+ * under the wrong type: an access token this AS signed,
  * verified under its access-token key with its expiry left to the delegated
  * exchange, whose claims carry `may_act`. Only a designation of this AS
  * carries that claim, and the signature binds it.
@@ -539,6 +541,43 @@ export async function handleTokenExchangeGrant(
     txError(ctx, 400, "invalid_request", "request_refresh_token is not supported: a token exchange issues no refresh token");
     return;
   }
+  // @spec mission#designation, mission#delegated-exchange,
+  // mission-base#exchange-types (#2095, D1386): the designation token type
+  // selects designation as `requested_token_type` and the delegated exchange
+  // as `subject_token_type`; an `audience` never selects either. Each is
+  // refused before anything is read or counted when the other token type is
+  // not the one it takes, or when another exchange's selector rides along.
+  if (params.requested_token_type === DESIGNATION_TOKEN_TYPE) {
+    singleResource();
+    if (params.subject_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
+      txError(ctx, 400, "invalid_request", "a designation is requested with an access token as subject_token");
+      return;
+    }
+    const conflict = DESIGNATION_CONFLICTS.find((p) => params[p] !== undefined);
+    if (conflict) {
+      txError(ctx, 400, "invalid_request", `a designation request cannot be combined with ${conflict}`);
+      return;
+    }
+    if (profileDisabled("delegation")) return;
+    await handleDesignationExchange(opts, provider, ctx);
+    return;
+  }
+  if (params.subject_token_type === DESIGNATION_TOKEN_TYPE) {
+    singleResource();
+    if (params.requested_token_type !== undefined && params.requested_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
+      txError(ctx, 400, "invalid_request", "a delegated exchange issues an access token");
+      return;
+    }
+    const conflict = EXPANSION_SELECTORS.find((p) => params[p] !== undefined);
+    if (conflict) {
+      txError(ctx, 400, "invalid_request", `a delegated exchange cannot be combined with ${conflict}`);
+      return;
+    }
+    if (profileDisabled("delegation")) return;
+    await handleDelegatedExchange(opts, provider, ctx);
+    return;
+  }
+
   // @spec mission-base#exchange (#2095, D1378 ruling 1): an access-token
   // exchange, by `requested_token_type` access_token, or by an access-token
   // subject with `requested_token_type` omitted (RFC 8693 makes it OPTIONAL).
@@ -596,26 +635,16 @@ export async function handleTokenExchangeGrant(
   if (accessTokenExchange) {
     singleResource();
     // @spec mission-base#exchange: Expansion is selected by one of its own
-    // parameters; a designation (mission#designation, #869, D449) by an
-    // `audience` naming a registered client other than the requester, where
-    // delegation is on; the delegated exchange (mission#delegation) by a
-    // subject token that verifies as a designation (it carries `may_act`,
-    // which only a designation of this AS does). A request selecting more
-    // than one is refused before anything is read or counted. A request
-    // selecting none is the narrowing exchange, served wherever the exchange
-    // grant is; its `audience`, the requester's own client_id included, names
-    // only its target.
-    const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
+    // parameters; a request selecting none is the narrowing exchange, served
+    // wherever the exchange grant is. Its `audience`, a client identifier
+    // included, names only its target: no client lookup decides the operation
+    // (#2095, D1386). @spec mission-base#exchange step 1 (D1386): a
+    // designation presented as an access token is not of the type its
+    // `subject_token_type` names, and is refused.
     const audience = params.audience;
     const expansion = EXPANSION_SELECTORS.some((p) => params[p] !== undefined);
-    const designates =
-      typeof audience === "string" &&
-      audience !== client.clientId &&
-      capabilityEnabled(opts, "delegation") &&
-      (await provider.Client.find(audience)) !== undefined;
-    const designation = await presentsDesignation(opts, params);
-    if ([expansion, designates, designation].filter(Boolean).length > 1) {
-      txError(ctx, 400, "invalid_request", "the request selects more than one operation");
+    if (await presentsDesignation(opts, params)) {
+      txError(ctx, 400, "invalid_request", "a designation is presented with subject_token_type mission-designation, not as an access token");
       return;
     }
     if (expansion) {
@@ -625,20 +654,6 @@ export async function handleTokenExchangeGrant(
         return;
       }
       await handleExpansionExchange(opts, provider, ctx);
-      return;
-    }
-    if (designates) {
-      const conflict = DESIGNATION_CONFLICTS.find((p) => params[p] !== undefined);
-      if (conflict) {
-        txError(ctx, 400, "invalid_request", `a designation request cannot be combined with ${conflict}`);
-        return;
-      }
-      await handleDesignationExchange(opts, provider, ctx);
-      return;
-    }
-    if (designation) {
-      if (profileDisabled("delegation")) return;
-      await handleDelegatedExchange(opts, provider, ctx);
       return;
     }
     await handleNarrowingExchange(opts, provider, ctx);

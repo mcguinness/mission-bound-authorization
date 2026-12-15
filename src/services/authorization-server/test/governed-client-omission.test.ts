@@ -36,6 +36,7 @@ import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, pinnedToCurrentContract } from "
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ALL_PROVIDER_CAPABILITIES, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -462,7 +463,7 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: m.accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: DESIGNATION_TOKEN_TYPE,
       audience: DELEGATE,
     };
     // Possession of the presented token's own key still applies.
@@ -475,7 +476,7 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
     const delegated = await token(DELEGATE, await newKeys(), {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: designation.body.access_token as string,
-      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      subject_token_type: DESIGNATION_TOKEN_TYPE,
       requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
     });

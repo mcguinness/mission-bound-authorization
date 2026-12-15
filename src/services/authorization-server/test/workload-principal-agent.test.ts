@@ -25,6 +25,7 @@ import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJW
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RENDER_REVISION_HEADER } from "../src/adapters/approval-render-revision.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs, MISSION_LIFECYCLE_SCOPE } from "../src/index.js";
 import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
 import { TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
@@ -357,7 +358,7 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
   it("step 5 (same-Mission delegation): the agent designates a sub-agent, and the sub-agent's redeemed token keeps the workload principal as sub, names the sub-agent in act, binds the sub-agent's own key and carries the sub-agent as client_id", async () => {
     // The agent, proving its own token's key, names the sub-agent.
-    const designation = await token(exchange(issued.access_token as string, { audience: SUBAGENT }), keys);
+    const designation = await token(exchange(issued.access_token as string, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT }), keys);
     const d = decodeJwt(designation.access_token as string);
     expect(d.aud).toBe(SUBAGENT);
     expect(d.client_id).toBe(AGENT);
@@ -366,7 +367,7 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
     // The sub-agent redeems the designation as its own client, proving its own key.
     const subagentKeys = await newKeys();
-    const delegated = await token(exchange(designation.access_token as string, { resource: RESOURCE }), subagentKeys, SUBAGENT);
+    const delegated = await token(exchange(designation.access_token as string, { subject_token_type: DESIGNATION_TOKEN_TYPE, resource: RESOURCE }), subagentKeys, SUBAGENT);
     const t = decodeJwt(delegated.access_token as string);
     // The Subject does not change: still the agent's own workload principal.
     expect(t.sub).toBe(WORKLOAD);

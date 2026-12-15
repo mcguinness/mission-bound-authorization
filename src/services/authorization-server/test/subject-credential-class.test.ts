@@ -58,6 +58,7 @@ import {
   JWT_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import {
   activateSigningKeyGeneration,
@@ -310,7 +311,7 @@ const exchange = (subjectToken: string, extra: Record<string, string>) => ({
 
 async function designation(): Promise<string> {
   const { accessToken } = await mission([delegable()]);
-  const answer = await token("ap-agent", presenter, exchange(accessToken, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, audience: SUBAGENT }));
+  const answer = await token("ap-agent", presenter, exchange(accessToken, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT }));
   expect(answer.status, JSON.stringify(answer.body)).toBe(200);
   return answer.body.access_token as string;
 }
@@ -397,7 +398,7 @@ const PATHS: Path[] = [
     refusal: "invalid_request",
     legitimate: async () => (await mission([delegable()])).accessToken,
     send: (subjectToken) =>
-      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, audience: SUBAGENT })),
+      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT })),
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
       expect(body.token_type).toBe("N_A");
@@ -408,7 +409,7 @@ const PATHS: Path[] = [
     refusal: "invalid_request",
     legitimate: designation,
     send: (subjectToken) =>
-      token(SUBAGENT, subagentDpop, exchange(subjectToken, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, resource: RESOURCE })),
+      token(SUBAGENT, subagentDpop, exchange(subjectToken, { subject_token_type: DESIGNATION_TOKEN_TYPE, requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, resource: RESOURCE })),
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
       expect(decodeJwt(body.access_token as string).client_id).toBe(SUBAGENT);

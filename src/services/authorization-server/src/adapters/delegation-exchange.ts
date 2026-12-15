@@ -65,6 +65,14 @@ import {
 export const DESIGNATION_MAX_LIFETIME_S = 300;
 
 /**
+ * @spec mission#designation, mission-base#exchange-types (#2095, D1386): the
+ * designation's token type. As `requested_token_type` it selects designation;
+ * as `subject_token_type` it selects the delegated exchange; it is the
+ * designation response's `issued_token_type`.
+ */
+export const DESIGNATION_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:mission-designation";
+
+/**
  * A structural cap on the rendered `act` chain, separate from any entry's
  * `max_depth` (which governs authority): a chain longer than this is refused
  * `invalid_request` before narrowing.
@@ -346,6 +354,13 @@ export async function handleDesignationExchange(
     txError(ctx, 400, "invalid_target", "a designation names exactly one client as audience");
     return;
   }
+  // @spec mission#designation (#2095, D1386): a designation names another
+  // client; the type selected it, so an audience naming the requester itself
+  // is refused rather than read as a narrowing target.
+  if (designee === client.clientId) {
+    txError(ctx, 400, "invalid_target", "a designation names a client other than the requesting client");
+    return;
+  }
   if (params.scope !== undefined) {
     txError(ctx, 400, "invalid_scope", "a designation carries authority, not scope");
     return;
@@ -504,7 +519,8 @@ export async function handleDesignationExchange(
   ctx.status = 200;
   ctx.body = {
     access_token: jwt,
-    issued_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    // @spec mission#designation (#2095, D1386): the designation's own type.
+    issued_token_type: DESIGNATION_TOKEN_TYPE,
     // RFC 8693 Section 2.2.1: usable only at this AS's delegated exchange, never as an access token.
     token_type: "N_A",
     expires_in: lifetime,
@@ -521,9 +537,8 @@ export async function handleDesignationExchange(
 /**
  * @spec mission#delegation: the delegated exchange. The designated client
  * presents the designation, authenticates, and proves its own key. The router
- * sends an access-token exchange here when its subject token verifies as a
- * designation and the request selects no other operation (no Expansion
- * parameter, no `audience` naming another client).
+ * sends an exchange here when its `subject_token_type` is the designation
+ * token type and the request selects no other operation.
  */
 export async function handleDelegatedExchange(
   opts: AdapterOptions,
@@ -546,9 +561,14 @@ export async function handleDelegatedExchange(
     return;
   }
 
-  // 1. Parse.
-  if (params.subject_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
-    txError(ctx, 400, "invalid_request", "subject_token_type MUST be the access_token token type");
+  // 1. Parse. @spec mission#delegated-exchange (#2095, D1386): the designation
+  // is presented under its own type, for an access token.
+  if (params.subject_token_type !== DESIGNATION_TOKEN_TYPE) {
+    txError(ctx, 400, "invalid_request", "subject_token_type MUST be the designation token type");
+    return;
+  }
+  if (params.requested_token_type !== undefined && params.requested_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
+    txError(ctx, 400, "invalid_request", "a delegated exchange issues an access token");
     return;
   }
   if (typeof params.subject_token !== "string" || !params.subject_token) {
@@ -692,10 +712,13 @@ export async function handleDelegatedExchange(
     rar: carried,
     scope: SCOPE_DECIDED_AT_SAVE,
   });
+  // @spec mission#designation, mission-base#exchange (#2095, D1386, owner
+  // review P0): the delegated token ends no later than its designation, whose
+  // own expiry is no later than the credential it was derived from.
   const lifetime = pinExpiry(
     ctx,
     at,
-    [nowSeconds() + (opts.accessTokenTTL ?? 300), epochOf(active.expires_at)],
+    [nowSeconds() + (opts.accessTokenTTL ?? 300), claims.exp as number, epochOf(active.expires_at)],
     "the Mission has no lifetime left to delegate",
   );
   if (lifetime === undefined) return;

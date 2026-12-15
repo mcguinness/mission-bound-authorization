@@ -19,6 +19,7 @@ import { AUTHORITY_DEPENDENCIES, CANONICAL_RESOURCE, parseIdentityState, TOPOLOG
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs, SourceUnavailableError } from "../src/index.js";
 import { GateError } from "../src/kernel/kernel.js";
 import { delegationWithMatcher, MATCHER_LIST_CASES, MATCHER_REPRODUCTION, WELL_FORMED_MATCHER } from "./malformed-matcher.helper.js";
@@ -253,7 +254,7 @@ const designate = (h: Harness, subjectToken: string, designee: string = SUBAGENT
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: subjectToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: DESIGNATION_TOKEN_TYPE,
     audience: designee,
   });
 
@@ -262,7 +263,7 @@ const redeem = (h: Harness, designation: string, extra: Record<string, string> =
   const params: Record<string, string> = {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: designation,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    subject_token_type: DESIGNATION_TOKEN_TYPE,
     requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
     resource: RESOURCE,
     ...extra,
@@ -540,7 +541,18 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
     expect(derivations(main, missionId)).toBe(before);
   });
 
-  it("a subject token that verifies as a designation selects the delegated exchange, with or without requested_token_type; with an Expansion parameter too, the request selects more than one operation and is refused invalid_request, counting nothing", async () => {
+  it("a subject_token_type naming a type that is neither an access token nor one this AS supports is refused invalid_request, counting nothing, though the subject token is the Mission's own access token (#2095, D1386)", async () => {
+    const { missionId, accessToken } = await baseMission(main);
+    const before = derivations(main, missionId);
+    for (const type of ["urn:ietf:params:oauth:token-type:saml2", "urn:ietf:params:oauth:token-type:id_token"]) {
+      const other = await narrow(main, accessToken, { extra: { subject_token_type: type } });
+      expectBareRefusal(other, 400, "invalid_request", type);
+    }
+    expect(derivations(main, missionId)).toBe(before);
+    expect((await narrow(main, accessToken)).status).toBe(200);
+  });
+
+  it("the designation token type as subject_token_type selects the delegated exchange, with or without requested_token_type; with an Expansion parameter too, the request is refused invalid_request, counting nothing (#2095, D1386)", async () => {
     const { missionId, accessToken } = await baseMission(main);
     const designation = (await designate(main, accessToken)).body.access_token as string;
     const delegated = await redeem(main, designation);
@@ -559,7 +571,7 @@ describe("the access-token exchange's selection (@spec mission-base#exchange, #2
     ] as const) {
       const both = await redeem(main, designation, { [param]: value });
       expectBareRefusal(both, 400, "invalid_request", param);
-      expect(both.body.error_description, param).toBe("the request selects more than one operation");
+      expect(both.body.error_description, param).toBe(`a delegated exchange cannot be combined with ${param}`);
     }
     expect(derivations(main, missionId)).toBe(before);
     expect(main.as.kernel.allMissions().length).toBe(missions);

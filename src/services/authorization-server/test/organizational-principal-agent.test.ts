@@ -22,6 +22,7 @@ import { AUTHORITY_SOURCES, DERIVATION_POLICY } from "@mission/demo-data";
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
@@ -228,7 +229,7 @@ describe("an agent acting for an organizational principal (@spec mission#authori
 
   it("step 3 (same-Mission delegation): the Agent designates a sub-agent, and the sub-agent's redeemed token keeps the organizational principal as sub, names the sub-agent in act and carries the sub-agent as client_id", async () => {
     // The Agent, proving its own token's key, names the sub-agent.
-    const designation = await token(exchange(issued.access_token as string, { audience: SUBAGENT }), keys);
+    const designation = await token(exchange(issued.access_token as string, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT }), keys);
     const d = decodeJwt(designation.access_token as string);
     expect(d.aud).toBe(SUBAGENT);
     expect(d.client_id).toBe(AGENT);
@@ -238,7 +239,7 @@ describe("an agent acting for an organizational principal (@spec mission#authori
 
     // The sub-agent redeems the designation as its own client, proving its own key.
     const subagentKeys = await newKeys();
-    const delegated = await token(exchange(designation.access_token as string, { resource: RESOURCE }), subagentKeys, SUBAGENT);
+    const delegated = await token(exchange(designation.access_token as string, { subject_token_type: DESIGNATION_TOKEN_TYPE, resource: RESOURCE }), subagentKeys, SUBAGENT);
     const t = decodeJwt(delegated.access_token as string);
     // The Subject does not change: still the organizational principal, never the delegate.
     expect(t.sub).toBe(ORGANIZATION);

@@ -45,6 +45,7 @@ const JWT_TYPE = "urn:ietf:params:oauth:token-type:jwt";
 const ID_JAG_TYPE = "urn:ietf:params:oauth:token-type:id-jag";
 const ICA_TYPE = "urn:ietf:params:oauth:token-type:identity-continuation";
 const CHAIN_TYPE = "urn:ietf:params:oauth:token-type:mission-delegation-chain";
+const DESIGNATION_TYPE = "urn:ietf:params:oauth:token-type:mission-designation";
 const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const DEFERRED = "urn:ietf:params:oauth:grant-type:deferred";
 const DISPATCH = "urn:ietf:params:oauth:grant-type:mission-dispatch";
@@ -375,7 +376,7 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
         grant_type: TE,
         subject_token: base.accessToken,
         subject_token_type: AT_TYPE,
-        requested_token_type: AT_TYPE,
+        requested_token_type: DESIGNATION_TYPE,
         audience: "subagent-invoice-extractor",
       },
       base.keys,
@@ -387,7 +388,7 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
       {
         grant_type: TE,
         subject_token: base.accessToken,
-        subject_token_type: AT_TYPE,
+        subject_token_type: DESIGNATION_TYPE,
         requested_token_type: AT_TYPE,
         resource: PLAIN_RS_AUDIENCE,
       },

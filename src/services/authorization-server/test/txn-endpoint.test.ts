@@ -2647,7 +2647,7 @@ describe("delegated routing of transaction tokens (@spec mission#rs-enforcement)
       grant_type: TE,
       subject_token: mission.token,
       subject_token_type: AT,
-      requested_token_type: AT,
+      requested_token_type: "urn:ietf:params:oauth:token-type:mission-designation",
       audience: SUBAGENT,
     });
     const designation = ((await designated.json()) as { access_token?: string }).access_token as string;
@@ -2659,7 +2659,7 @@ describe("delegated routing of transaction tokens (@spec mission#rs-enforcement)
         body: new URLSearchParams({
           grant_type: TE,
           subject_token: designation,
-          subject_token_type: AT,
+          subject_token_type: "urn:ietf:params:oauth:token-type:mission-designation",
           requested_token_type: AT,
           resource: RESOURCE,
           client_assertion: await subagentAssertion(),
