@@ -71541,6 +71541,47 @@
    "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
   },
   {
+   "id": "cross-domain.cross-domain-grant.no-authority-hash",
+   "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
+   "anchor": "cross-domain-grant",
+   "text": "The issuer MUST NOT carry `authority_hash` on the grant or local tokens.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "A cross-domain grant's mission claim carries no authority_hash, and a local token a Resource AS mints from one carries none, even when a grant wrongly carries it."
+   },
+   "level": "unit",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/cross-domain-continuation.test.ts",
+     "name": "the cross-domain grant's Mission claim (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095) > carries the Mission's id, issuer, expires_at and subject unchanged and no authority_hash, on the legacy and the continuation path",
+     "level": "unit",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/ras/test/mapping-entitlement.test.ts",
+     "name": "RAS co-resolution: base grant (@spec cross-domain#origin-principal-mapping) > redeems a grant whose Mission claim carries no authority_hash, and the local token carries none (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095)",
+     "level": "unit",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/ras/test/mapping-entitlement.test.ts",
+     "name": "RAS co-resolution: base grant (@spec cross-domain#origin-principal-mapping) > relays no authority_hash a grant wrongly carries: the local token's Mission claim omits it and keeps every other member unchanged (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095)",
+     "level": "unit",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The Mission issuer's grant carries id, issuer, expires_at and subject, on the legacy and the continuation path, and the reference Resource AS neither requires authority_hash nor relays one onto its local token (#2095). Proved by restoring the member on the grant, by relaying the grant's whole claim, and by refusing a grant without it."
+  },
+  {
    "id": "cross-domain.resource-as.expiry-extends-no-lifetime",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "validation-at-resource-as",
@@ -126552,9 +126593,28 @@
     "normative": "authorization_details that is not I-JSON or has duplicate member names is refused with invalid_authorization_details."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "A duplicate member name in a Mission proposal is refused invalid_request, not invalid_authorization_details."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a proposal with a duplicate member name in an entry, or in an object an entry holds, and creates no request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a proposal holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "At PAR on the Mission Record configuration, a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. A duplicate in the Submission envelope stays invalid_request at Intent step 1. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion). A Request Object's payload is strict-parsed first, so a duplicate there is refused invalid_request as a Request Object before its authorization_details is read, and authorization_details at the token endpoint narrows a token without being recorded; both are my classifications (#2095). Proved by dropping the I-JSON check, by adapting duplicates (last member wins), and by refusing them invalid_request."
   },
   {
    "id": "commitments.authority-commitment.hash-matches",
