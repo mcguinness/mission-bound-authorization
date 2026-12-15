@@ -1720,7 +1720,7 @@ describe("the delegated exchange carries only the entries approved for the reque
       const pending = mapped.as.expansionDeferrals.open({
         predecessorId: base.missionId,
         // @spec intent#ceiling: the origin audience the delegated token is for is among the targets.
-        intent: validateMissionIntent(JSON.stringify({ goal: "Read and schedule Acme invoices", target_resources: [RESOURCE, ORIGIN_AUDIENCE], expires_at: "2027-01-01T00:00:00Z" })),
+        intent: validateMissionIntent(JSON.stringify({ goal: "Read and schedule Acme invoices", target_resources: [RESOURCE, ORIGIN_AUDIENCE], expires_at: "2027-01-01T00:00:00Z" })), // date-literal: controlled-clock
         proposedAuthority: [delegable(), schedule] as never,
         clientId: "ap-agent",
         jkt: await jktOf(agent),

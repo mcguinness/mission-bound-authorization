@@ -42,7 +42,7 @@ const INTENT = {
   goal_lang: "fr-CA",
   target_resources: [RESOURCE, OTHER_RESOURCE],
   task_bounds: BOUNDS,
-  expires_at: "2027-01-01T00:00:00Z",
+  expires_at: "2027-01-01T00:00:00Z", // date-literal: controlled-clock
 };
 const READ = [{ type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"] }];
 

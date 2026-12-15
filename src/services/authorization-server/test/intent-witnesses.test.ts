@@ -18,6 +18,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
 const OPERATOR_SECRET = crypto.randomUUID();
 const PORT = 14969;
 const ISSUER = `http://localhost:${PORT}`;
@@ -32,7 +37,7 @@ const CAPABILITIES = new Set<ProviderCapability>(["introspection", "revocation-p
 const INTENT = {
   goal: "Reconcile Q3 invoices",
   target_resources: [RESOURCE],
-  expires_at: "2099-01-01T00:00:00Z",
+  expires_at: "2027-01-01T00:00:00Z", // date-literal: controlled-clock
 };
 const ENVELOPE = { intent: INTENT };
 const INTENT_HASH = () => intentHash(ISSUER, INTENT as never);
@@ -66,6 +71,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   server?.close();
+  controlledClock.restore();
 });
 
 /** The authorization request parameters, in the form or inside a Request Object. */
