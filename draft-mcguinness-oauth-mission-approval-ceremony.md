@@ -182,9 +182,10 @@ named by `sub`, unless a specification defines approval by another
 party. This document is such a specification: the Approver approves,
 is authenticated, narrows the authority, and is presented it; the
 base's `sub` names the Subject; and `approver` names the Approver
-({{record}}). When the Approver is the Subject, the two coincide. The
-authorization server authorizes the Approver, as it does the resource
-owner, to end the Mission at the base's Mission Record endpoint.
+({{record}}). When the Approver is the Subject, the two coincide.
+Where the authorization server authorizes the resource owner to end a
+Mission through the Mission Record endpoint, it MUST also authorize the
+Approver to end that Mission.
 
 ## Activation under Standing Approval {#activation}
 
