@@ -15433,6 +15433,66 @@
      "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling refreshes, issuing one revoking none; RFC 7009 revocation of one ends the Mission revoked and the other is then refused invalid_grant, issuing nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a recognized, unreplaced refresh token after the record DELETE is refused invalid_grant with mission_error revoked, and presented again is refused the same way (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a recognized, unreplaced refresh token after its Mission's expiry is refused invalid_grant with mission_error expired, though the token's own expiry has passed with its Mission's (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a refresh token after its Mission's expiry and a DELETE that fails to remove the Grant is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/exp-clamp.test.ts",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant with mission_error expired, the gate preceding the refresh token's own expiry check, and the Mission's expiry commits (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a replaced refresh token under the ended Mission is refused bare invalid_grant, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
    "id": "base.gating.ended-unreplaced-mission-error",
@@ -15443,8 +15503,8 @@
    "observation": {
     "normative": "a refresh presenting an unreplaced refresh token of an ended Mission that the authorization server still recognizes, including one revoked when the Mission ended, is refused with mission_error"
    },
-   "coverage": "partial",
-   "notes": "The endpoint distinguishes a recognized sibling from one discarded at revocation. Revoked but individually retained tokens are not separately exercised."
+   "coverage": "tested",
+   "notes": "The endpoint distinguishes a recognized sibling from one discarded at revocation. Round 11: the AS retains each Mission-bound refresh token's association (its digest, grant, client, sender binding, expiry and replaced bit) on the kernel store, so after the record DELETE, after the Mission's expiry, after a DELETE whose grant cleanup failed and across a restart, a recognized, unreplaced refresh token whose presenter passes the client and sender checks is refused invalid_grant with mission_error (revoked, or expired though the token's own expiry passed with the Mission's), while a replaced one is refused bare. A sibling the provider discarded at an RFC 7009 revocation is refused with mission_error revoked. Proved by dropping the record write, the replaced bit and the client and DPoP checks, and by checking the token's own expiry first."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
@@ -18098,7 +18158,7 @@
     },
     {
      "file": "src/services/authorization-server/test/exp-clamp.test.ts",
-     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant by the expired refresh token itself, before the state gate (no mission_error)",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant with mission_error expired, the gate preceding the refresh token's own expiry check, and the Mission's expiry commits (@spec mission-base#gating, #2095)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -121695,7 +121755,7 @@
     "normative": "An issuance refused under a terminated Mission carries `mission_error` with the termination reason."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -121714,9 +121774,69 @@
      "name": "the child's JWT-bearer redemption under a parent whose stored lifecycle cannot be read (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > once the parent reads again as terminated, the same assertion is refused invalid_grant with mission_error parent_terminated and the child is recorded parent_terminated",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a recognized, unreplaced refresh token after the record DELETE is refused invalid_grant with mission_error revoked, and presented again is refused the same way (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a recognized, unreplaced refresh token after its Mission's expiry is refused invalid_grant with mission_error expired, though the token's own expiry has passed with its Mission's (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a refresh token after its Mission's expiry and a DELETE that fails to remove the Grant is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/exp-clamp.test.ts",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant with mission_error expired, the gate preceding the refresh token's own expiry check, and the Mission's expiry commits (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > an otherwise valid code after the record DELETE is refused invalid_grant with mission_error revoked and is consumed: presented again it is refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: refresh, exchange and code redemption after an ending carry `mission_error` `revoked`; `expired` is not exercised at the authorization server. Reference AS (#2095, D1378): the child's JWT-bearer redemption under a parent terminated without its cascade carries `mission_error` `parent_terminated`, the reason the child is then recorded with."
+   "notes": "Independent HTTP fixture, #2095. Partial: refresh, exchange and code redemption after an ending carry `mission_error` `revoked`;  Reference AS (#2095, D1378): the child's JWT-bearer redemption under a parent terminated without its cascade carries `mission_error` `parent_terminated`, the reason the child is then recorded with. Reference AS (Round 11): refresh after the record DELETE and after the Mission's expiry carries mission_error revoked and expired, and an otherwise valid code after the DELETE carries revoked, across grant cleanup, failed cleanup and a restart. A code past its Mission's expiry is past its own clamped expiry and is refused by code validation, before the gate."
   },
   {
    "id": "base.gating.no-mission-error-unless-terminated",
@@ -121925,7 +122045,7 @@
     "normative": "A validated code the gate refuses is consumed, the Mission ends `revoked` unless already ended, and the refusal is `invalid_grant` with `mission_error`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -121938,9 +122058,39 @@
      "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > the gate's refusal of a code whose Mission is suspended still spends the code: the Mission ends revoked, the refusal carries mission_error revoked, and the code presented again is refused invalid_grant",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "when the gate ends a Mission at its code's redemption, the code's spent bit commits with the termination (@spec mission-base#gating, #2095) > a suspended Mission's code is refused mission_error revoked, its retained association spent with the termination; presented again it is refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "when the gate ends a Mission at its code's redemption, the code's spent bit commits with the termination (@spec mission-base#gating, #2095) > when the spent bit cannot be written the termination rolls back with it: the Mission stays suspended and nothing is issued (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > an otherwise valid code after the record DELETE is refused invalid_grant with mission_error revoked and is consumed: presented again it is refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095: a Mission already ended before redemption. Reference AS (#2095): an active Mission's code the gate refuses (suspended) ends the Mission revoked, is refused invalid_grant with mission_error revoked, and is spent, proved by never consuming a held code. Partial: the reference AS records the termination at the gate and consumes the held code when the response is decided, in one request but not in one atomic write."
+   "notes": "Independent HTTP fixture, #2095: a Mission already ended before redemption. Reference AS (#2095): an active Mission's code the gate refuses (suspended) ends the Mission revoked, is refused invalid_grant with mission_error revoked, and is spent, proved by never consuming a held code. Round 11: the code's durable spent bit is written in the transaction that records the termination, so a failure to write it rolls the termination back (the Mission stays suspended, nothing is issued); a Mission already ended by the DELETE keeps its revoked reason and its validated code is consumed and refused with mission_error revoked, then bare. On this configuration revoked is the only ending a still-valid code can meet: the code's lifetime is clamped to the Mission's expires_at. Proved by writing the spent bit outside the termination's transaction and by never consuming the code."
   },
   {
    "id": "base.gating.represented-grant-unconsumed",
@@ -122564,9 +122714,46 @@
     "normative": "The authorization server keeps the association between each opaque Mission credential it issues, such as a refresh token or an authorization code, and its Mission for the deployment's audit period, across grant cleanup and restart, without keeping the raw credential."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Round 11 (owner ruling: preserve the association and retention requirements; make only the lookup conditional)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a retained association is kept until its credential's exp plus the declared audit retention (@spec mission-base#gating, #2095) > a prune inside the horizon keeps the association and the ended refresh token is still refused mission_error revoked; a prune past it deletes the association and the token is then refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a retained association is kept until its credential's exp plus the declared audit retention (@spec mission-base#gating, #2095) > each retained association is keyed by its credential's SHA-256 digest, and no stored row holds the code or the refresh token as presented (@spec mission-base#disclosure, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-recovery-hardening.test.ts",
+     "name": "the scheduled sweep removes a recorded authorization response once it expires, with no request, approval or restart (@spec mission-base#approval, #2095) > past a retained credential association's audit horizon, with no request, write or restart, one tick of the sweep the AS scheduled deletes it, and keeps one inside its horizon (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Round 11 (owner ruling: preserve the association and retention requirements; make only the lookup conditional). Reference AS (Round 11): each Mission-bound refresh token and code is associated with its grant, and so its Mission, on the kernel store, keyed by its SHA-256 digest with no stored row holding the presented value. The association outlives grant cleanup, a failed cleanup and a restart, and is kept until the credential's exp plus the deployment's declared audit retention (90 days by default), deleted after it by the write-time prune, the open-time prune or the scheduled sweep. Proved by not recording, by keying on the raw value, by pruning live rows and by omitting the store from the sweep."
   },
   {
    "id": "base.disclosure.audit-lookup",
