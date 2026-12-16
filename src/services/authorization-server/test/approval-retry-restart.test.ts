@@ -1,23 +1,32 @@
 /**
  * @spec mission-base#approval (#2095): "A retried or duplicate delivery MUST
  * NOT create a second Mission or yield a second grant." The approval
- * interaction lives in oidc-provider's memory, so a restart ends it; the
- * approval reservation and its recorded authorization response are kept on
- * the file-backed kernel. A decision delivered again after a restart, with
- * the same cookies, the same Approver session and the same rendering,
+ * interaction and the Approver's session live in process memory, so a restart
+ * ends both; the approval reservation and its recorded authorization response
+ * are kept on the file-backed kernel until the interaction's original
+ * deadline (`outcome_expires_at`). A decision delivered again after a restart
  * creates no Mission and yields no grant:
  *
- * - with keys generated at each start (no `cookieKeys`), the earlier
- *   interaction cookie no longer verifies, and the delivery is refused as an
- *   unknown interaction;
- * - with the same `cookieKeys` across the restart, the cookie verifies, and
- *   the delivery receives the first decision's recorded response, its code
- *   included, within the interaction's lifetime.
+ * - delivered exactly as before, it names an Approver session the restarted AS
+ *   does not hold, and is refused 401 before any decision is read;
+ * - delivered again by the same Approver signed in again, with the same
+ *   interaction cookies and the same body: with keys generated at each start,
+ *   the earlier interaction cookie no longer verifies and the delivery is
+ *   refused as an unknown interaction; with the provider's cookie-signing keys
+ *   kept with the kernel (`kernelStore.cookieKeys`), it receives the first
+ *   decision's recorded response, the same Location, until the original
+ *   deadline and never at or after it. The code in that Location names a
+ *   credential the restarted provider never held, and its redemption is
+ *   refused `invalid_grant`: nothing is recreated.
  *
- * Either way the kernel holds the one Mission the first decision created,
- * its reservation names the same grant, no credential association is added,
- * and the restarted provider's memory holds no Grant, code or token. The Approver's session store is kept across the restart, the most
- * a retry could hold.
+ * Within one process the Approver's session lapses after five minutes while
+ * the interaction lasts an hour: an exact repeat after that is refused 401, and
+ * the same Approver signed in again receives the first decision's response.
+ *
+ * Throughout, the kernel holds the one Mission the first decision created, its
+ * reservation names the same grant, no credential association is added, and
+ * the provider's memory holds no Grant, code or token beyond the first
+ * decision's.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -42,7 +51,6 @@ const ISSUER = `http://localhost:${PORT}`;
 const CLIENT = "ap-agent";
 const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = DERIVATION_POLICY.ceiling[0].resource;
-const SESSIONS = new ApprovalSessionStore();
 const PKCE_VERIFIER = "approval-retry-restart-verifier-0123456789-abcdefghijklmn";
 const JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 const STATE = "client-state-for-the-retry-after-restart";
@@ -61,19 +69,22 @@ let as: BuiltAs | undefined;
 let server: Server | undefined;
 let agentKey: CryptoKey;
 
-/** Start the AS on `file`, with `cookieKeys` where given, else keys generated at this start. */
-async function boot(file: string, cookieKeys?: string[]): Promise<BuiltAs> {
+/**
+ * Start the AS on `file`, with `sessions` as the Approver sessions it holds,
+ * and the provider's cookie-signing keys kept with the kernel where given,
+ * else keys generated at this start.
+ */
+async function boot(file: string, sessions: ApprovalSessionStore, cookieKeys?: string[]): Promise<BuiltAs> {
   const built = await buildAuthorizationServer({
     issuer: ISSUER,
     capabilities: new Set<ProviderCapability>(),
-    approvalSessions: SESSIONS,
+    approvalSessions: sessions,
     missionRecords: {
       clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] }],
       operators: [{ id: "stop", secret: crypto.randomUUID(), owners: [CLIENT] }],
     },
-    kernelStore: { file },
+    kernelStore: { file, ...(cookieKeys ? { cookieKeys } : {}) },
     expirySweep: { timers: NO_SWEEP },
-    ...(cookieKeys ? { cookieKeys } : {}),
   });
   server = built.provider.listen(PORT);
   await new Promise<void>((r) => (server as Server).once("listening", () => r()));
@@ -94,14 +105,14 @@ async function shutdown(): Promise<void> {
 }
 
 /**
- * A restart: the AS and its kernel close, oidc-provider's memory is lost, and
- * the next AS opens the same kernel file with `memory` as its provider
- * memory.
+ * A restart: the AS and its kernel close, oidc-provider's memory and the
+ * Approver sessions are lost, and the next AS opens the same kernel file with
+ * `memory` as its provider memory and `sessions` as its Approver sessions.
  */
-async function restart(file: string, memory: Map<string, unknown>, cookieKeys?: string[]): Promise<BuiltAs> {
+async function restart(file: string, memory: Map<string, unknown>, sessions: ApprovalSessionStore, cookieKeys?: string[]): Promise<BuiltAs> {
   await shutdown();
   setStorage(memory);
-  return boot(file, cookieKeys);
+  return boot(file, sessions, cookieKeys);
 }
 
 /** The grants and grant-bound credentials oidc-provider's memory adapter holds: its `Model:id` entries and `grant:` lists. */
@@ -163,13 +174,22 @@ async function push(): Promise<string> {
   return String(body.request_uri);
 }
 
+/** Bob, signed in now on the browser approval surface with `mfa`, approving for Alice. */
+const bob = () => ({ sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10, subject: "alice" });
+
 /**
  * Bob approves for Alice in his browser approval session, on the page
  * rendered to him: the decision's exact delivery (its cookies, headers and
- * body), its first response, and the Location the client receives after the
- * resume.
+ * body), the same decision delivered after Bob signs in again in `sessions`
+ * (the same interaction cookies and body, a new Approver session), and the
+ * Location the client receives after the resume.
  */
-async function approveOnce(): Promise<{ uid: string; deliver: () => Promise<Response>; location: string }> {
+async function approveOnce(sessions: ApprovalSessionStore): Promise<{
+  uid: string;
+  deliver: () => Promise<Response>;
+  signedInAgain: (sessions: ApprovalSessionStore) => Promise<Response>;
+  location: string;
+}> {
   const jar = new Map<string, string>();
   const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
   const keep = (res: Response) => {
@@ -183,12 +203,17 @@ async function approveOnce(): Promise<{ uid: string; deliver: () => Promise<Resp
   keep(authorized);
   const uid = (authorized.headers.get("location") ?? "").split("/interaction/")[1] as string;
   expect(uid).toBeTruthy();
-  const headers = {
-    ...browserApprovalHeaders(SESSIONS, uid, { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10, subject: "alice" }, cookieHeader()),
-    "content-type": "application/json",
-  };
+  const interactionCookies = cookieHeader();
+  const headers = { ...browserApprovalHeaders(sessions, uid, bob(), interactionCookies), "content-type": "application/json" };
   const body = JSON.stringify({ decision: "approve", render_revision: await renderedRevision(ISSUER, uid, headers) });
   const deliver = () => fetch(`${ISSUER}/interaction/${uid}/decide`, { method: "POST", redirect: "manual", headers, body });
+  const signedInAgain = (again: ApprovalSessionStore) =>
+    fetch(`${ISSUER}/interaction/${uid}/decide`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { ...browserApprovalHeaders(again, uid, bob(), interactionCookies), "content-type": "application/json" },
+      body,
+    });
   let res = await deliver();
   expect(res.status, await res.clone().text()).toBe(303);
   keep(res);
@@ -198,7 +223,7 @@ async function approveOnce(): Promise<{ uid: string; deliver: () => Promise<Resp
   }
   const location = res.headers.get("location") ?? "";
   expect(new URL(location).searchParams.get("code")).toBeTruthy();
-  return { uid, deliver, location };
+  return { uid, deliver, signedInAgain, location };
 }
 
 /** What the kernel holds for the decision on `uid`: its Missions, its reservation's grant and the credential associations. */
@@ -214,13 +239,46 @@ function kernelFacts(built: BuiltAs, uid: string) {
   };
 }
 
+/** The original deadline of the decision on `uid`: until it, its recorded authorization response is kept. */
+const deadlineOf = (built: BuiltAs, uid: string) =>
+  (built.kernel.db.prepare("SELECT outcome_expires_at FROM approval_reservations WHERE approval_event_id = ?").get(`apev_${uid}`) as {
+    outcome_expires_at: string | null;
+  }).outcome_expires_at;
+
+/** A repeated delivery that the AS refused: no Location, and nothing of the first decision's code. */
+async function expectRefused(res: Response, status: number, location: string): Promise<string> {
+  const text = await res.clone().text();
+  expect(res.status, text).toBe(status);
+  expect(res.headers.get("location")).toBeNull();
+  expect(text).not.toContain(new URL(location).searchParams.get("code") as string);
+  return text;
+}
+
+/** The client redeems the code in `location` at the token endpoint. */
+async function redeem(location: string): Promise<Response> {
+  return fetch(`${ISSUER}/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: new URL(location).searchParams.get("code") as string,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: PKCE_VERIFIER,
+      client_id: CLIENT,
+      client_assertion: await clientAssertion(),
+      client_assertion_type: JWT_BEARER,
+    }).toString(),
+  });
+}
+
 describe("a decision delivered again after a restart creates no Mission and yields no grant (@spec mission-base#approval, #2095)", () => {
-  it("with keys generated at each start, the earlier interaction cookie no longer verifies: the repeated delivery is refused as an unknown interaction, and the kernel keeps the one Mission, its reservation's grant and its associations", async () => {
+  it("with keys generated at each start: an exact repeat names no Approver session and is refused 401, and the same Approver signed in again is refused as an unknown interaction, the earlier interaction cookie no longer verifying; the kernel keeps the one Mission, its reservation's grant and its associations", async () => {
     const file = join(root, "per-start-keys.db");
     const firstMemory = new Map<string, unknown>();
     setStorage(firstMemory);
-    await boot(file);
-    const first = await approveOnce();
+    const firstSessions = new ApprovalSessionStore();
+    await boot(file, firstSessions);
+    const first = await approveOnce(firstSessions);
     // Control: the first decision's grant and code are in the first process's memory.
     expect(grantsIn(firstMemory).some((key) => key.startsWith("Grant:"))).toBe(true);
     expect(grantsIn(firstMemory).some((key) => key.startsWith("AuthorizationCode:"))).toBe(true);
@@ -230,38 +288,93 @@ describe("a decision delivered again after a restart creates no Mission and yiel
     expect(before.reservedGrant).toBeTruthy();
 
     const memory = new Map<string, unknown>();
-    const after = await restart(file, memory);
-    const repeated = await first.deliver();
-    const text = await repeated.clone().text();
-    expect(repeated.status, text).toBe(400);
-    expect(text).toBe("invalid_request");
-    expect(repeated.headers.get("location")).toBeNull();
-    expect(text).not.toContain(new URL(first.location).searchParams.get("code") as string);
+    const sessions = new ApprovalSessionStore();
+    const after = await restart(file, memory, sessions);
+    await expectRefused(await first.deliver(), 401, first.location);
+    expect(kernelFacts(after, first.uid)).toEqual(before);
+    expect(grantsIn(memory)).toEqual([]);
+
+    expect(await expectRefused(await first.signedInAgain(sessions), 400, first.location)).toBe("invalid_request");
     expect(kernelFacts(after, first.uid)).toEqual(before);
     expect(grantsIn(memory)).toEqual([]);
   }, 20_000);
 
-  it("with the same cookieKeys across the restart, the repeated delivery receives the first decision's recorded response, the same Location and code, and the kernel keeps the one Mission, its reservation's grant and its associations", async () => {
-    const file = join(root, "shared-keys.db");
-    const keys = [crypto.randomUUID(), crypto.randomUUID()];
+  it("with the provider's cookie-signing keys kept with the kernel: an exact repeat is refused 401; the same Approver signed in again receives the first decision's recorded response, the same Location, until the interaction's original deadline, which the restart and the replay leave unchanged, and is refused at it; the code in that Location is refused invalid_grant, as the restarted provider never held it; the kernel keeps the one Mission, its reservation's grant and its associations", async () => {
+    const file = join(root, "kept-keys.db");
+    const keys = [`${crypto.randomUUID()}${crypto.randomUUID()}`, `${crypto.randomUUID()}${crypto.randomUUID()}`];
     const firstMemory = new Map<string, unknown>();
     setStorage(firstMemory);
-    await boot(file, keys);
-    const first = await approveOnce();
+    const firstSessions = new ApprovalSessionStore();
+    await boot(file, firstSessions, keys);
+    const first = await approveOnce(firstSessions);
     expect(grantsIn(firstMemory).some((key) => key.startsWith("Grant:"))).toBe(true);
     expect(grantsIn(firstMemory).some((key) => key.startsWith("AuthorizationCode:"))).toBe(true);
     const before = kernelFacts(as as BuiltAs, first.uid);
     expect(before).toMatchObject({ missions: 1, associations: 1 });
     expect(before.mission).toBeTruthy();
     expect(before.reservedGrant).toBeTruthy();
+    const deadline = deadlineOf(as as BuiltAs, first.uid);
+    expect(deadline).toBeTruthy();
 
     const memory = new Map<string, unknown>();
-    const after = await restart(file, memory, keys);
-    const repeated = await first.deliver();
-    expect(repeated.status, await repeated.clone().text()).toBe(303);
-    expect(repeated.headers.get("location")).toBe(first.location);
+    const sessions = new ApprovalSessionStore();
+    const after = await restart(file, memory, sessions, keys);
+    expect(deadlineOf(after, first.uid)).toBe(deadline);
+    await expectRefused(await first.deliver(), 401, first.location);
     expect(kernelFacts(after, first.uid)).toEqual(before);
+    expect(grantsIn(memory)).toEqual([]);
+
+    const again = await first.signedInAgain(sessions);
+    expect(again.status, await again.clone().text()).toBe(303);
+    expect(again.headers.get("location")).toBe(first.location);
+    expect(kernelFacts(after, first.uid)).toEqual(before);
+    expect(deadlineOf(after, first.uid)).toBe(deadline);
     // The recorded response is replayed: no Grant or code is saved for it.
     expect(grantsIn(memory)).toEqual([]);
+
+    const redeemed = await redeem(first.location);
+    const redemption = (await redeemed.json()) as Record<string, unknown>;
+    expect(redeemed.status, JSON.stringify(redemption)).toBe(400);
+    expect(redemption.error).toBe("invalid_grant");
+    expect(redemption.access_token).toBeUndefined();
+    expect(kernelFacts(after, first.uid)).toEqual(before);
+    expect(after.kernel.get(before.mission as string)?.state).toBe("active");
+    expect(grantsIn(memory)).toEqual([]);
+
+    // One second before the original deadline the response is still the first one; at the deadline it is gone.
+    controlledClock.advance(Date.parse(deadline as string) - 1000 - Date.now());
+    const late = await first.signedInAgain(sessions);
+    expect(late.status, await late.clone().text()).toBe(303);
+    expect(late.headers.get("location")).toBe(first.location);
+    controlledClock.advance(1000);
+    expect(await expectRefused(await first.signedInAgain(sessions), 400, first.location)).toBe("invalid_request");
+    expect(kernelFacts(after, first.uid)).toEqual(before);
+    expect(grantsIn(memory)).toEqual([]);
+  }, 20_000);
+});
+
+describe("a decision delivered again within one process after the Approver's session lapsed creates no Mission and yields no grant (@spec mission-base#approval, #2095)", () => {
+  it("an exact repeat six minutes later names a lapsed Approver session and is refused 401; the same Approver signed in again receives the first decision's response, the same Location; the kernel keeps the one Mission, its reservation's grant and its associations, and the provider's memory the first decision's one Grant", async () => {
+    const file = join(root, "in-process.db");
+    const memory = new Map<string, unknown>();
+    setStorage(memory);
+    const sessions = new ApprovalSessionStore();
+    const built = await boot(file, sessions);
+    const first = await approveOnce(sessions);
+    const before = kernelFacts(built, first.uid);
+    expect(before).toMatchObject({ missions: 1, associations: 1 });
+    const grants = grantsIn(memory);
+    expect(grants.filter((key) => key.startsWith("Grant:"))).toHaveLength(1);
+
+    controlledClock.advance(6 * 60_000);
+    await expectRefused(await first.deliver(), 401, first.location);
+    expect(kernelFacts(built, first.uid)).toEqual(before);
+    expect(grantsIn(memory)).toEqual(grants);
+
+    const again = await first.signedInAgain(sessions);
+    expect(again.status, await again.clone().text()).toBe(303);
+    expect(again.headers.get("location")).toBe(first.location);
+    expect(kernelFacts(built, first.uid)).toEqual(before);
+    expect(grantsIn(memory)).toEqual(grants);
   }, 20_000);
 });
