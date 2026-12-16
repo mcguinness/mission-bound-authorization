@@ -120029,9 +120029,16 @@
     "normative": "A public client's Mission refresh token is sender-constrained or rotated on each use."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies only where the authorization server issues refresh tokens to public clients (base.public-clients); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a public client's refresh token is sender-constrained or rotated on each use (@spec mission-base#token-response, #2095) > without DPoP each refresh replaces the public client's refresh token, and the replaced one is refused; with DPoP the refresh token is bound to the proof's key and refused without it (@spec mission-base#token-response, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Applies only where the authorization server issues refresh tokens to public clients (base.public-clients); Round 11 (owner ruling: conditional applicability). Reference AS (Round 11): with a public client registered beside the minimal Mission Record configuration, a refresh token issued without DPoP is replaced on each use and the replaced one is refused, and one issued with DPoP is bound to the proof's key and refused without a proof. Proved by dropping the public-client rotation rule."
   },
   {
    "id": "base.lineage.outside-refresh-refused",
@@ -124902,7 +124909,7 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
     },
@@ -128247,7 +128254,7 @@
     "normative": "Only an issuer applying all required choices to every Mission advertises the profile."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -128275,12 +128282,36 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the Binding Profile member on the Mission Record configuration (@spec binding-profile#conformance, #2095) > is advertised, with the base, Mission Intent, the Approval Ceremony and Commitments, where the authorization-code approval is the only creation path and no headless approval service decides, also with every capability that adds no creation path",
+     "surface": "mission-reference",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the Binding Profile member on the Mission Record configuration (@spec binding-profile#conformance, #2095) > is withheld where a headless approval service may decide, which withholds the Approval Ceremony while the base stays advertised",
+     "surface": "mission-reference",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, where template dispatch, child creation, Expansion, device authorization or Deferred Mission Approval adds another creation path, and the record endpoint is still advertised",
+     "surface": "mission-reference",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised",
+     "surface": "mission-reference",
+     "level": "endpoint"
     }
    ],
-   "notes": "The reference advertises the member under no configuration (#2095): the Binding Profile's choices rows are not met; the Commitments layer it composes is advertised (#2095, round 10 completion). The independent fixture witnesses the advertising branch only."
+   "notes": "Reference AS (Round 11): advertised exactly where the base, Mission Intent, the Approval Ceremony and Commitments are: the authorization-code approval is the only creation path, it applies the profile's choices to every Mission (the choices rows are tested there), and no headless service decides. A headless approval service, each other creation path and a Progressive ceiling withhold it. Proved by advertising it on every Mission Record assembly, by never advertising it, and by ignoring the Approval Ceremony's withholding. The independent fixture witnesses the advertising branch only."
   },
   {
    "id": "binding-profile.choices.intent-carried",
@@ -128633,7 +128664,7 @@
      "surface": "deployment-documentation"
     }
    ],
-   "notes": "Dispatch is the only reference path where another party submits, and the reference advertises the profile under no configuration. The binding to the receiving client is AS output; the signed-task channel is the test's model. Applies only where a creation path on which a different party submits the request is offered (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "Dispatch is the only reference path where another party submits, and a configuration offering it withholds the profile member with the base (Round 11). The binding to the receiving client is AS output; the signed-task channel is the test's model. Applies only where a creation path on which a different party submits the request is offered (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "binding-profile.choices.activation-intent",
@@ -128685,7 +128716,7 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "level": "endpoint",
      "surface": "mission-reference"
     },
@@ -128737,7 +128768,7 @@
     },
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
-     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
      "surface": "mission-reference",
      "level": "endpoint"
     }
