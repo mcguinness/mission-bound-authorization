@@ -118807,16 +118807,40 @@
     "normative": "Approval records the entries, end conditions and accountable party."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "schema isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "the baseline flow on the minimal configuration, optional capabilities unclaimed (#2009 P5 step 4; @spec mission#conformance) > an Approver authenticated at the upstream provider approves, and the AS commits one active Mission with the code (@spec mission#approval-event, mission#approval-authentication)",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records one Approver, distinct from the Subject, and the acr and auth_time the approval surface verified, for an approval for another principal",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-ceremony-record.test.ts",
+     "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records the Subject as the Approver for a self-approval",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): the committed record carries the approved entries (`authority_set`), the end condition (`expires_at` fixed at the approval instant) and the decision maker (`approver`, for another principal and for a self-approval), read just after the approval commits."
   },
   {
    "id": "base.mission-claim.jwt-reference",
@@ -118835,7 +118859,7 @@
     "normative": "A JWT access token issued under a Mission carries the `mission` claim and the `authorization_details` it grants."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -118848,9 +118872,21 @@
      "name": "carries the mission claim, the granted entries and an exp within the Mission in each JWT",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-record-lineage.test.ts",
+     "name": "Mission-bound JWT access tokens and the grant lineage on the minimal Mission Record configuration (@spec mission-base#mission-claim, mission-base#lineage, #2095) > the access token from the code and the access token from refresh each carry the mission claim with the Mission's id and issuer, and exactly the recorded Approved Authority as authorization_details (@spec mission-base#mission-claim, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "the baseline flow on the minimal configuration, optional capabilities unclaimed (#2009 P5 step 4; @spec mission#conformance) > the code redeems for a Mission-bound access token carrying exactly the approved authority (@spec mission#mission-bound-tokens, mission#mission-response-parameters)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The decoded first, exchanged and refreshed JWTs carry the `mission` reference, and the first and exchanged ones their granted `authorization_details`. The `exp` bound is base.mission-claim.jwt-exp."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): on the minimal Mission Record configuration the access tokens from the code and from refresh each carry `mission` with the Mission's `id` and `issuer`, and exactly the recorded Approved Authority as `authorization_details`; proved by dropping `issuer` from the refresh token's claim. The decoded first, exchanged and refreshed JWTs carry the `mission` reference, and the first and exchanged ones their granted `authorization_details`. The `exp` bound is base.mission-claim.jwt-exp."
   },
   {
    "id": "base.mission-claim.opaque-reference",
@@ -119412,7 +119448,7 @@
     "normative": "Within the approval interaction's lifetime, a repeated delivery of one approval decision receives the first delivery's response or refusal."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -119505,7 +119541,7 @@
      "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Partial: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code. Round 11: the owner-approved base edit bounds the first outcome by the approval interaction's lifetime; the reference keeps it until the interaction's expiry, then refuses a repeat as an unknown interaction."
+   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Other creation paths are outside the configurations that advertise the base (Round 11). On those paths: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code. Round 11: the owner-approved base edit bounds the first outcome by the approval interaction's lifetime; the reference keeps it until the interaction's expiry, then refuses a repeat as an unknown interaction."
   },
   {
    "id": "base.approval.duplicate-delivery-no-second",
@@ -119524,16 +119560,40 @@
     "normative": "No repeated delivery of one approval decision, within or after the approval interaction's lifetime, creates a second Mission or yields a second grant."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "returns the first outcome to a retried approval decision after the request expires",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a repeated delivery of an approval decision after its interaction completed receives the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > a repeated approval by the same Approver receives the identical Location, with the same code, state, iss and redirect_uri, and stores no second Mission, grant or code",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "deliveries racing the completion receive the first authorization response on the Mission Record configuration (@spec mission-base#approval, #2095) > two deliveries arriving after the resume consumed the interaction and before it answered wait for it and receive its Location: no 400, one code, one Mission",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-event-interaction-binding.test.ts",
+     "name": "approval_event_id is allocated before the decision commits and names the approval interaction on the Mission Record configuration (@spec commitments#approval-event, #2095) > a decision delivered twice on one interaction names the one approval event the first delivery reserved before any Mission existed, and its code commits one Mission recording that event",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-record-lineage.test.ts",
+     "name": "a repeated approval after the approval interaction's lifetime on the minimal Mission Record configuration (@spec mission-base#approval, #2095) > a repeat of a completed approval after the interaction's lifetime is refused with no Location, creates no second Mission and yields no grant (@spec mission-base#approval, #2095)",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. A second code for the same Mission is a second grant."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): within the interaction's lifetime a repeat, after the resume, racing it or before it, stores no second Mission, grant or code; after the lifetime a repeat is refused with no Location, saves no grant and leaves one Mission for the approval event. The after-lifetime assertion has no mutant: nothing on that path can create. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. A second code for the same Mission is a second grant."
   },
   {
    "id": "base.decision.disclosed-description",
@@ -119552,16 +119612,28 @@
     "normative": "A work description or completion criterion disclosed at approval is preserved, as disclosed, with the decision."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "schema isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "mission_intent on the front channel (@spec mission-intent#request) > ignores a mission_intent on the request that redeems a pushed request_uri: the approval page and the Mission carry the pushed Intent and its intent_hash",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "the recorded Intent after the Mission ends (@spec mission-intent#record) > keeps intent and intent_hash unchanged after an operator DELETE ends the Mission",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: the preserved work and completion are read back before and after ending; what was disclosed at approval and the retention period are not asserted."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): the approval page shows the pushed Intent's goal, the record keeps that Intent and its intent_hash, unchanged after the Mission ends. The candidate defines no completion criterion."
   },
   {
    "id": "base.decision.history-not-current",
@@ -119600,16 +119672,28 @@
     "normative": "A Mission's `expires_at` is later than its `created_at`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
      "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-witnesses.test.ts",
+     "name": "an approval decision at the Intent's expires_at (@spec mission-intent#ceiling) > refuses access_denied, with no code and no Mission, a decision at expires_at and one a second later, and admits one a second earlier",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "The test measures the stored interval after signed PAR and checks the returned deadline against the committed record. Other creation paths have their own ceilings."
+   "notes": "The test measures the stored interval after signed PAR and checks the returned deadline against the committed record. Other creation paths have their own ceilings. Round 11: `created_at` is the approval instant and `expires_at` follows it by the requested lifetime; a non-positive lifetime is refused at PAR, and a decision at the Intent's deadline creates nothing."
   },
   {
    "id": "base.record.expires-within-request",
@@ -119628,7 +119712,7 @@
     "normative": "A Mission's `expires_at` is no later than `created_at` plus the requested lifetime."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
@@ -119662,16 +119746,40 @@
     "normative": "A terminated Mission's `termination` never changes after it is written."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-record-lineage.test.ts",
+     "name": "a terminated Mission's termination never changes on the minimal Mission Record configuration (@spec mission-base#record, #2095) > a Mission ended by the record DELETE keeps its revoked termination after its expires_at passes and the expiry clock runs, and after a second DELETE (@spec mission-base#record, #2095)",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-record-lineage.test.ts",
+     "name": "a terminated Mission's termination never changes on the minimal Mission Record configuration (@spec mission-base#record, #2095) > a Mission ended by expiry keeps its expired termination after the record DELETE and an RFC 7009 revocation of its refresh token (@spec mission-base#record, #2095)",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > the JWT cannot be revoked individually and revoking the refresh token ends the Mission exactly once",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
+     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a repeated DELETE leaves the read record unchanged; the fixture reports a fixture member in place of `termination.reason`, and other later events are not exercised."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): one version step carries `terminated` with its reason; a DELETE's `revoked` survives the expiry clock and a second DELETE, and an `expired` survives a DELETE and an RFC 7009 revocation (the stored and served records unchanged). Proved by letting expiry re-observe a terminated Mission and by letting a later revocation rewrite the termination."
   },
   {
    "id": "base.token-response.first-response",
@@ -119844,9 +119952,22 @@
     "normative": "every refresh token issued under a Mission refreshes only under that Mission, and no refresh token issued under one Mission yields a token under another"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 (owner ruling D1380 item 1). Candidate witnesses, not yet mapped: the per-path lineage tests (Template #105 and N-Q4, child-lineage-refresh.test.ts N-Q9, N-Q11), each of which refreshes under the Mission that issued the token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-record-lineage.test.ts",
+     "name": "Mission-bound JWT access tokens and the grant lineage on the minimal Mission Record configuration (@spec mission-base#mission-claim, mission-base#lineage, #2095) > with two active Missions for one client, each refresh token refreshes only under the Mission that issued it, and a rotated refresh token stays in its Mission's lineage (@spec mission-base#lineage, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "the baseline flow on the minimal configuration, optional capabilities unclaimed (#2009 P5 step 4; @spec mission#conformance) > refresh while the Mission is active issues a token bound to the same Mission (@spec mission#refresh-tokens)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "#2095 (owner ruling D1380 item 1). Reference AS (Round 11): with two active Missions for one client, each refresh token, and a rotated one, refreshes only under its own Mission; proved by resolving a grant to the client's newest Mission. Further per-path witnesses: the per-path lineage tests (Template #105 and N-Q4, child-lineage-refresh.test.ts N-Q9, N-Q11), each of which refreshes under the Mission that issued the token."
   },
   {
    "id": "base.lineage.several-tokens-revoke-none",
@@ -121885,7 +122006,7 @@
     "normative": "A refusal before the gate leaves an otherwise usable Mission authorization code redeemable and the Mission unchanged."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -121904,9 +122025,45 @@
      "name": "a refusal at the first code redemption because of what the request asks for keeps the code (@spec mission-base#gating, #2095) > a request naming authority the containment removed, or a resource outside the Mission, is refused with its own error code, and the same code then redeems for the uncontained authority",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/pre-gate-code-preservation.test.ts",
+     "name": "a refusal before the Mission issuance gate keeps the first authorization code (@spec mission-base#gating, #2095) > a token request without a DPoP proof for a code bound to a dpop_jkt is refused invalid_grant with neither Mission member; the code stays unconsumed with its original expiry, the Mission is unchanged, and a request with a proof by the bound key then redeems the same code",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/pre-gate-code-preservation.test.ts",
+     "name": "a refusal before the Mission issuance gate keeps the first authorization code (@spec mission-base#gating, #2095) > a DPoP proof by a key other than the code's dpop_jkt is refused invalid_grant with neither Mission member; the code stays unconsumed with its original expiry, the Mission is unchanged, and a proof by the bound key then redeems the same code",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/pre-gate-code-preservation.test.ts",
+     "name": "a refusal before the Mission issuance gate keeps the first authorization code (@spec mission-base#gating, #2095) > a DPoP proof the AS already accepted is refused as a replayed proof, invalid_grant with neither Mission member; the code stays unconsumed with its original expiry, the Mission is unchanged, and a fresh proof then redeems the same code",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/pre-gate-code-preservation.test.ts",
+     "name": "a refusal before the Mission issuance gate keeps the first authorization code (@spec mission-base#gating, #2095) > a request whose authorization_details leaves a scope value the code names without authority is refused invalid_scope with neither Mission member; the code stays unconsumed with its original expiry, the Mission is unchanged, and the request without it then redeems the same code for that scope",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/pre-gate-code-preservation.test.ts",
+     "name": "a refusal by or after the Mission issuance gate, and a replayed code, still spend the code (@spec mission-base#gating, #2095) > a replayed code is refused invalid_grant with neither Mission member, the replay revokes the code with its lineage, and the Mission ends revoked",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/pre-gate-code-preservation.test.ts",
+     "name": "a refusal by or after the Mission issuance gate, and a replayed code, still spend the code (@spec mission-base#gating, #2095) > the gate's refusal of a code whose Mission is suspended carries mission_error revoked, ends the Mission revoked and consumes the code",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture: a wrong code verifier is refused and the same code then redeems. Reference AS (#2095): an authorization code is held until the response is decided, so a refusal because of the audience or authority the request asks for (invalid_target, invalid_authorization_details) leaves it unconsumed with its original expiry and the Mission unchanged. Proved by consuming the code at once, by not counting those codes as leaving it usable, and by refusing a contained projection invalid_grant. Partial: refusals after oidc-provider consumes the code that answer invalid_grant (a missing DPoP proof under dpop_jkt, a dpop_jkt mismatch, an account mismatch), invalid_dpop_proof (a replayed proof) or invalid_scope still spend it."
+   "notes": "Independent HTTP fixture: a wrong code verifier is refused and the same code then redeems. Reference AS (#2095): an authorization code is held until the response is decided, so a refusal because of the audience or authority the request asks for (invalid_target, invalid_authorization_details) leaves it unconsumed with its original expiry and the Mission unchanged. Proved by consuming the code at once, by not counting those codes as leaving it usable, and by refusing a contained projection invalid_grant. Round 11: a refusal at a first code redemption that arrives before the Mission gate ran and carries neither Mission member keeps the held code: a missing or mismatched DPoP proof under dpop_jkt, a replayed DPoP proof (oidc-provider's invalid_grant) and invalid_scope. Before, each spent the code, and the client's correct retry then ended the Mission as a code replay. An account mismatch is unreachable from the wire: the code and its grant name one account. Refusals by or after the gate still spend the code, and a replayed code still revokes. Proved by dropping the before-the-gate rule, by keeping every code refusal, by marking the gate as run too early, and by letting a replay reach the hold."
   },
   {
    "id": "base.governed.no-token-outside-mission",
@@ -128169,7 +128326,7 @@
     "normative": "A server offering any creation path that does not apply the profile's choices does not advertise mission_binding_profile_supported."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
@@ -128188,9 +128345,21 @@
      "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, where template dispatch, child creation, Expansion, device authorization or Deferred Mission Approval adds another creation path, and the record endpoint is still advertised",
+     "surface": "mission-reference",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised",
+     "surface": "mission-reference",
+     "level": "endpoint"
     }
    ],
-   "notes": "Holds because the reference advertises the member under no configuration (#2095). With no configuration that advertises it, the rule's line between creation paths that apply the profile's choices and those that do not is not exercised. Applies only where the authorization server offers a creation path that does not apply the profile's choices (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "Round 11: each creation path that does not apply the profile's choices (template dispatch, child creation, Expansion, device authorization, Deferred Mission Approval) and a Progressive ceiling withhold the profile member with the base; proved by advertising the member on every Mission Record assembly. Applies only where the authorization server offers a creation path that does not apply the profile's choices (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "binding-profile.conformance.layer-flags",
@@ -128209,7 +128378,7 @@
     "normative": "A profile server's metadata carries mission_supported, mission_intent_supported, mission_approval_ceremony_supported and mission_commitments_supported, each true."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -128218,19 +128387,13 @@
      "surface": "mission-reference"
     },
     {
-     "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the issuance-only launcher refuses every excluded path (#873) > the metadata advertises only the enabled surface",
-     "level": "endpoint",
-     "surface": "mission-reference"
-    },
-    {
-     "file": "src/services/authorization-server/test/request-object-submission.test.ts",
-     "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
-     "level": "endpoint",
-     "surface": "mission-reference"
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)",
+     "surface": "mission-reference",
+     "level": "endpoint"
     }
    ],
-   "notes": "The reference advertises mission_supported and the Intent, Approval Ceremony and Commitments members on the Mission Record configuration, and not the profile member (#2095); a server allowing headless adjudication withholds the Approval Ceremony member. The independent fixture serves all of them and asserts mission_supported and the profile member."
+   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path or a Progressive ceiling withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member."
   },
   {
    "id": "binding-profile.conformance.client-relies",
