@@ -279,7 +279,7 @@ describe("credentials never outlive the Mission (@spec mission#mission-bound-tok
   );
 
   it(
-    "a refresh after expires_at is refused invalid_grant by the expired refresh token itself, before the state gate (no mission_error)",
+    "a refresh after expires_at is refused invalid_grant with mission_error expired, the gate preceding the refresh token's own expiry check, and the Mission's expiry commits (@spec mission-base#gating, #2095)",
     async () => {
       const expiresAt = inSeconds(3);
       const first = await exchange(await authorize(expiresAt));
@@ -289,10 +289,11 @@ describe("credentials never outlive the Mission (@spec mission#mission-bound-tok
       const res = await refresh(first.body.refresh_token as string);
       expect(res.status, JSON.stringify(res.body)).toBe(400);
       expect(res.body.error).toBe("invalid_grant");
-      expect(res.body.mission_error).toBeUndefined();
+      // The token's own expiry, its Mission's, is checked after the gate,
+      // which refuses with the Mission's reason and commits the expiry.
+      expect(res.body.mission_error).toBe("expired");
       expect(res.body.access_token).toBeUndefined();
-      // The gate never ran, so the lazy expiry commit did not land either.
-      expect(as.kernel.get(id)?.state).toBe("active");
+      expect([as.kernel.get(id)?.state, as.kernel.get(id)?.termination?.reason]).toEqual(["terminated", "expired"]);
     },
     15_000,
   );

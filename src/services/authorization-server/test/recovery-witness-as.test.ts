@@ -432,6 +432,7 @@ const KERNEL_TABLE_INVENTORY = [
   "lifecycle_responses",
   "lineage_revocations",
   "mission_approval_deferrals",
+  "mission_credential_associations",
   "mission_deferred_authorization_codes",
   "mission_tombstones",
   "missions",

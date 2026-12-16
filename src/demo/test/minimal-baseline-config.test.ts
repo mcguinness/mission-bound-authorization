@@ -332,8 +332,8 @@ describe("the baseline flow on the minimal configuration, optional capabilities 
       grant_type: "refresh_token",
       refresh_token: refreshToken,
     });
-    // The record endpoint's DELETE also destroys the Mission's OAuth grant,
-    // so the refresh fails on its grant before the state gate runs.
+    // The record endpoint's DELETE also destroys the Mission's OAuth grant;
+    // the AS still recognizes the refresh token, so the gate refuses it.
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(refused.body.error).toBe("invalid_grant");
     expect(refused.body).not.toHaveProperty("access_token");

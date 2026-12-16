@@ -184,10 +184,10 @@ function expectEndedRevoked(missionId: string): void {
 }
 
 /**
- * A refresh token of the ended lineage is refused invalid_grant, issuing nothing. The base requires
- * `mission_error` only while the authorization server still recognizes the token (Issuance Gating);
- * the reference discards a lineage's refresh tokens when its Mission ends, so it may answer without
- * the member, and never with `mission_refusal`.
+ * A refresh token of the ended lineage is refused invalid_grant, issuing nothing, and never with
+ * `mission_refusal`. The base requires `mission_error` while the authorization server still
+ * recognizes the token and rotation has not replaced it (Issuance Gating), and neither member for a
+ * replaced one; a caller asserts which applies where its setup makes it deterministic.
  */
 function expectRefusedRevoked(res: { status: number; body: Body }): void {
   expect(res.status, JSON.stringify(res.body)).toBe(400);
@@ -208,9 +208,11 @@ describe("a grant lineage holds several live refresh tokens and ends as one (@sp
     expect(await revoke(first)).toBe(200);
     expectEndedRevoked(missionId);
     expect(await as.provider.RefreshToken.find(second)).toBeUndefined();
+    // The provider discarded it with the lineage, but the AS still recognizes it, and the refresh
+    // above did not rotate it (before the rotation point): refused with the Mission's reason.
     const forgotten = await refresh(second);
     expectRefusedRevoked(forgotten);
-    expect(forgotten.body).not.toHaveProperty("mission_error");
+    expect(forgotten.body.mission_error).toBe("revoked");
   });
 
   it("signals the ended Mission on a retained sibling and reveals nothing for an unknown token", async () => {
