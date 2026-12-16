@@ -14,6 +14,8 @@ keyword:
  - oauth
  - mission
  - commitment
+ - digest
+ - JCS
  - integrity
 venue:
   github: "mcguinness/mission-bound-authorization"
@@ -26,17 +28,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
-  I-D.draft-mcguinness-oauth-mission-anchors:
-    title: "OAuth 2.0 Mission Anchors"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
+  RFC4648:
+  RFC6234:
+  RFC6920:
   RFC7493:
+  RFC7519:
   RFC7662:
   RFC8414:
+  RFC8785:
   RFC9396:
   I-D.draft-mcguinness-oauth-mission-base:
     title: "OAuth 2.0 Mission"
@@ -72,16 +71,15 @@ informative:
 --- abstract
 
 OAuth 2.0 Mission fixes what was approved but gives no way to
-check it later or to cite it compactly. This document defines
-commitments as a layer on it, using the anchor construction of OAuth
-2.0 Mission Anchors: an
-authority commitment over a Mission's
-approved authority; an entry commitment that cites one approved entry;
-and an approval event identifier that keeps one approval from creating
-two Missions. Other layers commit their own objects with the same
-construction. The commitments are provenance, disclosed only to
-authorized parties, and add requirements to the base without relaxing
-any.
+check it later or to cite it compactly. This document defines a
+commitment construction: a digest of a JSON value, separated by object
+type and bound to an issuer, which other specifications can use on its
+own. With it, this document defines commitments as a layer on OAuth 2.0
+Mission: an authority commitment over a Mission's approved authority;
+an entry commitment that cites one approved entry; and an approval
+event identifier that keeps one approval from creating two Missions.
+The commitments are provenance, disclosed only to authorized parties,
+and add requirements to the base without relaxing any.
 
 --- middle
 
@@ -94,10 +92,10 @@ Approved Authority when the Mission is created, but gives no party a compact val
 approved authority against, a way to cite one approved entry, or an
 identifier for the approval event itself.
 
-This document adds those as a layer on the base:
+This document defines:
 
-- the use of the anchor construction of OAuth 2.0 Mission Anchors for
-  the objects below ({{construction}});
+- the commitment construction, which other specifications can use
+  without this layer ({{construction}});
 - `authority_hash`, the authority commitment over the Approved
   Authority ({{authority-commitment}});
 - the entry commitment, which cites one approved entry
@@ -139,15 +137,171 @@ Anchor:
 : A commitment made with the envelope construction of
   {{construction}}.
 
+# Conformance {#conformance}
+
+This document has two conformance scopes:
+
+Commitment construction:
+: {{construction}} and its subsections.
+
+Mission Commitments:
+: Every provision of this document, the commitment construction
+  included.
+
+A specification MAY use the commitment construction defined in this
+document independently of the Mission Commitments layer. Such use does
+not require implementation of the authority commitment, entry
+commitment, approval event identifier, disclosure, or authorization
+server metadata provisions of this document, except where the using
+specification explicitly requires them.
+
 # The Commitment Construction {#construction}
 
-This document computes its anchors with the construction of OAuth 2.0
-Mission Anchors {{I-D.draft-mcguinness-oauth-mission-anchors}}, under its canonicalization,
-input, and algorithm rules. An authorization server
-that implements this document MUST refuse `authorization_details` that
-is not I-JSON {{RFC7493}}, or that has duplicate member names, with
-`invalid_authorization_details` ({{RFC9396}}), so that what it records
-can be committed.
+A party implements this construction when a specification it
+implements uses it. A specification that uses it states what it
+commits, under which `typ`, and where the anchor is carried.
+
+An anchor over a JSON value is computed as follows:
+
+1. Construct the envelope, where `typ` names the kind of object
+   committed, `iss` is the issuer identifier of the party that makes
+   the commitment, unless the specification using the construction
+   names another, such as the issuer an object's own format defines,
+   and `value` is the object:
+
+   ~~~
+   { "typ": "<object type>", "iss": "<issuer>", "value": <object> }
+   ~~~
+
+2. Canonicalize the envelope with JCS {{RFC8785}}.
+3. Compute SHA-256 {{RFC6234}} over the canonical bytes.
+4. Encode the result as `sha-256:` followed by the base64url encoding
+   of the digest, without padding ({{RFC4648}}).
+
+The `typ` value separates object types, so a digest of one kind of
+object cannot stand for another. The `iss` binding keeps a committed
+object from being transplanted from one authorization server to
+another. A specification that commits an object defines its `typ`
+value, which MUST be a collision-resistant name, for example a short
+name prefixed within a namespace the defining specification controls,
+following the Collision-Resistant Name guidance of
+{{Section 2 of RFC7519}}. Anchor `typ` values with the `mission-`
+prefix form a namespace that this document lists ({{namespace}});
+there is no IANA registry of `typ` values.
+
+## Canonicalization {#canonicalization}
+
+JCS alone leaves gaps that two implementations could fill differently.
+These rules close them, for computing an anchor and for comparing
+committed values:
+
+- The committed `value` is exactly the object the authorization server
+  recorded, so an auditor reproduces the anchor from the record alone.
+- JCS does not reorder arrays, and no sorting is defined, so array
+  order is significant. The authorization server presents each
+  committed array in its recorded order wherever it emits it.
+- URI values are committed and compared byte for byte, with no
+  normalization, unless a type defines a normalization for a
+  comparison of its own; anchor computation is always byte-exact over
+  the recorded values.
+
+## Input and Algorithm {#algorithm}
+
+Every committed value and its envelope are I-JSON {{RFC7493}} data, as
+{{Section 3.1 of RFC8785}} requires. The party computing or verifying
+an anchor MUST reject input that is not I-JSON rather than adapt it,
+and MUST parse received JSON with a parser that rejects duplicate
+member names. The anchor is over the parsed data, not the source text,
+so a value that needs exact decimal or large-integer semantics is
+carried as a string.
+
+`sha-256` is mandatory to implement for a party that computes anchors,
+and is the only algorithm defined. A new algorithm enters only through
+a new prefix that a specification using this construction defines, named from the
+Named Information Hash Algorithm Registry {{RFC6920}}, and there is no
+negotiation. A verifier MUST reject an anchor whose prefix it does not
+recognize, so a later algorithm cannot be used to downgrade. A
+specification that introduces a new prefix defines where a parallel
+anchor is carried, how the old and new values are shown to commit to
+the same object, producer and verifier behavior while both are in use,
+and the transition; it never changes an anchor already made, including
+an implied value.
+
+## Other Commitments {#other-commitments}
+
+A specification can commit other objects with this construction. It
+defines a new `typ` value under the naming rule of {{construction}};
+{{namespace}} lists every anchor `typ` value with the `mission-`
+prefix.
+
+A commitment can take one of three forms, and a specification that
+defines one states which:
+
+- **Anchor**: the envelope construction of {{construction}}. A
+  commitment over an object governed outside the authorization server,
+  such as an organizational policy, uses the issuer that the object's
+  format defines, so the object commits identically wherever it is
+  recorded.
+- **Canonical-object digest**: the `sha-256:` digest of the JCS form of
+  a JSON object without the envelope, where the protocol context
+  already fixes what is committed.
+- **Raw-octet digest**: the `sha-256:` digest of an exact octet
+  sequence the specification defines, such as an artifact as
+  exchanged.
+
+The input and algorithm rules of {{algorithm}} bind all three forms,
+including the rules for a new algorithm prefix, and its I-JSON rule
+binds the two JSON forms.
+
+## The mission- Namespace {#namespace}
+
+This document lists every anchor `typ` value with the `mission-`
+prefix. Other identifiers that share the prefix, such as JOSE `typ`
+header values and media types, are not anchor `typ` values and are not
+listed. Each entry gives the exact value, the specification that
+defines it, and the object it commits. A listed value never changes
+and is never reused for another object, so anchors and test vectors
+computed under it stay valid. The values `mission-intent`,
+`mission-authority-set`, `mission-authority-entry`, and
+`mission-proposed-authority`, which OAuth 2.0 Mission Intent,
+Derivation, and this document define, commit the same objects as the
+same values of Mission-Bound Authorization for OAuth 2.0
+{{I-D.draft-mcguinness-oauth-mission}}, so an anchor computed under
+either document verifies under the other.
+
+| Value | Defined by | Committed object |
+|---|---|---|
+| `mission-activation-policy` | draft-mcguinness-mission-approval-governance | an activation policy snapshot: its media type and exact bytes |
+| `mission-approval-context-v1` | draft-mcguinness-mission-approval-governance | the approval context manifest |
+| `mission-approval-context-v2` | draft-mcguinness-mission-approval-governance | none: reserved as the wrong value of that document's wrong-`typ` test vector |
+| `mission-approval-policy` | draft-mcguinness-mission-approval-governance | an approval policy snapshot: its media type and exact bytes |
+| `mission-authority-ceiling` | draft-mcguinness-oauth-mission-progressive | an authority ceiling and its drawdown policy |
+| `mission-authority-entry` | draft-mcguinness-oauth-mission-commitments | one entry of the approved authority, as recorded |
+| `mission-authority-set` | draft-mcguinness-oauth-mission-commitments | the approved authority, as recorded |
+| `mission-consent-disclosure` | draft-mcguinness-oauth-mission-consent-evidence | the consent disclosure object |
+| `mission-creation-fingerprint` | draft-mcguinness-oauth-mission-expansion | a creation operation fingerprint |
+| `mission-delegation-chain` | draft-mcguinness-oauth-mission-cross-org-delegation | an ordered chain of compact JWS delegation tokens |
+| `mission-derivation-entries` | draft-mcguinness-mission-audit | the `authorization_details` of an issued token |
+| `mission-intent` | draft-mcguinness-oauth-mission-intent | the approved Mission Intent |
+| `mission-intent-evidence` | draft-mcguinness-oauth-mission | one submission evidence entry, as presented |
+| `mission-origin-subject` | draft-mcguinness-mission-runtime-evidence | an origin principal: the closed `{iss, sub}` object |
+| `mission-policy-view` | draft-mcguinness-mission-runtime | a materialized policy view manifest |
+| `mission-proposed-authority` | draft-mcguinness-oauth-mission-derivation | the submitted `authorization_details`, as recorded |
+| `mission-shaping-evidence` | draft-mcguinness-mission-shaping | a shaping evidence object |
+| `mission-substrate-context` | draft-mcguinness-mission-substrate | the context object of that document's illustrative worked example |
+| `mission-submission-evidence-v1` | draft-mcguinness-mission-approval-governance | the recorded `submission_evidence` array |
+| `mission-template` | draft-mcguinness-oauth-mission-template | a Mission Template |
+| `mission-unwind-plan` | draft-mcguinness-mission-orchestration | a step's unwind plan |
+| `mission-work-product-provenance` | draft-mcguinness-oauth-mission-work-products | a work product's provenance object |
+{: title="Anchor typ values with the mission- prefix"}
+
+The change controller of this document, its author until a working
+group adopts it, maintains this list. A specification adds a value by
+asking in the public issue tracker of this document's repository,
+giving the value, its defining specification, and the committed
+object, and the next revision of this document lists it. A
+specification that does not use this list names its `typ` values in a
+namespace it controls ({{construction}}).
 
 # The Authority Commitment {#authority-commitment}
 
@@ -162,6 +316,12 @@ base's other facts:
   record it has an implied value: the anchor computed over its recorded
   Approved Authority, with `iss` the Mission's issuer. A recorded value
   MUST equal the implied value.
+
+An authorization server
+that implements this document MUST refuse `authorization_details` that
+is not I-JSON {{RFC7493}}, or that has duplicate member names, with
+`invalid_authorization_details` ({{RFC9396}}), so that what it records
+can be committed.
 
 An authorization server that emits or verifies a Mission's
 `authority_hash` MUST resolve it, recorded or implied, from the
@@ -220,33 +380,6 @@ The authorization server:
   interaction's lifetime, and retains the identifier for at least that
   lifetime.
 
-# Other Commitments {#other-commitments}
-
-A specification can commit other objects with the construction of
-{{construction}}. It defines a new `typ` value under the naming rule
-of {{I-D.draft-mcguinness-oauth-mission-anchors}}, which lists every
-anchor `typ` value with the `mission-` prefix.
-
-A commitment can take one of three forms, and a specification that
-defines one states which:
-
-- **Anchor**: the envelope construction of {{construction}}. A
-  commitment over an object governed outside the authorization server,
-  such as an organizational policy, uses the issuer that the object's
-  format defines, so the object commits identically wherever it is
-  recorded.
-- **Canonical-object digest**: the `sha-256:` digest of the JCS form of
-  a JSON object without the envelope, where the protocol context
-  already fixes what is committed.
-- **Raw-octet digest**: the `sha-256:` digest of an exact octet
-  sequence the specification defines, such as an artifact as
-  exchanged.
-
-The input and algorithm rules of {{I-D.draft-mcguinness-oauth-mission-anchors}} bind all three
-forms, including
-its rules for a new algorithm prefix, and its I-JSON rule binds the two
-JSON forms ({{construction}}).
-
 # Disclosure {#disclosure}
 
 An issuer MUST NOT put a commitment this document defines in an
@@ -301,11 +434,16 @@ This document defines one authorization server metadata parameter
   document is implemented, not that a particular Mission carries its
   facts, which a client confirms for each Mission ({{confirming}}).
 
+An authorization server MUST NOT advertise `mission_commitments_supported`
+solely because it implements the commitment construction.
+
 # Security Considerations {#security}
 
 **What a commitment proves.** An anchor proves that a recorded object
 is the one committed. It does not prove that the authority serves the
-task, that the approval was proper, or that the Mission is active.
+task, that the approval was proper, or that the Mission is active. An
+anchor commits bytes, not meaning: a party relies on an anchor only for
+an object whose canonical form it reproduces.
 
 **Domain separation and transplant.** The `typ` member keeps a digest
 of one kind of object from standing for another, and the `iss` member
@@ -314,7 +452,7 @@ keeps a commitment from verifying at another authorization server.
 **Canonicalization.** Rejecting duplicate member names and non-I-JSON
 input before canonicalization, and committing over parsed data, keeps
 two parties from computing different digests for what they believe is
-the same object ({{construction}}).
+the same object ({{algorithm}}).
 
 **Algorithm downgrade.** A verifier rejects an unknown prefix, and no
 negotiation exists, so a weaker algorithm cannot be substituted.
@@ -327,8 +465,10 @@ a replayed approval from creating a second Mission ({{approval-event}}).
 # Privacy Considerations {#privacy}
 
 The anchors are unsalted: a party that holds or guesses a candidate
-object can confirm it against the commitment, so over low-entropy
-authority an anchor discloses it. The authorization server discloses
+object can confirm it against the commitment, so an anchor over an
+object with little entropy, such as low-entropy authority or a short
+description of a task, discloses it. A specification that commits such
+an object states who may see the anchor. The authorization server discloses
 each commitment only to a caller authorized for it ({{disclosure}}).
 `approval_event_id` and `authority_hash` let a party that sees several
 of them correlate Missions; the same disclosure rule bounds that.
@@ -425,9 +565,10 @@ entry_commitment =
 
 -00
 
-- Initial version: the authority and entry commitments, computed with
-  OAuth 2.0 Mission Anchors, and the approval event identifier,
-  layered on a Mission base.
+- Initial version: a commitment construction that other specifications
+  can use without this layer, with the list of anchor `typ` values with
+  the `mission-` prefix; and, layered on a Mission base, the authority
+  and entry commitments and the approval event identifier.
 - A client confirms the commitments for each Mission through
   `approval_event_id`; the metadata member shows implementation only.
 - A delegation chain verified without contacting the Mission Issuer
