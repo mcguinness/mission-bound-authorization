@@ -586,6 +586,18 @@ registration's assertion, not the Approver's achieved authentication, so the
 launcher withholds `mission_approval_ceremony_supported`. An assembly
 advertises that member only where `allowHeadlessAdjudication` is off
 (`services/authorization-server/test/approval-ceremony-metadata.test.ts`).
+In place of a human presentation, the service fetches the approval page
+(`GET /interaction/{uid}`) and approves that rendering's `render_revision`; a
+decision naming no rendering, or one the service was never shown, is refused
+409 `rendering_required` and creates nothing. The Mission Record names the
+registered Approver (`approver`, and `approval_basis.consent_principal`:
+`bob`), the Subject the service selected (`alice`), and the registration's
+`acr` and `auth_time`, the same for every decision however long after boot it
+is made. The service's own identity is in no record member. Only the approval
+reservation's outcome records the `service` channel, and it is erased with the
+recorded response when the approval interaction's lifetime ends, so a record
+read later does not show that a service decided it
+(`demo/test/issuance-only-headless-approval.test.ts`).
 A deployment replaces the input with its own approver
 authentication (`ApprovalSessionStore`). The published approval-authentication
 floor (`config/approval-floor.json`) does not apply here: `reports.read` is
@@ -705,10 +717,11 @@ launcher refuses every excluded path (#873)` unless the row says otherwise.
 | Derivation Limits (`derivation-limits`: `requested_derivation_limit` and `derivation_limit`) | On | Off, intake refuses `requested_derivation_limit` 400 `invalid_request` (Closed top levels), no Mission establishes a limit, and no approval page renders one. Turning it off removes no earlier commitment: a Mission keeps its own limit, still enforced, and a child or dispatched instance under a standing consent that committed a finite maximum is refused, since only a fresh human approval replaces that maximum | the switch itself, `services/authorization-server/test/derivation-limits-capability.test.ts`; the restart with it off, `services/authorization-server/test/child-delegation.test.ts` and `services/authorization-server/test/template.test.ts`, each under `with Derivation Limits turned off after ...` |
 | Record `DELETE` | On | 204 without a response body | the same two walkthrough tests, step 6 |
 | Lifecycle `suspend`, `resume`, `complete` | Off | 400 `invalid_request`; the Mission stays `active` | `the lifecycle suspend, resume and complete operations are refused invalid_request and the Mission stays active` |
-| A Token Exchange requesting a refresh token (`request_refresh_token`) | Never served | No capability serves it. Here 400 `unsupported_grant_type`, because the exchange grant is not registered; an assembly that registers the grant refuses it 400 `invalid_request` with neither Mission member, before anything is issued | `a token exchange requesting a refresh token (request_refresh_token) is refused unsupported_grant_type`; the full assembly, `services/authorization-server/test/narrowing-exchange.test.ts`, `a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing` |
+| Self-Exchange (a no-actor Token Exchange of the Mission's access token) | Off | 400 `unsupported_grant_type`; the Mission still refreshes | `an ordinary token exchange of the Mission's access token, and one requesting a refresh token (request_refresh_token), are each refused unsupported_grant_type with no token and no Mission member, and the Mission still refreshes (@spec mission#self-exchange, #2095)` |
+| A Token Exchange requesting a refresh token (`request_refresh_token`) | Never served | No capability serves it. Here 400 `unsupported_grant_type`, because the exchange grant is not registered; an assembly that registers the grant refuses it 400 `invalid_request` with neither Mission member, before anything is issued | the same test; the full assembly, `services/authorization-server/test/narrowing-exchange.test.ts`, `a Token Exchange requesting a refresh token family (@spec continuation#transport-async, mission-base#exchange, #2095) > request_refresh_token, with any value, is refused invalid_request with neither Mission member before the subject token is read: no access or refresh token, no grant, reservation or derivation, and a creation_request_id naming a recorded operation replays nothing` |
 | Same-Mission delegation (`delegation`: a designation and its redemption) | Off (opt-in) | 400 `unsupported_grant_type` | `same-Mission delegation (a designation and its redemption) is refused unsupported_grant_type (@spec mission#delegation, D449)` |
 | Child Missions: creation exchange | Off | 400 `unsupported_grant_type` | `child creation token exchange (requested_token_type jwt) is refused unsupported_grant_type` |
-| Child Missions: jwt-bearer redemption | Off | 400 `unsupported_grant_type`; the child client is not registered (401 `invalid_client`) | `the child jwt-bearer grant is refused unsupported_grant_type, and the child client is not registered` |
+| Child Missions: jwt-bearer redemption | Off | 400 `unsupported_grant_type`, here for the Mission's own access token presented as the assertion; the Mission still refreshes, and the child client is not registered (401 `invalid_client`) | `the jwt-bearer grant, presenting the Mission's access token as its assertion, is refused unsupported_grant_type with no token and no Mission member, the Mission still refreshes, and the child client is not registered (#2095)` |
 | Cross-domain projection (ICA to an ID-JAG) | Off | 400 `unsupported_grant_type` | `cross-domain continuation (ICA subject token to an ID-JAG) is refused unsupported_grant_type` |
 | Cross-organization delegation chains | Off | 400 `unsupported_grant_type` | `the cross-organization chain exchange is refused unsupported_grant_type` |
 | Expansion exchange | Off | 400 `unsupported_grant_type` | `the expansion exchange (requested_token_type access_token) is refused unsupported_grant_type` |
@@ -730,8 +743,11 @@ launcher refuses every excluded path (#873)` unless the row says otherwise.
 | Runtime profiles (PEP, PDP, enforcement scope) | Off | Not started: no PDP, PEP or `mcp-payments` runs | |
 | Mission Signals | Off | No lifecycle subscriber is injected | |
 
+Every 400 `unsupported_grant_type` in this table issues no token and carries
+no Mission member (`mission_error`, `mission_refusal`); each test asserts both.
 The metadata test also checks that `grant_types_supported` is `implicit`,
-`authorization_code` and `refresh_token`. oidc-provider always lists
+`authorization_code`, `refresh_token` and `client_credentials`, without the
+Token Exchange or jwt-bearer grant. oidc-provider always lists
 `implicit`, its token endpoint refuses it, and no client registers a response
 type that uses it. The test checks too that the discovery document has none
 of the off members (`mission_child_delegation_supported`,
