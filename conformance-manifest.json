@@ -121905,8 +121905,11 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "capability",
-    "capability": "base.continuing-refusals"
+    "kind": "capabilities",
+    "any_of": [
+     "base.continuing-refusals",
+     "derivation-limits.limit"
+    ]
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -121915,9 +121918,40 @@
     "normative": "A refusal because of a Mission that has not ended carries `mission_refusal`, except at a first issuance through an authorization code."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "a refusal because of a Mission that continues, on the issuance-only assembly that advertises the base (@spec mission-base#gating, #2095) > refuses a refresh at the Mission's exhausted derivation limit with mission_refused, mission_refusal derivations_exhausted and no mission_error, and keeps the refresh token: presented again it is refused the same way, counting nothing (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > approval grant with an exhausted derivation cap: refused derivations_exhausted without counting or consuming, so the same token is refused by the gate again, never as reuse",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/pre-gate-code-preservation.test.ts",
+     "name": "a refusal by or after the Mission issuance gate, and a replayed code, still spend the code (@spec mission-base#gating, #2095) > the gate's refusal of a code whose Mission is suspended carries mission_error revoked, ends the Mission revoked and consumes the code",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "when the gate ends a Mission at its code's redemption, the code's spent bit commits with the termination (@spec mission-base#gating, #2095) > a suspended Mission's code is refused mission_error revoked, its retained association spent with the termination; presented again it is refused bare (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). Round 11: applies on the issuance-only set, which advertises the base, because Derivation Limits' exhausted limit is a refusal because of a Mission that continues (derivation-limits.limit). There the Mission Record assembly refuses a refresh at the limit with mission_refused, mission_refusal derivations_exhausted and no mission_error, and keeps the token; the default assembly gives the same for suspension. The exception: a suspended Mission's code is refused with mission_error revoked, ending the Mission."
   },
   {
    "id": "base.gating.refused-grant-kept",
@@ -121971,9 +122005,22 @@
     "normative": "A refresh concurrent with entry into a registered state either succeeds before the entry or is refused after it, never a mixture."
    },
    "level": "concurrency",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension before the issuance gate preserves the presented refresh token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension after the issuance gate preserves the rotated successor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). Partial, as status.lifecycle.suspension-serialized-with-refresh: the witnesses force both orders at the issuance gate in one provider process; serialization across a shared store is not exercised. Round 11: no configuration that advertises the base can enter a registered state: lifecycle-extended, containment and child creation are outside the verified capabilities, and a declared authority dependency, whose reconciler can suspend a Mission, withholds the base. Witnessed on the default assembly, where lifecycle-extended suspends; the Mission Record configuration runs the same refresh gate, since the ended-Mission handler passes a Mission that continues to it."
   },
   {
    "id": "base.gating.state-entry-first-keeps-token",
@@ -121993,9 +122040,22 @@
     "normative": "A refresh refused because the Mission entered a registered state first leaves its refresh token usable."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension before the issuance gate preserves the presented refresh token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). Refused while suspended, including a suspension that lands after the pre-check, the same token refreshes after resume. Round 11: no configuration that advertises the base can enter a registered state: lifecycle-extended, containment and child creation are outside the verified capabilities, and a declared authority dependency, whose reconciler can suspend a Mission, withholds the base. Witnessed on the default assembly, where lifecycle-extended suspends; the Mission Record configuration runs the same refresh gate, since the ended-Mission handler passes a Mission that continues to it."
   },
   {
    "id": "base.gating.refresh-first-preserves-issued",
@@ -122015,9 +122075,16 @@
     "normative": "a refresh that commits before the Mission enters a state another specification registers leaves the refresh token it issued as that state treats any usable token, neither revoked nor replaced by the entry itself"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 (owner ruling D1380): the sentence names the refresh token the refresh issued, since a lineage can hold several. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension after the issuance gate preserves the rotated successor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#2095 (owner ruling D1380): the sentence names the refresh token the refresh issued, since a lineage can hold several. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The successor issued before the suspension is refused mission_refusal suspended, then refreshes after resume. Round 11: no configuration that advertises the base can enter a registered state: lifecycle-extended, containment and child creation are outside the verified capabilities, and a declared authority dependency, whose reconciler can suspend a Mission, withholds the base. Witnessed on the default assembly, where lifecycle-extended suspends; the Mission Record configuration runs the same refresh gate, since the ended-Mission handler passes a Mission that continues to it."
   },
   {
    "id": "base.gating.client-unknown-refusal",
@@ -124942,7 +125009,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The Mission Record configuration advertises mission_intent_supported true where no enabled capability adds another path that accepts the Submission envelope directly, the only configuration in which every applicable authorization server requirement of this document is met and verified; it withholds the member wherever template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval is enabled (#2095). With every other capability enabled the member is withheld with the base (Round 11), Expansion and child creation by Token Exchange are refused as not enabled, the dispatch grant is unsupported, the device authorization endpoint is not served, and no Mission results. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified."
+   "notes": "The Mission Record configuration advertises mission_intent_supported true where no enabled capability adds another path that accepts the Submission envelope directly, the only configuration in which every applicable authorization server requirement of this document is met and verified; it withholds the member wherever template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval is enabled (#2095). With every other capability enabled the member is withheld with the base (Round 11), Expansion and child creation by Token Exchange are refused as not enabled, the dispatch grant is unsupported, the device authorization endpoint is not served, and no Mission results. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency."
   },
   {
    "id": "intent.metadata.client-advertised",
@@ -127134,7 +127201,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The reference advertises the member on the Mission Record configuration only where the authorization-code approval is its sole creation path (#2095). Every creating caller of the Mission funnel is gated: the authorization-code decision and its approval hold's replay; the device decision (device-authorization); Deferred Mission Approval and its governed-policy activation (deferred-approval); template and standing-payment dispatch (templates, standing-payment-dispatch); child creation (child-delegation); Expansion and its carryover (expansion); and drawdown (Progressive). Any of those capabilities, or a Progressive ceiling, withholds the member (APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES and the Progressive check). The cross-organization, delegation, continuation and jwt-bearer exchanges create no Mission at this server. The Approval Ceremony's record, page and error rules are witnessed on the authorization-code approval, so the restriction keeps the member to that path. The minimal baseline advertises it with an Approver authenticated at an upstream provider. A server that allows headless adjudication withholds it (#2095, round 10 completion): a headless service's acr and auth_time are its registration's, set at boot, not the Approver's achieved authentication, so the issuance-only launcher withholds it. The rows witnessed only through a headless service (sources.approver-may-activate, sources.subject-follows, presentation.source, record.authority-source) do not depend on how the Approver authenticated. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified."
+   "notes": "The reference advertises the member on the Mission Record configuration only where the authorization-code approval is its sole creation path (#2095). Every creating caller of the Mission funnel is gated: the authorization-code decision and its approval hold's replay; the device decision (device-authorization); Deferred Mission Approval and its governed-policy activation (deferred-approval); template and standing-payment dispatch (templates, standing-payment-dispatch); child creation (child-delegation); Expansion and its carryover (expansion); and drawdown (Progressive). Any of those capabilities, or a Progressive ceiling, withholds the member (APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES and the Progressive check). The cross-organization, delegation, continuation and jwt-bearer exchanges create no Mission at this server. The Approval Ceremony's record, page and error rules are witnessed on the authorization-code approval, so the restriction keeps the member to that path. The minimal baseline advertises it with an Approver authenticated at an upstream provider. A server that allows headless adjudication withholds it (#2095, round 10 completion): a headless service's acr and auth_time are its registration's, set at boot, not the Approver's achieved authentication, so the issuance-only launcher withholds it. The rows witnessed only through a headless service (sources.approver-may-activate, sources.subject-follows, presentation.source, record.authority-source) do not depend on how the Approver authenticated. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency."
   },
   {
    "id": "anchors.anchors.envelope",
@@ -128251,7 +128318,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified."
+   "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
@@ -128331,9 +128398,15 @@
      "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, beside each capability that adds no creation path but whose base rows this server does not verify, and the record endpoint is still advertised",
      "surface": "mission-reference",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, where a declared authority dependency is configured, whose reconciler can suspend a Mission outside every capability, and the record endpoint is still advertised",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "Reference AS (Round 11): advertised exactly where the base, Mission Intent, the Approval Ceremony and Commitments are: the authorization-code approval is the only creation path, it applies the profile's choices to every Mission (the choices rows are tested there), and no headless service decides. It is advertised with no optional capability and with the issuance-only set; a headless approval service, each other creation path, a Progressive ceiling and each capability whose base rows are not verified withhold it. Proved by advertising it on every Mission Record assembly, by never advertising it, and by ignoring the Approval Ceremony's withholding. The independent fixture witnesses the advertising branch only."
+   "notes": "Reference AS (Round 11): advertised exactly where the base, Mission Intent, the Approval Ceremony and Commitments are: the authorization-code approval is the only creation path, it applies the profile's choices to every Mission (the choices rows are tested there), and no headless service decides. It is advertised with no optional capability and with the issuance-only set; a headless approval service, each other creation path, a Progressive ceiling, each capability whose base rows are not verified and a declared authority dependency withhold it. Proved by advertising it on every Mission Record assembly, by never advertising it, and by ignoring the Approval Ceremony's withholding. The independent fixture witnesses the advertising branch only."
   },
   {
    "id": "binding-profile.choices.intent-carried",
@@ -128801,7 +128874,7 @@
      "level": "endpoint"
     }
    ],
-   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path, a Progressive ceiling or a capability whose base rows are not verified withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member."
+   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path, a Progressive ceiling, a capability whose base rows are not verified or a declared authority dependency withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member."
   },
   {
    "id": "binding-profile.conformance.client-relies",
