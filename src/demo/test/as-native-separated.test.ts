@@ -317,7 +317,7 @@ beforeAll(async () => {
       acrValues: ["mfa"],
     },
     keyRing: { ring, bindings },
-    kernelStore: { file: kernelFile, witness },
+    kernelStore: { file: kernelFile, witness, cookieKeys: cookieKeysFile(dirname(kernelFile)) },
     clockOffsetMs: offsetFromReal(),
   };
   as = await startSeparatedAsProcess(asOptions);
@@ -339,6 +339,15 @@ afterAll(async () => {
   if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
   else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 });
+
+
+/** A file of one cookie-signing key, as a deployment keeps it for MISSION_COOKIE_KEYS (#2095). */
+function cookieKeysFile(dir: string): string {
+  const file = join(dir, "cookie-keys", "cookie.keys");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${crypto.randomUUID()}${crypto.randomUUID()}\n`, { mode: 0o600 });
+  return file;
+}
 
 describe("the separated AS-native configuration: its declared shape (#1101, D1258)", () => {
   it("enables status beside the co-located target's capability set, which stays without it, and the AS serves and advertises Mission Status", async () => {

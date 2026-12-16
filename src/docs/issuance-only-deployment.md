@@ -355,6 +355,9 @@ one process on one host. It also requires a recovery witness
 kernel then holds its file exclusively and starts only when the store matches the
 witness, so a restored older store is refused rather than resumed
 ([control-plane-deployment.md](control-plane-deployment.md), Restore admission).
+And it requires the provider's cookie-signing keys (`MISSION_COOKIE_KEYS`, a
+file of keys of at least 32 characters, one per line, the first signing), so
+that an approval interaction begun before a restart is still read after it.
 
 | State | In memory (the default) | File-backed Mission kernel (`MISSION_KERNEL_STORE`) |
 |---|---|---|
@@ -549,7 +552,8 @@ line. `MISSION_KERNEL_STORE=<absolute path>` keeps the Mission kernel in that
 file (Restart and recovery, above), and requires `MISSION_KEY_RING` and a
 recovery witness, `MISSION_KERNEL_WITNESS=<absolute path>` in another
 directory, created once by `pnpm kernel-recovery init --store <path> --witness
-<path>`. `src/server.ts` reads the same four variables. The launcher adds one input that
+<path>`, and the provider's cookie-signing keys, `MISSION_COOKIE_KEYS=<absolute
+path>`. `src/server.ts` reads the same variables. The launcher adds one input that
 `src/server.ts` lacks: the demo's trusted approval input (below).
 
 It writes the per-boot dev credentials, mode 0600, to

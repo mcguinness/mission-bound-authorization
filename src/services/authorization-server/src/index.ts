@@ -1258,7 +1258,7 @@ export async function buildAuthorizationServer(opts: {
    * (#250 step 3) adds the recovery witness: the store is held exclusively and
    * opens only when it matches the witness.
    */
-  kernelStore?: { file?: string; witness?: string };
+  kernelStore?: { file?: string; witness?: string; cookieKeys?: string[] };
   /**
    * @spec control-plane#tombstones, authority-server#join-assertion-artifact
    * (#1560, D770): the deployment's declared post-expiry audit retention, in
@@ -2476,7 +2476,9 @@ export async function buildAuthorizationServer(opts: {
     processBootId,
     ...(opts.capabilities ? { capabilities: opts.capabilities } : {}),
     ...(progressive ? { progressive } : {}),
-    ...(opts.cookieKeys ? { cookieKeys: opts.cookieKeys } : {}),
+    // @spec mission-base#approval (#2095): a kernel store read from the
+    // environment carries the deployment's cookie keys (kernelStoreFromEnv).
+    ...(opts.cookieKeys ? { cookieKeys: opts.cookieKeys } : opts.kernelStore?.cookieKeys ? { cookieKeys: opts.kernelStore.cookieKeys } : {}),
   });
   // Publish the provider to the scheduled-termination subscriber now that
   // construction is complete (no lifecycle commit could have fired earlier).

@@ -26,6 +26,8 @@ export interface MasProcessOptions {
   kernelStore?: string;
   /** The kernel store's recovery witness (#250 step 3), required with `kernelStore`. */
   kernelWitness?: string;
+  /** The provider's cookie-key file (`MISSION_COOKIE_KEYS`, #2095), required with `kernelStore`. */
+  cookieKeys?: string;
   /** The MAS's introspection client secret at the estate, where the configuration declares `join_assertion` (#1454). */
   joinIntrospectionSecret?: string;
   /**
@@ -59,6 +61,7 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     "MISSION_EPHEMERAL_KEYS",
     "MISSION_KERNEL_STORE",
     "MISSION_KERNEL_WITNESS",
+    "MISSION_COOKIE_KEYS",
     "MAS_PILOT_JOIN_INTROSPECTION_SECRET",
     "MAS_PILOT_OPERATOR_TOKEN",
     "MAS_PILOT_OPERATOR_CONSOLE_PORT",
@@ -75,6 +78,7 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     ...(opts.keyBindings ? { MISSION_KEY_BINDINGS: opts.keyBindings } : {}),
     ...(opts.kernelStore ? { MISSION_KERNEL_STORE: opts.kernelStore } : {}),
     ...(opts.kernelWitness ? { MISSION_KERNEL_WITNESS: opts.kernelWitness } : {}),
+    ...(opts.cookieKeys ? { MISSION_COOKIE_KEYS: opts.cookieKeys } : {}),
     ...(opts.joinIntrospectionSecret ? { MAS_PILOT_JOIN_INTROSPECTION_SECRET: opts.joinIntrospectionSecret } : {}),
     ...(opts.scopeBindings ? { MAS_PILOT_SCOPE_BINDINGS: opts.scopeBindings } : {}),
     ...(consoleToken ? { MAS_PILOT_OPERATOR_TOKEN: consoleToken, MAS_PILOT_OPERATOR_CONSOLE_PORT: "0" } : {}),

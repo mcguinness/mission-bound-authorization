@@ -211,6 +211,14 @@ function initKernelWitness(storeFile: string, witnessFile: string): string {
   return witnessFile;
 }
 
+/** A file of one cookie-signing key, as a deployment keeps it for MISSION_COOKIE_KEYS (#2095). */
+function cookieKeysFile(dir: string): string {
+  const file = join(dir, "cookie-keys", "cookie.keys");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${crypto.randomUUID()}${crypto.randomUUID()}\n`, { mode: 0o600 });
+  return file;
+}
+
 describe("the as-native target excludes the MAS join route at startup (D315)", () => {
   it("fails startup, before connecting to anything, when the payments resource is configured governed", async () => {
     const bootstrap = vi.spyOn(Fga, "bootstrap").mockRejectedValue(new Error("OpenFGA was reached"));
@@ -1577,6 +1585,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -1631,6 +1640,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_RING: ring, MISSION_KEY_BINDINGS: await bindingsFor(ring), MISSION_RAS_REDEMPTIONS: store,
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
     // A continuation ID-JAG under the ring's as-continuation key, the ID-JAG
@@ -1745,6 +1755,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -1980,6 +1991,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -2147,6 +2159,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     // The upstream Approver login provider starts before the AS, so a failed
@@ -2236,6 +2249,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
       MISSION_REQUEST_INTAKE: "1",
     };

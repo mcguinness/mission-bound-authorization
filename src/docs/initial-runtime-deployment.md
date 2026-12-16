@@ -915,6 +915,12 @@ one process on one host. It also requires a recovery witness
 kernel holds its file exclusively and starts only when the store matches the
 witness, so a store restored from before it refuses startup:
 `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses to start on a kernel store restored from before its recovery witness, and starts again once the witnessed store is back (#250 step 3)`.
+And it requires the provider's cookie-signing keys
+(`MISSION_COOKIE_KEYS=<absolute path>`, a file of keys of at least 32
+characters, one per line, the first signing): with keys generated at each
+start, an approval decision delivered again after a restart names no
+interaction the AS can read:
+`the signing key ring file (@spec #831 slice 1) > a kernel kept in a file needs the provider's cookie-signing keys kept with it: MISSION_COOKIE_KEYS is an absolute path to a file of keys of at least 32 characters, one per line, so an approval interaction outlives a restart (@spec mission-base#approval, #2095)`.
 `MISSION_RAS_REDEMPTIONS=<absolute path>` keeps the RAS's single-use ID-JAG
 claims in that file across restarts (#1767), and `MISSION_KEY_RING` requires
 it: with issuer keys that survive a restart, an ID-JAG the RAS redeemed

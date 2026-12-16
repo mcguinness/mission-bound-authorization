@@ -1173,6 +1173,38 @@ export interface KernelStoreConfig {
   file: string;
   /** The recovery witness, outside the store's restore unit; absent, a restored older store is not detected. */
   witness?: string;
+  /**
+   * @spec mission-base#approval (#2095): the provider's cookie-signing keys,
+   * the same at every start, so an approval decision delivered again after a
+   * restart names the interaction whose outcome the kept kernel recorded.
+   * The first signs; each verifies.
+   */
+  cookieKeys?: string[];
+}
+
+/** The fewest characters a cookie-signing key in `MISSION_COOKIE_KEYS` may have. */
+const MIN_COOKIE_KEY_LENGTH = 32;
+
+/**
+ * @spec mission-base#approval (#2095): the cookie-signing keys in the file
+ * `path` names, one per line, the first signing and each verifying (so a key
+ * is rotated by adding the new one first and removing the old once the
+ * interactions it signed have ended). Blank lines are ignored. Each key has
+ * at least {@link MIN_COOKIE_KEY_LENGTH} characters.
+ */
+function cookieKeysFromFile(path: string): string[] {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (e) {
+    throw new Error(`MISSION_COOKIE_KEYS names a file that cannot be read: ${(e as Error).message}`);
+  }
+  const keys = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+  if (keys.length === 0) throw new Error("MISSION_COOKIE_KEYS names a file with no key");
+  if (keys.some((key) => key.length < MIN_COOKIE_KEY_LENGTH)) {
+    throw new Error(`each key in MISSION_COOKIE_KEYS has at least ${MIN_COOKIE_KEY_LENGTH} characters`);
+  }
+  return keys;
 }
 
 /**
@@ -1189,6 +1221,12 @@ export interface KernelStoreConfig {
  * holds its file exclusively, so a second process on it is refused, and opens
  * only when the store matches the witness, so a restored older store is
  * refused rather than resumed. One process on one host.
+ *
+ * And it requires the provider's cookie-signing keys (`MISSION_COOKIE_KEYS`,
+ * #2095): an absolute path to a file of keys, one per line, the same at every
+ * start. The kept kernel records each approval decision's outcome until its
+ * interaction's deadline; with keys generated at each start, a decision
+ * delivered again after a restart names no interaction the AS can read.
  */
 export function kernelStoreFromEnv(env: Readonly<Record<string, string | undefined>>): KernelStoreConfig | undefined {
   const file = env.MISSION_KERNEL_STORE?.trim();
@@ -1215,5 +1253,12 @@ export function kernelStoreFromEnv(env: Readonly<Record<string, string | undefin
       "MISSION_KERNEL_WITNESS must be outside the store's directory, and the store outside the witness's, so restoring one cannot restore the other with it",
     );
   }
-  return { file, witness };
+  const keys = env.MISSION_COOKIE_KEYS?.trim();
+  if (!keys) {
+    throw new Error(
+      "MISSION_KERNEL_STORE requires MISSION_COOKIE_KEYS: with cookie keys generated at every start, an approval decision delivered again after a restart names no interaction, though the kept kernel recorded its outcome",
+    );
+  }
+  if (!isAbsolute(keys)) throw new Error(`MISSION_COOKIE_KEYS must be an absolute path, not ${keys}`);
+  return { file, witness, cookieKeys: cookieKeysFromFile(keys) };
 }
