@@ -672,8 +672,9 @@ it retains the legacy routes and does not advertise `mission_supported`.
 With `MISSION_KERNEL_STORE` the launcher advertises no Mission metadata
 member (`mission_supported` and each layer's): after a restart, an approval
 decision delivered again receives the first decision's response, whose code
-the restarted provider never held, so the base's duplicate-delivery outcome
-is unmet (Restart and recovery, above):
+the restarted provider never held. That is a limit of the provider's state,
+not of the outcome, and the members stay withheld until the provider's state
+is durable (Restart and recovery, above):
 `approval-retry-restart.test.ts`, `an assembly whose kernel is kept across restarts withholds the Mission metadata, as a decision delivered again after a restart receives a code the restarted provider never held (@spec mission-base#metadata, mission-base#approval, #2095) > the same Mission Record assembly advertises the base and every layer in memory, and none of them with its kernel kept in a file and the provider's cookie-signing keys kept with it; both serve the Mission Record endpoint`.
 The walkthrough (`pnpm issuance-only:walkthrough`) therefore refuses at
 discovery, before PAR, and creates no Mission:

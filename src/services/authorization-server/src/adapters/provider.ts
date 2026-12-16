@@ -8076,8 +8076,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // it is. And the kernel is not kept across restarts: a kept kernel
         // keeps each decision's response until its interaction's original
         // deadline, and after a restart a decision delivered again receives
-        // that response with a code the restarted provider never held, so the
-        // base's duplicate-delivery outcome is unmet there.
+        // that response with a code the restarted provider never held. That
+        // is a limit of the provider's state, not of the outcome; until the
+        // provider's state is durable, the base and every layer are withheld
+        // there.
         const verifiedConfiguration =
           !opts.progressive &&
           opts.authorityDependencyDeclared !== true &&
