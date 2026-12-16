@@ -106,3 +106,15 @@ declare module "oidc-provider/lib/helpers/resolve_resource.js" {
 declare module "oidc-provider/lib/helpers/epoch_time.js" {
   export default function epochTime(date?: number): number;
 }
+
+/**
+ * @spec mission-base#gating (#2095): oidc-provider's revocation of a grant
+ * lineage on a replayed code or a replaced refresh token: every token of
+ * `grantId`, then the Grant, emitting `grant.revoked` (lib/helpers/revoke.js
+ * 9.10.0), which the reuse the AS detects from its credential associations
+ * also runs (ended-mission-credentials.ts).
+ */
+declare module "oidc-provider/lib/helpers/revoke.js" {
+  import type { KoaContextWithOIDC } from "oidc-provider";
+  export default function revoke(ctx: KoaContextWithOIDC, grantId: string): Promise<void>;
+}

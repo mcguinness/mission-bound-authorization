@@ -29,7 +29,7 @@ import {
 import { APPROVER_LOGIN_CALLBACK_PATH, ApproverLoginError, type ApproverLoginRelyingParty } from "./approver-login.js";
 import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
-import { EndedMissionCredentials, type EndedMissionRefusal } from "./ended-mission-credentials.js";
+import { EndedMissionCredentials, type EndedMissionRefusal, type LineageReuse } from "./ended-mission-credentials.js";
 import { credentialDigest } from "../kernel/credential-associations.js";
 import {
   consumedInteractionGuard,
@@ -71,6 +71,7 @@ import Provider, {
   type KoaContextWithOIDC,
   type ResourceServer,
 } from "oidc-provider";
+import revokeGrant from "oidc-provider/lib/helpers/revoke.js";
 import { loadReusableGrant, missionInteractionPolicy, ORDINARY_REQUEST_REFUSAL } from "./interaction-policy.js";
 import { type GovernedResourcePolicy, governedResourceRefusal, isMissionGovernedResource } from "./governed-resources.js";
 import {
@@ -1681,6 +1682,38 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // @spec mission-base#gating (#2095): the retained association of each
   // Mission-bound refresh token and code, written by the provider's storage
   // and read by the wrapped token-endpoint handlers installed below.
+  /**
+   * @spec mission-base#gating, mission-base#lifecycle (#2095): end the
+   * Mission whose approval grant is `grantId` `revoked`, once its lineage is
+   * revoked, unless its stored state is already terminated. The request is
+   * recorded first, so the end holds when the transition cannot commit.
+   * Shared by the `grant.revoked` listener and the reuse the credential
+   * associations detect ({@link lineageReuse}).
+   */
+  const revokeLineage = (grantId: string): void => {
+    const record = kernel.findByGrant(grantId);
+    if (!record || record.state === "terminated") return;
+    kernel.requestLineageRevocation(grantId);
+    try {
+      kernel.transition(record.id, "revoke");
+    } catch {
+      // The recorded request already ends the Mission at every read, and
+      // the next read commits it; a Mission that expired first keeps
+      // `expired`.
+    }
+  };
+  /**
+   * @spec mission-base#gating (#2095): reuse the provider no longer holds
+   * the credential for (ended-mission-credentials.ts). The kernel's end is
+   * recorded first; oidc-provider's own revocation then removes whatever of
+   * the lineage the provider still holds, and its `grant.revoked` finds the
+   * Mission ended. A failure of that removal leaves the refusal as it is:
+   * the ended Mission refuses every token of the lineage.
+   */
+  const lineageReuse: LineageReuse = async (grantId, ctx) => {
+    revokeLineage(grantId);
+    await revokeGrant(ctx, grantId).catch(() => undefined);
+  };
   const endedCredentials = new EndedMissionCredentials({
     store: kernel.credentialAssociations,
     missionBound: (grantId) =>
@@ -3563,16 +3596,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     (ctx: unknown, grantId: unknown) => {
       const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
       if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
-      const record = kernel.findByGrant(grantId);
-      if (!record || record.state === "terminated") return;
-      kernel.requestLineageRevocation(grantId);
-      try {
-        kernel.transition(record.id, "revoke");
-      } catch {
-        // The recorded request already ends the Mission at every read, and
-        // the next read commits it; a Mission that expired first keeps
-        // `expired`.
-      }
+      revokeLineage(grantId);
     },
   );
 
@@ -4141,7 +4165,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // authorization_code handlers, wrapped after every registration of either
   // grant type, so a credential of an ended Mission is refused with its
   // `mission_error` once its presenter passes the checks before the gate.
-  endedCredentials.install(provider, endedMissionRefusal as EndedMissionRefusal);
+  endedCredentials.install(provider, endedMissionRefusal as EndedMissionRefusal, lineageReuse);
   return provider;
 }
 

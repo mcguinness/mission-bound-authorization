@@ -36,6 +36,20 @@
  *   helpers, and any failure goes to the original handler, which refuses
  *   with its own bare error and keeps its own replay handling. No Mission
  *   member reaches a presenter that failed a check.
+ *
+ * The association, not the provider's memory, also decides reuse. A refresh
+ * token rotation replaced, or a code already redeemed, keeps its spent bit
+ * in the kernel when load or a restart removes it from oidc-provider's
+ * memory adapter (an LRU of 1,000 entries per generation), where the
+ * provider would answer it `not found` and revoke nothing. Under a Mission
+ * that has not ended, such a presentation is reuse once its presenter passes
+ * the checks oidc-provider makes before its own reuse check (RFC 9700
+ * Section 4.14.2, RFC 6749 Section 4.1.2): the lineage is revoked as the
+ * provider revokes it ({@link LineageReuse}), and the request is refused
+ * with the provider's own bare `invalid_grant`. A credential the provider
+ * still holds goes to the original handler, which revokes the lineage
+ * itself. A presenter that fails a check goes to the original handler and
+ * revokes nothing.
  */
 import { errors, type Adapter, type AdapterPayload, type KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
@@ -55,6 +69,14 @@ import {
 } from "../kernel/credential-associations.js";
 
 type GrantHandler = (ctx: KoaContextWithOIDC) => Promise<void>;
+
+/**
+ * Revoke the grant lineage `grantId` on reuse, as oidc-provider revokes it
+ * on a replaced refresh token or a replayed code it still holds: the
+ * Mission ends `revoked` unless it has already ended, and the provider's
+ * Grant and the lineage's tokens are removed where it holds them.
+ */
+export type LineageReuse = (grantId: string, ctx: KoaContextWithOIDC) => Promise<void>;
 
 /**
  * The refusal of a credential under `grantId` whose Mission has ended: the
@@ -170,21 +192,33 @@ export class EndedMissionCredentials {
    * handlers. Install after every other registration of those grant types,
    * since a registration replaces the handler.
    */
-  install(provider: Provider, endedRefusal: EndedMissionRefusal): void {
+  install(provider: Provider, endedRefusal: EndedMissionRefusal, reuse: LineageReuse): void {
     const handlers = instance(provider).grantTypeHandlers;
     const refresh = handlers.get("refresh_token");
-    if (refresh) handlers.set("refresh_token", (ctx) => this.refresh(ctx, refresh, endedRefusal));
+    if (refresh) handlers.set("refresh_token", (ctx) => this.refresh(ctx, refresh, endedRefusal, reuse));
     const code = handlers.get("authorization_code");
-    if (code) handlers.set("authorization_code", (ctx) => this.code(ctx, code, endedRefusal));
+    if (code) handlers.set("authorization_code", (ctx) => this.code(ctx, code, endedRefusal, reuse));
   }
 
-  private async refresh(ctx: KoaContextWithOIDC, original: GrantHandler, endedRefusal: EndedMissionRefusal): Promise<void> {
+  private async refresh(
+    ctx: KoaContextWithOIDC,
+    original: GrantHandler,
+    endedRefusal: EndedMissionRefusal,
+    reuse: LineageReuse,
+  ): Promise<void> {
     const value = (ctx.oidc.params as { refresh_token?: unknown } | undefined)?.refresh_token;
     const held = typeof value === "string" && value ? this.deps.store.find(credentialDigest(value)) : undefined;
     if (held?.kind !== "refresh_token") return original(ctx);
     const refusal = endedRefusal(held.grantId, ctx);
-    if (!refusal) return original(ctx);
-    const proof = await this.refreshPresenter(ctx, held);
+    if (!refusal) {
+      if (!held.spent || !(await providerLost(ctx.oidc.provider.RefreshToken, value as string))) return original(ctx);
+      const proof = await this.refreshPresenter(ctx, held, true);
+      if (proof === false) return original(ctx);
+      await spendProof(ctx, proof);
+      await reuse(held.grantId, ctx);
+      throw new errors.InvalidGrant("refresh token already used");
+    }
+    const proof = await this.refreshPresenter(ctx, held, false);
     if (proof === false) return original(ctx);
     await spendProof(ctx, proof);
     // A refresh token is not consumed: presented again, it is refused again.
@@ -193,18 +227,28 @@ export class EndedMissionCredentials {
 
   /**
    * oidc-provider's refresh presenter checks (refresh_token.js L54-119), in
-   * its order, without the token's own expiry, which follows the gate: the
-   * client, the certificate and `x5t#S256`, DPoP where the client requires
-   * it, `jkt`, the attestation key, then the replaced bit. The DPoP proof's
-   * replay check, which spends the proof, is made by the caller once these
-   * pass. False when any fails; otherwise the request's DPoP proof.
+   * its order: the client, the certificate and `x5t#S256`, DPoP where the
+   * client requires it, `jkt`, the attestation key, then the replaced bit,
+   * which is unset for the ended-Mission refusal and set for `reuse`. The
+   * ended-Mission refusal omits the token's own expiry, which follows the
+   * gate; reuse checks it after the client, where oidc-provider does, so an
+   * expired replaced token revokes nothing. The association holds no scope
+   * and no account, so the provider's `scope` and account checks are not
+   * made. The DPoP proof's replay check, which spends the proof, is made by
+   * the caller once these pass. False when any fails; otherwise the
+   * request's DPoP proof.
    */
-  private async refreshPresenter(ctx: KoaContextWithOIDC, held: CredentialAssociation): Promise<DpopProof | undefined | false> {
+  private async refreshPresenter(
+    ctx: KoaContextWithOIDC,
+    held: CredentialAssociation,
+    reuse: boolean,
+  ): Promise<DpopProof | undefined | false> {
     try {
       const { getCertificate } = instance(ctx.oidc.provider).configuration.features.mTLS;
       const client = ctx.oidc.client as unknown as PresentingClient;
       const dPoP = await dpopValidate(ctx);
       if (held.clientId !== client.clientId) return false;
+      if (reuse && held.exp <= epochTime()) return false;
       let cert: unknown;
       if (client.tlsClientCertificateBoundAccessTokens || held["x5t#S256"]) {
         cert = getCertificate(ctx);
@@ -214,21 +258,31 @@ export class EndedMissionCredentials {
       if (held["x5t#S256"] && held["x5t#S256"] !== certificateThumbprint(cert)) return false;
       if (held.jkt && (!dPoP || held.jkt !== dPoP.thumbprint)) return false;
       if (client.clientAuthMethod === "attest_jwt_client_auth") await checkAttestBinding(ctx, held);
-      if (held.spent) return false;
+      if (held.spent !== reuse) return false;
       return dPoP;
     } catch {
       return false;
     }
   }
 
-  private async code(ctx: KoaContextWithOIDC, original: GrantHandler, endedRefusal: EndedMissionRefusal): Promise<void> {
+  private async code(
+    ctx: KoaContextWithOIDC,
+    original: GrantHandler,
+    endedRefusal: EndedMissionRefusal,
+    reuse: LineageReuse,
+  ): Promise<void> {
     const value = (ctx.oidc.params as { code?: unknown } | undefined)?.code;
     const digest = typeof value === "string" && value ? credentialDigest(value) : undefined;
     const held = digest ? this.deps.store.find(digest) : undefined;
     if (!digest || held?.kind !== "authorization_code") return original(ctx);
     const refusal = endedRefusal(held.grantId, ctx);
-    if (!refusal) return original(ctx);
-    const proof = await this.codePresenter(ctx, held);
+    if (!refusal) {
+      if (!held.spent || !(await providerLost(ctx.oidc.provider.AuthorizationCode, value as string))) return original(ctx);
+      if ((await this.codePresenter(ctx, held, true)) === false) return original(ctx);
+      await reuse(held.grantId, ctx);
+      throw new errors.InvalidGrant("authorization code already consumed");
+    }
+    const proof = await this.codePresenter(ctx, held, false);
     if (proof === false) return original(ctx);
     await spendProof(ctx, proof);
     await checkNamedResource(ctx, held);
@@ -246,9 +300,15 @@ export class EndedMissionCredentials {
    * its order: the client, the code's own expiry (an expired code is not
    * otherwise valid), PKCE, the certificate, DPoP where the client requires
    * it, `redirect_uri`, the attestation key, the consumed bit, then
-   * `dpop_jkt`. False when any fails; otherwise the request's DPoP proof.
+   * `dpop_jkt`. For `reuse` the consumed bit must be set, and the checks
+   * stop there, where oidc-provider revokes a replayed code (L84-87). False
+   * when any fails; otherwise the request's DPoP proof.
    */
-  private async codePresenter(ctx: KoaContextWithOIDC, held: CredentialAssociation): Promise<DpopProof | undefined | false> {
+  private async codePresenter(
+    ctx: KoaContextWithOIDC,
+    held: CredentialAssociation,
+    reuse: boolean,
+  ): Promise<DpopProof | undefined | false> {
     try {
       const { allowOmittingSingleRegisteredRedirectUri, features } = instance(ctx.oidc.provider).configuration;
       const client = ctx.oidc.client as unknown as PresentingClient;
@@ -266,12 +326,26 @@ export class EndedMissionCredentials {
       checkDpopRequired(ctx, dPoP);
       if (held.redirectUri !== redirectUri) return false;
       if (client.clientAuthMethod === "attest_jwt_client_auth" && held.attestationJkt) await checkAttestBinding(ctx, held);
-      if (held.spent) return false;
+      if (held.spent !== reuse) return false;
+      if (reuse) return dPoP;
       if (held.dpopJkt && (!dPoP || held.dpopJkt !== dPoP.thumbprint)) return false;
       return dPoP;
     } catch {
       return false;
     }
+  }
+}
+
+/**
+ * Whether the provider no longer holds the credential `value` of `model`:
+ * load or a restart removed it from its memory adapter. A lookup that fails
+ * counts as held, so the original handler answers it.
+ */
+async function providerLost(model: { find(value: string, opts: { ignoreExpiration: boolean }): Promise<unknown> }, value: string): Promise<boolean> {
+  try {
+    return (await model.find(value, { ignoreExpiration: true })) === undefined;
+  } catch {
+    return false;
   }
 }
 
