@@ -36,11 +36,13 @@ const controlledClock = await vi.hoisted(async () => {
 
 import { mkdtempSync, rmSync } from "node:fs";
 import type { Server } from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { AUTHORITY_SOURCES, TOPOLOGY } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
-import { setStorage } from "oidc-provider/lib/adapters/memory_adapter.js";
+import MemoryAdapter, { setStorage } from "oidc-provider/lib/adapters/memory_adapter.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
 import { credentialDigest } from "../src/kernel/credential-associations.js";
@@ -71,7 +73,7 @@ type Client = typeof AGENT | typeof PUBLIC | typeof OTHER;
 type Keys = { privateKey: CryptoKey; publicKey: CryptoKey };
 type Json = Record<string, unknown>;
 type Jar = Map<string, string>;
-type Mode = "cleanup" | "failed-cleanup" | "restart";
+type Mode = "cleanup" | "failed-cleanup" | "restart" | "eviction";
 
 const root = mkdtempSync(join(tmpdir(), "ended-mission-credentials-"));
 const KERNEL_FILE = join(root, "kernel.db");
@@ -318,9 +320,36 @@ async function end(missionId: string, mode: Mode): Promise<void> {
   else expect(await as.provider.Grant.find(grantId)).toBeUndefined();
 }
 
-/** After an ending, a restart where the mode is `restart`. */
+/** After an ending, a restart where the mode is `restart`, and a store that evicts under load where it is `eviction`. */
 async function settle(mode: Mode): Promise<void> {
   if (mode === "restart") await restart();
+  if (mode === "eviction") await evictUnderLoad();
+}
+
+/**
+ * oidc-provider's own memory store: a QuickLRU of 1,000 entries per
+ * generation, which the AS reaches only through oidc-provider.
+ */
+async function providerStore(): Promise<unknown> {
+  const fromProvider = createRequire(createRequire(import.meta.url).resolve("oidc-provider"));
+  const { default: QuickLRU } = (await import(pathToFileURL(fromProvider.resolve("quick-lru")).href)) as {
+    default: new (options: { maxSize: number }) => unknown;
+  };
+  return new QuickLRU({ maxSize: 1000 });
+}
+
+/**
+ * Load in the same process: 2,100 later writes, past QuickLRU's two
+ * generations of 1,000, evict every entry written before them and not read
+ * since. A sentinel written last before the load proves it: once it is gone,
+ * so is each credential and Grant the test stored earlier.
+ */
+async function evictUnderLoad(): Promise<void> {
+  const sentinel = new MemoryAdapter("EvictionSentinel");
+  await sentinel.upsert("written-last", { at: Date.now() }, 3600);
+  const load = new MemoryAdapter("EvictionLoad");
+  for (let i = 0; i < 2_100; i++) await load.upsert(`load-${i}`, { i }, 3600);
+  expect(await sentinel.find("written-last")).toBeUndefined();
 }
 
 /** Move the controlled clock past `missionId`'s `expires_at`. */
@@ -769,6 +798,29 @@ describe("the same rows when the record DELETE fails to remove the provider Gran
 
   it("failed Grant cleanup: a code past its own expiry is refused bare and is not consumed (@spec mission-base#gating, #2095)", async () => {
     await codePastOwnExpiry("failed-cleanup");
+  });
+});
+
+describe("the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095)", () => {
+  beforeAll(async () => {
+    // The store oidc-provider runs with, whatever an earlier test installed.
+    setStorage(await providerStore());
+  });
+
+  it("eviction: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterDelete("eviction");
+  });
+
+  it("eviction: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterExpiry("eviction");
+  });
+
+  it("eviction: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)", async () => {
+    await codeAfterDelete("eviction");
+  });
+
+  it("eviction: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await replacedRefreshToken("eviction");
   });
 });
 
