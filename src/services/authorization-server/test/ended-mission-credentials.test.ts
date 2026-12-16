@@ -485,6 +485,7 @@ describe("a code of an ended Mission that is not otherwise valid carries no Miss
     const { code, missionId } = await approve();
     await end(missionId, "cleanup");
     const exp = as.kernel.credentialAssociations.find(credentialDigest(code))?.exp as number;
+    expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
     controlledClock.advance((exp + 1) * 1000 - Date.now());
     expectBare(await redeem(code, await newKeys()));
     expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
