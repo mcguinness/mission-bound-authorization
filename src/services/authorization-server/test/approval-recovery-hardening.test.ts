@@ -12,7 +12,8 @@
  *   of the first response. The genuine signed cookie still recovers it.
  * - A request carrying a resume cookie for that uid without the AS's
  *   signature is no resume of the interaction: a genuine repeat of the
- *   decision does not wait for it.
+ *   decision does not wait for it, and a request naming an approval decided
+ *   isolated is served with the user agent's own provider session.
  * - An interaction cookie naming another interaction's uid, unsigned or with
  *   its own interaction's signature, is refused on that interaction's page
  *   and decision, with an Approver session for that interaction.
@@ -191,12 +192,13 @@ const valueOf = (header: string, name: string): string | undefined =>
     ?.slice(name.length + 1);
 
 /**
- * Open a pushed request in a user agent of its own, where Bob is logged in on
- * the browser approval surface to approve for Alice. The approval submits the
- * page rendered to him once.
+ * Open a pushed request in a user agent of its own (or the one `jar` holds
+ * the cookies of), where Bob (or `approver`) is logged in on the browser
+ * approval surface to approve for Alice. The approval submits the page
+ * rendered to him once.
  */
-async function open() {
-  const jar = new Map<string, string>();
+async function open(options: { jar?: Map<string, string>; approver?: string } = {}) {
+  const jar = options.jar ?? new Map<string, string>();
   const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
   const keep = (res: Response) => {
     for (const line of res.headers.getSetCookie()) {
@@ -206,16 +208,19 @@ async function open() {
     }
   };
   const requestUri = await push();
-  const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, { redirect: "manual" });
+  const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, {
+    redirect: "manual",
+    ...(jar.size ? { headers: { cookie: cookieHeader() } } : {}),
+  });
   keep(res);
   const location = res.headers.get("location") ?? "";
   expect(location, await res.text()).toMatch(/\/interaction\/[^/]+$/);
   const uid = location.split("/interaction/")[1] as string;
   /** The interaction's own cookies, as the authorization endpoint set them. */
   const interactionCookies = cookieHeader();
-  /** Bob's browser approval session on this interaction, sent with `cookies`. */
+  /** Bob's (or `approver`'s) browser approval session on this interaction, sent with `cookies`. */
   const session = (cookies = interactionCookies) => ({
-    ...browserApprovalHeaders(SESSIONS, uid, { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10, subject: "alice" }, cookies),
+    ...browserApprovalHeaders(SESSIONS, uid, { sub: options.approver ?? "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10, subject: "alice" }, cookies),
     "content-type": "application/json",
   });
   const bob = session();
@@ -243,7 +248,7 @@ async function open() {
     }
     return res.headers.get("location") ?? "";
   };
-  return { uid, interactionCookies, bob, session, approve, resume };
+  return { uid, interactionCookies, bob, session, approve, resume, jar };
 }
 
 /**
@@ -354,6 +359,46 @@ describe("a resume cookie the AS did not sign registers no resume of its interac
       holds.delete("forged-resume");
       await inFlight;
     }
+  });
+
+  it("a request carrying the user agent's provider session and an unsigned resume cookie naming an approval decided isolated and not yet resumed is served with that session, which its response keeps; the genuine resume then completes the approval and the user agent keeps its session", async () => {
+    // Alice's own approval leaves this user agent her provider session.
+    const first = await open({ approver: "alice" });
+    expect(codeOf(await first.resume(await first.approve()))).toEqual(expect.any(String));
+    const session = first.jar.get("_session") as string;
+    expect(session, "the approval left no provider session").toEqual(expect.any(String));
+    const signature = first.jar.get("_session.sig") as string;
+    expect(signature, "the provider session cookie is unsigned").toEqual(expect.any(String));
+    // Bob approves in the same user agent, whose session belongs to another account: decided isolated, not yet resumed.
+    const pending = await open({ jar: first.jar });
+    const decided = await pending.approve();
+    expect(decided.status, await decided.clone().text()).toBe(303);
+    const stored = (await as.provider.Interaction.find(pending.uid)) as unknown as { result?: Record<string, unknown> } | undefined;
+    expect(stored?.result?.mission_headless_approval, "the approval was not decided isolated").toBe(true);
+
+    // A new authorization request in this user agent, with an unsigned resume cookie naming the pending approval.
+    const requestUri = await push();
+    const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: requestUri })}`, {
+      redirect: "manual",
+      headers: { cookie: [`_session=${session}`, `_session.sig=${signature}`, `_interaction_resume=${pending.uid}`].join("; ") },
+    });
+    const setCookies = res.headers.getSetCookie();
+    expect(res.status, await res.text()).toBe(303);
+    expect(
+      setCookies.some((line) => line.startsWith(`_session=${session};`)),
+      `the response does not keep the user agent's session:\n${setCookies.join("\n")}`,
+    ).toBe(true);
+    const opened = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
+    const interaction = (await as.provider.Interaction.find(opened)) as unknown as { session?: { uid?: string } } | undefined;
+    const sessionUid = ((await as.provider.Session.find(session)) as unknown as { uid?: string } | undefined)?.uid;
+    expect(sessionUid).toEqual(expect.any(String));
+    expect(interaction?.session?.uid, "the new interaction was opened without the user agent's session").toBe(sessionUid);
+
+    // The genuine resume completes the isolated approval; the user agent keeps its session.
+    const location = await pending.resume(decided);
+    expect(codeOf(location), location).toEqual(expect.any(String));
+    expect(pending.jar.get("_session")).toBe(session);
+    expect(await as.provider.Session.find(session)).toBeDefined();
   });
 });
 
