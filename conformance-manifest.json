@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "1578fa8ec1e028aac8b1b46736e412de06655cd6bb45fcff96fbb59376f147fb"
+    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
+    "content_sha256": "abc7dcb69a09d568c78d97e5f7453e8c66c16b7dd4858ad7dec335234f1a7f05"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -166,10 +166,6 @@
     "revision": "2c3aebdc32a04b8e6c21b0e02711f801e95facf0",
     "content_sha256": "6090fda760faa27f6afb47a5078b6ae295427d0f701b68ac622b732f38e8004e"
    },
-   "draft-mcguinness-oauth-mission-anchors.md": {
-    "revision": "87c5cc627c799f876f26f9a58e2d4a3598b8e067",
-    "content_sha256": "fe159a5625c69346e976a1592312ef1244cb1da114b70cc193f8618ee5aad646"
-   },
    "draft-mcguinness-oauth-mission-approval-ceremony.md": {
     "revision": "b12720c8512c953f0bd20e8b52babdd37b85422e",
     "content_sha256": "5854af50ba47493515f0a90e4104c6bff1ed6f3740ecfabc1e2acf7b345f78ff"
@@ -179,20 +175,20 @@
     "content_sha256": "4719bc8d1499ef24526d361136b7de8febb099aed2a953a9e2786e30094727e8"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
-    "revision": "040d142c2d835322daf2eb4ff90730bb8746c00a",
-    "content_sha256": "b9a39831119e3632bc9ad05d546bd0cdfe27ac4e6c8f14c0d9e3d9338d8b1ae1"
+    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
+    "content_sha256": "6978bda4adc72af3b4ed983f3d248445e6d6a7b1252a5af1a4ce69e25162fd63"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
-    "revision": "48a028ec8f48acfa7211deef1822472f15a8d8e5",
-    "content_sha256": "dd339b99e44489e870fabd03d63842091a3a113b24b9be50b0f11bd9c274bbaf"
+    "revision": "fee0faf820b7d08591886212f690459f9a9c99c5",
+    "content_sha256": "cfd7e5c7c3195d06206d6dcb0cfdb8e567855d9c8f8204e47ecf5c7b74c9cd51"
    },
    "draft-mcguinness-oauth-mission-derivation.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "74d350d238da4e16c3b21753150049bd639a38e37bd1011e9a5723b909ac60a5"
+    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
+    "content_sha256": "521a8ab9dc4c0d6c166ce6eced80c0e2dfed7e8feca87cab72eab4da7b4c24e2"
    },
    "draft-mcguinness-oauth-mission-intent.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "a1bba0a6f66ba88825722f0e3f38b4f5794315f1a3d01986a2fd012adeebcfe6"
+    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
+    "content_sha256": "a44084be96887567297a7b4b8ee2281b538c719ed074eeab3f93e0fadadfeeb3"
    }
   }
  },
@@ -125046,7 +125042,7 @@
    "id": "intent.intent-hash.construction",
    "spec": "draft-mcguinness-oauth-mission-intent.md",
    "anchor": "intent-hash",
-   "text": "`intent_hash` is the anchor that OAuth 2.0 Mission Anchors defines {{I-D.draft-mcguinness-oauth-mission-anchors}}, with `typ` `mission-intent`, `iss` the Mission's issuer identifier, and `value` the recorded `intent`.",
+   "text": "`intent_hash` is the anchor of the commitment construction ({{I-D.draft-mcguinness-oauth-mission-commitments}}, Section \"The Commitment Construction\"), with `typ` `mission-intent`, `iss` the Mission's issuer identifier, and `value` the recorded `intent`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -127552,8 +127548,8 @@
   },
   {
    "id": "anchors.anchors.envelope",
-   "spec": "draft-mcguinness-oauth-mission-anchors.md",
-   "anchor": "anchors",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "construction",
    "text": "Construct the envelope, where `typ` names the kind of object committed, `iss` is the issuer identifier of the party that makes the commitment, unless the specification using the construction names another, such as the issuer an object's own format defines, and `value` is the object",
    "role": "AS",
    "strength": "stated",
@@ -127567,8 +127563,14 @@
     "normative": "The digest binds the object type, issuer and value."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
+    {
+     "file": "src/services/authorization-server/test/commitment-construction.test.ts",
+     "name": "each anchor the authorization server emits is the commitment construction over the value the Mission records (@spec commitments#construction, #2095) > the intent anchor in the first token response, and the authority and proposal anchors in introspection, are each the SHA-256 of the JCS form of { typ, iss, value }, written sha-256: and base64url, under its own typ and the Mission's issuer (@spec commitments#construction, #2095)",
+     "level": "endpoint",
+     "surface": "commitment"
+    },
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "profile isolates W1 and W2 with local validation",
@@ -127576,14 +127578,14 @@
      "surface": "commitment"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Full service coverage remains open."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The reference AS's emitted intent_hash, authority_hash and proposal_hash equal the SHA-256 of the canonical envelope bytes the test writes member by member, with no code of the server's; mutants that drop iss from the envelope or commit the Approved Authority under another typ are killed. The independent fixture keeps W1 and W2 apart under the same construction."
   },
   {
    "id": "anchors.anchors.typ-collision-resistant",
-   "spec": "draft-mcguinness-oauth-mission-anchors.md",
-   "anchor": "anchors",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "construction",
    "text": "A specification that commits an object defines its `typ` value, which MUST be a collision-resistant name, for example a short name prefixed within a namespace the defining specification controls, following the Collision-Resistant Name guidance of {{Section 2 of RFC7519}}.",
-   "role": "AS",
+   "role": "specification",
    "strength": "MUST",
    "applicability": {
     "kind": "unconditional"
@@ -127597,11 +127599,39 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). Role specification, per the consolidation direction: collision-resistant typ naming is an obligation on the specification that defines a typ, not on an authorization server, so it no longer gates an AS member. Open: the reference implementation commits under four mission- values that no specification defines and the namespace list does not hold: mission-governed-policy (packages/mission-core/src/anchors.ts) and mission-carryover-manifest, mission-carryover-approval-event and mission-carryover-evidence (kernel/carryover.ts)."
+  },
+  {
+   "id": "anchors.canonicalization.array-order",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "canonicalization",
+   "text": "The authorization server presents each committed array in its recorded order wherever it emits it.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "commitment",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Every emitted copy of a committed array keeps its recorded order, so the anchor recomputed over it matches."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/commitment-construction.test.ts",
+     "name": "each committed array keeps its recorded order wherever the authorization server emits it (@spec commitments#canonicalization, #2095) > the Approved Authority's entries, and the arrays inside them, keep their recorded order in the token response, the access token, introspection and the Mission Record endpoint, and the authority anchor recomputed over each copy is the one the server emits (@spec commitments#canonicalization, #2095)",
+     "level": "endpoint",
+     "surface": "commitment"
+    }
+   ],
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The recorded order is one no sort yields; mutants that reverse the entries, or sort the actions inside them, on the Mission Record endpoint are killed."
   },
   {
    "id": "anchors.algorithm.reject-non-ijson",
-   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
    "anchor": "algorithm",
    "text": "The party computing or verifying an anchor MUST reject input that is not I-JSON rather than adapt it",
    "role": "AS",
@@ -127610,19 +127640,65 @@
     "kind": "unconditional"
    },
    "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Input the authorization server receives that is not I-JSON is refused before it is committed; it is never adapted first."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses, in the form carriage, an envelope whose string value or member name holds an unpaired surrogate or a noncharacter, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "Submission envelope intake refuses an envelope that is not I-JSON (@spec intent#intent-hash, intent#processing) > refuses, in the Request Object carriage, a mission_intent claim whose string value or member name holds an unpaired surrogate or a noncharacter, with invalid_request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a proposal holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a Request Object whose authorization_details claim holds an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, and accepts it without the fault",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The anchors of the layers that use the construction are computed over input the intake checks or over values the server builds: every Mission creation on the Mission Record configuration passes the Submission envelope and authorization_details checks, and a Mission request without an Intent is refused there. Strings and member names are checked in both carriages. Partial: numbers are not. A number beyond the binary64 range parses to a non-finite value: in the form carriage an evidence entry holding 1e400 is refused 500 server_error, when canonicalization fails, and in the Request Object carriage the claim is re-serialized and the value committed as null, adapted rather than refused."
+  },
+  {
+   "id": "commitments.algorithm.reject-non-ijson-verifier",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "algorithm",
+   "text": "The party computing or verifying an anchor MUST reject input that is not I-JSON rather than adapt it",
+   "role": "verifier",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
    "surface": "commitment",
    "assertion": "refusal",
    "observation": {
-    "normative": "Input that is not I-JSON yields no anchor and fails verification; it is never adapted first."
+    "normative": "A verifier given input that is not I-JSON fails verification rather than adapting the input and verifying the result."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "Twin of anchors.algorithm.reject-non-ijson for the verifying party, which the sentence also binds (shared duty, gated per holder) (#2095). Requires an independent verifier witness."
   },
   {
    "id": "anchors.algorithm.duplicate-members",
-   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
    "anchor": "algorithm",
    "text": "MUST parse received JSON with a parser that rejects duplicate member names.",
    "role": "verifier",
@@ -127639,11 +127715,57 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). Role verifier kept; the computing party's duty is the twin commitments.algorithm.duplicate-members-as. Requires an independent verifier witness."
+  },
+  {
+   "id": "commitments.algorithm.duplicate-members-as",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "algorithm",
+   "text": "MUST parse received JSON with a parser that rejects duplicate member names.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "JSON the authorization server receives with a repeated member name is refused before anything is committed."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a proposal with a duplicate member name in an entry, or in an object an entry holds, and creates no request",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a signed Request Object whose authorization_details entry repeats a member name, at the entry's top level or nested, with invalid_authorization_details and creates no request; each is accepted written once",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a signed Request Object whose mission_intent claim repeats a member name, at the envelope's top level or nested, with invalid_request at Intent step 1",
+     "level": "endpoint",
+     "surface": "par"
+    }
+   ],
+   "notes": "Twin of anchors.algorithm.duplicate-members for the computing party, which the sentence also binds (#2095). The Submission envelope and authorization_details are parsed by a parser that refuses a repeated member name, in the form carriage and in the Request Object carriage."
   },
   {
    "id": "anchors.algorithm.unknown-prefix",
-   "spec": "draft-mcguinness-oauth-mission-anchors.md",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
    "anchor": "algorithm",
    "text": "A verifier MUST reject an anchor whose prefix it does not recognize, so a later algorithm cannot be used to downgrade.",
    "role": "verifier",
@@ -127660,28 +127782,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Requires an independent witness for this layer."
-  },
-  {
-   "id": "anchors.canonicalization.array-order",
-   "spec": "draft-mcguinness-oauth-mission-anchors.md",
-   "anchor": "canonicalization",
-   "text": "The authorization server presents each committed array in its recorded order wherever it emits it.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "unconditional"
-   },
-   "profiles": [],
-   "surface": "commitment",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "Every emitted copy of a committed array keeps its recorded order, so the anchor recomputed over it matches."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). Requires an independent verifier witness."
   },
   {
    "id": "commitments.authority-commitment.approved-array",
@@ -127726,7 +127827,7 @@
   {
    "id": "commitments.construction.reject-non-ijson",
    "spec": "draft-mcguinness-oauth-mission-commitments.md",
-   "anchor": "construction",
+   "anchor": "authority-commitment",
    "text": "An authorization server that implements this document MUST refuse `authorization_details` that is not I-JSON {{RFC7493}}, or that has duplicate member names, with `invalid_authorization_details` ({{RFC9396}}), so that what it records can be committed.",
    "role": "AS",
    "strength": "MUST",
@@ -127744,48 +127845,48 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
-     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a proposal with a duplicate member name in an entry, or in an object an entry holds, and creates no request",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a proposal with a duplicate member name in an entry, or in an object an entry holds, and creates no request",
      "level": "endpoint",
      "surface": "par"
     },
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
-     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a proposal holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a proposal holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept",
      "level": "endpoint",
      "surface": "par"
     },
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
-     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a Request Object whose authorization_details claim holds an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, and accepts it without the fault",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a Request Object whose authorization_details claim holds an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, and accepts it without the fault",
      "level": "endpoint",
      "surface": "par"
     },
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
-     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a duplicate member name in the Submission envelope at Intent step 1, with invalid_request, even beside a faulty proposal",
      "level": "endpoint",
      "surface": "par"
     },
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
-     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a signed Request Object whose authorization_details entry repeats a member name, at the entry's top level or nested, with invalid_authorization_details and creates no request; each is accepted written once",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a signed Request Object whose authorization_details entry repeats a member name, at the entry's top level or nested, with invalid_authorization_details and creates no request; each is accepted written once",
      "level": "endpoint",
      "surface": "par"
     },
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
-     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a Request Object that repeats member names in several places by their places, whatever their order in its text: the Request Object first, then the Submission envelope, then authorization_details",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a Request Object that repeats member names in several places by their places, whatever their order in its text: the Request Object first, then the Submission envelope, then authorization_details",
      "level": "endpoint",
      "surface": "par"
     },
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
-     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095) > refuses a Request Object whose signature fails with invalid_request_object, its signature error, when it also repeats a member name in an entry, in the envelope or among its claims",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a Request Object whose signature fails with invalid_request_object, its signature error, when it also repeats a member name in an entry, in the envelope or among its claims",
      "level": "endpoint",
      "surface": "par"
     }
    ],
-   "notes": "At PAR on the Mission Record configuration a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. In a signed Request Object, per the owner's round 10 table: a duplicate inside an authorization_details entry is refused invalid_authorization_details; a repeated claim, or a duplicate inside another claim, invalid_request_object; a duplicate inside the mission_intent claim invalid_request at Intent step 1; by place, whatever the text order (Request Object, then envelope, then entry), and only after the signature verifies, so a failing signature keeps invalid_request_object. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion); authorization_details at the token endpoint narrows a token without being recorded (my classification). Proved by dropping the I-JSON check, adapting duplicates, refusing them invalid_request, classifying by text order, checking before the signature, and dropping the duplicate's path."
+   "notes": "At PAR on the Mission Record configuration a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. In a signed Request Object, per the owner's round 10 table: a duplicate inside an authorization_details entry is refused invalid_authorization_details; a repeated claim, or a duplicate inside another claim, invalid_request_object; a duplicate inside the mission_intent claim invalid_request at Intent step 1; by place, whatever the text order (Request Object, then envelope, then entry), and only after the signature verifies, so a failing signature keeps invalid_request_object. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion); authorization_details at the token endpoint narrows a token without being recorded (my classification). Proved by dropping the I-JSON check, adapting duplicates, refusing them invalid_request, classifying by text order, checking before the signature, and dropping the duplicate's path. The consolidation moved this sentence, unchanged, from The Commitment Construction to The Authority Commitment: it binds the Mission Commitments layer, not a specification that uses the construction alone (#2095)."
   },
   {
    "id": "commitments.authority-commitment.hash-matches",
@@ -128672,6 +128773,34 @@
     }
    ],
    "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds this member with the base and every layer, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises it with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel."
+  },
+  {
+   "id": "commitments.metadata.not-construction-only",
+   "spec": "draft-mcguinness-oauth-mission-commitments.md",
+   "anchor": "metadata",
+   "text": "An authorization server MUST NOT advertise `mission_commitments_supported` solely because it implements the commitment construction.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "Where the server computes the construction's anchors but does not apply the Mission Commitments layer, discovery carries no mission_commitments_supported."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/commitment-construction.test.ts",
+     "name": "a server that computes the construction where it does not verify the Commitments layer advertises no mission_commitments_supported (@spec commitments#metadata, #2095) > where the approval page offers a Progressive ceiling, the server still records each Mission's construction anchors and approval event, and advertises neither mission_commitments_supported nor the layers that use the construction (@spec commitments#metadata, #2095)",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "#2095, the consolidation. The configuration with a Progressive ceiling records each Mission's construction anchors and approval event but does not verify the layer, and withholds the member with every layer that uses the construction; a mutant advertising the member on every Mission Record configuration is killed. No configuration of the reference AS implements the construction without the layer."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
