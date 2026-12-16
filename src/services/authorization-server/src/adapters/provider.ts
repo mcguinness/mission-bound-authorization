@@ -4996,7 +4996,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     ctx: KoaCtx,
     key: string,
     csrf: string = ctx.get("x-csrf-token"),
-  ): { principal: ApprovalPrincipal; interactive: boolean } | undefined => {
+  ): { principal: ApprovalPrincipal; interactive: boolean; service?: string } | undefined => {
     const origin = ctx.get("origin");
     const browser = (!origin || origin === new URL(opts.issuer).origin)
       ? opts.approvalSessions?.resolve(ctx.get("cookie"), csrf, key)
@@ -5012,7 +5012,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     const selected = ctx.get(APPROVAL_SUBJECT_HEADER);
     const principal = browser ?? (headless ? { ...headless, ...(selected ? { subject: selected } : {}) } : undefined);
     if (!principal || principal.auth_time > Math.floor(opts.kernel.nowDate().getTime() / 1000)) return undefined;
-    return { principal, interactive: browser !== undefined };
+    // @spec mission-base#approval (#2095): a headless decision is made by the
+    // service the token authenticates, which the Mission keeps apart from
+    // its record (kernel.approvalDecisionProvenance).
+    return { principal, interactive: browser !== undefined, ...(!browser && service ? { service: service.principal_id } : {}) };
   };
 
   /**
@@ -5877,7 +5880,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         ? opts.approvalSessions?.sessionKey(ctx.get("cookie"), uid)
         : serviceRenderKey(ctx.get("x-service-token"), resolved.principal.sub, resolved.principal.subject ?? resolved.principal.sub);
       try {
-        await decide(provider, opts, ctx, body, resolved.principal, resolved.interactive, principalKey);
+        await decide(provider, opts, ctx, body, resolved.principal, resolved.interactive, principalKey, resolved.service);
       } catch (e) {
         // @spec mission-base#approval, commitments#approval-event (#2095): a
         // decision that finds its interaction consumed, here or while it
@@ -8837,6 +8840,8 @@ async function decide(
   interactive: boolean,
   /** @spec mission#approval-context-changes (#1446): the principal key its rendering was bound to. */
   principalKey: string | undefined,
+  /** @spec mission-base#approval (#2095): the headless approval service that authenticated this decision. */
+  service?: string,
 ) {
   const details = await provider.interactionDetails(ctx.req, ctx.res);
   if (details.uid !== ctx.path.split("/")[2]) {
@@ -9409,6 +9414,9 @@ async function decide(
     // surface's verified authentication, read where direct approvals are
     // recorded; never the request's acr_values or max_age.
     authentication: { acr: principal.acr, auth_time: principal.auth_time, interactive },
+    // @spec mission-base#approval (#2095): what decided a headless approval,
+    // kept with the Mission; the record names only the Approver and Subject.
+    ...(interactive || service === undefined ? {} : { decisionService: service }),
     clientId: String(params.client_id),
     approvalEventId,
     ...lifetimeCeiling(params),

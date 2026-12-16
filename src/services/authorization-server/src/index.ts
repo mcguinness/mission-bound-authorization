@@ -1736,6 +1736,16 @@ export async function buildAuthorizationServer(opts: {
    */
   expansionRateLimit?: { max: number; windowSeconds: number };
 }): Promise<BuiltAs> {
+  // @spec mission-base#approval, approval-governance#assertion-authority
+  // (#2095): a recorded direct approval asserts a human decision on the
+  // approval surface, and a headless approval service's decision is not one.
+  // The two are refused together, before any key, store or recovery is
+  // touched, until the record can represent a service decision.
+  if (opts.allowHeadlessAdjudication && opts.directApprovalRecording) {
+    throw new Error(
+      "directApprovalRecording cannot be combined with allowHeadlessAdjudication: a direct approval record asserts a human decision, which a headless approval service does not make",
+    );
+  }
   // @spec progressive#in-ceiling-expansion, mission#approval-authentication
   // (#1255): a configuration refusal, before any key, store or recovery is
   // touched. A drawdown mapping that disagrees with the approval floor does not start.

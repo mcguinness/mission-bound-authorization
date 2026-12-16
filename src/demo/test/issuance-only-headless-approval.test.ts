@@ -14,9 +14,10 @@
  *   `auth_time` (the launcher's start), the same for every decision, not an
  *   authentication at the decision;
  * - decision maker: the record names the registered Approver and the
- *   Subject the service selected; the service's own identity appears in no
- *   record member, and only the approval reservation's outcome names the
- *   `service` channel.
+ *   Subject the service selected; the kernel keeps, with the Mission and
+ *   apart from the record, the `service` channel and the approval service
+ *   whose authenticated request decided (`approvalDecisionProvenance`), so
+ *   the service's identity appears in no record member.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -162,7 +163,7 @@ describe("headless approval on the issuance-only launcher: what stands in for pr
     expect(deployment.as.kernel.findByApprovalEvent(await approve(p, fetched))).toBeDefined();
   });
 
-  it("the record names the registered Approver, the Subject the service selected and the registration's authentication, never the service: a decision ten minutes later records the same acr and auth_time, the launcher's start, and only the reservation's outcome names the service channel", async () => {
+  it("the record names the registered Approver, the Subject the service selected and the registration's authentication: a decision ten minutes later records the same acr and auth_time, the launcher's start; the service channel and the approval service that decided are kept with the Mission, apart from the record", async () => {
     const first = await approve(await pending());
     controlledClock.advance(10 * 60_000);
     const second = await approve(await pending());
@@ -178,6 +179,12 @@ describe("headless approval on the issuance-only launcher: what stands in for pr
       expect(record.approval_basis).not.toHaveProperty("adjudication");
       expect(JSON.stringify(record)).not.toContain("svc:approver-console");
       expect(deployment.as.kernel.approvalOutcome(apev)).toMatchObject({ decision: "approve", channel: "service", approver, subject, clientId: "ap-agent" });
+      expect(deployment.as.kernel.approvalDecisionProvenance(String(record.id))).toEqual({
+        approval_event_id: apev,
+        channel: "service",
+        service: "svc:approver-console",
+        decided_at: record.created_at,
+      });
       authentications.push({ authentication: record.approver_authentication, decidedAt: Math.floor(Date.parse(String(record.created_at)) / 1000) });
     }
     const [one, two] = authentications as [{ authentication: { acr: string; auth_time: number }; decidedAt: number }, { authentication: { acr: string; auth_time: number }; decidedAt: number }];

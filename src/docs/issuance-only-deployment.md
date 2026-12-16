@@ -593,11 +593,18 @@ decision naming no rendering, or one the service was never shown, is refused
 registered Approver (`approver`, and `approval_basis.consent_principal`:
 `bob`), the Subject the service selected (`alice`), and the registration's
 `acr` and `auth_time`, the same for every decision however long after boot it
-is made. The service's own identity is in no record member. Only the approval
-reservation's outcome records the `service` channel, and it is erased with the
-recorded response when the approval interaction's lifetime ends, so a record
-read later does not show that a service decided it
-(`demo/test/issuance-only-headless-approval.test.ts`).
+is made. What decided is kept with the Mission, in the transaction that
+creates it: the `service` channel and the `svc:approver-console` principal
+whose authenticated request made the decision
+(`kernel.approvalDecisionProvenance`). It is no record member, and neither the
+record GET, the tokens nor introspection carries it; it outlives the approval
+interaction's recorded outcome, which is erased when the interaction's
+lifetime ends, and a restart on a file-backed kernel
+(`demo/test/issuance-only-headless-approval.test.ts`,
+`services/authorization-server/test/headless-decision-provenance.test.ts`).
+An assembly with `allowHeadlessAdjudication` refuses `directApprovalRecording`
+at construction: a direct approval record asserts a human decision, which the
+service does not make.
 A deployment replaces the input with its own approver
 authentication (`ApprovalSessionStore`). The published approval-authentication
 floor (`config/approval-floor.json`) does not apply here: `reports.read` is

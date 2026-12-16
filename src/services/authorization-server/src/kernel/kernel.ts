@@ -450,7 +450,47 @@ CREATE TABLE IF NOT EXISTS lineage_revocations (
   grant_id TEXT PRIMARY KEY,
   requested_at TEXT NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS approval_decision_provenance (
+  mission_id TEXT PRIMARY KEY,
+  approval_event_id TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('interactive', 'service')),
+  service_principal TEXT,
+  decided_at TEXT NOT NULL,
+  CHECK ((channel = 'service') = (service_principal IS NOT NULL))
+) STRICT;
 `;
+
+/**
+ * @spec mission-base#approval (#2095): what decided a direct approval
+ * ({@link MissionKernel.approvalDecisionProvenance}).
+ */
+export interface ApprovalDecisionProvenance {
+  approval_event_id: string;
+  /** `interactive`: the Approver's browser login; `service`: an authenticated headless approval service. */
+  channel: "interactive" | "service";
+  /** The headless approval service's registered principal identifier; absent for a browser decision. */
+  service?: string;
+  decided_at: string;
+}
+
+/**
+ * The channel and service of a direct approval decision. A browser decision
+ * names no service, and a headless one must name the service that made it:
+ * anything else is refused, and no Mission is created.
+ */
+function decisionProvenanceOf(
+  authentication: DirectApprovalAuthentication,
+  service: string | undefined,
+): { channel: "interactive" | "service"; service?: string } {
+  if (authentication.interactive) {
+    if (service !== undefined) throw new Error("a browser approval decision names no approval service");
+    return { channel: "interactive" };
+  }
+  if (typeof service !== "string" || !service) {
+    throw new Error("a headless approval decision names the approval service that made it");
+  }
+  return { channel: "service", service };
+}
 
 /** Tables that hold no Mission state: the issuer record itself and the recovery marker. */
 const OWNERSHIP_UNSCANNED = new Set(["kernel_issuer", "recovery_marker"]);
@@ -792,6 +832,14 @@ export interface ApproveInput {
    * refuses an approval without it.
    */
   authentication?: DirectApprovalAuthentication;
+  /**
+   * @spec mission-base#approval (#2095): the approval service whose
+   * authenticated request made a headless decision (its registered principal
+   * identifier), with `authentication.interactive` false; absent for a
+   * browser decision. Kept with the Mission apart from its record
+   * ({@link MissionKernel.approvalDecisionProvenance}).
+   */
+  decisionService?: string;
   clientId: string;
   approvalEventId: string;
   /**
@@ -2772,12 +2820,23 @@ export class MissionKernel {
       // @spec progressive#sec-drawdown-policy (#1017, D1162): a ceiling consent pins its policy version.
       ...(ceiling?.drawdown_policy ? { drawdownPolicyConsent: ceiling.drawdown_policy } : {}),
     };
+    // @spec mission-base#approval (#2095): what decided, committed with the Mission.
+    const decided = input.authentication ? decisionProvenanceOf(input.authentication, input.decisionService) : undefined;
     try {
-      if (governance) {
+      if (governance || decided) {
         withTransaction(this.db, () => {
           this.insertRecord(record, undefined, insert);
-          this.directApprovalRecords.retainInCallerTx(record.id, this.opts.issuer, governance.ref, governance.rule, governance.inputs);
-          this.governanceRecords.retainInCallerTx(record.id, governance.signed);
+          if (decided) {
+            this.db
+              .prepare(
+                "INSERT INTO approval_decision_provenance (mission_id, approval_event_id, channel, service_principal, decided_at) VALUES (?, ?, ?, ?, ?)",
+              )
+              .run(record.id, input.approvalEventId, decided.channel, decided.service ?? null, createdAt);
+          }
+          if (governance) {
+            this.directApprovalRecords.retainInCallerTx(record.id, this.opts.issuer, governance.ref, governance.rule, governance.inputs);
+            this.governanceRecords.retainInCallerTx(record.id, governance.signed);
+          }
         });
       } else {
         this.insertRecord(record, undefined, insert);
@@ -5273,6 +5332,32 @@ export class MissionKernel {
       | undefined;
     if (!row || Date.parse(row.requested_at) >= Date.parse(record.expires_at)) return undefined;
     return { ...record, state: "terminated", termination: { reason: "revoked", terminated_at: row.requested_at } };
+  }
+
+  /**
+   * @spec mission-base#approval (#2095): what decided the approval that
+   * created Mission `missionId`, committed with it: the channel the decision
+   * was made on and, for a headless decision, the approval service whose
+   * authenticated request made it. The record names the Approver and the
+   * Subject; this names the deciding party where no person was at the
+   * decision. It is kept for the Mission's life, apart from the approval
+   * interaction's outcome, which is erased when the interaction's lifetime
+   * ends, and is no member of the record. Undefined for a Mission no direct
+   * approval decision created.
+   */
+  approvalDecisionProvenance(missionId: string): ApprovalDecisionProvenance | undefined {
+    const row = this.db
+      .prepare("SELECT approval_event_id, channel, service_principal, decided_at FROM approval_decision_provenance WHERE mission_id = ?")
+      .get(missionId) as
+      | { approval_event_id: string; channel: "interactive" | "service"; service_principal: string | null; decided_at: string }
+      | undefined;
+    if (!row) return undefined;
+    return {
+      approval_event_id: row.approval_event_id,
+      channel: row.channel,
+      ...(row.service_principal !== null ? { service: row.service_principal } : {}),
+      decided_at: row.decided_at,
+    };
   }
 
   /** The observed record for `id` ({@link observe}), or undefined when unknown. */
