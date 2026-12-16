@@ -606,6 +606,53 @@ describe("a code of an ended Mission that is not otherwise valid carries no Miss
   });
 });
 
+describe("a public client's refresh token is sender-constrained or rotated on each use (@spec mission-base#token-response, #2095)", () => {
+  /** A token request with no DPoP proof, the public client identified by client_id alone. */
+  async function plain(params: Record<string, string>): Promise<{ status: number; body: Json }> {
+    const res = await fetch(TOKEN_ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ ...params, client_id: PUBLIC }).toString(),
+    });
+    return { status: res.status, body: (await res.json()) as Json };
+  }
+
+  it("without DPoP each refresh replaces the public client's refresh token, and the replaced one is refused; with DPoP the refresh token is bound to the proof's key and refused without it (@spec mission-base#token-response, #2095)", async () => {
+    // No proof of possession: the refresh token rotates on every use.
+    const first = await approve(PUBLIC);
+    const redeemed = await plain({ grant_type: "authorization_code", code: first.code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: AUDIENCE });
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    let current = redeemed.body.refresh_token as string;
+    expect(typeof current).toBe("string");
+    const presented = [current];
+    for (let use = 0; use < 2; use++) {
+      const refreshed = await plain({ grant_type: "refresh_token", refresh_token: current });
+      expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+      const next = refreshed.body.refresh_token as string;
+      expect(typeof next, "the refresh issued no replacement").toBe("string");
+      expect(presented, "the refresh returned a refresh token already used").not.toContain(next);
+      presented.push(next);
+      current = next;
+    }
+    const replayed = await plain({ grant_type: "refresh_token", refresh_token: presented[0] as string });
+    expect(replayed.status).toBe(400);
+    expect(replayed.body.error).toBe("invalid_grant");
+    expect(replayed.body).not.toHaveProperty("access_token");
+
+    // With DPoP: the refresh token is sender-constrained to the proof's key.
+    const second = await approve(PUBLIC);
+    const keys = await newKeys();
+    const bound = await redeem(second.code, keys, PUBLIC);
+    expect(bound.status, JSON.stringify(bound.body)).toBe(200);
+    const boundToken = bound.body.refresh_token as string;
+    expect(as.kernel.credentialAssociations.find(credentialDigest(boundToken))?.jkt).toBeTruthy();
+    const unproved = await plain({ grant_type: "refresh_token", refresh_token: boundToken });
+    expect(unproved.status).toBe(400);
+    expect(unproved.body).not.toHaveProperty("access_token");
+    expect((await refresh(boundToken, keys, PUBLIC)).status).toBe(200);
+  });
+});
+
 describe("an active Mission's refresh and code redemption are unchanged (@spec mission-base#gating, #2095)", () => {
   it("control: an active Mission's code redeems for a Mission-bound access token and refresh token (@spec mission-base#gating, #2095)", async () => {
     const { code, missionId } = await approve();
