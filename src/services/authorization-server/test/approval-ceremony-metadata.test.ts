@@ -1,8 +1,9 @@
 /**
  * @spec approval-ceremony#metadata, #2095: on the Mission Record
  * configuration the authorization server advertises
- * `mission_approval_ceremony_supported` only where the authorization-code
- * approval is the only creation path and the approval page offers no
+ * `mission_approval_ceremony_supported` only where it advertises the base:
+ * every enabled capability is a verified one, so the authorization-code
+ * approval is the only creation path, and the approval page offers no
  * Progressive ceiling. Each capability that adds another creation path
  * withholds the member, since the Approval Ceremony's recording,
  * presentation and approval-leg rules are not witnessed on it. A headless

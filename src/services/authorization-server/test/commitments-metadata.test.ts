@@ -1,9 +1,9 @@
 /**
  * @spec commitments#metadata, #2095: on the Mission Record configuration the
- * authorization server advertises `mission_commitments_supported` under the
- * Approval Ceremony's creation-path condition: the authorization-code
- * approval is the only creation path and the approval page offers no
- * Progressive ceiling. Each capability that adds another creation path
+ * authorization server advertises `mission_commitments_supported` wherever
+ * it advertises the base: every enabled capability is a verified one, so the
+ * authorization-code approval is the only creation path, and the approval
+ * page offers no Progressive ceiling. Each capability that adds another creation path
  * withholds the member. A headless approval service withholds only the
  * Approval Ceremony member, never this one.
  *
