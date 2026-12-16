@@ -209,7 +209,8 @@ async function redeem(code: string, dpop: string | undefined, extra: Record<stri
 async function storedCode(code: string): Promise<{ consumed: unknown; exp: unknown }> {
   const stored = await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true });
   if (!stored) throw new Error("no authorization code");
-  return { consumed: stored.consumed, exp: stored.exp };
+  // oidc-provider sets `consumed` on the stored code; its types omit it.
+  return { consumed: (stored as unknown as { consumed?: unknown }).consumed, exp: stored.exp };
 }
 
 /** The Mission facts a refusal before the gate must leave as they were. */
