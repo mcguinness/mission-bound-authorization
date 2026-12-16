@@ -10,6 +10,9 @@
  *   nothing, even for the Approver session that made the first decision:
  *   the repeat is refused as an unknown interaction is and discloses nothing
  *   of the first response. The genuine signed cookie still recovers it.
+ * - A request carrying a resume cookie for that uid without the AS's
+ *   signature is no resume of the interaction: a genuine repeat of the
+ *   decision does not wait for it.
  * - An interaction cookie naming another interaction's uid, unsigned or with
  *   its own interaction's signature, is refused on that interaction's page
  *   and decision, with an Approver session for that interaction.
@@ -94,6 +97,8 @@ function recordingTimers(): { timers: SweepTimers; registered: RegisteredSweep[]
 }
 
 const sweeps = recordingTimers();
+/** Requests held before the provider's routes, by their `x-test-hold` header, and whether each was reached. */
+const holds = new Map<string, { gate: Promise<void>; reached: boolean }>();
 let as: BuiltAs;
 let server: Server;
 let agentKey: CryptoKey;
@@ -108,6 +113,16 @@ beforeAll(async () => {
     approvalSessions: SESSIONS,
     capabilities: NO_OPTIONAL_CAPABILITY,
     expirySweep: { timers: sweeps.timers },
+  });
+  // A request naming a hold waits here, inside every middleware the AS
+  // registered, until the test releases it.
+  as.provider.use(async (ctx, next) => {
+    const hold = holds.get(ctx.get("x-test-hold"));
+    if (hold) {
+      hold.reached = true;
+      await hold.gate;
+    }
+    await next();
   });
   server = as.provider.listen(PORT);
   agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
@@ -313,6 +328,32 @@ describe("knowledge of an approval_event_id authorizes no recovery of the first 
     const genuine = await flow.approve(flow.bob);
     expect(genuine.status, await genuine.clone().text()).toBe(303);
     expect(genuine.headers.get("location")).toBe(location);
+  });
+});
+
+describe("a resume cookie the AS did not sign registers no resume of its interaction (@spec mission-base#approval, #2095)", () => {
+  it("while a request carrying an unsigned resume cookie for the uid an approval_event_id exposes is in flight, the Approver's repeated approval with the genuine signed cookies receives the first Location without waiting for that request", async () => {
+    const flow = await open();
+    const location = await flow.resume(await flow.approve());
+    expect(codeOf(location), location).toEqual(expect.any(String));
+    let release!: () => void;
+    const hold = { gate: new Promise<void>((r) => (release = r)), reached: false };
+    holds.set("forged-resume", hold);
+    const inFlight = fetch(`${ISSUER}/jwks`, { headers: { cookie: `_interaction_resume=${flow.uid}`, "x-test-hold": "forged-resume" } });
+    try {
+      for (let i = 0; i < 400 && !hold.reached; i++) await new Promise((r) => setTimeout(r, 5));
+      expect(hold.reached, "the forged request did not reach the hold").toBe(true);
+      const repeated = flow.approve(flow.bob);
+      const first = await Promise.race([repeated, new Promise<"waiting">((r) => setTimeout(() => r("waiting"), 1_500))]);
+      expect(first, "the repeat waited on a request whose resume cookie the AS did not sign").not.toBe("waiting");
+      const answered = first as Response;
+      expect(answered.status, await answered.clone().text()).toBe(303);
+      expect(answered.headers.get("location")).toBe(location);
+    } finally {
+      release();
+      holds.delete("forged-resume");
+      await inFlight;
+    }
   });
 });
 
