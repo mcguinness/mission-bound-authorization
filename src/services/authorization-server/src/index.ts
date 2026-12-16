@@ -2377,6 +2377,7 @@ export async function buildAuthorizationServer(opts: {
     // @spec mission#authority-proposal (#1531, D741): config/governed-resources.json.
     governedResources: opts.governedResources ?? GOVERNED_RESOURCES,
     ...(opts.missionRecords ? { missionRecords: opts.missionRecords } : {}),
+    ...(dependency ? { authorityDependencyDeclared: true } : {}),
     ...(opts.testClientCredentials === true ? { testClientCredentials: true } : {}),
     // @spec mission#delegation-constraints (#869): the issuance index, which
     // is also the delegation accounting, exposed on BuiltAs.

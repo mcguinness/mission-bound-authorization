@@ -5,8 +5,9 @@
  * verified: every enabled capability is one of
  * MISSION_BASE_VERIFIED_CAPABILITIES (so the authorization-code approval is
  * the only creation path) and the approval page offers no Progressive
- * ceiling. Each other capability, and a Progressive ceiling, withhold the
- * base and every layer member; the record endpoint is still advertised,
+ * ceiling. Each other capability, a Progressive ceiling and a declared
+ * authority dependency withhold the base and every layer member; the record
+ * endpoint is still advertised,
  * since it is served. No assembly advertises a layer member without the
  * base, and the Binding Profile member only with the four it composes.
  *
@@ -17,6 +18,8 @@ const controlledClock = await vi.hoisted(async () => {
   return installControlledClock(CONTROLLED_CLOCK_MS);
 });
 
+import { type AuthorityDependencyDeclaration, AuthorityDependencyResolver } from "@mission/core";
+import { AUTHORITY_DEPENDENCIES, parseIdentityState } from "@mission/demo-data";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   ALL_PROVIDER_CAPABILITIES,
@@ -134,6 +137,19 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
 
   it("is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised", async () => {
     expectWithheld(await metadata(ISSUANCE_ONLY, PROGRESSIVE));
+  });
+
+  it("is withheld, with every layer member, where a declared authority dependency is configured, whose reconciler can suspend a Mission outside every capability, and the record endpoint is still advertised", async () => {
+    const declaration = AUTHORITY_DEPENDENCIES[0] as AuthorityDependencyDeclaration;
+    expect(declaration.enforcement.lifecycle).toBe(true);
+    const resolver = new AuthorityDependencyResolver({
+      issuer: "http://localhost:0",
+      read: async () => [{ sub: "alice" }],
+      parse: (raw) => parseIdentityState(raw),
+    });
+    for (const capabilities of [[], ISSUANCE_ONLY]) {
+      expectWithheld(await metadata([...capabilities], { authorityDependency: { declaration, resolver } }));
+    }
   });
 
   it("is withheld, with every layer member, beside each capability that adds no creation path but whose base rows this server does not verify, and the record endpoint is still advertised", async () => {

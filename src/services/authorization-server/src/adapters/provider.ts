@@ -1373,6 +1373,13 @@ export interface AdapterOptions {
   /** Enable the base record endpoint and require bounded Mission requests at PAR. */
   missionRecords?: import("./mission-record.js").RecordPolicy;
   /**
+   * @spec mission-base#metadata, runtime#input-authority-dependency (#2095):
+   * a declared authority dependency is configured. Its gates refuse outside
+   * every capability, and its reconciler can suspend a Mission, so the base
+   * and its layers are not advertised beside it.
+   */
+  authorityDependencyDeclared?: boolean;
+  /**
    * @spec id-continuation-assertion — the RFC 8693 token-exchange continuation
    * grant wiring. All are composed in src/index.ts; when any is unset the grant
    * (registered unconditionally) refuses with invalid_request.
@@ -8034,13 +8041,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // @spec mission-base#metadata (#2095): the base, and every layer that
         // adds requirements to it, only where its rows are verified: every
         // enabled capability is one of MISSION_BASE_VERIFIED_CAPABILITIES,
-        // so the authorization-code approval is the only creation path, and
-        // the approval page offers no Progressive ceiling. Each further
-        // capability widens this one at a time. The record endpoint is
+        // so the authorization-code approval is the only creation path; the
+        // approval page offers no Progressive ceiling; and no declared
+        // authority dependency is configured. Each further capability
+        // widens this one at a time. The record endpoint is
         // served on every Mission Record assembly and is advertised wherever
         // it is.
         const verifiedConfiguration =
           !opts.progressive &&
+          opts.authorityDependencyDeclared !== true &&
           [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].every(
             (capability) => !enabled(capability) || MISSION_BASE_VERIFIED_CAPABILITIES.includes(capability),
           );
