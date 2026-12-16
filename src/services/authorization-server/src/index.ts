@@ -154,7 +154,7 @@ import type { DelegationAuthorizationPolicy } from "./kernel/eligibility-provena
 import type { ChildCreationAuthorizationPolicy } from "./kernel/child-actor-eligibility.js";
 import type { DischargeAuthorityPolicy } from "./kernel/discharge.js";
 import { newReplayCache } from "./kernel/instance-assertion.js";
-import { MissionKernel } from "./kernel/kernel.js";
+import { DEFAULT_SWEEP_INTERVAL_MS, MissionKernel, type SweepTimers } from "./kernel/kernel.js";
 import { type ScheduleTimers, SuspensionScheduler } from "./kernel/suspension-scheduler.js";
 import type { TxnAuthorizationOptions } from "./adapters/transaction-authorization.js";
 import { StatusListPublisher } from "./kernel/status-list.js";
@@ -176,6 +176,9 @@ export {
   StaleVersionError,
   KernelIssuerMismatchError,
   STATUS_SIGNING_ALG,
+  DEFAULT_SWEEP_INTERVAL_MS,
+  SYSTEM_SWEEP_TIMERS,
+  type SweepTimers,
   type DischargeReceiptObservation,
   type ObservationWatermark,
   type ScheduleFire,
@@ -1630,6 +1633,14 @@ export async function buildAuthorizationServer(opts: {
    */
   suspensionSchedules?: { timers?: ScheduleTimers };
   /**
+   * @spec mission-base#approval (#2095): the scheduled sweep of expired kernel
+   * state (`MissionKernel.sweepExpired`): it runs every `intervalMs`
+   * ({@link DEFAULT_SWEEP_INTERVAL_MS} by default) on `timers` (an
+   * unreferenced process interval by default) from the AS's start until its
+   * kernel closes.
+   */
+  expirySweep?: { intervalMs?: number; timers?: SweepTimers };
+  /**
    * @spec mission-base#approval, commitments#approval-event (#2095): the keys
    * the provider signs its interaction, resume and session cookies with, the
    * first signing and each verifying. Absent, 32 random bytes generated at
@@ -2489,6 +2500,10 @@ export async function buildAuthorizationServer(opts: {
   // persisted schedule, delivering any whose deadline passed while the
   // process was down, before this assembly serves a request.
   await suspensionScheduler?.recover();
+  // @spec mission-base#approval (#2095): the scheduled sweep of expired kernel
+  // state, armed once the assembly is ready to serve and stopped when its
+  // kernel closes.
+  kernel.scheduleSweep(opts.expirySweep?.intervalMs ?? DEFAULT_SWEEP_INTERVAL_MS, opts.expirySweep?.timers);
 
   return {
     provider,

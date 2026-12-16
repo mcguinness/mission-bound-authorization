@@ -307,6 +307,31 @@ export const STATUS_SIGNING_ALG = "ES256";
 export const APPROVAL_RESERVATION_PRUNE_BATCH = 100;
 
 /**
+ * The interval facility the scheduled sweep ({@link MissionKernel.scheduleSweep})
+ * runs on. The default is the process's own; a test injects a controlled one.
+ */
+export interface SweepTimers {
+  every(tick: () => void, intervalMs: number): unknown;
+  clear(handle: unknown): void;
+}
+
+/** A process interval, unreferenced so the sweep never holds the process open. */
+export const SYSTEM_SWEEP_TIMERS: SweepTimers = {
+  every: (tick, intervalMs) => {
+    const handle = setInterval(tick, intervalMs);
+    handle.unref();
+    return handle;
+  },
+  clear: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+};
+
+/** How often the scheduled sweep runs when the deployment names no interval: once a minute. */
+export const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
+
+/** The longest interval a process timer honors: a longer one fires at once. */
+const MAX_SWEEP_INTERVAL_MS = 2 ** 31 - 1;
+
+/**
  * @spec mission-base#approval (#2095): how the Approver of a decision
  * authenticated it: the browser approval session (`interactive`) or a trusted
  * approval service (`service`).
@@ -1408,6 +1433,8 @@ export class MissionKernel {
    * it no decision on that interaction can arrive.
    */
   private readonly reservationRetentionMs: number;
+  /** The scheduled sweep's interval, while one is armed ({@link scheduleSweep}). */
+  private sweepSchedule: { timers: SweepTimers; handle: unknown } | undefined;
   private readonly allocateStatusIndex: () => number;
   /**
    * @spec mission#authority-sources (#829): the trusted catalog BOUND to this
@@ -2504,6 +2531,64 @@ export class MissionKernel {
            (SELECT approval_event_id FROM approval_reservations WHERE created_at < ? ORDER BY created_at LIMIT ?)`,
       )
       .run(cutoff, limit);
+  }
+
+  /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): erase
+   * every recorded authorization response past its `outcome_expires_at`. A
+   * repeated decision never receives one by then (the recovery in
+   * decision-outcome.ts refuses it), and a recorded Location carries an
+   * authorization code. The reservation on the same row keeps its own retention
+   * ({@link pruneApprovalReservations}), so a decline's row still names no
+   * grant until that prune deletes it.
+   */
+  private pruneExpiredApprovalOutcomes(now: Date): void {
+    this.db
+      .prepare(
+        `UPDATE approval_reservations SET decision = NULL, channel = NULL, outcome_json = NULL, outcome_expires_at = NULL
+         WHERE outcome_expires_at IS NOT NULL AND outcome_expires_at <= ?`,
+      )
+      .run(now.toISOString());
+  }
+
+  /**
+   * @spec mission-base#approval (#2095), control-plane#deployment-declaration:
+   * the scheduled sweep. It removes the state past its lifetime that would
+   * otherwise wait for a later write or a restart: every lapsed approval
+   * reservation (the prune at open) and every recorded authorization response
+   * past its expiry. It needs no request, approval or restart. Another
+   * store's prune of expired state joins it here.
+   */
+  sweepExpired(): void {
+    const now = this.now();
+    this.pruneApprovalReservations();
+    this.pruneExpiredApprovalOutcomes(now);
+  }
+
+  /**
+   * Run {@link sweepExpired} every `intervalMs` on `timers` until
+   * {@link close}. A sweep that fails leaves its rows to the next one, and to
+   * the prunes at write and at open. Arming it again replaces the interval.
+   */
+  scheduleSweep(intervalMs: number, timers: SweepTimers = SYSTEM_SWEEP_TIMERS): void {
+    if (!Number.isInteger(intervalMs) || intervalMs <= 0 || intervalMs > MAX_SWEEP_INTERVAL_MS) {
+      throw new Error(`the sweep interval must be a whole number of milliseconds from 1 to ${MAX_SWEEP_INTERVAL_MS}`);
+    }
+    this.stopSweep();
+    const handle = timers.every(() => {
+      try {
+        this.sweepExpired();
+      } catch {
+        // The next sweep retries.
+      }
+    }, intervalMs);
+    this.sweepSchedule = { timers, handle };
+  }
+
+  private stopSweep(): void {
+    if (!this.sweepSchedule) return;
+    this.sweepSchedule.timers.clear(this.sweepSchedule.handle);
+    this.sweepSchedule = undefined;
   }
 
   /**
@@ -6333,9 +6418,11 @@ export class MissionKernel {
    * Close the kernel's database, and with it every store that lives on it
    * (the continuation tables among them). The kernel
    * owns that handle: a caller that opened a file-backed kernel closes it
-   * here before another kernel opens the same file.
+   * here before another kernel opens the same file. The scheduled sweep stops
+   * first, so no sweep runs on a closed database.
    */
   close(): void {
+    this.stopSweep();
     this.db.close();
     // @spec control-plane#rollback (#250 step 3): and the witness's lock.
     this.recovery?.release();

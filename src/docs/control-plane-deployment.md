@@ -506,7 +506,7 @@ a check at the next guarded transaction, after that write committed.
 | Table | Module | Writes |
 |---|---|---|
 | `missions` | `kernel.ts` | managed (insert, transitions, containment, discharge latch, schedule, status-list slot, supersession, carryover's version check); statement (`bindGrant`, `bindFirstGrant`, the derivation count and its refund) |
-| `approval_reservations` | `kernel.ts` | statement (`reserveApproval` and `recordApprovalOutcome`, the authorization response a resume gave a decision, each with its bounded prune of lapsed reservations; the full prune at open); boot (the outcome columns' migration) |
+| `approval_reservations` | `kernel.ts` | statement (`reserveApproval` and `recordApprovalOutcome`, the authorization response a resume gave a decision, each with its bounded prune of lapsed reservations; the full prune at open; `sweepExpired`, the scheduled sweep the AS runs on its `expirySweep` interval with no request, approval or restart, which deletes every lapsed reservation and erases every recorded response past its `outcome_expires_at`); boot (the outcome columns' migration) |
 | `lineage_revocations` | `kernel.ts` | statement (`requestLineageRevocation`, before the `revoked` transition it ends the Mission with) |
 | `authority_source_bindings` | `source-binding-store.ts` | managed (with the Mission insert; boot reconciliation) |
 | `continuation_anchors`, `continuation_handles` | `continuation-store.ts` | managed (rooting, termination); statement (a continuation hop's `mint`) |
