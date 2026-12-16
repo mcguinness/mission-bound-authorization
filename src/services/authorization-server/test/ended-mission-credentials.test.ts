@@ -667,6 +667,20 @@ describe("a retained association is kept until its credential's exp plus the dec
     expect(as.kernel.credentialAssociations.find(digest)).toBeUndefined();
     expectBare(await refresh(refreshToken, keys));
   });
+
+  it("each retained association is keyed by its credential's SHA-256 digest, and no stored row holds the code or the refresh token as presented (@spec mission-base#disclosure, #2095)", async () => {
+    const { code, missionId } = await approve(AGENT);
+    const keys = await newKeys();
+    const redeemed = await redeem(code, keys, AGENT);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const refreshToken = redeemed.body.refresh_token as string;
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    const rows = as.kernel.db.prepare("SELECT * FROM mission_credential_associations WHERE grant_id = ?").all(grantId) as Array<Record<string, unknown>>;
+    expect(rows.map((row) => row.digest).sort()).toEqual([credentialDigest(code), credentialDigest(refreshToken)].sort());
+    const stored = JSON.stringify(rows);
+    expect(stored).not.toContain(code);
+    expect(stored).not.toContain(refreshToken);
+  });
 });
 
 describe("the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095)", () => {

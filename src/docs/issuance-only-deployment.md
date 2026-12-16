@@ -185,10 +185,11 @@ target that processes the `act` chain and the `mission` claim.
   clamped to its approval expiry.
 - **Refresh tokens:** a refresh token of a Mission's lineage lives to the
   Mission's `expires_at` (D1384); any other keeps oidc-provider's 14-day
-  default. A refresh presented after `expires_at` is refused because the refresh token
-  itself has expired, so the refusal is `invalid_grant` with no
-  `mission_error`:
-  `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant by the expired refresh token itself, before the state gate (no mission_error)`.
+  default. A refresh presented after `expires_at` is refused `invalid_grant`
+  with `mission_error` `expired`: the AS still recognizes the token from its
+  retained association, and the Mission gate precedes the token's own expiry
+  check, as the base orders them. The Mission's expiry commits:
+  `credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant with mission_error expired, the gate preceding the refresh token's own expiry check, and the Mission's expiry commits (@spec mission-base#gating, #2095)`.
 - **Authorization codes and ID Tokens:** oidc-provider's 60 seconds and 1
   hour, clamped as above. The code is minted at the authorization endpoint's
   resume, so a code the clamp refuses there redirects `access_denied`, never
