@@ -18,7 +18,7 @@
  * one whose Grant removal fails, and across a restart of the AS on the same
  * kernel file. The reuse row holds once load has evicted the credential
  * from the provider's memory store, alone or with its Grant and successor,
- * and across a restart. A refresh token is not consumed by the refusal, and an active
+ * once it has evicted the Grant alone, and across a restart. A refresh token is not consumed by the refusal, and an active
  * Mission's refresh and code redemption are unchanged. A retained
  * association is kept until the credential's `exp` plus the declared audit
  * retention.
@@ -569,15 +569,23 @@ async function rotate(
   return { missionId, replaced: refreshToken, successor, keys };
 }
 
-type Loss = "eviction" | "restart" | "partial-eviction";
+type Loss = "eviction" | "restart" | "partial-eviction" | "grant-eviction";
 
 /**
- * The provider loses the replaced refresh token `replaced`: load evicts it
- * with every entry written before it, a restart loses the provider's memory,
- * or (`partial-eviction`) the store drops that one entry while the Grant and
- * the successor stay.
+ * The provider loses what decides the replaced refresh token `replaced` of
+ * `missionId`: load evicts it with every entry written before it, a restart
+ * loses the provider's memory, the store drops that one entry while the
+ * Grant and the successor stay (`partial-eviction`), or it drops the Grant
+ * alone while the replaced token stays, marked used (`grant-eviction`).
  */
-async function lose(loss: Loss, replaced: string): Promise<void> {
+async function lose(loss: Loss, replaced: string, missionId: string): Promise<void> {
+  const grantId = as.kernel.get(missionId)?.grant_id as string;
+  if (loss === "grant-eviction") {
+    await new MemoryAdapter("Grant").destroy(grantId);
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(((await as.provider.RefreshToken.find(replaced, { ignoreExpiration: true })) as { consumed?: unknown } | undefined)?.consumed).toBeTruthy();
+    return;
+  }
   if (loss === "partial-eviction") await new MemoryAdapter("RefreshToken").destroy(replaced);
   else await settle(loss);
   expect(await as.provider.RefreshToken.find(replaced, { ignoreExpiration: true })).toBeUndefined();
@@ -619,11 +627,9 @@ async function refreshUnderForgedAssertion(refreshToken: string, keys: Keys): Pr
 async function reuseAfterLoss(loss: Loss): Promise<void> {
   const { missionId, replaced, successor, keys } = await rotatedLineage();
   const grantId = as.kernel.get(missionId)?.grant_id as string;
-  await lose(loss, replaced);
-  if (loss === "partial-eviction") {
-    expect(await as.provider.Grant.find(grantId)).toBeDefined();
-    expect(await as.provider.RefreshToken.find(successor)).toBeDefined();
-  }
+  await lose(loss, replaced, missionId);
+  if (loss === "partial-eviction") expect(await as.provider.Grant.find(grantId)).toBeDefined();
+  if (loss === "partial-eviction" || loss === "grant-eviction") expect(await as.provider.RefreshToken.find(successor)).toBeDefined();
   const unrelated = await lineage();
   expectBare(await refresh(replaced, keys));
   expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
@@ -652,7 +658,7 @@ async function failedPresenterAfterLoss(loss: "eviction" | "restart"): Promise<v
   const agent = await rotate(issuedAgent, AGENT);
   const bound = await rotate(issuedBound, PUBLIC);
   expect(as.kernel.credentialAssociations.find(credentialDigest(bound.replaced))?.jkt).toBeTruthy();
-  await lose(loss, agent.replaced);
+  await lose(loss, agent.replaced, agent.missionId);
   expect(await as.provider.RefreshToken.find(bound.replaced, { ignoreExpiration: true })).toBeUndefined();
   const agentBefore = standing(agent.missionId);
   const boundBefore = standing(bound.missionId);
@@ -685,7 +691,7 @@ async function failedPresenterAfterLoss(loss: "eviction" | "restart"): Promise<v
  */
 async function reuseWhenRemovalFails(): Promise<void> {
   const { missionId, replaced, successor, keys } = await rotatedLineage();
-  await lose("partial-eviction", replaced);
+  await lose("partial-eviction", replaced, missionId);
   vi.spyOn(as.provider.Grant.adapter, "destroy").mockRejectedValueOnce(new Error("grant storage unavailable"));
   expectBare(await refresh(replaced, keys));
   vi.restoreAllMocks();
@@ -699,7 +705,7 @@ async function endedReuseAfterLoss(loss: Loss): Promise<void> {
   as.kernel.transition(missionId, "complete");
   const ended = standing(missionId);
   expect(as.kernel.get(missionId)?.termination?.reason).toBe("completed");
-  await lose(loss, replaced);
+  await lose(loss, replaced, missionId);
   expectBare(await refresh(replaced, keys));
   expect(standing(missionId)).toEqual(ended);
 }
@@ -710,15 +716,22 @@ async function endedReuseAfterLoss(loss: Loss): Promise<void> {
  * nothing; with its own, the code is refused bare as reuse, the Mission ends
  * revoked, and the refresh token it issued is refused mission_error revoked.
  */
-async function codeReuseAfterLoss(loss: "eviction" | "restart"): Promise<void> {
+async function codeReuseAfterLoss(loss: "eviction" | "restart" | "grant-eviction"): Promise<void> {
   const { code, missionId } = await approve();
   const keys = await newKeys();
   const redeemed = await redeem(code, keys);
   expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   const refreshToken = redeemed.body.refresh_token as string;
   expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(true);
-  await settle(loss);
-  expect(await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })).toBeUndefined();
+  if (loss === "grant-eviction") {
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    await new MemoryAdapter("Grant").destroy(grantId);
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(((await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })) as { consumed?: unknown } | undefined)?.consumed).toBeTruthy();
+  } else {
+    await settle(loss);
+    expect(await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })).toBeUndefined();
+  }
   const before = standing(missionId);
   expectBare(await redeem(code, keys, AGENT, WRONG_VERIFIER));
   expect(standing(missionId)).toEqual(before);
@@ -1068,6 +1081,10 @@ describe("under a Mission that has not ended, a replaced refresh token or redeem
     await reuseWhenRemovalFails();
   });
 
+  it("eviction of the Grant alone: with the replaced token still held and marked used, it is refused bare, the Mission ends revoked, the successor the provider held is removed and refused mission_error revoked, and an unrelated Mission still refreshes (@spec mission-base#gating, #2095)", async () => {
+    await reuseAfterLoss("grant-eviction");
+  });
+
   it("eviction: a replaced refresh token presented by another client, under a failed client authentication, or (DPoP-bound) under another key or with no proof is refused and leaves its Mission as it was; presented by its own client and key it is reuse (@spec mission-base#gating, #2095)", async () => {
     await failedPresenterAfterLoss("eviction");
   });
@@ -1078,6 +1095,10 @@ describe("under a Mission that has not ended, a replaced refresh token or redeem
 
   it("eviction: a redeemed code presented with a wrong code_verifier is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, and the refresh token it issued is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
     await codeReuseAfterLoss("eviction");
+  });
+
+  it("eviction of the Grant alone: a redeemed code still held and marked consumed, presented with a wrong code_verifier, is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, and the refresh token it issued is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeReuseAfterLoss("grant-eviction");
   });
 });
 

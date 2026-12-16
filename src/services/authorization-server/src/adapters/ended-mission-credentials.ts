@@ -39,17 +39,17 @@
  *
  * The association, not the provider's memory, also decides reuse. A refresh
  * token rotation replaced, or a code already redeemed, keeps its spent bit
- * in the kernel when load or a restart removes it from oidc-provider's
- * memory adapter (an LRU of 1,000 entries per generation), where the
- * provider would answer it `not found` and revoke nothing. Under a Mission
- * that has not ended, such a presentation is reuse once its presenter passes
- * the checks oidc-provider makes before its own reuse check (RFC 9700
- * Section 4.14.2, RFC 6749 Section 4.1.2): the lineage is revoked as the
- * provider revokes it ({@link LineageReuse}), and the request is refused
- * with the provider's own bare `invalid_grant`. A credential the provider
- * still holds goes to the original handler, which revokes the lineage
- * itself. A presenter that fails a check goes to the original handler and
- * revokes nothing.
+ * in the kernel whatever oidc-provider's memory adapter (an LRU of 1,000
+ * entries per generation) still holds: load or a restart can remove the
+ * credential, or its Grant alone, and the provider then answers `not found`
+ * or `grant not found` before its own reuse check and revokes nothing. Under
+ * a Mission that has not ended, a presentation of a spent credential is
+ * reuse once its presenter passes the checks oidc-provider makes before its
+ * own reuse check and that the association can answer (RFC 9700 Section
+ * 4.14.2, RFC 6749 Section 4.1.2): the lineage is revoked as the provider
+ * revokes it ({@link LineageReuse}), and the request is refused with the
+ * provider's own bare `invalid_grant`. A presenter that fails a check goes
+ * to the original handler and revokes nothing.
  */
 import { errors, type Adapter, type AdapterPayload, type KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
@@ -211,7 +211,7 @@ export class EndedMissionCredentials {
     if (held?.kind !== "refresh_token") return original(ctx);
     const refusal = endedRefusal(held.grantId, ctx);
     if (!refusal) {
-      if (!held.spent || !(await providerLost(ctx.oidc.provider.RefreshToken, value as string))) return original(ctx);
+      if (!held.spent) return original(ctx);
       const proof = await this.refreshPresenter(ctx, held, true);
       if (proof === false) return original(ctx);
       await spendProof(ctx, proof);
@@ -232,9 +232,11 @@ export class EndedMissionCredentials {
    * which is unset for the ended-Mission refusal and set for `reuse`. The
    * ended-Mission refusal omits the token's own expiry, which follows the
    * gate; reuse checks it after the client, where oidc-provider does, so an
-   * expired replaced token revokes nothing. The association holds no scope
-   * and no account, so the provider's `scope` and account checks are not
-   * made. The DPoP proof's replay check, which spends the proof, is made by
+   * expired replaced token revokes nothing. The association holds no scope,
+   * account or Grant, so the provider's `scope`, account and Grant checks
+   * are not made before reuse: a replaced token whose request names a scope
+   * it lacks is reuse, where oidc-provider holding it would answer
+   * `invalid_scope` first. The DPoP proof's replay check, which spends the proof, is made by
    * the caller once these pass. False when any fails; otherwise the
    * request's DPoP proof.
    */
@@ -277,7 +279,7 @@ export class EndedMissionCredentials {
     if (!digest || held?.kind !== "authorization_code") return original(ctx);
     const refusal = endedRefusal(held.grantId, ctx);
     if (!refusal) {
-      if (!held.spent || !(await providerLost(ctx.oidc.provider.AuthorizationCode, value as string))) return original(ctx);
+      if (!held.spent) return original(ctx);
       if ((await this.codePresenter(ctx, held, true)) === false) return original(ctx);
       await reuse(held.grantId, ctx);
       throw new errors.InvalidGrant("authorization code already consumed");
@@ -333,19 +335,6 @@ export class EndedMissionCredentials {
     } catch {
       return false;
     }
-  }
-}
-
-/**
- * Whether the provider no longer holds the credential `value` of `model`:
- * load or a restart removed it from its memory adapter. A lookup that fails
- * counts as held, so the original handler answers it.
- */
-async function providerLost(model: { find(value: string, opts: { ignoreExpiration: boolean }): Promise<unknown> }, value: string): Promise<boolean> {
-  try {
-    return (await model.find(value, { ignoreExpiration: true })) === undefined;
-  } catch {
-    return false;
   }
 }
 

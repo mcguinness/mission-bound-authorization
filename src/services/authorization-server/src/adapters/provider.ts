@@ -1703,8 +1703,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     }
   };
   /**
-   * @spec mission-base#gating (#2095): reuse the provider no longer holds
-   * the credential for (ended-mission-credentials.ts). The kernel's end is
+   * @spec mission-base#gating (#2095): reuse decided from the credential
+   * associations (ended-mission-credentials.ts). The kernel's end is
    * recorded first; oidc-provider's own revocation then removes whatever of
    * the lineage the provider still holds, and its `grant.revoked` finds the
    * Mission ended. A failure of that removal leaves the refusal as it is:
