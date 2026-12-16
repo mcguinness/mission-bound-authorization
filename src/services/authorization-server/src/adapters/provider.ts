@@ -10,7 +10,7 @@ import {
   type MissionStatusRateLimit,
   MissionStatusRateLimiter,
 } from "./status-rate-limit.js";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { MISSION_MAX_STALE_SECONDS, type TransformationCapabilities } from "@mission/demo-data";
 import { APPROVAL_SUBJECT_HEADER, ApprovalSessionStore, MISSION_APPROVAL_SCOPE, validApprovalPrincipal, type ApprovalPrincipal } from "./approval-resolution.js";
 import {
@@ -1534,6 +1534,14 @@ export interface AdapterOptions {
    * ordinary fresh-approval path.
    */
   progressive?: ProgressiveDrawdownOptions;
+  /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): the keys
+   * the provider signs its cookies with (oidc-provider `cookies.keys`, a
+   * Keygrip list): the first signs, each verifies. Absent, 32 random bytes
+   * generated at each build: the interactions and sessions those cookies name
+   * are held in memory and do not survive a restart.
+   */
+  cookieKeys?: Array<string | Buffer>;
 }
 
 /**
@@ -1613,6 +1621,43 @@ export function accountFinder(knownSubjects: ReadonlySet<string>) {
       }),
     };
   };
+}
+
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): the options
+ * the provider sets and reads its interaction and resume cookies with
+ * (`cookies.short`) and its session cookie with (`cookies.long`). `signed`:
+ * each cookie travels with a `.sig` cookie, an HMAC of its name and value
+ * under the provider's cookie keys, and a read with these options returns a
+ * value only when that signature verifies. An `approval_event_id` exposes
+ * its interaction's uid, so a cookie the provider did not set names no
+ * interaction.
+ */
+const SIGNED_COOKIE_OPTIONS = { httpOnly: true, sameSite: "lax", signed: true } as const;
+
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): the
+ * interaction uid the request's `interaction` or `resume` cookie names, read
+ * as oidc-provider reads it: the provider's own cookie name and
+ * {@link SIGNED_COOKIE_OPTIONS}. A cookie without a signature the provider's
+ * keys verify names nothing.
+ */
+function interactionCookieValue(
+  provider: Provider,
+  cookies: { get(name: string, opts?: { signed: boolean }): string | undefined },
+  type: "interaction" | "resume",
+): string | undefined {
+  // `cookieName` is the provider's own resolver (configured names
+  // included); oidc-provider's types omit it.
+  const name = (provider as unknown as { cookieName(type: "interaction" | "resume"): string }).cookieName(type);
+  return cookies.get(name, SIGNED_COOKIE_OPTIONS);
+}
+
+/** The deployment's cookie keys, or 32 random bytes for this build. An empty list signs nothing, so it is refused. */
+function cookieKeys(configured: Array<string | Buffer> | undefined): Array<string | Buffer> {
+  if (configured === undefined) return [randomBytes(32)];
+  if (configured.length === 0) throw new Error("cookieKeys names no key");
+  return [...configured];
 }
 
 export function buildProvider(opts: AdapterOptions): Provider {
@@ -2710,6 +2755,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // ID Token or other JWT under another role's key, and a client registered
     // for another algorithm is refused.
     enabledJWA: { requestObjectSigningAlgValues: ["ES256"] },
+    // @spec mission-base#approval, commitments#approval-event (#2095): every
+    // provider cookie is signed and verified under the deployment's keys
+    // (AdapterOptions.cookieKeys) or this build's own.
+    cookies: {
+      keys: cookieKeys(opts.cookieKeys),
+      short: { ...SIGNED_COOKIE_OPTIONS },
+      long: { ...SIGNED_COOKIE_OPTIONS },
+    },
     interactions: {
       url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
       // @spec mission#approval-event (#1247), device-authorization#approval
@@ -3962,8 +4015,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // resume is recognized by its cookie, as the middleware below recognizes it.
   // A decision request, which waits for the resumes, is never one itself.
   provider.use(async (ctx, next) => {
-    const resumeCookie = (provider as unknown as { cookieName(type: "resume"): string }).cookieName("resume");
-    const resumeId = ctx.cookies.get(resumeCookie);
+    const resumeId = interactionCookieValue(provider, ctx.cookies, "resume");
     if (!resumeId || (ctx.method === "POST" && /^\/interaction\/[^/]+\/decide$/.test(ctx.path))) return next();
     await resumes.track(resumeId, async () => {
       await next();
@@ -3991,12 +4043,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // route. A client that owns the user agent controls all of these, so any
   // request whose resume cookie names a headless interaction gets this
   // treatment. The cookie is read exactly as the resume action reads it
-  // (same name, the provider's default signing).
+  // (same name, signed, interactionCookieValue).
   provider.use(async (ctx, next) => {
-    // `cookieName` is the provider's own resolver (configured names
-    // included); oidc-provider's types omit it.
-    const resumeCookie = (provider as unknown as { cookieName(type: "resume"): string }).cookieName("resume");
-    const resumeId = ctx.cookies.get(resumeCookie);
+    const resumeId = interactionCookieValue(provider, ctx.cookies, "resume");
     const interaction = resumeId ? await provider.Interaction.find(resumeId) : undefined;
     const result = interaction?.result as Record<string, unknown> | undefined;
     if (result?.[HEADLESS_APPROVAL_RESULT] !== true) return next();
@@ -5751,9 +5800,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           resumes: resumeTrackerOf(provider),
           uid,
           approvalEventId: `apev_${uid}`,
-          // Read as oidc-provider reads it (same name, the provider's default signing).
-          interactionCookie: (ctx as unknown as { cookies: { get(name: string): string | undefined } }).cookies.get(
-            (provider as unknown as { cookieName(type: "interaction"): string }).cookieName("interaction"),
+          // Read as oidc-provider reads it (same name, signed): a cookie
+          // without the provider's signature names no interaction.
+          interactionCookie: interactionCookieValue(
+            provider,
+            (ctx as unknown as { cookies: Parameters<typeof interactionCookieValue>[1] }).cookies,
+            "interaction",
           ),
           decision: body.decision,
           approver: { iss: opts.issuer, sub: resolved.principal.sub },

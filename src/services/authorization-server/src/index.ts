@@ -1630,6 +1630,14 @@ export async function buildAuthorizationServer(opts: {
    */
   suspensionSchedules?: { timers?: ScheduleTimers };
   /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): the keys
+   * the provider signs its interaction, resume and session cookies with, the
+   * first signing and each verifying. Absent, 32 random bytes generated at
+   * each start: what those cookies name is held in memory and does not
+   * survive a restart.
+   */
+  cookieKeys?: Array<string | Buffer>;
+  /**
    * The kernel's clock. Absent, the system clock. A test drives a schedule's
    * deadline or a Mission's expiry with a controlled one.
    */
@@ -2446,6 +2454,7 @@ export async function buildAuthorizationServer(opts: {
     processBootId,
     ...(opts.capabilities ? { capabilities: opts.capabilities } : {}),
     ...(progressive ? { progressive } : {}),
+    ...(opts.cookieKeys ? { cookieKeys: opts.cookieKeys } : {}),
   });
   // Publish the provider to the scheduled-termination subscriber now that
   // construction is complete (no lifecycle commit could have fired earlier).

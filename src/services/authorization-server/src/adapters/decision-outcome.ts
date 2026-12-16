@@ -24,9 +24,9 @@
  *    them to that `redirect_uri`.
  * 3. A decision that finds no interaction receives that response again only
  *    for the same decision by the same Approver, for the same Subject, on the
- *    same channel and the same interaction (its cookie and its uid), before
- *    the interaction would have expired. Anything else is refused as an
- *    unknown interaction is. The recovery replays the recorded response and
+ *    same channel and the same interaction (its signed cookie and its uid),
+ *    before the interaction would have expired. Anything else is refused as
+ *    an unknown interaction is. The recovery replays the recorded response and
  *    touches nothing else: no code is minted, saved, restored or extended,
  *    and no grant or Mission is written. A code already redeemed or expired
  *    then fails at the token endpoint as any reused code does.
@@ -260,7 +260,11 @@ export async function recoveredOutcome(input: {
   resumes: ResumeTracker;
   uid: string;
   approvalEventId: string;
-  /** The interaction uid the request's interaction cookie names. */
+  /**
+   * The interaction uid the request's interaction cookie names, read signed:
+   * undefined unless the provider's keys verify its signature. The uid alone,
+   * which the `approval_event_id` exposes, recovers nothing.
+   */
   interactionCookie: string | undefined;
   decision: unknown;
   approver: { iss: string; sub: string };
