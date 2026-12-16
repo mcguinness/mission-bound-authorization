@@ -99,8 +99,10 @@ describe("the Approval Ceremony member on the Mission Record configuration (@spe
     expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
   });
 
-  it("is advertised with every capability that adds no creation path enabled", async () => {
-    expect((await metadata([...ISSUANCE_ONLY, ...OTHERS])).mission_approval_ceremony_supported).toBe(true);
+  it("is withheld, with the base, beside the capabilities that add no creation path but whose base rows this server does not verify", async () => {
+    const meta = await metadata([...ISSUANCE_ONLY, ...OTHERS]);
+    expect(meta).not.toHaveProperty("mission_supported");
+    expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
   });
 
   it("names template dispatch, standing-payment dispatch, child creation, Expansion, device authorization and Deferred Mission Approval", () => {

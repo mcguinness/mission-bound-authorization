@@ -103,13 +103,16 @@ describe("the Commitments member on the Mission Record configuration (@spec comm
     expect(meta).not.toHaveProperty("mission_commitments_supported");
   });
 
-  it("is advertised with cross-org and status enabled, neither of which adds a creation path", async () => {
+  it("is withheld, with the base, where cross-org and status are enabled: neither adds a creation path, but this server does not verify the base rows they bring in", async () => {
     const meta = await metadata([...ISSUANCE_ONLY, "cross-org", "status"]);
     expect(meta.mission_status_supported).toBe(true);
-    expect(meta.mission_commitments_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
+    expect(meta).not.toHaveProperty("mission_commitments_supported");
   });
 
-  it("is advertised with every capability that adds no creation path enabled", async () => {
-    expect((await metadata([...ISSUANCE_ONLY, ...OTHERS])).mission_commitments_supported).toBe(true);
+  it("is withheld, with the base, beside the capabilities that add no creation path but whose base rows this server does not verify", async () => {
+    const meta = await metadata([...ISSUANCE_ONLY, ...OTHERS]);
+    expect(meta).not.toHaveProperty("mission_supported");
+    expect(meta).not.toHaveProperty("mission_commitments_supported");
   });
 });

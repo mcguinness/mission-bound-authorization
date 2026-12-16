@@ -87,10 +87,11 @@ describe("the Mission Intent member on the Mission Record configuration (@spec i
     },
   );
 
-  it("is advertised with every other capability enabled, where the token and device authorization endpoints accept no Submission envelope and create no Mission", async () => {
+  it("with every other capability enabled, the token and device authorization endpoints accept no Submission envelope and create no Mission, and the base and the Intent member are withheld, since this server does not verify the base rows those capabilities bring in", async () => {
     const PORT = 14986;
     const { as, base, meta } = await assembly([...ISSUANCE_ONLY, ...OTHERS], PORT);
-    expect(meta.mission_intent_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
+    expect(meta).not.toHaveProperty("mission_intent_supported");
     expect(meta.grant_types_supported).toContain(TOKEN_EXCHANGE_GRANT_TYPE);
     const agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
     const dpopKeys = await generateKeyPair("ES256", { extractable: true });
