@@ -15,8 +15,8 @@
  *   included, within the interaction's lifetime.
  *
  * Either way the kernel holds the one Mission the first decision created,
- * its reservation names the same grant, and no credential association is
- * added. The Approver's session store is kept across the restart, the most
+ * its reservation names the same grant, no credential association is added,
+ * and the restarted provider's memory holds no Grant, code or token. The Approver's session store is kept across the restart, the most
  * a retry could hold.
  *
  * The file runs on a controlled clock (D1091).
@@ -93,12 +93,20 @@ async function shutdown(): Promise<void> {
   server = undefined;
 }
 
-/** A restart: the AS and its kernel close, oidc-provider's memory is lost, and the next AS opens the same kernel file. */
-async function restart(file: string, cookieKeys?: string[]): Promise<BuiltAs> {
+/**
+ * A restart: the AS and its kernel close, oidc-provider's memory is lost, and
+ * the next AS opens the same kernel file with `memory` as its provider
+ * memory.
+ */
+async function restart(file: string, memory: Map<string, unknown>, cookieKeys?: string[]): Promise<BuiltAs> {
   await shutdown();
-  setStorage(new Map());
+  setStorage(memory);
   return boot(file, cookieKeys);
 }
+
+/** The grants and grant-bound credentials oidc-provider's memory adapter holds: its `Model:id` entries and `grant:` lists. */
+const grantsIn = (memory: Map<string, unknown>) =>
+  [...memory.keys()].filter((key) => /^(Grant|AuthorizationCode|AccessToken|RefreshToken|grant):/.test(key));
 
 /** Each case starts from no AS and an empty provider memory. */
 afterEach(async () => {
@@ -209,14 +217,20 @@ function kernelFacts(built: BuiltAs, uid: string) {
 describe("a decision delivered again after a restart creates no Mission and yields no grant (@spec mission-base#approval, #2095)", () => {
   it("with keys generated at each start, the earlier interaction cookie no longer verifies: the repeated delivery is refused as an unknown interaction, and the kernel keeps the one Mission, its reservation's grant and its associations", async () => {
     const file = join(root, "per-start-keys.db");
+    const firstMemory = new Map<string, unknown>();
+    setStorage(firstMemory);
     await boot(file);
     const first = await approveOnce();
+    // Control: the first decision's grant and code are in the first process's memory.
+    expect(grantsIn(firstMemory).some((key) => key.startsWith("Grant:"))).toBe(true);
+    expect(grantsIn(firstMemory).some((key) => key.startsWith("AuthorizationCode:"))).toBe(true);
     const before = kernelFacts(as as BuiltAs, first.uid);
     expect(before).toMatchObject({ missions: 1, associations: 1 });
     expect(before.mission).toBeTruthy();
     expect(before.reservedGrant).toBeTruthy();
 
-    const after = await restart(file);
+    const memory = new Map<string, unknown>();
+    const after = await restart(file, memory);
     const repeated = await first.deliver();
     const text = await repeated.clone().text();
     expect(repeated.status, text).toBe(400);
@@ -224,22 +238,30 @@ describe("a decision delivered again after a restart creates no Mission and yiel
     expect(repeated.headers.get("location")).toBeNull();
     expect(text).not.toContain(new URL(first.location).searchParams.get("code") as string);
     expect(kernelFacts(after, first.uid)).toEqual(before);
-  });
+    expect(grantsIn(memory)).toEqual([]);
+  }, 20_000);
 
   it("with the same cookieKeys across the restart, the repeated delivery receives the first decision's recorded response, the same Location and code, and the kernel keeps the one Mission, its reservation's grant and its associations", async () => {
     const file = join(root, "shared-keys.db");
     const keys = [crypto.randomUUID(), crypto.randomUUID()];
+    const firstMemory = new Map<string, unknown>();
+    setStorage(firstMemory);
     await boot(file, keys);
     const first = await approveOnce();
+    expect(grantsIn(firstMemory).some((key) => key.startsWith("Grant:"))).toBe(true);
+    expect(grantsIn(firstMemory).some((key) => key.startsWith("AuthorizationCode:"))).toBe(true);
     const before = kernelFacts(as as BuiltAs, first.uid);
     expect(before).toMatchObject({ missions: 1, associations: 1 });
     expect(before.mission).toBeTruthy();
     expect(before.reservedGrant).toBeTruthy();
 
-    const after = await restart(file, keys);
+    const memory = new Map<string, unknown>();
+    const after = await restart(file, memory, keys);
     const repeated = await first.deliver();
     expect(repeated.status, await repeated.clone().text()).toBe(303);
     expect(repeated.headers.get("location")).toBe(first.location);
     expect(kernelFacts(after, first.uid)).toEqual(before);
-  });
+    // The recorded response is replayed: no Grant or code is saved for it.
+    expect(grantsIn(memory)).toEqual([]);
+  }, 20_000);
 });

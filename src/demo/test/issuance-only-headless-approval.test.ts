@@ -8,8 +8,8 @@
  * Mission Record names as the decision maker:
  *
  * - presentation: the service fetches the approval page and decides that
- *   rendering; a decision naming no rendering, or one it was never shown,
- *   approves nothing;
+ *   rendering; a decision naming no rendering, or a revision it was not
+ *   shown, approves nothing;
  * - authentication: the record carries the registration's `acr` and
  *   `auth_time` (the launcher's start), the same for every decision, not an
  *   authentication at the decision;
@@ -127,11 +127,14 @@ const decide = (uid: string, headers: Record<string, string>, body: Json) =>
     body: JSON.stringify(body),
   });
 
-/** The service renders the page, approves that rendering, and the client receives a code. */
-async function approve(p: { uid: string; cookies: Map<string, string> }): Promise<string> {
-  const render_revision = await renderApproval(asUrl, p.uid, service(p));
-  expect(render_revision).toBeTruthy();
-  let res = await decide(p.uid, service(p), { decision: "approve", render_revision });
+/**
+ * The service approves `render_revision`, by default a rendering it fetches
+ * now, and the client receives a code. Returns the approval event.
+ */
+async function approve(p: { uid: string; cookies: Map<string, string> }, render_revision?: string): Promise<string> {
+  const revision = render_revision ?? (await renderApproval(asUrl, p.uid, service(p)));
+  expect(revision).toBeTruthy();
+  let res = await decide(p.uid, service(p), { decision: "approve", render_revision: revision });
   expect(res.status, await res.clone().text()).toBe(303);
   keep(p.cookies, res);
   let location = res.headers.get("location") ?? "";
@@ -146,15 +149,17 @@ async function approve(p: { uid: string; cookies: Map<string, string> }): Promis
 }
 
 describe("headless approval on the issuance-only launcher: what stands in for presentation and authentication, and whom the record names (#2095)", () => {
-  it("the approval service stands in for presentation: a decision naming no rendering, or a revision it was never shown, approves nothing (409 rendering_required), and its decision on the page it fetched approves", async () => {
+  it("the approval service stands in for presentation: having fetched the page, a decision naming no rendering, or a revision it was not shown, approves nothing (409 rendering_required), and its decision naming the rendering it fetched approves", async () => {
     const p = await pending();
-    for (const body of [{ decision: "approve" }, { decision: "approve", render_revision: "not-a-revision" }]) {
+    const fetched = await renderApproval(asUrl, p.uid, service(p));
+    expect(fetched).toBeTruthy();
+    for (const body of [{ decision: "approve" }, { decision: "approve", render_revision: `${fetched}-other` }]) {
       const refused = await decide(p.uid, service(p), body);
       expect(refused.status, JSON.stringify(body)).toBe(409);
       expect(((await refused.json()) as Json).error).toBe("rendering_required");
     }
     expect(deployment.as.kernel.findByApprovalEvent(`apev_${p.uid}`)).toBeUndefined();
-    expect(deployment.as.kernel.findByApprovalEvent(await approve(p))).toBeDefined();
+    expect(deployment.as.kernel.findByApprovalEvent(await approve(p, fetched))).toBeDefined();
   });
 
   it("the record names the registered Approver, the Subject the service selected and the registration's authentication, never the service: a decision ten minutes later records the same acr and auth_time, the launcher's start, and only the reservation's outcome names the service channel", async () => {

@@ -325,20 +325,30 @@ const missionMembers = (body: Json) => Object.keys(body).filter((k) => k.startsW
 const missionCount = () => as.kernel.allMissions().length;
 
 describe("issuance under a Mission that is not active, on the candidate configuration (@spec mission-base#gating, #2095)", () => {
-  it("a code granted two resources and redeemed naming none is refused invalid_target with no Mission member while its Mission is active, since no one audience resolves, and invalid_grant with mission_error revoked once an operator DELETE has ended the Mission (@spec mission-base#gating, #2095)", async () => {
+  it("a code granted two resources and redeemed naming none is refused invalid_target with no Mission member while its Mission is active, since no one audience resolves, leaving the Mission and the code as they were; once an operator DELETE has ended the Mission it is refused invalid_grant with mission_error revoked and consumed, so presented again it is refused bare (@spec mission-base#gating, #2095)", async () => {
     const mission = await approved(CLIENT, missionRequest({ resources: [PAYMENTS, LEDGER], proposal: [...READ, ...LEDGER_READ] }));
+    const before = as.kernel.get(mission.missionId);
     const keys = await newKeys();
     const active = await token(CLIENT, keys, codeParams(mission.code));
     expect(active.status, JSON.stringify(active.body)).toBe(400);
     expect(active.body.error).toBe("invalid_target");
     expect(missionMembers(active.body)).toEqual([]);
     expectNoToken(active);
+    const after = as.kernel.get(mission.missionId);
+    expect(after?.state).toBe("active");
+    expect(after?.version).toBe(before?.version);
     expect((await operatorDelete(mission.missionId)).status).toBe(204);
     // The refusal above left the code unspent: a spent code is refused bare.
     const ended = await token(CLIENT, keys, codeParams(mission.code));
     expect(ended.status, JSON.stringify(ended.body)).toBe(400);
     expect(ended.body).toMatchObject({ error: "invalid_grant", mission_error: "revoked" });
     expectNoToken(ended);
+    const again = await token(CLIENT, keys, codeParams(mission.code));
+    expect(again.status, JSON.stringify(again.body)).toBe(400);
+    expect(again.body.error).toBe("invalid_grant");
+    expect(missionMembers(again.body)).toEqual([]);
+    expectNoToken(again);
+    expect(as.kernel.get(mission.missionId)?.termination?.reason).toBe("revoked");
   });
 
   it("a code whose Mission an operator DELETE ended redeems no access token, whether the DELETE removed the Mission's grant or a failed cleanup left the grant in place, where a code under an active Mission redeems (@spec mission-base#gating, #2095)", async () => {
