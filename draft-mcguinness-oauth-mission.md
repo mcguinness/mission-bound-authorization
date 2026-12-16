@@ -68,14 +68,6 @@ normative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-anchors:
-    title: "OAuth 2.0 Mission Anchors"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-derivation:
     title: "OAuth 2.0 Mission Derivation"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-derivation.html
@@ -284,9 +276,8 @@ following layers for every Mission under this document:
   description and how a client verifies the recorded Intent.
 - {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} defines
   the trusted decision and account confirmation.
-- {{I-D.draft-mcguinness-oauth-mission-commitments}} and
-  {{I-D.draft-mcguinness-oauth-mission-anchors}} define commitments
-  to the approval and authority.
+- {{I-D.draft-mcguinness-oauth-mission-commitments}} defines
+  commitments to the approval and authority.
 
 An implementation of this document MUST apply the Binding Profile
 {{I-D.draft-mcguinness-oauth-mission-binding-profile}}. It also
