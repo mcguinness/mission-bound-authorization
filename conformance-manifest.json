@@ -14994,7 +14994,7 @@
     "normative": "All issuance paths refuse when the Mission is inactive."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
@@ -15067,9 +15067,21 @@
      "name": "the AROP deferral initiation on a Mission that is not active (@spec mission#issuance-gating, mission#error-mapping, #1740, D862, D863) > an initiation refused under a suspended Mission succeeds after resume: the same request opens a deferral",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "issuance under a Mission that is not active, on the candidate configuration (@spec mission-base#gating, #2095) > a code whose Mission an operator DELETE ended redeems no access token, whether the DELETE removed the Mission's grant or a failed cleanup left the grant in place, where a code under an active Mission redeems (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "witnesses that move the controlled clock forward (@spec mission-base#gating, mission-base#approval, mission-base#governed, #2095) > a code redeemed after its Mission's expires_at, under a 30-second Mission, gets no access token (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately. #2095 D1384 G: the narrowing and refresh last-second witnesses left this row, since a Mission with under one second left is active and its refusal is the request's (core.tokens.last-second-request-condition)."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately. #2095 D1384 G: the narrowing and refresh last-second witnesses left this row, since a Mission with under one second left is active and its refusal is the request's (core.tokens.last-second-request-condition). Round 11, on the minimal Mission Record configuration (no optional capability): a code whose Mission a DELETE ended redeems nothing, whether the DELETE removed the grant (bare invalid_grant) or a failed cleanup left it (mission_error revoked), and a code past its Mission's expires_at redeems nothing. With the existing witnesses every enabled issuance path is covered. Proved by letting a revoked Mission pass the gate and the release fence (six independent layers hold the expiry case)."
   },
   {
    "id": "core.issuance-gating.after-acknowledged-revocation",
@@ -15091,7 +15103,7 @@
     "normative": "A revocation committed before release prevents release."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
@@ -15242,9 +15254,21 @@
      "name": "the release fence on the Mission dispatch grant (@spec mission#issuance-gating, #250) > a recovered delivery: a Dispatch retry whose instance is revoked while the retry's request-path drain runs is refused invalid_grant with mission_error revoked and no token member",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the release fence after an acknowledged revocation, on the candidate configuration (@spec mission-base#gating, #2095) > code exchange: a revocation committed after the save-time gate and the signature is refused at release, invalid_grant with mission_error revoked and no token member, where the same exchange without it delivers (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the release fence after an acknowledged revocation, on the candidate configuration (@spec mission-base#gating, #2095) > refresh: a revocation committed after the save-time gate and the signature is refused at release, invalid_grant with mission_error revoked and no token member, where the same refresh without it delivers (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately. Round 11, on the minimal Mission Record configuration (no optional capability): a revocation committed after the save-time gate and the signature is refused at release, at code exchange and at refresh, with mission_error revoked and no token member. Proved by disabling the release fence."
   },
   {
    "id": "core.issuance-gating.acknowledged-at-termination-commit",
@@ -15266,7 +15290,7 @@
     "normative": "Revocation takes effect at commitment even if the reply is lost."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/issuance-release-fence.test.ts",
@@ -15279,9 +15303,15 @@
      "name": "the release fence: a revocation committed after the save-time gate refuses at release (@spec mission#issuance-gating, #250) > refresh: a revocation committed after the gate and the signature is refused invalid_grant with mission_error revoked and no token member, where the same refresh without it delivers",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the release fence after an acknowledged revocation, on the candidate configuration (@spec mission-base#gating, #2095) > a revocation is acknowledged when the operator's DELETE commits it: a refresh released after the commit is refused invalid_grant with mission_error revoked though the DELETE's reply never reaches its caller, and the next refresh is refused too (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately."
+   "notes": "D1376, #2095. Existing witnesses exercise a subset of the revised contract. Check grant-specific codes and side effects separately. Round 11, on the minimal Mission Record configuration (no optional capability): a refresh released after the DELETE commits is refused though the DELETE's reply never reaches its caller, and the next refresh is refused too. Proved by moving the commit to the reply."
   },
   {
    "id": "base.gating.replay-revocation",
@@ -119014,8 +119044,16 @@
     "normative": "A JWT access token issued under a Mission has a lifetime (`exp` minus `iat`) no longer than the acceptance window: 300 seconds, or a shorter window a specification selects."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the JWT access token's lifetime and exp under a Mission, on the candidate configuration (@spec mission-base#mission-claim, #2095) > each JWT access token from the code and from refresh has a lifetime, exp minus iat, no longer than the 300-second acceptance window, under a Mission of an hour (@spec mission-base#mission-claim, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Round 11, on the minimal Mission Record configuration (no optional capability): each JWT from the code and from refresh under an hour's Mission has exp minus iat of at most the 300-second window. Proved by a one-hour access token TTL."
   },
   {
    "id": "base.window.rs-deadline",
@@ -119408,8 +119446,16 @@
     "normative": "Every Approved Authority entry has the type of a requested or candidate entry and grants no more than it; no entry is widened or combined."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the Approved Authority against the request, on the candidate configuration (@spec mission-base#approval, #2095) > each recorded entry of a narrowed proposal has the type of one requested entry and grants no more than it, and two requested entries are recorded as two entries, never combined (@spec mission-base#approval, #2095)",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Round 11, on the minimal Mission Record configuration (no optional capability): a narrowed proposal records each entry with a requested entry's type and resource and no more actions, vendors or cap than it; two requested entries record as two. Proved by widening to the ceiling's actions and by combining entries."
   },
   {
    "id": "base.approval.decision-covers-record",
@@ -119428,8 +119474,22 @@
     "normative": "No Mission is created when the approval decision does not cover the authority and deadline the record would hold."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "witnesses that move the controlled clock forward (@spec mission-base#gating, mission-base#approval, mission-base#governed, #2095) > records an expires_at no later than the one the approval page rendered when the decision comes 30 seconds after the rendering, though a lifetime counted from the decision would end later (@spec mission-base#approval, #2095)",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "witnesses that move the controlled clock forward (@spec mission-base#gating, mission-base#approval, mission-base#governed, #2095) > refuses the decision, creating no Mission, when the expires_at the approval page rendered has passed and the decision would record a later one (@spec mission-base#approval, #2095)",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Round 11, on the minimal Mission Record configuration (no optional capability): a decision 30 seconds after rendering records the rendered expires_at, not a later one counted from the decision; a decision after the rendered deadline is refused 409 approval_context_changed with no Mission. Proved by dropping the rendered deadline from the record and from the rendering revision."
   },
   {
    "id": "base.approval.duplicate-delivery-outcome",
@@ -120071,16 +120131,22 @@
     "normative": "A JWT access token issued under a Mission expires no later than the Mission's `expires_at`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "carries the mission claim, the granted entries and an exp within the Mission in each JWT",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the JWT access token's lifetime and exp under a Mission, on the candidate configuration (@spec mission-base#mission-claim, #2095) > each JWT access token from the code and from refresh under a 120-second Mission expires no later than the Mission's expires_at, its lifetime cut below the window to reach it (@spec mission-base#mission-claim, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The decoded first, exchanged and refreshed JWTs each expire no later than the Mission's `expires_at`."
+   "notes": "Independent HTTP fixture, #2095.  The decoded first, exchanged and refreshed JWTs each expire no later than the Mission's `expires_at`. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): each JWT from the code and from refresh under a 120-second Mission expires no later than `expires_at`. Proved by not clamping the TTL to the Mission."
   },
   {
    "id": "base.subset.conditions",
@@ -120099,16 +120165,22 @@
     "normative": "Every issued entry is within the bound, within the request, and applies to every audience of the credential."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the conditions on each issued entry, on the candidate configuration (@spec mission-base#subset, #2095) > of entries approved for two resources, a token for one carries only the entries for that resource, each within the Approved Authority and within the request (@spec mission-base#subset, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a narrowed exchange entry is enforced as issued; refresh and the audience condition are not exercised."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): of entries approved for two resources, each token (code, refresh defaulted and named) carries only its audience's entries, within the Approved Authority and the request. Proved by carrying every entry with the save-time backstop disabled."
   },
   {
    "id": "base.subset.invalid-authorization-details",
@@ -120127,16 +120199,22 @@
     "normative": "A requested entry that fails a condition, or that its type cannot compare, is refused with `invalid_authorization_details`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the conditions on each issued entry, on the candidate configuration (@spec mission-base#subset, #2095) > refuses invalid_authorization_details, at code redemption and at refresh, a requested entry its type cannot compare: a member the type does not define, and a cap in a currency the approved cap does not use (@spec mission-base#subset, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: Token Exchange refusals only (a wider amount, another currency or merchant, an unknown member, and a widening after an earlier narrowing); refresh is not exercised."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): an entry with a member its type does not define, and a cap in another currency, are refused invalid_authorization_details at code redemption and at refresh. Proved by removing the within-grant refusal (the comparison layer alone is backed by it)."
   },
   {
    "id": "base.subset.invalid-target",
@@ -121657,8 +121735,16 @@
     "normative": "No token error response carries `mission_error` while the Mission is not terminated."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "Mission members on token error responses, on the candidate configuration (@spec mission-base#disclosure, mission-base#gating, #2095) > under an active Mission, adds no mission_error to a wrong PKCE verifier, an invalid_authorization_details refusal at code redemption and at refresh, or another client presenting the refresh token (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Round 11, on the minimal Mission Record configuration (no optional capability): under an active Mission a wrong PKCE verifier, an invalid_authorization_details refusal at code and at refresh, and another client presenting the refresh token carry no mission_error or mission_refusal, and the Mission stays active. Proved by an inserted middleware adding the state as mission_error."
   },
   {
    "id": "base.gating.client-stops-on-mission-error",
@@ -122088,9 +122174,16 @@
     "normative": "No grant type yields a token for a Mission-governed resource outside a Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095: which issuances are under a Mission (one that starts or derives from its grant lineage, a creation path's issuance, one derived from an exchange of a Mission-bound token, or one an issuer relationship names) is definitional and has no row of its own (coordinator choice, not part of owner ruling D1380)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "a Mission-governed resource outside a Mission, on the candidate configuration (@spec mission-base#governed, #2095) > issues no token for the Mission-governed payments resource outside a Mission: an ordinary code naming it or granted it, an ordinary refresh naming it, and client credentials naming it are refused invalid_target (@spec mission-base#governed, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "#2095: which issuances are under a Mission (one that starts or derives from its grant lineage, a creation path's issuance, one derived from an exchange of a Mission-bound token, or one an issuer relationship names) is definitional and has no row of its own (coordinator choice, not part of owner ruling D1380). Round 11, on the minimal Mission Record configuration (no optional capability): an ordinary code naming or granted the governed resource, an ordinary refresh naming it, and client credentials naming it are refused invalid_target with no token. Proved by disabling the governed refusal."
   },
   {
    "id": "base.governed.invalid-target",
@@ -122109,8 +122202,16 @@
     "normative": "A request outside a Mission naming or defaulting to any Mission-governed audience is refused with `invalid_target` before a refresh token is consumed or rotated."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "witnesses that move the controlled clock forward (@spec mission-base#gating, mission-base#approval, mission-base#governed, #2095) > at refresh outside a Mission, refuses invalid_target a named and a defaulted Mission-governed audience before the refresh token is consumed or rotated, and the refresh token still redeems, rotating, for an ungoverned audience (@spec mission-base#governed, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Round 11, on the minimal Mission Record configuration (no optional capability): at refresh outside a Mission a named and a defaulted governed audience are refused invalid_target before the refresh token is consumed, and it still redeems and rotates for an ungoverned audience. Proved by moving the refusal after consumption."
   },
   {
    "id": "base.lifecycle.rfc7009-refresh-revocation",
@@ -122247,7 +122348,7 @@
     "normative": "A Mission Record endpoint request carrying both an access token and client authentication receives HTTP 400 `invalid_request`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -122260,9 +122361,15 @@
      "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the Mission Record endpoint's credentials and grants, on the candidate configuration (@spec mission-base#management, #2095) > refuses with HTTP 400 and a body that is the invalid_request error alone a read and a DELETE carrying both an access token and the operator's client authentication, as two fields or one, leaving the Mission active, where each credential alone is served (@spec mission-base#management, #2095)",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Combined Bearer and Basic credentials are refused before transition. The independent fixture covers this case separately."
+   "notes": "Combined Bearer and Basic credentials are refused before transition. The independent fixture covers this case separately. Round 11, on the minimal Mission Record configuration (no optional capability): GET and DELETE with Bearer plus Basic, as two fields or one, are refused 400 with the body {\"error\":\"invalid_request\"} alone, leaving the Mission unchanged; each credential alone is served. Proved by dropping each duplicate-credential test."
   },
   {
    "id": "base.management.scope-before-lookup",
@@ -122349,7 +122456,7 @@
     "normative": "An endpoint operation succeeds only under a client-wide grant, a delegated policy decision, or an operator grant."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -122362,9 +122469,15 @@
      "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "the Mission Record endpoint's credentials and grants, on the candidate configuration (@spec mission-base#management, #2095) > issues no Mission Record endpoint token to a registered client without a client-wide grant, even for its own Mission, where a client with a grant receives one (@spec mission-base#management, #2095)",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "Client-wide tokens for another owner and operator requests outside policy receive 404. The independent fixture covers per-Mission policy. No external user-token issuer is exercised here."
+   "notes": "Client-wide tokens for another owner and operator requests outside policy receive 404. The independent fixture covers per-Mission policy. No external user-token issuer is exercised here. Round 11, on the minimal Mission Record configuration (no optional capability): a registered client without a client-wide grant receives no endpoint token (400 invalid_request: client_credentials is registered only for the listed clients; invalid_target behind it), even for its own Mission, where a listed client does. Proved by registering the grant type and synthesizing a grant."
   },
   {
    "id": "base.management.uniform-404",
@@ -122501,7 +122614,7 @@
     "normative": "Mission facts beyond the client's token response members and the token's own claims reach only authenticated callers authorized for them."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/commitments-record-disclosure.test.ts",
@@ -122520,9 +122633,21 @@
      "name": "the Mission Record endpoint's GET discloses approval_event_id only to the Mission's own client the deployment authorizes for it (@spec commitments#disclosure, #2095) > answers not_found, with no approval_event_id, to a client reading a Mission it does not own, whatever fact the deployment authorizes it for (@spec commitments#disclosure, #2095)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-candidate-witnesses.test.ts",
+     "name": "Mission members on token error responses, on the candidate configuration (@spec mission-base#disclosure, mission-base#gating, #2095) > under an ended Mission, another registered client presenting the Mission's refresh token or code, and a refresh token the server does not know, receive no Mission member, where the Mission's own client receives mission_error (@spec mission-base#disclosure, #2095)",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-recovery-hardening.test.ts",
+     "name": "an interaction cookie for another interaction's uid is refused on the interaction routes the AS serves (@spec mission-base#approval, #2095) > a user agent holding its own interaction's signed cookies and presenting an interaction cookie for another interaction's uid, unsigned or with its own interaction's signature, is refused that interaction's approval page and decision with an Approver session for it, and nothing is created; the other interaction's own cookies render and approve it",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "#2095: witnessed for one fact, approval_event_id at the Mission Record GET: served only to the Mission's own client the deployment authorizes for it (approvalEvent), never to another client, the operator or in the signed Status. Other facts and surfaces remain unwitnessed."
+   "notes": "#2095: witnessed for one fact, approval_event_id at the Mission Record GET: served only to the Mission's own client the deployment authorizes for it (approvalEvent), never to another client, the operator or in the signed Status. Round 11: on the minimal Mission Record configuration every surface it serves is witnessed: the record GET (another client's Mission answers 404 not_found with no fact, above), token error responses (another client presenting the Mission's refresh token or code, and an unknown refresh token, receive no Mission member; proved by an inserted middleware disclosing the termination), and the approval page (an interaction cookie for another interaction, unsigned or with another signature, is refused the page). Introspection and Status are not served there."
   },
   {
    "id": "base.rs-enforcement.mission-required",
@@ -128008,7 +128133,7 @@
     "normative": "A Mission request without mission_intent at a profile server is refused with invalid_request and creates no Mission."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -128021,9 +128146,15 @@
      "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/binding-profile-candidate-witnesses.test.ts",
+     "name": "the Binding Profile's choices on the candidate configuration (@spec binding-profile#choices, #2095) > refuses with invalid_request a Mission request that carries mission_expires_in without mission_intent, with or without authorization_details, issuing no request_uri and creating no Mission, where the same request with mission_intent creates one (@spec binding-profile#choices, #2095)",
+     "surface": "par",
+     "level": "endpoint"
     }
    ],
-   "notes": "On the Mission Record configuration a request without mission_intent is refused invalid_request by the validator a profile server would run; the fixture witnesses the refusal code only. That no Mission results is not separately asserted."
+   "notes": "On the Mission Record configuration a request without mission_intent is refused invalid_request by the validator a profile server would run; the fixture witnesses the refusal code only. Round 11: on the candidate configuration a request with mission_expires_in and no mission_intent, with or without authorization_details, is refused invalid_request with no request_uri and no Mission; with mission_intent it creates one. Proved by accepting a request without the Intent."
   },
   {
    "id": "binding-profile.choices.governed-client",
@@ -128042,7 +128173,7 @@
     "normative": "A Mission-governed client's request carrying authorization_details without mission_intent or without mission_expires_in is refused with invalid_request."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/rar-carriage.test.ts",
@@ -128061,9 +128192,15 @@
      "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > bounds the Mission by the earlier of the lifetime counted from approval and the Intent's expiry, and refuses a request missing either input with invalid_request (@spec mission#submission-via-par, mission-base#requesting)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/binding-profile-candidate-witnesses.test.ts",
+     "name": "the Binding Profile's choices on the candidate configuration (@spec binding-profile#choices, #2095) > refuses with invalid_request, issuing no request_uri, a push from a Mission-governed client carrying authorization_details without mission_intent or without mission_expires_in, where the same pushes from a client not so registered, or with both members, are accepted (@spec binding-profile#choices, #2095)",
+     "surface": "par",
+     "level": "endpoint"
     }
    ],
-   "notes": "The Intent clause is witnessed in default mode through the same refuseGovernedWithoutIntent. The default mode does not refuse a missing lifetime, so the lifetime clause holds only under missionRecords."
+   "notes": "The Intent clause is witnessed in default mode through the same refuseGovernedWithoutIntent. The default mode does not refuse a missing lifetime, so the lifetime clause holds only under missionRecords. Round 11: on the candidate configuration a governed client's push without mission_intent or without mission_expires_in is refused invalid_request with no request_uri, while a client not so registered, or both members, are accepted. Proved by removing each refusal."
   },
   {
    "id": "binding-profile.choices.records-facts",
@@ -128082,7 +128219,7 @@
     "normative": "Every Mission Record at a profile server carries intent, approver, subject, authority_source, approver_authentication and approval_event_id, and the intent and authority anchors recorded or implied."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/minimal-baseline-config.test.ts",
@@ -128107,9 +128244,15 @@
      "name": "authority source establishment (@spec mission#authority-sources, mission#approval-event) > records the established source on the direct approval path",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/binding-profile-candidate-witnesses.test.ts",
+     "name": "the Binding Profile's choices on the candidate configuration (@spec binding-profile#choices, #2095) > records on the Mission, from the approval, intent and intent_hash, approver, subject, authority_source and approver_authentication, and authority_hash and approval_event_id, each with the value the request and the approval establish (@spec binding-profile#choices, #2095)",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "The kernel and default-mode witnesses run kernel.approve, which missionRecords mode shares. The fixture records every fact (authority.ts:400-416) but no test reads them."
+   "notes": "The kernel and default-mode witnesses run kernel.approve, which missionRecords mode shares. Round 11: on the candidate configuration a direct approval records intent, intent_hash, approver, subject, authority_source, approver_authentication, authority_hash and approval_event_id, each with the value the request and approval establish. Proved by shifting the recorded auth_time."
   },
   {
    "id": "binding-profile.choices.intent-presented",
@@ -128128,9 +128271,16 @@
     "normative": "A change to goal, task_bounds or target_resources between presentation and decision creates no Mission without the Approver's consent to it."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Requires an independent witness for this layer."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/binding-profile-candidate-witnesses.test.ts",
+     "name": "the Binding Profile's choices on the candidate configuration (@spec binding-profile#choices, #2095) > refuses the decision, creating no Mission, when the Intent's goal, task_bounds or target_resources changed after the approval page rendered, and creates the Mission with the changed Intent once Bob approves it rendered again (@spec binding-profile#choices, #2095)",
+     "surface": "approval-ceremony",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "Requires an independent witness for this layer. Round 11: on the candidate configuration a decision after the stored Intent's goal, task_bounds or target_resources changed since rendering is refused 409 approval_context_changed with no Mission, and an approval of the re-rendered Intent records it. Proved by dropping intent_hash from the rendering revision."
   },
   {
    "id": "binding-profile.choices.high-risk-intent",
