@@ -12,7 +12,9 @@
  * Approved Authority against the request, the deadline an approval records,
  * the three conditions on issued entries, the Mission-governed resource rule,
  * the Mission Record endpoint's credentials and grants, and where a Mission
- * member is and is not sent.
+ * member is and is not sent. One group runs on the issuance-only assembly,
+ * the other configuration that advertises the base, where an exhausted
+ * derivation limit is a refusal because of a Mission that continues.
  *
  * The file runs on a controlled clock (D1091). The witnesses that move the
  * clock forward run last.
@@ -148,14 +150,23 @@ async function push(client: string, params: [string, string][]): Promise<Reply> 
 }
 
 /** A Mission request's parameters: the Intent, the lifetime, the proposal and the resources. */
-function missionRequest(opts: { resources?: string[]; lifetime?: number; proposal?: unknown[]; goal?: string } = {}): [string, string][] {
+function missionRequest(
+  opts: { resources?: string[]; lifetime?: number; proposal?: unknown[]; goal?: string; derivationLimit?: number } = {},
+): [string, string][] {
   const resources = opts.resources ?? [PAYMENTS];
   return [
     ...resources.map((r): [string, string] => ["resource", r]),
     ["mission_expires_in", String(opts.lifetime ?? 3600)],
     [
       "mission_intent",
-      JSON.stringify({ intent: { goal: opts.goal ?? "Read Acme invoices", target_resources: resources, expires_at: INTENT_EXPIRES_AT } }),
+      JSON.stringify({
+        intent: {
+          goal: opts.goal ?? "Read Acme invoices",
+          target_resources: resources,
+          expires_at: INTENT_EXPIRES_AT,
+          ...(opts.derivationLimit !== undefined ? { requested_derivation_limit: opts.derivationLimit } : {}),
+        },
+      }),
     ],
     ["authorization_details", JSON.stringify(opts.proposal ?? READ)],
   ];
@@ -761,6 +772,59 @@ describe("Mission members on token error responses, on the candidate configurati
       expect(refused.body).not.toHaveProperty("mission_refusal");
       expectNoToken(refused);
       expect(as.kernel.get(missionId)?.state).toBe("active");
+    }
+  });
+});
+
+describe("a refusal because of a Mission that continues, on the issuance-only assembly that advertises the base (@spec mission-base#gating, #2095)", () => {
+  /** The candidate assembly, restored once these witnesses have run on the issuance-only one. */
+  let candidate: { as: BuiltAs; server: Server; issuer: string; records: string; signer: { key: CryptoKey; kid: string } } | undefined;
+
+  beforeAll(async () => {
+    candidate = { as, server, issuer, records, signer: signers.get(CLIENT) as { key: CryptoKey; kid: string } };
+    server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
+    issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    records = `${issuer}/missions`;
+    as = await buildAuthorizationServer({
+      issuer,
+      capabilities: new Set<ProviderCapability>(["introspection", "revocation-propagation", "derivation-limits"]),
+      approvalSessions: SESSIONS,
+      missionRecords: {
+        clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"] }],
+        operators: [{ ...OPERATOR, owners: [CLIENT, UNLISTED] }],
+      },
+    });
+    server.on("request", as.provider.callback());
+    signers.set(CLIENT, { key: (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey, kid: "ap-agent-auth" });
+  });
+
+  afterAll(() => {
+    server.closeAllConnections();
+    server.close();
+    const restored = candidate as NonNullable<typeof candidate>;
+    ({ as, server, issuer, records } = restored);
+    signers.set(CLIENT, restored.signer);
+  });
+
+  it("refuses a refresh at the Mission's exhausted derivation limit with mission_refused, mission_refusal derivations_exhausted and no mission_error, and keeps the refresh token: presented again it is refused the same way, counting nothing (@spec mission-base#gating, #2095)", async () => {
+    const meta = (await (await fetch(`${issuer}/.well-known/oauth-authorization-server`)).json()) as Json;
+    expect(meta.mission_supported).toBe(true);
+    const mission = await issued(missionRequest({ derivationLimit: 1 }));
+    expect(as.kernel.get(mission.missionId)?.derivation_count).toBe(1);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const refused = await token(CLIENT, mission.keys, refreshParams(mission.refreshToken));
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("mission_refused");
+      expect(refused.body.mission_refusal).toBe("derivations_exhausted");
+      expect(refused.body).not.toHaveProperty("mission_error");
+      expect(refused.body).not.toHaveProperty("access_token");
+      expect(refused.body).not.toHaveProperty("refresh_token");
+      expect(as.kernel.get(mission.missionId)?.state).toBe("active");
+      expect(as.kernel.get(mission.missionId)?.derivation_count).toBe(1);
     }
   });
 });

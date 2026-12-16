@@ -226,6 +226,7 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     expect(refused.result.status, JSON.stringify(refused.result.body)).toBe(400);
     expect(refused.result.body.error).toBe("mission_refused");
     expect(refused.result.body.mission_refusal).toBe("suspended");
+    expect(refused.result.body.mission_error).toBeUndefined();
     expect(refused.saved).toBe(0);
     expect(derivations(m.missionId)).toBe(before);
 
@@ -255,6 +256,7 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
       // The gate's own refusal both times: had the first attempt consumed the
       // token, the second would be reuse, which carries no mission_error.
       expect(refused.result.body.mission_refusal).toBe("derivations_exhausted");
+      expect(refused.result.body.mission_error).toBeUndefined();
       expect(refused.saved).toBe(0);
       expect(derivations(m.missionId)).toBe(1);
     }
@@ -276,6 +278,7 @@ describe("refresh pre-check: a refused refresh consumes nothing (@spec mission#i
     expect(raced.result.body.error).toBe("mission_refused");
     expect(raced.result.body.access_token).toBeUndefined();
     expect(raced.result.body.mission_refusal).toBe("suspended");
+    expect(raced.result.body.mission_error).toBeUndefined();
     expect(raced.result.body.refresh_token).toBeUndefined();
     // The provider emitted a save event, but the adapter only staged it.
     expect(raced.saved).toBe(1);
