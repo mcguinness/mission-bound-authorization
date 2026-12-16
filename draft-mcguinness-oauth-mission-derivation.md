@@ -108,6 +108,11 @@ This document keeps the names Mission-Bound Authorization for OAuth
 2.0 {{I-D.draft-mcguinness-oauth-mission}} uses for the same facts:
 `proposed_authority`, `proposal_hash`, and `policy_version`.
 
+From OAuth 2.0 Mission Commitments
+{{I-D.draft-mcguinness-oauth-mission-commitments}}, this document
+requires only the Commitment construction scope, which defines the
+anchor that `proposal_hash` carries ({{proposal}}).
+
 ## Conventions and Terminology {#terminology}
 
 {::boilerplate bcp14-tagged}

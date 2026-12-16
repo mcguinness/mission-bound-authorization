@@ -157,7 +157,7 @@ document the table marks optional:
 | OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}} | Base: the Mission, its record, issuance by code, refresh and Token Exchange, the subset rule, gating, lifecycle, the Mission Record endpoint, and resource server enforcement |
 | OAuth 2.0 Mission Intent {{I-D.draft-mcguinness-oauth-mission-intent}} | Layer: the Mission Intent, its ceiling on resources, lifetime and audiences, and its confirmation |
 | OAuth 2.0 Mission Approval Ceremony {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} | Layer: the Approver and Subject, approval authentication, authority sources, presentation, and the recorded approval |
-| OAuth 2.0 Mission Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} | Layer: the authority commitment, the entry commitment, and the approval event identifier |
+| OAuth 2.0 Mission Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} | Layer: the commitment construction, the authority commitment, the entry commitment, and the approval event identifier |
 | OAuth 2.0 Mission Derivation {{I-D.draft-mcguinness-oauth-mission-derivation}} | Optional layer: proposals and derived candidates ({{choices}}) |
 {: title="Documents this profile composes"}
 

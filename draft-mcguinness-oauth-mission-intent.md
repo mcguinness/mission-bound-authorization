@@ -128,9 +128,10 @@ This document defines the Mission Intent and the Submission envelope,
 and computes `intent_hash` ({{intent-hash}}) with the commitment
 construction of OAuth 2.0 Mission Commitments
 ({{I-D.draft-mcguinness-oauth-mission-commitments}}, Section "The
-Commitment Construction"), which it uses without that document's Mission
-Commitments layer. Their members and names are intended to match those
-of Mission-Bound Authorization for OAuth 2.0
+Commitment Construction"). This document requires only that document's
+Commitment construction scope, not its Mission Commitments layer. The
+members and names of the Intent and the Submission envelope are
+intended to match those of Mission-Bound Authorization for OAuth 2.0
 {{I-D.draft-mcguinness-oauth-mission}}; this document's definitions
 govern. A Mission created under this document has its base's record,
 lifecycle, and tokens.

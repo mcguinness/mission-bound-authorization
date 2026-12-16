@@ -73,9 +73,9 @@ informative:
 OAuth 2.0 Mission fixes what was approved but gives no way to
 check it later or to cite it compactly. This document defines a
 commitment construction: a digest of a JSON value, separated by object
-type and bound to an issuer, which other specifications can use on its
-own. With it, this document defines commitments as a layer on OAuth 2.0
-Mission: an authority commitment over a Mission's approved authority;
+type and bound to an issuer. Other specifications can use the
+construction on its own. With it, this document defines commitments as
+a layer on OAuth 2.0 Mission: an authority commitment over a Mission's approved authority;
 an entry commitment that cites one approved entry; and an approval
 event identifier that keeps one approval from creating two Missions.
 The commitments are provenance, disclosed only to authorized parties,
@@ -94,8 +94,9 @@ identifier for the approval event itself.
 
 This document defines:
 
-- the commitment construction, which other specifications can use
-  without this layer ({{construction}});
+- the commitment construction ({{construction}}), which other
+  specifications can use without the Mission Commitments layer
+  ({{conformance}});
 - `authority_hash`, the authority commitment over the Approved
   Authority ({{authority-commitment}});
 - the entry commitment, which cites one approved entry
@@ -108,9 +109,10 @@ This document defines:
   ({{confirming}}).
 
 The commitments are provenance and grant no authority. This document
-adds requirements to its base and relaxes none. The construction, its
-`typ` values, and the members `authority_hash` and `approval_event_id`
-are intended to match those of Mission-Bound Authorization for OAuth 2.0
+adds requirements to its base and relaxes none. The construction, the
+`typ` values this document defines, and the members `authority_hash`
+and `approval_event_id` are intended to match those of Mission-Bound
+Authorization for OAuth 2.0
 {{I-D.draft-mcguinness-oauth-mission}} and to produce the same bytes for
 the same inputs; this document's definitions govern. A Mission created
 under this document is not a Mission of that document.
@@ -142,11 +144,14 @@ Anchor:
 This document has two conformance scopes:
 
 Commitment construction:
-: {{construction}} and its subsections.
+: {{construction}} and its subsections, with the terms of
+  {{terminology}}. It defines no Mission behavior and does not depend
+  on the Mission base.
 
 Mission Commitments:
 : Every provision of this document, the commitment construction
-  included.
+  included. Where this document speaks of implementing this document,
+  it means this scope.
 
 A specification MAY use the commitment construction defined in this
 document independently of the Mission Commitments layer. Such use does
@@ -158,8 +163,11 @@ specification explicitly requires them.
 # The Commitment Construction {#construction}
 
 A party implements this construction when a specification it
-implements uses it. A specification that uses it states what it
-commits, under which `typ`, and where the anchor is carried.
+implements uses it. A specification that uses the construction states
+what that specification commits, under which `typ`, and where the
+anchor is carried. An anchor is unsalted, so a specification that
+commits an object with little entropy also states who may see its
+anchor ({{privacy}}).
 
 An anchor over a JSON value is computed as follows:
 
@@ -229,7 +237,7 @@ an implied value.
 
 ## Other Commitments {#other-commitments}
 
-A specification can commit other objects with this construction. It
+A specification can commit its own objects with this construction. It
 defines a new `typ` value under the naming rule of {{construction}};
 {{namespace}} lists every anchor `typ` value with the `mission-`
 prefix.
@@ -250,7 +258,7 @@ defines one states which:
   exchanged.
 
 The input and algorithm rules of {{algorithm}} bind all three forms,
-including the rules for a new algorithm prefix, and its I-JSON rule
+including the rules for a new algorithm prefix, and the I-JSON rule
 binds the two JSON forms.
 
 ## The mission- Namespace {#namespace}
@@ -382,9 +390,9 @@ The authorization server:
 
 # Disclosure {#disclosure}
 
-An issuer MUST NOT put a commitment this document defines in an
-access token or in a token or grant that carries the Mission to
-another issuer. A resource server enforces the authorization
+An issuer MUST NOT put `authority_hash`, an entry commitment, or
+`approval_event_id` in an access token or in a token or grant that
+carries the Mission to another issuer. A resource server enforces the authorization
 details the token carries. A receiving issuer checks the authority
 it receives without requiring the Mission's `authority_hash`.
 
@@ -417,10 +425,8 @@ Points").
 
 # Use by Other Layers {#composition}
 
-Another layer commits the objects it records with the construction of
-{{construction}}, under its own `typ` ({{other-commitments}}). A layer
-that roots a Mission in an earlier approval, such as standing consent,
-refers to that approval through `approval_event_id` and to its
+A layer that roots a Mission in an earlier approval, such as standing
+consent, refers to that approval through `approval_event_id` and to its
 consented authority through `authority_hash`.
 
 # Authorization Server Metadata {#metadata}
@@ -447,7 +453,8 @@ an object whose canonical form it reproduces.
 
 **Domain separation and transplant.** The `typ` member keeps a digest
 of one kind of object from standing for another, and the `iss` member
-keeps a commitment from verifying at another authorization server.
+keeps a committed object from being transplanted from one issuer to
+another.
 
 **Canonicalization.** Rejecting duplicate member names and non-I-JSON
 input before canonicalization, and committing over parsed data, keeps
@@ -466,9 +473,11 @@ a replayed approval from creating a second Mission ({{approval-event}}).
 
 The anchors are unsalted: a party that holds or guesses a candidate
 object can confirm it against the commitment, so an anchor over an
-object with little entropy, such as low-entropy authority or a short
-description of a task, discloses it. A specification that commits such
-an object states who may see the anchor. The authorization server discloses
+object with little entropy, such as a small authority set or a short
+description of a task, discloses it to every party that can see the
+anchor ({{construction}}).
+
+Under the Mission Commitments layer, the authorization server discloses
 each commitment only to a caller authorized for it ({{disclosure}}).
 `approval_event_id` and `authority_hash` let a party that sees several
 of them correlate Missions; the same disclosure rule bounds that.
