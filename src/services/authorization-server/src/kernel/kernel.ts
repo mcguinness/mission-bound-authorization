@@ -2570,14 +2570,17 @@ export class MissionKernel {
    * @spec mission-base#approval (#2095), control-plane#deployment-declaration:
    * the scheduled sweep. It removes the state past its lifetime that would
    * otherwise wait for a later write or a restart: every lapsed approval
-   * reservation (the prune at open) and every recorded authorization response
-   * past its expiry. It needs no request, approval or restart. Another
-   * store's prune of expired state joins it here.
+   * reservation (the prune at open), every recorded authorization response
+   * past its expiry, and every retained credential association past its
+   * audit horizon ({@link CredentialAssociationStore.prune}). It needs no
+   * request, approval or restart. Another store's prune of expired state
+   * joins it here.
    */
   sweepExpired(): void {
     const now = this.now();
     this.pruneApprovalReservations();
     this.pruneExpiredApprovalOutcomes(now);
+    this.credentialAssociations.prune(now);
   }
 
   /**

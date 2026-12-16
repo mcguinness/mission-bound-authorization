@@ -497,4 +497,26 @@ describe("the scheduled sweep removes a recorded authorization response once it 
     expect(own.registered.map((s) => s.cleared), "the sweep is still armed on a closed kernel").toEqual([true]);
     expect(own.tick()).toBe(0);
   });
+
+  it("past a retained credential association's audit horizon, with no request, write or restart, one tick of the sweep the AS scheduled deletes it, and keeps one inside its horizon (@spec mission-base#gating, #2095)", () => {
+    const store = as.kernel.credentialAssociations;
+    const retention = as.kernel.tombstones.horizons().audit_retention_seconds;
+    const nowS = Math.floor(Date.now() / 1000);
+    const association = { kind: "refresh_token" as const, grantId: "grant-sweep", clientId: CLIENT, spent: false };
+    const lapsing = `sweep-lapsing-${crypto.randomUUID()}`;
+    const kept = `sweep-kept-${crypto.randomUUID()}`;
+    store.record(lapsing, { ...association, exp: nowS + 60 });
+    store.record(kept, { ...association, exp: nowS + 3_600 });
+
+    // Inside both horizons a tick keeps both.
+    sweeps.tick();
+    expect(store.find(lapsing)).toBeDefined();
+    expect(store.find(kept)).toBeDefined();
+
+    // Past the first horizon only: no request, write or restart, one tick.
+    controlledClock.advance((nowS + 60 + retention) * 1000 - Date.now() + 1_000);
+    sweeps.tick();
+    expect(store.find(lapsing), "the association past its horizon is still stored").toBeUndefined();
+    expect(store.find(kept), "the sweep deleted an association inside its horizon").toBeDefined();
+  });
 });
