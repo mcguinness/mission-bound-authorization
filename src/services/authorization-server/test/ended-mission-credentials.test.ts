@@ -420,6 +420,56 @@ async function replacedRefreshToken(mode: Mode): Promise<void> {
   expectEnded(await refresh(successor, keys), "revoked");
 }
 
+/** Row 5: another registered client presenting the ended Mission's refresh token is refused bare; its own client, revoked. */
+async function refreshByOtherClient(mode: Mode): Promise<void> {
+  const { missionId, refreshToken, keys } = await lineage();
+  await end(missionId, mode);
+  await settle(mode);
+  expectBare(await refresh(refreshToken, keys, OTHER));
+  expectEnded(await refresh(refreshToken, keys), "revoked");
+}
+
+/** Row 5: a DPoP-bound refresh token presented under another key is refused bare; under its own key, revoked. */
+async function refreshUnderOtherKey(mode: Mode): Promise<void> {
+  const { missionId, refreshToken, keys } = await lineage(PUBLIC);
+  expect(as.kernel.credentialAssociations.find(credentialDigest(refreshToken))?.jkt).toBeTruthy();
+  await end(missionId, mode);
+  await settle(mode);
+  expectBare(await refresh(refreshToken, await newKeys(), PUBLIC));
+  expectEnded(await refresh(refreshToken, keys, PUBLIC), "revoked");
+}
+
+/** Row 5: a code presented with another redirect_uri is refused bare and not consumed; with its own, revoked. */
+async function codeAtOtherRedirect(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const keys = await newKeys();
+  expectBare(
+    await token(AGENT, keys, {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: "http://localhost:9999/elsewhere",
+      code_verifier: VERIFIER,
+      resource: AUDIENCE,
+    }),
+  );
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+  expectEnded(await redeem(code, keys), "revoked");
+}
+
+/** Row 5: a code past its own expiry is refused bare and not consumed. */
+async function codePastOwnExpiry(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const exp = as.kernel.credentialAssociations.find(credentialDigest(code))?.exp as number;
+  expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+  controlledClock.advance((exp + 1) * 1000 - Date.now());
+  expectBare(await redeem(code, await newKeys()));
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+}
+
 describe("a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095)", () => {
   it("a recognized, unreplaced refresh token after the record DELETE is refused invalid_grant with mission_error revoked, and presented again is refused the same way (@spec mission-base#gating, #2095)", async () => {
     await refreshAfterDelete("cleanup");
@@ -575,6 +625,22 @@ describe("the same rows when the record DELETE fails to remove the provider Gran
   it("failed Grant cleanup: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
     await replacedRefreshToken("failed-cleanup");
   });
+
+  it("failed Grant cleanup: another registered client presenting the ended Mission's refresh token is refused bare, and its own client mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshByOtherClient("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a DPoP-bound refresh token presented under another DPoP key is refused bare, and under its own key mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshUnderOtherKey("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a code presented with another redirect_uri is refused bare and stays usable; with its own it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtOtherRedirect("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a code past its own expiry is refused bare and is not consumed (@spec mission-base#gating, #2095)", async () => {
+    await codePastOwnExpiry("failed-cleanup");
+  });
 });
 
 describe("the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095)", () => {
@@ -592,6 +658,22 @@ describe("the same rows across a restart on the same kernel file, the provider's
 
   it("restart: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
     await replacedRefreshToken("restart");
+  });
+
+  it("restart: another registered client presenting the ended Mission's refresh token is refused bare, and its own client mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshByOtherClient("restart");
+  });
+
+  it("restart: a DPoP-bound refresh token presented under another DPoP key is refused bare, and under its own key mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshUnderOtherKey("restart");
+  });
+
+  it("restart: a code presented with another redirect_uri is refused bare and stays usable; with its own it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtOtherRedirect("restart");
+  });
+
+  it("restart: a code past its own expiry is refused bare and is not consumed (@spec mission-base#gating, #2095)", async () => {
+    await codePastOwnExpiry("restart");
   });
 
   it("restart: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)", async () => {
