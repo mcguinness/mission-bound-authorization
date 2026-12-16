@@ -43,6 +43,14 @@ import {
 } from "./mas-pilot-support.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
+/** The provider's cookie-signing keys a kept kernel requires (`MISSION_COOKIE_KEYS`, #2095). */
+function cookieKeysFile(dir: string): string {
+  const file = join(dir, "cookie-keys", "cookie.keys");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${crypto.randomUUID()}${crypto.randomUUID()}\n`, { mode: 0o600 });
+  return file;
+}
+
 /** A kernel store's recovery witness, created before the MAS first starts on it (#250 step 3). */
 function kernelWitnessFor(storeFile: string, witnessFile: string): string {
   mkdirSync(dirname(storeFile), { recursive: true });
@@ -227,6 +235,7 @@ beforeAll(async () => {
     keyBindings,
     kernelStore,
     kernelWitness: kernelWitnessFor(kernelStore, join(dir, "witness", "kernel.witness")),
+    cookieKeys: cookieKeysFile(dir),
   };
   mas = await startMasProcess(masOptions);
   pilot = await composeSeparatedMasPilot({

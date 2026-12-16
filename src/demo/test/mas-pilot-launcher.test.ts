@@ -313,6 +313,29 @@ d("the MAS pilot launcher, separated (#818 slice 5B)", () => {
 describe("the MAS pilot launcher refuses to start, before anything connects (#818 slice 5B)", () => {
   const keys = { MISSION_EPHEMERAL_KEYS: "1" };
 
+  // @spec mission-base#approval (#2095): a kept kernel requires the
+  // provider's cookie-signing keys, so the MAS process the launcher starts on
+  // that kernel receives them with the rest of its key environment.
+  it("forwards a kept kernel's environment, the provider's cookie-signing keys included, to the MAS process it starts (@spec mission-base#approval, #2095)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mas-pilot-kept-kernel-"));
+    try {
+      const cookieKeys = join(dir, "cookie.keys");
+      writeFileSync(cookieKeys, `${"k".repeat(32)}\n`, { mode: 0o600 });
+      const kept = {
+        MISSION_KEY_RING: "/var/keys/ring.json",
+        MISSION_KEY_BINDINGS: "/var/bindings/key-bindings.json",
+        MISSION_KERNEL_STORE: "/var/state/kernel.db",
+        MISSION_KERNEL_WITNESS: "/var/witness/kernel.witness",
+        MISSION_COOKIE_KEYS: cookieKeys,
+      };
+      const options = masPilotLaunchOptions({ ...kept, MAS_PILOT_CONFIG: configFile(14862, 14863), MAS_PILOT_DEVELOPMENT_STORE: "1" }, "separated");
+      expect(options.masKeyEnv).toEqual(kept);
+      expect(options.kernelStore?.cookieKeys).toEqual(["k".repeat(32)]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("refuses with no Resource-policy store, or two, unless development is asked for by name; attach names the store", () => {
     const config = configFile(14862, 14863);
     expect(() => masPilotLaunchOptions({ ...keys, MAS_PILOT_CONFIG: config }, "in-process")).toThrow(/no Resource-policy store/);
