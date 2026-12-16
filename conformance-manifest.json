@@ -175,8 +175,8 @@
     "content_sha256": "5854af50ba47493515f0a90e4104c6bff1ed6f3740ecfabc1e2acf7b345f78ff"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "7f2b0da98f34878db25d012488924914c3f1be0f0f897414767365bc5d60ae9c"
+    "revision": "5d4322a4523112dadd7ffa540375e6d9af05826d",
+    "content_sha256": "645c0d52120803122b3479fd092eb657b8f04e0b27f4db8a69555a9696175b39"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "040d142c2d835322daf2eb4ff90730bb8746c00a",
@@ -210,7 +210,8 @@
    "RECEIPT-ISSUER",
    "RECEIPT-VERIFIER",
    "orchestrator",
-   "harness"
+   "harness",
+   "specification"
   ],
   "strengths": [
    "MUST",
@@ -378,7 +379,15 @@
    "consent-evidence.rung-3",
    "consent-evidence.rung-2",
    "consent-evidence.rung-4",
-   "harness.exposure-qualification"
+   "harness.exposure-qualification",
+   "base.other-creation-paths",
+   "base.token-exchange",
+   "base.grants-for-another-client",
+   "base.continuing-refusals",
+   "base.public-clients",
+   "base.envelope-creation",
+   "base.audit-lookup",
+   "binding-profile.intent-risk-members"
   ]
  },
  "profiles": [
@@ -118851,7 +118860,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "core.introspection"
    },
    "profiles": [],
    "surface": "introspection",
@@ -118875,7 +118885,7 @@
      "surface": "introspection"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An active opaque token's introspection response carries its `mission` reference and granted `authorization_details`."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An active opaque token's introspection response carries its `mission` reference and granted `authorization_details`. Applies only where the authorization server issues opaque Mission-bound access tokens and serves introspection (core.introspection); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.subset.immediate-source",
@@ -119389,7 +119399,7 @@
    "id": "base.approval.duplicate-delivery-outcome",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "approval",
-   "text": "A retried or duplicate delivery of one approval decision MUST receive the outcome of the first, the same response or the same refusal",
+   "text": "A retried or duplicate delivery of one approval decision within the approval interaction's lifetime MUST receive the outcome of the first, the same response or the same refusal",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -119399,7 +119409,7 @@
    "surface": "authorization-endpoint",
    "assertion": "replay",
    "observation": {
-    "normative": "A repeated delivery of one approval decision receives the first delivery's response or refusal."
+    "normative": "Within the approval interaction's lifetime, a repeated delivery of one approval decision receives the first delivery's response or refusal."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -119495,13 +119505,13 @@
      "level": "endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Partial: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code."
+   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Partial: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code. Round 11: the owner-approved base edit bounds the first outcome by the approval interaction's lifetime; the reference keeps it until the interaction's expiry, then refuses a repeat as an unknown interaction."
   },
   {
    "id": "base.approval.duplicate-delivery-no-second",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "approval",
-   "text": "MUST NOT create a second Mission or yield a second grant.",
+   "text": "A retried or duplicate delivery MUST NOT create a second Mission or yield a second grant.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -119511,7 +119521,7 @@
    "surface": "authorization-endpoint",
    "assertion": "replay",
    "observation": {
-    "normative": "A repeated delivery of one approval decision creates no second Mission and yields no second grant."
+    "normative": "No repeated delivery of one approval decision, within or after the approval interaction's lifetime, creates a second Mission or yields a second grant."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -119775,7 +119785,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.public-clients"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -119785,7 +119796,8 @@
    },
    "level": "endpoint",
    "coverage": "todo",
-   "tests": []
+   "tests": [],
+   "notes": "Applies only where the authorization server issues refresh tokens to public clients (base.public-clients); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.lineage.outside-refresh-refused",
@@ -119875,7 +119887,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.other-creation-paths"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -119890,7 +119903,7 @@
     "normative": "on a creation path, the first token response under the Mission to the Mission's client carries the lineage's first refresh token, and no earlier response carries a refresh token under the Mission, including where that client did not request the Mission"
    },
    "coverage": "todo",
-   "notes": "#2095 (cold-read finding 5; owner ruling D1380). Candidate witnesses at the reference AS, not yet mapped: dispatch-delivery-grant.test.ts N-Q5 (a non-self Dispatch carries no refresh token), the Template handoff redemption and the Child Mission's first redemption (child-lineage-refresh.test.ts N-Q9)."
+   "notes": "#2095 (cold-read finding 5; owner ruling D1380). Candidate witnesses at the reference AS, not yet mapped: dispatch-delivery-grant.test.ts N-Q5 (a non-self Dispatch carries no refresh token), the Template handoff redemption and the Child Mission's first redemption (child-lineage-refresh.test.ts N-Q9). Applies only where a specification defines another creation path the authorization server offers (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.creation-paths.atomic-creation",
@@ -119900,7 +119913,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.other-creation-paths"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -119911,7 +119925,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2095 (owner ruling D1380): the creation-path atomicity no longer names the grant that starts the lineage. Candidate witnesses, not yet mapped: each creation path's recovery tests."
+   "notes": "#2095 (owner ruling D1380): the creation-path atomicity no longer names the grant that starts the lineage. Candidate witnesses, not yet mapped: each creation path's recovery tests. Applies only where a specification defines another creation path the authorization server offers (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.mission-claim.jwt-exp",
@@ -120235,7 +120249,7 @@
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "exchange-types",
    "text": "It MUST define the token's purpose, who presents it and to whom, the proof its presenter gives, its authority, lifetime and replay handling, and how it follows the Mission's lifecycle.",
-   "role": "AS",
+   "role": "specification",
    "strength": "MUST",
    "applicability": {
     "kind": "unconditional"
@@ -120249,7 +120263,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2095 (D1386). A requirement on a specification, not an implementation behaviour: the binding's designation and the Template's Dispatch Handoff define these items. No implementation witness applies."
+   "notes": "#2095 (D1386). A requirement on a specification, not an implementation behaviour: the binding's designation and the Template's Dispatch Handoff define these items. No implementation witness applies. An obligation on an extending specification, outside the authorization server gate; each extending specification meets it in its own text and rows. Round 11 (owner ruling)."
   },
   {
    "id": "base.exchange-types.exchange-rules-apply",
@@ -120259,7 +120273,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.token-exchange"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -120319,7 +120334,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type. The base's step order holds for both types and the designation's redemption: issuance gating answers before the subject token's own expiry or revocation."
+   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type. The base's step order holds for both types and the designation's redemption: issuance gating answers before the subject token's own expiry or revocation. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.another-client.entitlement-replaces-step-2",
@@ -120645,7 +120660,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.grants-for-another-client"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -120663,7 +120679,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial."
+   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.another-client.continuing-refusal",
@@ -120673,7 +120689,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.grants-for-another-client"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -120697,7 +120714,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The handoff can be retried. Unchanged expiry is not separately observed."
+   "notes": "The handoff can be retried. Unchanged expiry is not separately observed. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.another-client.access-token-authority",
@@ -120707,7 +120724,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.grants-for-another-client"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -120731,7 +120749,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The handoff tests cover both bounds. Repeated narrowing of the same designation remains partial."
+   "notes": "The handoff tests cover both bounds. Repeated narrowing of the same designation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.another-client.lifetime",
@@ -120821,7 +120839,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.token-exchange"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -120831,7 +120850,8 @@
    },
    "level": "endpoint",
    "coverage": "todo",
-   "tests": []
+   "tests": [],
+   "notes": "Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.exchange.token-type-refusal",
@@ -120881,7 +120901,8 @@
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.token-exchange"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -120923,7 +120944,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.exchange.check-order",
@@ -120933,7 +120954,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.token-exchange"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -121023,7 +121045,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.exchange.issued-token-bounds",
@@ -121539,7 +121561,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.continuing-refusals"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -121550,7 +121573,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition."
+   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.gating.refused-grant-kept",
@@ -121594,7 +121617,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.continuing-refusals"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -121605,7 +121629,7 @@
    "level": "concurrency",
    "coverage": "todo",
    "tests": [],
-   "notes": "Applies only where a specification registers a state."
+   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.gating.state-entry-first-keeps-token",
@@ -121615,7 +121639,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.continuing-refusals"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -121626,7 +121651,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Applies only where a specification registers a state."
+   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.gating.refresh-first-preserves-issued",
@@ -121636,7 +121661,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.continuing-refusals"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -121647,7 +121673,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2095 (owner ruling D1380): the sentence names the refresh token the refresh issued, since a lineage can hold several."
+   "notes": "#2095 (owner ruling D1380): the sentence names the refresh token the refresh issued, since a lineage can hold several. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.gating.client-unknown-refusal",
@@ -122246,6 +122272,27 @@
    "notes": "The test matches the active JSON object exactly and checks the termination reason on a subsequent read. A signed projection is separate from Approved Authority."
   },
   {
+   "id": "base.disclosure.opaque-association",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "disclosure",
+   "text": "For an opaque credential, the authorization server retains the association for the audit period the deployment defines",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The authorization server keeps the association between each opaque Mission credential it issues, such as a refresh token or an authorization code, and its Mission for the deployment's audit period, across grant cleanup and restart, without keeping the raw credential."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Round 11 (owner ruling: preserve the association and retention requirements; make only the lookup conditional)."
+  },
+  {
    "id": "base.disclosure.audit-lookup",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "disclosure",
@@ -122253,7 +122300,8 @@
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.audit-lookup"
    },
    "profiles": [],
    "surface": "verification",
@@ -122271,7 +122319,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a lookup by token digest resolves the Mission before and after ending; neither prohibited dependency is probed."
+   "notes": "Independent HTTP fixture, #2095. Partial: a lookup by token digest resolves the Mission before and after ending; neither prohibited dependency is probed. Applies only where the authorization server serves an audit lookup; the association and its retention, which every server keeps, have their own row (base.disclosure.opaque-association) (base.audit-lookup); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.disclosure.authorized-callers",
@@ -122490,7 +122538,7 @@
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "extension-points",
    "text": "Whatever it adds or replaces, a specification that extends Missions MUST NOT let any issuer, including another issuer under {{other-issuers}}:",
-   "role": "AS",
+   "role": "specification",
    "strength": "MUST NOT",
    "applicability": {
     "kind": "unconditional"
@@ -122504,7 +122552,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Each limit restates a base duty; extension conformance is tracked by the extending specification's own rows."
+   "notes": "Each limit restates a base duty; extension conformance is tracked by the extending specification's own rows. An obligation on an extending specification, outside the authorization server gate; each extending specification meets it in its own text and rows. Round 11 (owner ruling)."
   },
   {
    "id": "base.extension-points.envelope-creation-authorized",
@@ -122514,7 +122562,8 @@
    "role": "AS",
    "strength": "MUST",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.envelope-creation"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -122525,7 +122574,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own)."
+   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own). Applies only where an extension uses the exchange envelope to create a different Mission (base.envelope-creation); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "base.extension-points.envelope-no-widening",
@@ -122535,7 +122584,8 @@
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.envelope-creation"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -122546,7 +122596,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own)."
+   "notes": "Unconditional: no capability covers every creation path that uses the exchange envelope (Expansion has expansion.adjudication; Child Delegation's creation exchange has no capability of its own). Applies only where an extension uses the exchange envelope to create a different Mission (base.envelope-creation); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "intent.confirming.first-response",
@@ -127921,7 +127971,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "binding-profile.intent-risk-members"
    },
    "profiles": [],
    "surface": "approval-ceremony",
@@ -127939,7 +127990,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "At a profile server no Intent can mark work high-risk. The floor itself is tested only as a function."
+   "notes": "At a profile server no Intent can mark work high-risk. The floor itself is tested only as a function. Applies only where the authorization server implements a profile whose Intent member can mark the work high-risk (binding-profile.intent-risk-members); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "binding-profile.choices.first-response",
@@ -128051,7 +128102,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.other-creation-paths"
    },
    "profiles": [],
    "surface": "deployment-documentation",
@@ -128075,7 +128127,7 @@
      "surface": "deployment-documentation"
     }
    ],
-   "notes": "Dispatch is the only reference path where another party submits, and the reference advertises the profile under no configuration. The binding to the receiving client is AS output; the signed-task channel is the test's model."
+   "notes": "Dispatch is the only reference path where another party submits, and the reference advertises the profile under no configuration. The binding to the receiving client is AS output; the signed-task channel is the test's model. Applies only where a creation path on which a different party submits the request is offered (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "binding-profile.choices.activation-intent",
@@ -128107,7 +128159,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "unconditional"
+    "kind": "capability",
+    "capability": "base.other-creation-paths"
    },
    "profiles": [],
    "surface": "mission-reference",
@@ -128137,7 +128190,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "Holds because the reference advertises the member under no configuration (#2095). With no configuration that advertises it, the rule's line between creation paths that apply the profile's choices and those that do not is not exercised."
+   "notes": "Holds because the reference advertises the member under no configuration (#2095). With no configuration that advertises it, the rule's line between creation paths that apply the profile's choices and those that do not is not exercised. Applies only where the authorization server offers a creation path that does not apply the profile's choices (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
   },
   {
    "id": "binding-profile.conformance.layer-flags",
