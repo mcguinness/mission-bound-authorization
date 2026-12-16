@@ -8073,10 +8073,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // authority dependency is configured. Each further capability
         // widens this one at a time. The record endpoint is
         // served on every Mission Record assembly and is advertised wherever
-        // it is.
+        // it is. And the kernel is not kept across restarts: a kept kernel
+        // keeps each decision's response until its interaction's original
+        // deadline, and after a restart a decision delivered again receives
+        // that response with a code the restarted provider never held, so the
+        // base's duplicate-delivery outcome is unmet there.
         const verifiedConfiguration =
           !opts.progressive &&
           opts.authorityDependencyDeclared !== true &&
+          !opts.kernel.keptAcrossRestarts &&
           [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].every(
             (capability) => !enabled(capability) || MISSION_BASE_VERIFIED_CAPABILITIES.includes(capability),
           );

@@ -70,11 +70,11 @@ let server: Server | undefined;
 let agentKey: CryptoKey;
 
 /**
- * Start the AS on `file`, with `sessions` as the Approver sessions it holds,
- * and the provider's cookie-signing keys kept with the kernel where given,
- * else keys generated at this start.
+ * Start the AS on `file` (in memory where undefined), with `sessions` as the
+ * Approver sessions it holds, and the provider's cookie-signing keys kept
+ * with the kernel where given, else keys generated at this start.
  */
-async function boot(file: string, sessions: ApprovalSessionStore, cookieKeys?: string[]): Promise<BuiltAs> {
+async function boot(file: string | undefined, sessions: ApprovalSessionStore, cookieKeys?: string[]): Promise<BuiltAs> {
   const built = await buildAuthorizationServer({
     issuer: ISSUER,
     capabilities: new Set<ProviderCapability>(),
@@ -83,7 +83,7 @@ async function boot(file: string, sessions: ApprovalSessionStore, cookieKeys?: s
       clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] }],
       operators: [{ id: "stop", secret: crypto.randomUUID(), owners: [CLIENT] }],
     },
-    kernelStore: { file, ...(cookieKeys ? { cookieKeys } : {}) },
+    ...(file ? { kernelStore: { file, ...(cookieKeys ? { cookieKeys } : {}) } } : {}),
     expirySweep: { timers: NO_SWEEP },
   });
   server = built.provider.listen(PORT);
@@ -376,5 +376,32 @@ describe("a decision delivered again within one process after the Approver's ses
     expect(again.headers.get("location")).toBe(first.location);
     expect(kernelFacts(built, first.uid)).toEqual(before);
     expect(grantsIn(memory)).toEqual(grants);
+  }, 20_000);
+});
+
+/** The Mission metadata members the base and its layers advertise. */
+const MISSION_FLAGS = [
+  "mission_supported",
+  "mission_derivation_supported",
+  "mission_intent_supported",
+  "mission_approval_ceremony_supported",
+  "mission_commitments_supported",
+  "mission_binding_profile_supported",
+];
+
+const metadata = async () => (await (await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)).json()) as Record<string, unknown>;
+
+describe("an assembly whose kernel is kept across restarts withholds the Mission metadata, as a decision delivered again after a restart receives a code the restarted provider never held (@spec mission-base#metadata, mission-base#approval, #2095)", () => {
+  it("the same Mission Record assembly advertises the base and every layer in memory, and none of them with its kernel kept in a file and the provider's cookie-signing keys kept with it; both serve the Mission Record endpoint", async () => {
+    await boot(undefined, new ApprovalSessionStore());
+    const inMemory = await metadata();
+    for (const flag of MISSION_FLAGS) expect(inMemory[flag], flag).toBe(true);
+    expect(inMemory.mission_record_endpoint).toBe(`${ISSUER}/missions`);
+    await shutdown();
+
+    await boot(join(root, "kept-metadata.db"), new ApprovalSessionStore(), [`${crypto.randomUUID()}${crypto.randomUUID()}`]);
+    const kept = await metadata();
+    for (const flag of MISSION_FLAGS) expect(kept[flag], flag).toBeUndefined();
+    expect(kept.mission_record_endpoint).toBe(`${ISSUER}/missions`);
   }, 20_000);
 });

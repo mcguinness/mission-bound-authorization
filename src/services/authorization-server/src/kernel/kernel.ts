@@ -5335,6 +5335,16 @@ export class MissionKernel {
   }
 
   /**
+   * @spec mission-base#approval (#2095): whether the kernel is kept in a file
+   * across restarts. Such a kernel keeps each approval decision's recorded
+   * authorization response until its interaction's original deadline, though
+   * the provider's code in it does not survive a restart.
+   */
+  get keptAcrossRestarts(): boolean {
+    return Boolean(this.opts.store?.file);
+  }
+
+  /**
    * @spec mission-base#approval (#2095): what decided the approval that
    * created Mission `missionId`, committed with it: the channel the decision
    * was made on and, for a headless decision, the approval service whose
