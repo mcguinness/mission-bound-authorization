@@ -62,6 +62,7 @@ const VERIFIER = "minimal-baseline-config-verifier-0123456789-0123456789";
 const ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
+const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const APPROVER = { sub: "idp-bob", username: "bob@acme.example" };
 /** The Intent's requested expiry, a week after the controlled instant. */
 const EXPIRES_AT = new Date(CONTROLLED_CLOCK_MS + 7 * 86_400_000).toISOString().replace(".000Z", "Z");
@@ -407,7 +408,7 @@ describe("what this configuration does not implement is refused as the binding s
     expect(pushed.body.error).toBe("invalid_authorization_details");
   });
 
-  it("without Self-Exchange or Delegation the Token Exchange grant is not supported: a no-actor exchange is refused unsupported_grant_type (@spec mission#self-exchange)", async () => {
+  it("without Self-Exchange or Delegation neither the Token Exchange nor the jwt-bearer grant is supported: a no-actor exchange of the Mission's access token, and that token presented as a jwt-bearer assertion, are each refused unsupported_grant_type with no token and no Mission member, and the Mission still refreshes (@spec mission#self-exchange, #2095)", async () => {
     // A fresh Mission-bound token, so the refusal is not the revoked Mission's.
     const pushed = await par({ mission_intent: envelope(), authorization_details: JSON.stringify(READ) });
     expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
@@ -422,14 +423,32 @@ describe("what this configuration does not implement is refused as the binding s
       resource: AUDIENCE,
     });
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const missionId = (decodeJwt(String(redeemed.body.access_token)).mission as { id: string }).id;
     const exchange = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
       grant_type: TOKEN_EXCHANGE,
       subject_token: String(redeemed.body.access_token),
       subject_token_type: ACCESS_TOKEN_TYPE,
       resource: AUDIENCE,
     });
-    expect(exchange.status, JSON.stringify(exchange.body)).toBe(400);
-    expect(exchange.body.error).toBe("unsupported_grant_type");
+    const bearer = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+      grant_type: JWT_BEARER,
+      assertion: String(redeemed.body.access_token),
+    });
+    for (const refused of [exchange, bearer]) {
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("unsupported_grant_type");
+      for (const member of ["access_token", "refresh_token", "issued_token_type", "mission_error", "mission_refusal"]) {
+        expect(refused.body).not.toHaveProperty(member);
+      }
+    }
+    // Neither refusal judged the Mission: its refresh token still refreshes under it.
+    const refreshed = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+      grant_type: "refresh_token",
+      refresh_token: String(redeemed.body.refresh_token),
+    });
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect((decodeJwt(String(refreshed.body.access_token)).mission as { id: string }).id).toBe(missionId);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
   it("the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)", async () => {

@@ -239,9 +239,24 @@ function expectUnservedRoute(r: { status: number; body: Json }) {
   expect(r.body.body).toBe("Not Found");
 }
 
+/**
+ * The standard refusal of a grant type the AS does not support: it issues
+ * nothing and carries no Mission member, since it judges no Mission (#2095).
+ */
 function expectUnsupportedGrant(r: { status: number; body: Json }) {
   expect(r.status, JSON.stringify(r.body)).toBe(400);
   expect(r.body.error).toBe("unsupported_grant_type");
+  for (const member of ["access_token", "refresh_token", "issued_token_type", "mission_error", "mission_refusal"]) {
+    expect(r.body).not.toHaveProperty(member);
+  }
+}
+
+/** The Mission a refused grant presented stays usable: its refresh token still refreshes under it, and it stays active. */
+async function expectRefreshes(m: { refreshToken: string; missionId: string; keys: Keys }) {
+  const refreshed = await token(asUrl, deployment.as, { grant_type: "refresh_token", refresh_token: m.refreshToken }, m.keys);
+  expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+  expect((decodeJwt(String(refreshed.body.access_token)).mission as { id: string }).id).toBe(m.missionId);
+  expect(deployment.as.kernel.get(m.missionId)?.state).toBe("active");
 }
 
 function expectOperationDisabled(r: { status: number; body: Json }, operation: string) {
@@ -264,14 +279,23 @@ afterAll(async () => {
 });
 
 describe("the issuance-only launcher refuses every excluded path (#873)", () => {
-  it("a token exchange requesting a refresh token (request_refresh_token) is refused unsupported_grant_type", async () => {
+  it("an ordinary token exchange of the Mission's access token, and one requesting a refresh token (request_refresh_token), are each refused unsupported_grant_type with no token and no Mission member, and the Mission still refreshes (@spec mission#self-exchange, #2095)", async () => {
+    const m = await issueBase();
+    expectUnsupportedGrant(
+      await token(
+        asUrl,
+        deployment.as,
+        { grant_type: TE, subject_token: m.accessToken, subject_token_type: AT_TYPE, resource: PLAIN_RS_AUDIENCE },
+        m.keys,
+      ),
+    );
     const r = await token(
       asUrl,
       deployment.as,
       {
         grant_type: TE,
         request_refresh_token: "true",
-        subject_token: base.accessToken,
+        subject_token: m.accessToken,
         subject_token_type: AT_TYPE,
         resource: PLAIN_RS_AUDIENCE,
         creation_request_id: randomUUID(),
@@ -280,6 +304,7 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
       await newKeys(),
     );
     expectUnsupportedGrant(r);
+    await expectRefreshes(m);
   });
 
   it("child creation token exchange (requested_token_type jwt) is refused unsupported_grant_type", async () => {
@@ -300,9 +325,10 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     expectUnsupportedGrant(r);
   });
 
-  it("the child jwt-bearer grant is refused unsupported_grant_type, and the child client is not registered", async () => {
-    const r = await token(asUrl, deployment.as, { grant_type: JWT_BEARER, assertion: "x.y.z" });
-    expectUnsupportedGrant(r);
+  it("the jwt-bearer grant, presenting the Mission's access token as its assertion, is refused unsupported_grant_type with no token and no Mission member, the Mission still refreshes, and the child client is not registered (#2095)", async () => {
+    const m = await issueBase();
+    expectUnsupportedGrant(await token(asUrl, deployment.as, { grant_type: JWT_BEARER, assertion: m.accessToken }, m.keys));
+    await expectRefreshes(m);
     const child = await fetch(`${asUrl}/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -593,6 +619,7 @@ async function boot(
   await new Promise<void>((r) => server.once("listening", () => r()));
   return { as, issuer, close: () => new Promise<void>((r) => server.close(() => r())) };
 }
+
 
 describe("the record operator and the separate lifecycle console", () => {
   it("the operator revokes a Mission without any of its tokens", async () => {
