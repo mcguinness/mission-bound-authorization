@@ -675,6 +675,11 @@ decision delivered again receives the first decision's response, whose code
 the restarted provider never held, so the base's duplicate-delivery outcome
 is unmet (Restart and recovery, above):
 `approval-retry-restart.test.ts`, `an assembly whose kernel is kept across restarts withholds the Mission metadata, as a decision delivered again after a restart receives a code the restarted provider never held (@spec mission-base#metadata, mission-base#approval, #2095) > the same Mission Record assembly advertises the base and every layer in memory, and none of them with its kernel kept in a file and the provider's cookie-signing keys kept with it; both serve the Mission Record endpoint`.
+The walkthrough (`pnpm issuance-only:walkthrough`) therefore refuses at
+discovery, before PAR, and creates no Mission:
+`issuance-only-kernel-store.test.ts`, `issuance-only with a kernel store (#250) > with its kernel kept in a file, the launcher advertises no Mission metadata member, so the walkthrough refuses at discovery, before PAR, and creates no Mission (@spec mission-base#metadata, #2095)`.
+The demo client (`submitMissionApproval`) drives such an issuer only in
+legacy mode, where `legacyIssuers` lists it, as it lists the default issuer.
 Do not infer support from `mission_bound_authorization_supported` or from
 the list of individual companion capabilities.
 
