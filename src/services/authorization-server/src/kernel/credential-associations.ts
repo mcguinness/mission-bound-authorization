@@ -8,10 +8,10 @@
  * through a validated code under an ended Mission is refused the same way.
  *
  * The provider's own storage cannot answer either case: the record DELETE
- * removes the provider Grant as cleanup, a refresh token is evicted at its
- * expiry (the Mission's `expires_at`), and a restart loses the provider
+ * removes the provider Grant as cleanup, and a restart loses the provider
  * store whole. This store keeps what the token endpoint needs to recognize
- * the credential and check its presenter after those events.
+ * the credential and check its presenter after those events, and after the
+ * refresh token's own expiry, which is its Mission's `expires_at`.
  *
  * - Key: the SHA-256 digest (base64url) of the credential's provider id, the
  *   opaque value the client presents. The value itself is never stored.

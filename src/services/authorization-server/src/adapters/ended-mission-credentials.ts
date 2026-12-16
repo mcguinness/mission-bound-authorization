@@ -17,9 +17,9 @@
  * (lib/actions/grants/refresh_token.js L67) and its Grant (L85) before any
  * Mission gate, and a code's Grant (lib/actions/grants/authorization_code.js
  * L69) before its PKCE and redirect checks. The record DELETE removes the
- * Grant, the memory adapter evicts a refresh token at its expiry (the
- * Mission's `expires_at`), and a restart loses the provider store whole, so
- * each of those answered a bare `invalid_grant`.
+ * Grant, a refresh token's own expiry is its Mission's `expires_at`, and a
+ * restart loses the provider store whole, so each of those answered a bare
+ * `invalid_grant`.
  *
  * Two parts close it:
  *
