@@ -15382,7 +15382,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated, whose recorded termination and version the replay leaves as they are. Proved by removing the termination, by answering the replay with the ended Mission's mission_error, and by overwriting a recorded termination. Independent fixture (#2095, owner ruling D1378): it revokes the lineage on a replayed code and on a presented replaced refresh token under rotation, ends the Mission revoked, keeps an earlier recorded reason (cause terminated, reason expired) and refuses with neither member. Proved by removing the revocation, by answering the replay with mission_error, and by overwriting the recorded reason."
+   "notes": "Reference AS (#2095): oidc-provider revokes the lineage on a replayed code or a replaced refresh token, and the AS then ends the Mission revoked unless it is already terminated, whose recorded termination and version the replay leaves as they are. Proved by removing the termination, by answering the replay with the ended Mission's mission_error, and by overwriting a recorded termination. Independent fixture (#2095, owner ruling D1378): it revokes the lineage on a replayed code and on a presented replaced refresh token under rotation, ends the Mission revoked, keeps an earlier recorded reason (cause terminated, reason expired) and refuses with neither member. Proved by removing the revocation, by answering the replay with mission_error, and by overwriting the recorded reason. Limitation (Round 11 completion): the reference AS detects a replaced refresh token from oidc-provider's memory adapter, an LRU of 1000 entries with no expiry. Under a Mission that has not ended, once load or a restart has removed the replaced token from it, the token is refused bare invalid_grant but not treated as reuse: the lineage is not revoked and the Mission does not end, although the kernel's association still marks the token replaced. Probed, not fixed; disclosed in control-plane-deployment.md (Restart inventory)."
   },
   {
    "role": "AS",
@@ -15411,7 +15411,7 @@
     "local": "Two refresh tokens of one lineage, neither replaced, each refresh and rotate; presenting the first one again, replaced by its rotation, is refused invalid_grant with no token and ends the Mission revoked, as reuse."
    },
    "coverage": "tested",
-   "notes": "#2095 (cold-read finding 1; owner ruling D1380 item 2: the refresh check refuses a token replaced by rotation). Witnessed by the rotation and reuse test of lineage-siblings.test.ts (D1383 H)."
+   "notes": "#2095 (cold-read finding 1; owner ruling D1380 item 2: the refresh check refuses a token replaced by rotation). Witnessed by the rotation and reuse test of lineage-siblings.test.ts (D1383 H). Limitation (Round 11 completion): the reference AS detects a replaced refresh token from oidc-provider's memory adapter, an LRU of 1000 entries with no expiry. Under a Mission that has not ended, once load or a restart has removed the replaced token from it, the token is refused bare invalid_grant but not treated as reuse: the lineage is not revoked and the Mission does not end, although the kernel's association still marks the token replaced. Probed, not fixed; disclosed in control-plane-deployment.md (Restart inventory)."
   },
   {
    "role": "AS",
@@ -15494,6 +15494,30 @@
      "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
      "surface": "token-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "id": "base.gating.ended-unreplaced-mission-error",
@@ -15505,7 +15529,7 @@
     "normative": "a refresh presenting an unreplaced refresh token of an ended Mission that the authorization server still recognizes, including one revoked when the Mission ended, is refused with mission_error"
    },
    "coverage": "tested",
-   "notes": "The endpoint distinguishes a recognized sibling from one discarded at revocation. Round 11: the AS retains each Mission-bound refresh token's association (its digest, grant, client, sender binding, expiry and replaced bit) on the kernel store, so after the record DELETE, after the Mission's expiry, after a DELETE whose grant cleanup failed and across a restart, a recognized, unreplaced refresh token whose presenter passes the client and sender checks is refused invalid_grant with mission_error (revoked, or expired though the token's own expiry passed with the Mission's), while a replaced one is refused bare. A sibling the provider discarded at an RFC 7009 revocation is refused with mission_error revoked. Proved by dropping the record write, the replaced bit and the client and DPoP checks, and by checking the token's own expiry first."
+   "notes": "The endpoint distinguishes a recognized sibling from one discarded at revocation. Round 11: the AS retains each Mission-bound refresh token's association (its digest, grant, client, sender binding, expiry and replaced bit) on the kernel store, so after the record DELETE, after the Mission's expiry, after a DELETE whose grant cleanup failed and across a restart, a recognized, unreplaced refresh token whose presenter passes the client and sender checks is refused invalid_grant with mission_error (revoked, or expired though the token's own expiry passed with the Mission's), while a replaced one is refused bare. A sibling the provider discarded at an RFC 7009 revocation is refused with mission_error revoked. Proved by dropping the record write, the replaced bit and the client and DPoP checks, and by checking the token's own expiry first. Round 11 completion: the same holds within one process once oidc-provider's memory adapter (an LRU of 1000 entries with no expiry) has evicted the credential and its Grant under load: recognition reads the kernel's association, the grant's Mission and its record, never the provider's copy (the eviction cases of ended-mission-credentials.test.ts)."
   },
   {
    "id": "core.issuance-gating.profile-code-override",
@@ -96977,9 +97001,21 @@
      "name": "an AS without the Token Exchange grant refuses a self-exchange (@spec mission#self-exchange, mission#optional-capabilities, #1892, D1031) > refuses a no-actor exchange of the Mission's own access token with unsupported_grant_type, issuing nothing, while the Mission's refresh still succeeds",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/minimal-baseline-config.test.ts",
+     "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > without Self-Exchange or Delegation neither the Token Exchange nor the jwt-bearer grant is supported: a no-actor exchange of the Mission's access token, and that token presented as a jwt-bearer assertion, are each refused unsupported_grant_type with no token and no Mission member, and the Mission still refreshes (@spec mission#self-exchange, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/issuance-only-capabilities.test.ts",
+     "name": "the issuance-only launcher refuses every excluded path (#873) > an ordinary token exchange of the Mission's access token, and one requesting a refresh token (request_refresh_token), are each refused unsupported_grant_type with no token and no Mission member, and the Mission still refreshes (@spec mission#self-exchange, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1892 ruling 1 (D1031). Partial: the witness builds the AS with every token-exchange profile off, so the grant is not registered, and asserts unsupported_grant_type with no token member, with a refresh control. Mutation proof (2026-10-29): registering the grant unconditionally fails it (invalid_request). Not witnessed: the invalid_request branch, an AS that registers the grant but does not support self-exchange (the reference supports self-exchange wherever it registers the grant), and that another applicable error, such as invalid_client, still applies. The witness also asserts that no token is issued."
+   "notes": "#1892 ruling 1 (D1031). Partial: the witness builds the AS with every token-exchange profile off, so the grant is not registered, and asserts unsupported_grant_type with no token member, with a refresh control. Mutation proof (2026-10-29): registering the grant unconditionally fails it (invalid_request). Not witnessed: the invalid_request branch, an AS that registers the grant but does not support self-exchange (the reference supports self-exchange wherever it registers the grant), and that another applicable error, such as invalid_client, still applies. The witness also asserts that no token is issued. Round 11 completion (#2095): on the two assemblies that advertise the base, the minimal Mission Record configuration and the issuance-only launcher, a no-actor exchange of the Mission's access token is refused unsupported_grant_type with no token, mission_error or mission_refusal, and the Mission then refreshes; each also refuses that token as a jwt-bearer assertion the same way, and each metadata test lists neither grant. Mutation proof: registering the Token Exchange grant, or the jwt-bearer grant, on these assemblies fails them. The member and refresh assertions have no coherent mutant: no Mission code runs before the grant type is refused."
   },
   {
    "id": "runtime.oauth.required-instance-attribution",
@@ -118929,9 +118965,15 @@
      "name": "the Mission Record carries the Approver and the Approver's achieved authentication on the Mission Record configuration (@spec approval-ceremony#record, approval-ceremony#principals, #2095) > records the Subject as the Approver for a self-approval",
      "surface": "approval-ceremony",
      "level": "endpoint"
+    },
+    {
+     "file": "src/demo/test/issuance-only-headless-approval.test.ts",
+     "name": "headless approval on the issuance-only launcher: what stands in for presentation and authentication, and whom the record names (#2095) > the record names the registered Approver, the Subject the service selected and the registration's authentication, never the service: a decision ten minutes later records the same acr and auth_time, the launcher's start, and only the reservation's outcome names the service channel",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): the committed record carries the approved entries (`authority_set`), the end condition (`expires_at` fixed at the approval instant) and the decision maker (`approver`, for another principal and for a self-approval), read just after the approval commits."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): the committed record carries the approved entries (`authority_set`), the end condition (`expires_at` fixed at the approval instant) and the decision maker (`approver`, for another principal and for a self-approval), read just after the approval commits. Round 11 completion: under the issuance-only launcher's headless approval the record names the registered Approver and the Subject the service selected, never the service; the registration's acr and auth_time stand in for an authentication, and only the approval reservation's outcome names the service channel, until the interaction's lifetime ends (issuance-only-headless-approval.test.ts)."
   },
   {
    "id": "base.mission-claim.jwt-reference",
@@ -119669,9 +119711,15 @@
      "name": "knowledge of an approval_event_id authorizes no recovery of the first decision's outcome on the Mission Record configuration (@spec mission-base#approval, #2095) > the Approver session that made the first approval, repeating it with interaction and resume cookies naming the uid its Mission's approval_event_id exposes, unsigned or under a signature the AS did not make for them, is refused 400 invalid_request as an unknown interaction with nothing of the first response; the genuine signed cookies still recover it",
      "surface": "authorization-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-retry-restart.test.ts",
+     "name": "a decision delivered again after a restart creates no Mission and yields no grant (@spec mission-base#approval, #2095) > with the same cookieKeys across the restart, the repeated delivery receives the first decision's recorded response, the same Location and code, and the kernel keeps the one Mission, its reservation's grant and its associations",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Other creation paths are outside the configurations that advertise the base (Round 11). On those paths: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code. Round 11: the owner-approved base edit bounds the first outcome by the approval interaction's lifetime; the reference keeps it until the interaction's expiry, then refuses a repeat as an unknown interaction. Round 11: the recovery reads the interaction's cookie signed; an interaction or resume cookie naming the uid an `approval_event_id` exposes, unsigned or under a signature the AS did not make for it, recovers nothing of the first response, and the genuine signed cookies still recover it. A scheduled sweep erases a recorded response past its expiry with no later request, approval or restart (control-plane deployment table)."
+   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Other creation paths are outside the configurations that advertise the base (Round 11). On those paths: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code. Round 11: the owner-approved base edit bounds the first outcome by the approval interaction's lifetime; the reference keeps it until the interaction's expiry, then refuses a repeat as an unknown interaction. Round 11: the recovery reads the interaction's cookie signed; an interaction or resume cookie naming the uid an `approval_event_id` exposes, unsigned or under a signature the AS did not make for it, recovers nothing of the first response, and the genuine signed cookies still recover it. A scheduled sweep erases a recorded response past its expiry with no later request, approval or restart (control-plane deployment table). Round 11 completion: across a restart, the first outcome is returned only where the deployment configures the same cookieKeys (approval-retry-restart.test.ts); with keys generated at each start, as in every shipped launcher, a repeat within the interaction's lifetime is refused 400 invalid_request, creating nothing."
   },
   {
    "id": "base.approval.duplicate-delivery-no-second",
@@ -119721,9 +119769,21 @@
      "name": "a repeated approval after the approval interaction's lifetime on the minimal Mission Record configuration (@spec mission-base#approval, #2095) > a repeat of a completed approval after the interaction's lifetime is refused with no Location, creates no second Mission and yields no grant (@spec mission-base#approval, #2095)",
      "surface": "approval-ceremony",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-retry-restart.test.ts",
+     "name": "a decision delivered again after a restart creates no Mission and yields no grant (@spec mission-base#approval, #2095) > with keys generated at each start, the earlier interaction cookie no longer verifies: the repeated delivery is refused as an unknown interaction, and the kernel keeps the one Mission, its reservation's grant and its associations",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-retry-restart.test.ts",
+     "name": "a decision delivered again after a restart creates no Mission and yields no grant (@spec mission-base#approval, #2095) > with the same cookieKeys across the restart, the repeated delivery receives the first decision's recorded response, the same Location and code, and the kernel keeps the one Mission, its reservation's grant and its associations",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): within the interaction's lifetime a repeat, after the resume, racing it or before it, stores no second Mission, grant or code; after the lifetime a repeat is refused with no Location, saves no grant and leaves one Mission for the approval event. The after-lifetime assertion has no mutant: nothing on that path can create. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. A second code for the same Mission is a second grant."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): within the interaction's lifetime a repeat, after the resume, racing it or before it, stores no second Mission, grant or code; after the lifetime a repeat is refused with no Location, saves no grant and leaves one Mission for the approval event. The after-lifetime assertion has no mutant: nothing on that path can create. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. A second code for the same Mission is a second grant. Round 11 completion: across a restart on the file-backed kernel, a decision delivered again is refused 400 invalid_request as an unknown interaction when the cookie keys are generated at each start, and receives the first response when the deployment configures the same cookieKeys; either way the kernel keeps one Mission for the approval event, its reservation's grant and the credential associations (approval-retry-restart.test.ts). No coherent mutant: after the restart the interaction a creation needs is gone."
   },
   {
    "id": "base.decision.disclosed-description",
@@ -120610,7 +120670,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type. The base's step order holds for both types and the designation's redemption: issuance gating answers before the subject token's own expiry or revocation. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type. The base's step order holds for both types and the designation's redemption: issuance gating answers before the subject token's own expiry or revocation. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
   },
   {
    "id": "base.another-client.entitlement-replaces-step-2",
@@ -120955,7 +121015,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
   },
   {
    "id": "base.another-client.continuing-refusal",
@@ -120990,7 +121050,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The handoff can be retried. Unchanged expiry is not separately observed. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "The handoff can be retried. Unchanged expiry is not separately observed. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
   },
   {
    "id": "base.another-client.access-token-authority",
@@ -121025,7 +121085,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The handoff tests cover both bounds. Repeated narrowing of the same designation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "The handoff tests cover both bounds. Repeated narrowing of the same designation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
   },
   {
    "id": "base.another-client.lifetime",
@@ -121127,7 +121187,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
   },
   {
    "id": "base.exchange.token-type-refusal",
@@ -121220,7 +121280,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
   },
   {
    "id": "base.exchange.check-order",
@@ -121321,7 +121381,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
   },
   {
    "id": "base.exchange.issued-token-bounds",
