@@ -403,6 +403,7 @@ describe("the AS refuses control-plane mutation while its state is uncertain (@s
  */
 const KERNEL_TABLE_INVENTORY = [
   "activation_policy_snapshots",
+  "approval_decision_provenance",
   "approval_governance_records",
   "approval_reservations",
   "authority_source_bindings",
