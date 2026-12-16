@@ -11,6 +11,7 @@
  * | An otherwise valid code after the record DELETE | `invalid_grant`, `mission_error: revoked`, and the code is consumed |
  * | A replaced refresh token, or a replayed code | bare `invalid_grant` |
  * | An unknown credential, or a presenter that fails a check | no Mission member |
+ * | A code whose request names a `resource` the code was not granted | `invalid_target`, no Mission member, and the code is not consumed |
  *
  * Each row holds on the record DELETE that removes the provider Grant, on
  * one whose Grant removal fails, and across a restart of the AS on the same
@@ -50,6 +51,8 @@ const ISSUER = `http://localhost:${PORT}`;
 const TOKEN_ENDPOINT = `${ISSUER}/token`;
 const REDIRECT_URI = "http://localhost:9999/cb";
 const AUDIENCE = TOPOLOGY.resources.plainRs;
+/** A resource server the reports Mission's code is not granted. */
+const UNGRANTED = TOPOLOGY.resources.payments;
 const READ = [{ type: "mission_resource_access", resource: AUDIENCE, actions: ["reports:report.read"] }];
 const VERIFIER = "ended-mission-credentials-verifier-0123456789-0123456789";
 const WRONG_VERIFIER = "ended-mission-credentials-wrong-verifier-0123456789-01234";
@@ -171,8 +174,12 @@ async function clientAuth(client: Client): Promise<Record<string, string>> {
   return { client_assertion: assertion, client_assertion_type: JWT_BEARER };
 }
 
-/** A token request as `client`, with a DPoP proof under `keys`, retried once with the nonce the AS supplies. */
-async function token(client: Client, keys: Keys, params: Record<string, string>): Promise<{ status: number; body: Json }> {
+/** A token request as `client`, with a DPoP proof under `keys`, retried once with the nonce the AS supplies. A list value repeats its parameter. */
+async function token(client: Client, keys: Keys, params: Record<string, string | string[]>): Promise<{ status: number; body: Json }> {
+  const form = new URLSearchParams();
+  for (const [name, value] of Object.entries({ ...params, ...(await clientAuth(client)) })) {
+    for (const one of [value].flat()) form.append(name, one);
+  }
   const send = async (extra: Json = {}) =>
     fetch(TOKEN_ENDPOINT, {
       method: "POST",
@@ -184,7 +191,7 @@ async function token(client: Client, keys: Keys, params: Record<string, string>)
           .setJti(crypto.randomUUID())
           .sign(keys.privateKey),
       },
-      body: new URLSearchParams({ ...params, ...(await clientAuth(client)) }).toString(),
+      body: form.toString(),
     });
   let res = await send();
   const nonce = res.headers.get("dpop-nonce");
@@ -338,6 +345,15 @@ function expectEnded(res: { status: number; body: Json }, reason: "revoked" | "e
   expect(res.body).not.toHaveProperty("refresh_token");
 }
 
+function expectInvalidTarget(res: { status: number; body: Json }): void {
+  expect(res.status, JSON.stringify(res.body)).toBe(400);
+  expect(res.body.error).toBe("invalid_target");
+  expect(res.body).not.toHaveProperty("mission_error");
+  expect(res.body).not.toHaveProperty("mission_refusal");
+  expect(res.body).not.toHaveProperty("access_token");
+  expect(res.body).not.toHaveProperty("refresh_token");
+}
+
 function expectBare(res: { status: number; body: Json }): void {
   expect(res.status, JSON.stringify(res.body)).toBe(400);
   expect(res.body.error).toBe("invalid_grant");
@@ -458,6 +474,33 @@ async function codeAtOtherRedirect(mode: Mode): Promise<void> {
   expectEnded(await redeem(code, keys), "revoked");
 }
 
+/**
+ * Row 5: a code whose request names a resource it was not granted is refused
+ * invalid_target with no Mission member and is not consumed; presented
+ * naming no resource, it is refused revoked.
+ */
+async function codeAtUngrantedResource(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const keys = await newKeys();
+  expectInvalidTarget(
+    await token(AGENT, keys, {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: VERIFIER,
+      resource: UNGRANTED,
+    }),
+  );
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+  expectEnded(
+    await token(AGENT, keys, { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER }),
+    "revoked",
+  );
+  expectBare(await redeem(code, keys));
+}
+
 /** Row 5: a code past its own expiry is refused bare and not consumed. */
 async function codePastOwnExpiry(mode: Mode): Promise<void> {
   const { code, missionId } = await approve();
@@ -525,6 +568,27 @@ describe("a code of an ended Mission that is not otherwise valid carries no Miss
         redirect_uri: "http://localhost:9999/elsewhere",
         code_verifier: VERIFIER,
         resource: AUDIENCE,
+      }),
+    );
+    expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+    expectEnded(await redeem(code, keys), "revoked");
+  });
+
+  it("after the record DELETE a code whose request names a resource it was not granted is refused invalid_target with no Mission member and stays usable; naming no resource it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtUngrantedResource("cleanup");
+  });
+
+  it("after the record DELETE a code whose request names its granted resource and another is refused invalid_target with no Mission member and stays usable; naming its granted resource alone it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    await end(missionId, "cleanup");
+    const keys = await newKeys();
+    expectInvalidTarget(
+      await token(AGENT, keys, {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: VERIFIER,
+        resource: [AUDIENCE, UNGRANTED],
       }),
     );
     expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
@@ -638,6 +702,10 @@ describe("the same rows when the record DELETE fails to remove the provider Gran
     await codeAtOtherRedirect("failed-cleanup");
   });
 
+  it("failed Grant cleanup: a code whose request names a resource it was not granted is refused invalid_target with no Mission member and stays usable; naming no resource it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtUngrantedResource("failed-cleanup");
+  });
+
   it("failed Grant cleanup: a code past its own expiry is refused bare and is not consumed (@spec mission-base#gating, #2095)", async () => {
     await codePastOwnExpiry("failed-cleanup");
   });
@@ -670,6 +738,10 @@ describe("the same rows across a restart on the same kernel file, the provider's
 
   it("restart: a code presented with another redirect_uri is refused bare and stays usable; with its own it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
     await codeAtOtherRedirect("restart");
+  });
+
+  it("restart: a code whose request names a resource it was not granted is refused invalid_target with no Mission member and stays usable; naming no resource it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtUngrantedResource("restart");
   });
 
   it("restart: a code past its own expiry is refused bare and is not consumed (@spec mission-base#gating, #2095)", async () => {
