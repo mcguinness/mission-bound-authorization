@@ -7891,29 +7891,36 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // "Present when the MAS mints Mission Join Assertions".
       if (opts.joinAssertionService) meta.mission_join_assertion_endpoint = `${opts.issuer}${JOIN_ASSERTION_ENDPOINT_PATH}`;
       if (opts.missionRecords) {
-        meta.mission_supported = true;
         meta.mission_record_endpoint = `${opts.issuer}/missions`;
-        meta.mission_derivation_supported = true;
-        // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
-        // wherever no other creation path accepts a Submission envelope.
-        if (!INTENT_DIRECT_SUBMISSION_CAPABILITIES.some(enabled)) meta.mission_intent_supported = true;
+        // @spec mission-base#metadata (#2095): the base, and every layer that
+        // adds requirements to it, only where its rows are verified: the
+        // authorization-code approval is the only creation path and the
+        // approval page offers no Progressive ceiling. Another creation path
+        // widens this one path at a time. The record endpoint is served on
+        // every Mission Record assembly and is advertised wherever it is.
         const approvalCodeOnly = !APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.some(enabled) && !opts.progressive;
-        // @spec approval-ceremony#metadata (#2095): the Approval Ceremony,
-        // wherever the authorization-code approval is the only creation path,
-        // the approval page offers no Progressive ceiling, and no headless
-        // approval service decides. A headless service's acr and auth_time are
-        // its registration's, not the Approver's achieved authentication.
-        if (approvalCodeOnly && !opts.allowHeadlessAdjudication) {
-          meta.mission_approval_ceremony_supported = true;
+        if (approvalCodeOnly) {
+          meta.mission_supported = true;
+          meta.mission_derivation_supported = true;
+          // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
+          // wherever no other creation path accepts a Submission envelope.
+          if (!INTENT_DIRECT_SUBMISSION_CAPABILITIES.some(enabled)) meta.mission_intent_supported = true;
+          // @spec approval-ceremony#metadata (#2095): the Approval Ceremony,
+          // where in addition no headless approval service decides. A
+          // headless service's acr and auth_time are its registration's, not
+          // the Approver's achieved authentication.
+          if (!opts.allowHeadlessAdjudication) meta.mission_approval_ceremony_supported = true;
+          // @spec commitments#metadata (#2095): Commitments, under the same
+          // creation-path condition.
+          meta.mission_commitments_supported = true;
         }
-        // @spec commitments#metadata (#2095): Commitments, under the Approval
-        // Ceremony's creation-path condition. The orchestrator verifies the
-        // document's ledger rows before this ships.
-        if (approvalCodeOnly) meta.mission_commitments_supported = true;
         // @spec binding-profile#conformance: the member declares the whole
-        // document. It stays unadvertised while any of the document's
-        // authorization server requirements is unmet or unverified; the
-        // document's ledger rows name what remains (#2095).
+        // document, which requires the base, Mission Intent, the Approval
+        // Ceremony and Commitments (Derivation stays optional) together with
+        // its own issuer-wide choices. It stays unadvertised while any of the
+        // document's authorization server requirements is unmet or unverified
+        // on an enabled creation path; the document's ledger rows name what
+        // remains (#2095).
         if (enabled("status")) meta.mission_status_supported = true;
       } else if (enabled("status")) {
         meta.mission_status_endpoint = `${opts.issuer}${STATUS_ENDPOINT_PATH}`;
