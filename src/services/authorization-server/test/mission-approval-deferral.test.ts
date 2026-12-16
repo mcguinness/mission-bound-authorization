@@ -183,6 +183,23 @@ describe("deferred approval policy completion (@spec deferred-approval#policy-co
     expect(none.kernel.allMissions()).toHaveLength(0);
   });
 
+  it("a headless review decision with no approval service creates no Mission, and one naming its service keeps that service with the Mission (@spec mission-base#approval, #2095)", () => {
+    const { kernel, store } = setup();
+    const code = open(store);
+    const headless = { acr: "mfa", auth_time: Math.floor(now().getTime() / 1000) - 10, interactive: false };
+    expect(() => store.approveDirect(code, { approver: DANA, subject: SUBJECT, authentication: headless })).toThrow(
+      "a headless approval decision names the approval service that made it",
+    );
+    expect(kernel.allMissions()).toHaveLength(0);
+    const mission = store.approveDirect(code, { approver: DANA, subject: SUBJECT, authentication: headless, decisionService: "svc:review" });
+    expect(kernel.approvalDecisionProvenance(mission.id)).toEqual({
+      approval_event_id: store.approvalEventId(code),
+      channel: "service",
+      service: "svc:review",
+      decided_at: mission.created_at,
+    });
+  });
+
   it("makes a human approval after a refused evaluation a direct approval event, never a governed_policy activation", async () => {
     const { kernel, store } = setup({ "urn:root:reconciler": rootDoc({ rules: { max_entries: 3, require_purpose: true } }) });
     const code = open(store);
