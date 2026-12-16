@@ -29,6 +29,8 @@ import {
 import { APPROVER_LOGIN_CALLBACK_PATH, ApproverLoginError, type ApproverLoginRelyingParty } from "./approver-login.js";
 import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
+import { EndedMissionCredentials, type EndedMissionRefusal } from "./ended-mission-credentials.js";
+import { credentialDigest } from "../kernel/credential-associations.js";
 import {
   consumedInteractionGuard,
   DECISION_RESULT,
@@ -1667,6 +1669,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // provider this build creates, which the code fence serializes on.
   const approvalHolds = new ApprovalHolds(kernel);
   const rotations = new RefreshRotations();
+  // @spec mission-base#gating (#2095): the retained association of each
+  // Mission-bound refresh token and code, written by the provider's storage
+  // and read by the wrapped token-endpoint handlers installed below.
+  const endedCredentials = new EndedMissionCredentials({
+    store: kernel.credentialAssociations,
+    missionBound: (grantId) =>
+      kernel.findByGrant(grantId) !== undefined || kernel.missionBoundGrants.resolve(grantId) !== undefined,
+  });
   let built: Provider | undefined;
   // @spec expansion#creation-idempotency — idempotency is NOT optional wiring:
   // default the store over the kernel database (any instance over the same
@@ -2009,13 +2019,25 @@ export function buildProvider(opts: AdapterOptions): Provider {
     }
     // @spec mission-base#gating. Only a consumed creation code can strand
     // its own approval. Never revoke an upstream Mission for a handoff.
-    const request = (ctx as { oidc?: { params?: { grant_type?: string }; entities?: { Grant?: { jti?: string } } } })?.oidc;
+    const request = (ctx as {
+      oidc?: { params?: { grant_type?: string; code?: unknown }; entities?: { Grant?: { jti?: string } } };
+    })?.oidc;
     if (!observed && e instanceof GateError && request?.params?.grant_type === "authorization_code" &&
         (LIFECYCLE_GATE_REASONS.has(e.reason) || e.reason === "derivation_cap_exhausted")) {
       const grant = request.entities?.Grant?.jti;
       if (grant && kernel.findByGrant(grant)?.id === missionId) {
         const prior = kernel.observedRecord(missionId);
-        const ended = prior?.state === "terminated" ? prior : kernel.transition(missionId, "revoke");
+        // @spec mission-base#gating (#2095): "consumes the code and,
+        // atomically with consuming it, records the Mission `terminated`":
+        // the code's retained spent bit commits in the termination's own
+        // transaction. The provider's in-memory copy is consumed when the
+        // response settles its hold.
+        const code = request.params?.code;
+        const ended = prior?.state === "terminated" ? prior : withTransaction(kernel.db, () => {
+          const revoked = kernel.transition(missionId, "revoke");
+          if (typeof code === "string") kernel.credentialAssociations.markSpent(credentialDigest(code));
+          return revoked;
+        });
         return new MissionGrantError(e.message, lifecycleMissionError(ended));
       }
     }
@@ -2058,6 +2080,38 @@ export function buildProvider(opts: AdapterOptions): Provider {
       missionGate(target, "precheck");
     } catch (e) {
       throw missionGateRefusal(e, target.record.id, ctx);
+    }
+  }
+
+  /**
+   * @spec mission-base#gating (#2095): the refusal of a refresh token or
+   * code under `grantId` whose Mission has ended, as the gate gives it:
+   * `invalid_grant` with `mission_error` (ended-mission-credentials.ts).
+   * Resolved as the gate resolves it, with nothing counted. Undefined when
+   * the grant resolves no Mission (a held approval that has not committed, a
+   * retired delegation kind or an index hit with no Mission included), when
+   * the Mission has not ended, and for every refusal that carries no
+   * `mission_error`: a continuing one (`mission_refused`), a dependency
+   * refusal, or an unreadable lifecycle.
+   */
+  function endedMissionRefusal(grantId: string, ctx: unknown): Error | undefined {
+    let target: ReturnType<typeof missionGateTarget>;
+    try {
+      target = missionGateTarget(grantId);
+    } catch {
+      return undefined;
+    }
+    // Read without a gate call first, so a presentation under a Mission that
+    // has not ended reaches the original handler with nothing checked twice.
+    if (!target || kernel.observedRecord(target.record.id)?.state !== "terminated") return undefined;
+    try {
+      missionGate(target, "precheck");
+      return undefined;
+    } catch (e) {
+      const refusal = missionGateRefusal(e, target.record.id, ctx);
+      if (!(refusal instanceof MissionGrantError) || refusal.missionError === undefined) return undefined;
+      const grant = (ctx as { oidc?: { params?: { grant_type?: unknown } } }).oidc?.params?.grant_type;
+      return "mission_error" in refusalMembers(refusal.missionError, grant) ? refusal : undefined;
     }
   }
 
@@ -2696,6 +2750,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     adapter: consumedInteractionGuard(
       missionProviderAdapter({
         rotations,
+        credentials: endedCredentials,
         kernel,
         holds: approvalHolds,
         provider: () => {
@@ -4073,6 +4128,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
   });
 
   provider.use(makeRoutes(provider, opts));
+  // @spec mission-base#gating (#2095): the refresh_token and
+  // authorization_code handlers, wrapped after every registration of either
+  // grant type, so a credential of an ended Mission is refused with its
+  // `mission_error` once its presenter passes the checks before the gate.
+  endedCredentials.install(provider, endedMissionRefusal as EndedMissionRefusal);
   return provider;
 }
 

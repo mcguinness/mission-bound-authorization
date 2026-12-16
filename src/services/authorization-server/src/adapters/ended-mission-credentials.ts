@@ -1,0 +1,287 @@
+/**
+ * @spec mission-base#gating (#2095): a refresh token or authorization code
+ * whose Mission has ended is refused `invalid_grant` with `mission_error`
+ * once its presenter passes the checks that precede the gate.
+ *
+ * "At refresh, it authenticates the client, confirms that the refresh token
+ * belongs to the Mission's grant lineage and was issued to that client,
+ * including any sender constraint the token carries, and, where refresh
+ * tokens rotate, that the token has not been replaced, treating the
+ * presentation of a replaced one as reuse. It then refuses with
+ * `mission_error` a refresh under a Mission that has ended; then checks the
+ * token's own expiry and revocation." At the first issuance through a code,
+ * "when this gate would refuse a validated code, the authorization server
+ * consumes the code" and refuses with the Mission's recorded reason.
+ *
+ * oidc-provider 9.10.0 checks a refresh token's expiry
+ * (lib/actions/grants/refresh_token.js L67) and its Grant (L85) before any
+ * Mission gate, and a code's Grant (lib/actions/grants/authorization_code.js
+ * L69) before its PKCE and redirect checks. The record DELETE removes the
+ * Grant, the memory adapter evicts a refresh token at its expiry (the
+ * Mission's `expires_at`), and a restart loses the provider store whole, so
+ * each of those answered a bare `invalid_grant`.
+ *
+ * Two parts close it:
+ *
+ * - {@link EndedMissionCredentials.wrap}: the provider's refresh-token and
+ *   code storage records each Mission-bound credential in the kernel's
+ *   {@link CredentialAssociationStore} when the store saves it, and sets its
+ *   spent bit when the store consumes it (a rotation's predecessor, a
+ *   redeemed code).
+ * - {@link EndedMissionCredentials.install}: the token endpoint's
+ *   `refresh_token` and `authorization_code` handlers, wrapped. A
+ *   presentation with no retained association, or whose Mission has not
+ *   ended, goes to the original handler unchanged. Under an ended Mission
+ *   the wrapper runs the presenter checks oidc-provider runs, with its own
+ *   helpers, and any failure goes to the original handler, which refuses
+ *   with its own bare error and keeps its own replay handling. No Mission
+ *   member reaches a presenter that failed a check.
+ */
+import { errors, type Adapter, type AdapterPayload, type KoaContextWithOIDC } from "oidc-provider";
+import type Provider from "oidc-provider";
+import { checkAttestBinding } from "oidc-provider/lib/helpers/check_attest_binding.js";
+import certificateThumbprint from "oidc-provider/lib/helpers/certificate_thumbprint.js";
+import epochTime from "oidc-provider/lib/helpers/epoch_time.js";
+import { checkDpopRequired, checkMtlsCert } from "oidc-provider/lib/helpers/grant_common.js";
+import checkPKCE from "oidc-provider/lib/helpers/pkce.js";
+import dpopValidate, { CHALLENGE_OK_WINDOW } from "oidc-provider/lib/helpers/validate_dpop.js";
+import instance from "oidc-provider/lib/helpers/weak_cache.js";
+import {
+  type CredentialAssociation,
+  type CredentialAssociationStore,
+  type CredentialKind,
+  credentialDigest,
+} from "../kernel/credential-associations.js";
+
+type GrantHandler = (ctx: KoaContextWithOIDC) => Promise<void>;
+
+/**
+ * The refusal of a credential under `grantId` whose Mission has ended: the
+ * gate's `invalid_grant` carrying `mission_error`. Undefined when the grant
+ * resolves no Mission, the Mission has not ended, or the refusal carries no
+ * `mission_error`.
+ */
+export type EndedMissionRefusal = (grantId: string, ctx: KoaContextWithOIDC) => Error | undefined;
+
+/** The client fields the presenter checks read. */
+interface PresentingClient {
+  clientId: string;
+  clientAuthMethod?: string;
+  tlsClientCertificateBoundAccessTokens?: boolean;
+  redirectUris?: readonly string[];
+}
+
+type DpopProof = { thumbprint: string; jti: string };
+
+const optionalString = <K extends string>(key: K, value: unknown): Partial<Record<K, string>> =>
+  typeof value === "string" ? ({ [key]: value } as Record<K, string>) : {};
+
+/** The association a saved credential's payload records. */
+function association(kind: CredentialKind, payload: AdapterPayload, expiresIn: number): CredentialAssociation {
+  const p = payload as Record<string, unknown>;
+  return {
+    kind,
+    grantId: p.grantId as string,
+    clientId: p.clientId as string,
+    ...optionalString("jkt", p.jkt),
+    ...optionalString("x5t#S256", p["x5t#S256"]),
+    ...optionalString("attestationJkt", p.attestationJkt),
+    exp: typeof p.exp === "number" ? p.exp : epochTime() + expiresIn,
+    spent: p.consumed !== undefined && p.consumed !== null && p.consumed !== false,
+    ...optionalString("redirectUri", p.redirectUri),
+    ...optionalString("codeChallenge", p.codeChallenge),
+    ...optionalString("codeChallengeMethod", p.codeChallengeMethod),
+    ...optionalString("dpopJkt", p.dpopJkt),
+  };
+}
+
+export class EndedMissionCredentials {
+  /** The code storage below the approval fence, where an explicit consumption is made. */
+  private codes?: Adapter;
+
+  constructor(
+    private readonly deps: {
+      store: CredentialAssociationStore;
+      /**
+       * Whether `grantId` is bound to a committed Mission. A held approval
+       * grant is not, until its approval commits: its code is recorded by
+       * the approval fence ({@link recordReleasedCode}).
+       */
+      missionBound: (grantId: string) => boolean;
+    },
+  ) {}
+
+  /**
+   * The provider's storage of `kind`, recording each credential it saves
+   * under a Mission-bound grant and marking each one it consumes. Each
+   * kernel write is made before the inner call, with nothing awaited between
+   * them, so a rotation that installs a successor and consumes its
+   * predecessor in one turn (refresh-rotation.ts) still does so without
+   * yielding.
+   */
+  wrap(inner: Adapter, kind: CredentialKind): Adapter {
+    const { store, missionBound } = this.deps;
+    const recording: Adapter = {
+      upsert: (id, payload, expiresIn) => {
+        const grantId = (payload as { grantId?: unknown }).grantId;
+        if (typeof grantId === "string" && typeof payload.clientId === "string" && missionBound(grantId)) {
+          store.record(credentialDigest(id), association(kind, payload, expiresIn));
+        }
+        return inner.upsert(id, payload, expiresIn);
+      },
+      consume: (id) => {
+        store.markSpent(credentialDigest(id));
+        return inner.consume(id);
+      },
+      find: (id) => inner.find(id),
+      findByUid: (uid) => inner.findByUid(uid),
+      findByUserCode: (userCode) => inner.findByUserCode(userCode),
+      // A revoked or destroyed credential stays recognized: the base refuses
+      // one revoked when its Mission ended with that Mission's reason.
+      destroy: (id) => inner.destroy(id),
+      revokeByGrantId: (grantId) => inner.revokeByGrantId(grantId),
+    };
+    if (kind === "authorization_code") this.codes = recording;
+    return recording;
+  }
+
+  /**
+   * Record the code of a held approval grant whose Mission has committed,
+   * before the approval fence releases it (approval-hold.ts). The fence
+   * stages the code before the commit, when its grant is bound to no
+   * Mission yet, so the store's own save records nothing for it.
+   */
+  recordReleasedCode(id: string, payload: AdapterPayload, expiresIn: number): void {
+    this.deps.store.record(credentialDigest(id), association("authorization_code", payload, expiresIn));
+  }
+
+  /**
+   * Wrap the token endpoint's `refresh_token` and `authorization_code`
+   * handlers. Install after every other registration of those grant types,
+   * since a registration replaces the handler.
+   */
+  install(provider: Provider, endedRefusal: EndedMissionRefusal): void {
+    const handlers = instance(provider).grantTypeHandlers;
+    const refresh = handlers.get("refresh_token");
+    if (refresh) handlers.set("refresh_token", (ctx) => this.refresh(ctx, refresh, endedRefusal));
+    const code = handlers.get("authorization_code");
+    if (code) handlers.set("authorization_code", (ctx) => this.code(ctx, code, endedRefusal));
+  }
+
+  private async refresh(ctx: KoaContextWithOIDC, original: GrantHandler, endedRefusal: EndedMissionRefusal): Promise<void> {
+    const value = (ctx.oidc.params as { refresh_token?: unknown } | undefined)?.refresh_token;
+    const held = typeof value === "string" && value ? this.deps.store.find(credentialDigest(value)) : undefined;
+    if (held?.kind !== "refresh_token") return original(ctx);
+    const refusal = endedRefusal(held.grantId, ctx);
+    if (!refusal) return original(ctx);
+    const proof = await this.refreshPresenter(ctx, held);
+    if (proof === false) return original(ctx);
+    await spendProof(ctx, proof);
+    // A refresh token is not consumed: presented again, it is refused again.
+    throw refusal;
+  }
+
+  /**
+   * oidc-provider's refresh presenter checks (refresh_token.js L54-119), in
+   * its order, without the token's own expiry, which follows the gate: the
+   * client, the certificate and `x5t#S256`, DPoP where the client requires
+   * it, `jkt`, the attestation key, then the replaced bit. The DPoP proof's
+   * replay check, which spends the proof, is made by the caller once these
+   * pass. False when any fails; otherwise the request's DPoP proof.
+   */
+  private async refreshPresenter(ctx: KoaContextWithOIDC, held: CredentialAssociation): Promise<DpopProof | undefined | false> {
+    try {
+      const { getCertificate } = instance(ctx.oidc.provider).configuration.features.mTLS;
+      const client = ctx.oidc.client as unknown as PresentingClient;
+      const dPoP = await dpopValidate(ctx);
+      if (held.clientId !== client.clientId) return false;
+      let cert: unknown;
+      if (client.tlsClientCertificateBoundAccessTokens || held["x5t#S256"]) {
+        cert = getCertificate(ctx);
+        if (!cert) return false;
+      }
+      checkDpopRequired(ctx, dPoP);
+      if (held["x5t#S256"] && held["x5t#S256"] !== certificateThumbprint(cert)) return false;
+      if (held.jkt && (!dPoP || held.jkt !== dPoP.thumbprint)) return false;
+      if (client.clientAuthMethod === "attest_jwt_client_auth") await checkAttestBinding(ctx, held);
+      if (held.spent) return false;
+      return dPoP;
+    } catch {
+      return false;
+    }
+  }
+
+  private async code(ctx: KoaContextWithOIDC, original: GrantHandler, endedRefusal: EndedMissionRefusal): Promise<void> {
+    const value = (ctx.oidc.params as { code?: unknown } | undefined)?.code;
+    const digest = typeof value === "string" && value ? credentialDigest(value) : undefined;
+    const held = digest ? this.deps.store.find(digest) : undefined;
+    if (!digest || held?.kind !== "authorization_code") return original(ctx);
+    const refusal = endedRefusal(held.grantId, ctx);
+    if (!refusal) return original(ctx);
+    const proof = await this.codePresenter(ctx, held);
+    if (proof === false) return original(ctx);
+    await spendProof(ctx, proof);
+    // The validated code is consumed: the durable bit first, which a
+    // concurrent presentation loses, then the provider's copy where this
+    // process still holds one.
+    if (!this.deps.store.markSpent(digest)) throw new errors.InvalidGrant("authorization code already consumed");
+    const stored = this.codes ? await this.codes.find(value as string) : undefined;
+    if (stored && !stored.consumed) await this.codes?.consume(value as string);
+    throw refusal;
+  }
+
+  /**
+   * oidc-provider's code presenter checks (authorization_code.js L41-116), in
+   * its order: the client, the code's own expiry (an expired code is not
+   * otherwise valid), PKCE, the certificate, DPoP where the client requires
+   * it, `redirect_uri`, the attestation key, the consumed bit, then
+   * `dpop_jkt`. False when any fails; otherwise the request's DPoP proof.
+   */
+  private async codePresenter(ctx: KoaContextWithOIDC, held: CredentialAssociation): Promise<DpopProof | undefined | false> {
+    try {
+      const { allowOmittingSingleRegisteredRedirectUri, features } = instance(ctx.oidc.provider).configuration;
+      const client = ctx.oidc.client as unknown as PresentingClient;
+      const params = ctx.oidc.params as { redirect_uri?: unknown; code_verifier?: unknown };
+      let redirectUri = params.redirect_uri;
+      if (allowOmittingSingleRegisteredRedirectUri && redirectUri === undefined && client.redirectUris?.length === 1) {
+        redirectUri = client.redirectUris[0];
+      }
+      if (typeof redirectUri !== "string" || !redirectUri) return false;
+      const dPoP = await dpopValidate(ctx);
+      if (held.clientId !== client.clientId) return false;
+      if (held.exp <= epochTime()) return false;
+      checkPKCE(params.code_verifier, held.codeChallenge, held.codeChallengeMethod);
+      checkMtlsCert(ctx, features.mTLS.getCertificate);
+      checkDpopRequired(ctx, dPoP);
+      if (held.redirectUri !== redirectUri) return false;
+      if (client.clientAuthMethod === "attest_jwt_client_auth" && held.attestationJkt) await checkAttestBinding(ctx, held);
+      if (held.spent) return false;
+      if (held.dpopJkt && (!dPoP || held.dpopJkt !== dPoP.thumbprint)) return false;
+      return dPoP;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/**
+ * The DPoP proof's replay check, where the provider does not allow replay:
+ * oidc-provider's own (refresh_token.js L95-103, grant_common.js L96-107).
+ * It is the last presenter check because it spends the proof, so nothing
+ * goes to the original handler after it: a replayed proof is refused here,
+ * as the original refuses it.
+ */
+async function spendProof(ctx: KoaContextWithOIDC, proof: DpopProof | undefined): Promise<void> {
+  if (!proof || instance(ctx.oidc.provider).configuration.features.dPoP.allowReplay) return;
+  // @types/oidc-provider declares no `unique` on the model; oidc-provider 9.10.0
+  // defines it (lib/models/replay_detection.js).
+  const replay = ctx.oidc.provider.ReplayDetection as unknown as {
+    unique(iss: string, jti: string, exp: number): Promise<boolean>;
+  };
+  const unique = await replay.unique(
+    (ctx.oidc.client as unknown as PresentingClient).clientId,
+    proof.jti,
+    epochTime() + CHALLENGE_OK_WINDOW,
+  );
+  if (!unique) throw new errors.InvalidGrant("DPoP proof JWT Replay detected");
+}

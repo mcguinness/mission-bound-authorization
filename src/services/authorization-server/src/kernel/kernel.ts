@@ -163,6 +163,7 @@ import {
 } from "./activation-policy-snapshots.js";
 import { DrawdownPolicyPinStore } from "./drawdown-policy-pins.js";
 import { JoinEvidenceStore } from "./join-evidence-store.js";
+import { CredentialAssociationStore } from "./credential-associations.js";
 import { type ApprovalGovernanceRecord, ApprovalGovernanceRecordStore, signApprovalGovernanceRecord } from "./approval-governance.js";
 import {
   assertDirectApprovalRecord,
@@ -1368,6 +1369,13 @@ export class MissionKernel {
    */
   readonly joinEvidence: JoinEvidenceStore;
   /**
+   * @spec mission-base#gating (#2095): the retained association of each
+   * Mission-bound refresh token and authorization code with its grant, on
+   * this kernel's database, so the token endpoint recognizes a credential of
+   * an ended Mission after the provider's own storage has lost it.
+   */
+  readonly credentialAssociations: CredentialAssociationStore;
+  /**
    * @spec approval-governance#atomic-commitment: the signed Approval
    * Governance Records, on this kernel's database and written only in the
    * creation transaction of the Mission each governs.
@@ -1587,6 +1595,13 @@ export class MissionKernel {
     // declared audit retention, so a join evidence event is kept for its
     // Mission's audit horizon.
     this.joinEvidence = new JoinEvidenceStore(this.db, {
+      now: this.now,
+      auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
+    });
+    // @spec mission-base#gating (#2095): the same one declared audit
+    // retention past each credential's own expiry. Every row past it goes at
+    // open.
+    this.credentialAssociations = new CredentialAssociationStore(this.db, {
       now: this.now,
       auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
     });

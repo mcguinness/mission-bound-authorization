@@ -38,6 +38,7 @@
  * In-process: the reference AS runs as one process (D663), and these holds
  * live in its memory, as the provider's codes and grants do.
  */
+import type { EndedMissionCredentials } from "./ended-mission-credentials.js";
 import type { RefreshRotations } from "./refresh-rotation.js";
 import MemoryAdapter from "oidc-provider/lib/adapters/memory_adapter.js";
 import { type Adapter, type AdapterFactory, type AdapterPayload, errors } from "oidc-provider";
@@ -159,15 +160,27 @@ const NOT_PENDING = "the approval decision is no longer pending";
  * adapter for every model, with `AuthorizationCode` fenced as described
  * above. `provider` resolves the provider the factory serves, which the
  * fence serializes on and whose grants it removes.
+ *
+ * @spec mission-base#gating (#2095): with `credentials`, the in-memory
+ * refresh-token and code storage, below the rotation and the fence, records
+ * each Mission-bound credential it saves and marks each one it consumes
+ * (ended-mission-credentials.ts).
  */
 export function missionProviderAdapter(deps: {
   rotations?: RefreshRotations;
+  credentials?: EndedMissionCredentials;
   kernel: MissionKernel;
   holds: ApprovalHolds;
   provider: () => Provider;
 }): AdapterFactory {
   return (name: string) => {
-    const inner = new MemoryAdapter(name);
+    const memory = new MemoryAdapter(name);
+    const inner =
+      deps.credentials && name === "RefreshToken"
+        ? deps.credentials.wrap(memory, "refresh_token")
+        : deps.credentials && name === "AuthorizationCode"
+          ? deps.credentials.wrap(memory, "authorization_code")
+          : memory;
     if (name === "RefreshToken" && deps.rotations) return deps.rotations.wrap(inner);
     if (name === "AuthorizationCode") return fenceAuthorizationCodes(inner, deps);
     // @spec device-authorization#outcomes (#1202, D1181): a session the AS
@@ -179,7 +192,7 @@ export function missionProviderAdapter(deps: {
 
 function fenceAuthorizationCodes(
   inner: Adapter,
-  deps: { kernel: MissionKernel; holds: ApprovalHolds; provider: () => Provider },
+  deps: { kernel: MissionKernel; holds: ApprovalHolds; provider: () => Provider; credentials?: EndedMissionCredentials },
 ): Adapter {
   const { kernel, holds } = deps;
   const heldEvent = (grantId: unknown) =>
@@ -195,7 +208,13 @@ function fenceAuthorizationCodes(
   };
 
   /** The resolution of a commit that threw, from the state it left. */
-  const settleFailedCommit = async (e: unknown, id: string, seconds: number, held: HeldApproval): Promise<void> => {
+  const settleFailedCommit = async (
+    e: unknown,
+    id: string,
+    payload: AdapterPayload,
+    seconds: number,
+    held: HeldApproval,
+  ): Promise<void> => {
     holds.drop(held.grantId);
     // Recovery-witness uncertainty: what is durable cannot be told, so
     // nothing is released, whatever the store now reads.
@@ -213,6 +232,9 @@ function fenceAuthorizationCodes(
       // after a commit is not recognized and releases nothing.
       if (isHeldDecision(record, held) && (e instanceof LifecycleNotificationError || e instanceof BoundGrantIndexWriteError)) {
         kernel.missionBoundGrants.record({ grantId: held.grantId, missionId: record.id, kind: "approval" });
+        // @spec mission-base#gating (#2095): the code's retained association
+        // is recorded before it is released.
+        deps.credentials?.recordReleasedCode(id, payload, seconds);
         holds.release(id, seconds);
         return;
       }
@@ -266,8 +288,12 @@ function fenceAuthorizationCodes(
     try {
       held.finalChecks();
       kernel.approve(held.input, held.prepared);
+      // @spec mission-base#gating (#2095): the code's retained association,
+      // once its Mission has committed and before it is released. A failure
+      // here is an exception after the commit, so nothing is released.
+      deps.credentials?.recordReleasedCode(id, payload, seconds);
     } catch (e) {
-      await settleFailedCommit(e, id, seconds, held);
+      await settleFailedCommit(e, id, payload, seconds, held);
       return;
     }
     holds.drop(grantId);
