@@ -5195,7 +5195,7 @@ with no `suspended` state and its own termination reasons, served by
   Identity Continuation and cross-domain transports; async delegation
   is dropped from the verb map and the continuation seam.
 
-- Map the independently usable OAuth base and its six layers and
+- Map the independently usable OAuth base and its five layers and
   profile documents (#2094). No substrate requirement changes.
 
 - Runtime-Enforced names its normative dependencies outside the
