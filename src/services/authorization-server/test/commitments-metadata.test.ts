@@ -88,7 +88,7 @@ describe("the Commitments member on the Mission Record configuration (@spec comm
 
   it.each(BUILT_ALONE.map((c) => [c]))("is withheld where %s adds another creation path", async (capability) => {
     const meta = await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])]);
-    expect(meta.mission_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
     expect(meta).not.toHaveProperty("mission_commitments_supported");
   });
 
@@ -99,7 +99,7 @@ describe("the Commitments member on the Mission Record configuration (@spec comm
         actionClasses: { "payments:invoice.read": "consequential_read" },
       },
     });
-    expect(meta.mission_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
     expect(meta).not.toHaveProperty("mission_commitments_supported");
   });
 

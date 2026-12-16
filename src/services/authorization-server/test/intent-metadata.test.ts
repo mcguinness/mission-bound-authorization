@@ -82,7 +82,7 @@ describe("the Mission Intent member on the Mission Record configuration (@spec i
     "is withheld where %s adds a path that accepts a Submission envelope directly",
     async (capability) => {
       const meta = await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])]);
-      expect(meta.mission_supported).toBe(true);
+      expect(meta).not.toHaveProperty("mission_supported");
       expect(meta).not.toHaveProperty("mission_intent_supported");
     },
   );

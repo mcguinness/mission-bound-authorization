@@ -77,7 +77,7 @@ describe("the Approval Ceremony member on the Mission Record configuration (@spe
 
   it.each(BUILT_ALONE.map((c) => [c]))("is withheld where %s adds another creation path", async (capability) => {
     const meta = await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])]);
-    expect(meta.mission_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
     expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
   });
 
@@ -88,7 +88,7 @@ describe("the Approval Ceremony member on the Mission Record configuration (@spe
         actionClasses: { "payments:invoice.read": "consequential_read" },
       },
     });
-    expect(meta.mission_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
     expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
   });
 

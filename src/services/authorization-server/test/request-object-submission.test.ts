@@ -466,9 +466,14 @@ describe("Mission requests and the Mission Record endpoint", () => {
 
   it("advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE", async () => {
     const meta = await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json();
-    expect(meta).toMatchObject({ issuer: ISSUER, mission_supported: true, mission_status_supported: true, mission_record_endpoint: records });
+    // The default capability set adds creation paths beside the
+    // authorization-code approval, so the base member is withheld while the
+    // record endpoint it serves is advertised (@spec mission-base#metadata).
+    expect(meta).toMatchObject({ issuer: ISSUER, mission_status_supported: true, mission_record_endpoint: records });
+    expect(meta.mission_supported).toBeUndefined();
     const oauth = await (await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)).json();
-    expect(oauth).toMatchObject({ issuer: ISSUER, mission_supported: true, mission_record_endpoint: records });
+    expect(oauth).toMatchObject({ issuer: ISSUER, mission_record_endpoint: records });
+    expect(oauth.mission_supported).toBeUndefined();
     expect(oauth.mission_binding_profile_supported).toBeUndefined();
     expect(oauth.mission_status_endpoint).toBeUndefined();
     expect(meta.mission_status_endpoint).toBeUndefined();

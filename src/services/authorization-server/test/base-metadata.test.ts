@@ -1,0 +1,147 @@
+/**
+ * @spec mission-base#metadata, #2095: on the Mission Record configuration the
+ * authorization server advertises `mission_supported`, and every layer member
+ * that adds requirements to the base, only where the base's rows are
+ * verified: the authorization-code approval is the only creation path and the
+ * approval page offers no Progressive ceiling. Each capability that adds
+ * another creation path, and a Progressive ceiling, withhold the base and
+ * every layer member; the record endpoint is still advertised, since it is
+ * served. No assembly advertises a layer member without the base.
+ *
+ * The file runs on a controlled clock (D1091).
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+import { afterAll, describe, expect, it, vi } from "vitest";
+import {
+  ALL_PROVIDER_CAPABILITIES,
+  APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES,
+  OPT_IN_PROVIDER_CAPABILITIES,
+  type ProviderCapability,
+} from "../src/adapters/capabilities.js";
+import { buildAuthorizationServer } from "../src/index.js";
+import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+
+/** The issuance-only capability set (src/demo/src/issuance-only.ts). */
+const ISSUANCE_ONLY: ProviderCapability[] = ["introspection", "revocation-propagation", "derivation-limits"];
+
+/** What a capability needs beside it for the assembly to build. */
+const NEEDS: Partial<Record<ProviderCapability, ProviderCapability[]>> = {
+  expansion: ["token-revocation"],
+  "deferred-approval": ["token-revocation"],
+};
+
+/** Standing-payment dispatch is built only beside templates, which withholds alone. */
+const BUILT_ALONE = APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.filter((c) => c !== "standing-payment-dispatch");
+
+/** Every capability outside the six: none adds a creation path. */
+const OTHERS = [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].filter(
+  (c) => !APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.includes(c),
+);
+
+/** The members of the documents that add requirements to the base. */
+const LAYER_MEMBERS = [
+  "mission_intent_supported",
+  "mission_approval_ceremony_supported",
+  "mission_commitments_supported",
+  "mission_derivation_supported",
+  "mission_binding_profile_supported",
+];
+
+const PROGRESSIVE = {
+  progressive: {
+    chainRateBound: { maxDrawdowns: 2, windowSeconds: 3600 },
+    actionClasses: { "payments:invoice.read": "consequential_read" },
+  },
+};
+
+const servers: { close: () => void }[] = [];
+afterAll(() => {
+  for (const s of servers) s.close();
+  controlledClock.restore();
+});
+
+/** The discovery document of an assembly with `capabilities` and these options. */
+async function metadata(
+  capabilities: ProviderCapability[],
+  extra: Record<string, unknown> = {},
+  records = true,
+): Promise<Record<string, unknown>> {
+  const as = await buildAuthorizationServer({
+    issuer: "http://localhost:0",
+    capabilities: new Set(capabilities),
+    ...(records
+      ? {
+          missionRecords: {
+            clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+            operators: [{ id: "stop", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+          },
+        }
+      : {}),
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    ...extra,
+  });
+  const server = as.provider.listen(0);
+  servers.push(server);
+  await new Promise<void>((resolve) => (server.listening ? resolve() : server.once("listening", () => resolve())));
+  const { port } = server.address() as { port: number };
+  const res = await fetch(`http://localhost:${port}/.well-known/oauth-authorization-server`);
+  expect(res.status).toBe(200);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/** Withheld: neither the base nor any layer member, and still the record endpoint. */
+function expectWithheld(meta: Record<string, unknown>): void {
+  expect(meta).not.toHaveProperty("mission_supported");
+  for (const member of LAYER_MEMBERS) expect(meta).not.toHaveProperty(member);
+  expect(meta.mission_record_endpoint).toBe(`${meta.issuer as string}/missions`);
+}
+
+describe("the base member on the Mission Record configuration (@spec mission-base#metadata, #2095)", () => {
+  it("is advertised with Derivation and the record endpoint where the authorization-code approval is the only creation path, with or without a headless approval service", async () => {
+    for (const extra of [{}, { allowHeadlessAdjudication: true }]) {
+      const meta = await metadata(ISSUANCE_ONLY, extra);
+      expect(meta.mission_supported).toBe(true);
+      expect(meta.mission_derivation_supported).toBe(true);
+      expect(meta.mission_record_endpoint).toBe(`${meta.issuer as string}/missions`);
+    }
+  });
+
+  it("is withheld, with every layer member, where template dispatch, child creation, Expansion, device authorization or Deferred Mission Approval adds another creation path, and the record endpoint is still advertised", async () => {
+    expect(BUILT_ALONE.length).toBe(5);
+    for (const capability of BUILT_ALONE) {
+      expectWithheld(await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])]));
+    }
+  });
+
+  it("is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised", async () => {
+    expectWithheld(await metadata(ISSUANCE_ONLY, PROGRESSIVE));
+  });
+
+  it("is advertised with every capability that adds no creation path enabled", async () => {
+    const meta = await metadata([...ISSUANCE_ONLY, ...OTHERS]);
+    expect(meta.mission_supported).toBe(true);
+    expect(meta.mission_derivation_supported).toBe(true);
+  });
+
+  it("no assembly advertises a layer member without the base, and none outside the Mission Record configuration advertises either", async () => {
+    const assemblies: Record<string, unknown>[] = [
+      await metadata([]),
+      await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: true }),
+      await metadata(ISSUANCE_ONLY, PROGRESSIVE),
+      await metadata([...ISSUANCE_ONLY, "device-authorization"]),
+      await metadata([...ISSUANCE_ONLY, "templates"], { allowHeadlessAdjudication: true }),
+      await metadata([...ISSUANCE_ONLY, ...OTHERS]),
+    ];
+    for (const meta of assemblies) {
+      const layers = LAYER_MEMBERS.filter((m) => meta[m] === true);
+      if (layers.length > 0) expect(meta.mission_supported).toBe(true);
+    }
+    const outside = await metadata(ISSUANCE_ONLY, {}, false);
+    expect(outside).not.toHaveProperty("mission_supported");
+    for (const member of LAYER_MEMBERS) expect(outside).not.toHaveProperty(member);
+  });
+});
