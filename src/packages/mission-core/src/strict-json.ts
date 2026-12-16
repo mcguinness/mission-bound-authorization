@@ -23,7 +23,7 @@ export function parseStrictJson(text: string): JsonValue {
 export type JsonPathSegment = string | number;
 
 /**
- * @spec commitments#construction (#2095): parses `text` as
+ * @spec commitments#algorithm (#2095): parses `text` as
  * {@link parseStrictJson} does, but records where each repeated member name
  * is instead of refusing at the first, so a caller can refuse by location
  * rather than by document order. A location is the path to the repeated

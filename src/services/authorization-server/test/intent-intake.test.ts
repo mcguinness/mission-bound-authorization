@@ -576,7 +576,7 @@ describe("Processing order at PAR (@spec intent#processing)", () => {
   });
 });
 
-describe("authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#construction, #2095)", () => {
+describe("authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095)", () => {
   const entry = `"type":"mission_resource_access","resource":${JSON.stringify(RESOURCE)},"actions":["payments:invoice.read"]`;
   /** A push carrying the Submission envelope and this exact `authorization_details` text. */
   const pushRaw = async (proposal: string, envelope = JSON.stringify(ENVELOPE)): Promise<Pushed> =>

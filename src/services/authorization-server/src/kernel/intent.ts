@@ -1194,14 +1194,14 @@ export function validateAuthorityProposal(
   try {
     parsed = parseStrictJson(raw);
   } catch (e) {
-    // @spec commitments#construction (#2095): a proposal with duplicate
+    // @spec commitments#authority-commitment (#2095): a proposal with duplicate
     // member names is refused invalid_authorization_details, never adapted.
     if (e instanceof DuplicateMemberError) {
       throw new IntentError("invalid_authorization_details", e.message);
     }
     throw new IntentError("invalid_request", "authorization_details must be valid JSON");
   }
-  // @spec commitments#construction (#2095): and one that is not I-JSON, so
+  // @spec commitments#authority-commitment (#2095): and one that is not I-JSON, so
   // what the authorization server records can be committed.
   const notIJson = iJsonViolation(parsed);
   if (notIJson) {

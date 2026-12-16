@@ -252,7 +252,7 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     if (header.alg === "none") return;
     const jws = (ctx.oidc.params as { request?: unknown } | undefined)?.request;
     const segment = typeof jws === "string" ? jws.split(".")[1] : undefined;
-    // @spec commitments#construction (#2095): every refusal of the payload's
+    // @spec commitments#authority-commitment (#2095): every refusal of the payload's
     // content waits for the signature, so a Request Object whose signature
     // fails keeps its own refusal, invalid_request_object, whatever else it
     // holds.
@@ -323,7 +323,7 @@ const InvalidAuthorizationDetails = (errors as unknown as {
 }).InvalidAuthorizationDetails;
 
 /**
- * @spec commitments#construction, intent#processing (step 1) (#2095): the
+ * @spec commitments#authority-commitment, intent#processing (step 1) (#2095): the
  * refusal of a Request Object payload that repeats a member name, by where
  * the name is, so the order of the payload's text never decides it. The hook
  * refuses a repeat in the Request Object first, `invalid_request_object`

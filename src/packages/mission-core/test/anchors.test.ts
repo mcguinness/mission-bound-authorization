@@ -156,7 +156,7 @@ describe("parseStrictJson", () => {
   });
 });
 
-describe("parseJsonLocatingDuplicates (@spec commitments#construction, #2095)", () => {
+describe("parseJsonLocatingDuplicates (@spec commitments#algorithm, #2095)", () => {
   it("reports no location for text without a repeated member name, and parses it as parseStrictJson does", () => {
     const text = '{"a":[{"b":1},{"b":2}],"c":{"d":"x"}}';
     const { value, duplicates } = parseJsonLocatingDuplicates(text);
