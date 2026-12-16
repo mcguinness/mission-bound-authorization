@@ -190,6 +190,27 @@ export const APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES: readonly ProviderCapabil
 ];
 
 /**
+ * @spec mission-base#metadata (#2095): the capabilities beside which this
+ * server advertises `mission_supported` and its layers, because the base's
+ * requirements they bring into play are verified there. Introspection: the
+ * core's caller authentication, authorization and minimization rows are
+ * tested, and no Mission-bound access token is opaque. Revocation
+ * propagation: a Mission Status metadata member. Derivation limits: an
+ * Intent member and the derivation counts. Every other capability adds a
+ * creation path or brings in base requirements this server does not yet
+ * witness (Token Exchange, grants for another client, refusals under a
+ * registered state, cross-domain projection, issuance-grant integration, a
+ * further disclosure or management surface), so it withholds the base and
+ * every layer. The list widens one capability at a time, as its rows are
+ * verified.
+ */
+export const MISSION_BASE_VERIFIED_CAPABILITIES: readonly ProviderCapability[] = [
+  "introspection",
+  "revocation-propagation",
+  "derivation-limits",
+];
+
+/**
  * The capabilities no default enables (D412: nothing default-on): each is on
  * only where a capability set names it. Device authorization is experimental;
  * delegation is the core's optional Delegation capability, which neither

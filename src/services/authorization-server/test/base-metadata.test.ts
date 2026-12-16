@@ -2,11 +2,13 @@
  * @spec mission-base#metadata, #2095: on the Mission Record configuration the
  * authorization server advertises `mission_supported`, and every layer member
  * that adds requirements to the base, only where the base's rows are
- * verified: the authorization-code approval is the only creation path and the
- * approval page offers no Progressive ceiling. Each capability that adds
- * another creation path, and a Progressive ceiling, withhold the base and
- * every layer member; the record endpoint is still advertised, since it is
- * served. No assembly advertises a layer member without the base.
+ * verified: every enabled capability is one of
+ * MISSION_BASE_VERIFIED_CAPABILITIES (so the authorization-code approval is
+ * the only creation path) and the approval page offers no Progressive
+ * ceiling. Each other capability, and a Progressive ceiling, withhold the
+ * base and every layer member; the record endpoint is still advertised,
+ * since it is served. No assembly advertises a layer member without the
+ * base, and the Binding Profile member only with the four it composes.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -19,6 +21,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   ALL_PROVIDER_CAPABILITIES,
   APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES,
+  MISSION_BASE_VERIFIED_CAPABILITIES,
   OPT_IN_PROVIDER_CAPABILITIES,
   type ProviderCapability,
 } from "../src/adapters/capabilities.js";
@@ -41,6 +44,9 @@ const BUILT_ALONE = APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.filter((c) => c !=
 const OTHERS = [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].filter(
   (c) => !APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.includes(c),
 );
+
+/** The capabilities that add no creation path but whose base rows this server does not verify. */
+const UNVERIFIED = OTHERS.filter((c) => !MISSION_BASE_VERIFIED_CAPABILITIES.includes(c));
 
 /** The members of the documents that add requirements to the base. */
 const LAYER_MEMBERS = [
@@ -109,9 +115,10 @@ function expectWithheld(meta: Record<string, unknown>): void {
 }
 
 describe("the base member on the Mission Record configuration (@spec mission-base#metadata, #2095)", () => {
-  it("is advertised with Derivation and the record endpoint where the authorization-code approval is the only creation path, with or without a headless approval service", async () => {
-    for (const extra of [{}, { allowHeadlessAdjudication: true }]) {
-      const meta = await metadata(ISSUANCE_ONLY, extra);
+  it("is advertised with Derivation and the record endpoint with no optional capability and with the issuance-only set, with or without a headless approval service", async () => {
+    expect([...ISSUANCE_ONLY].sort()).toEqual([...MISSION_BASE_VERIFIED_CAPABILITIES].sort());
+    for (const [capabilities, extra] of [[[], {}], [ISSUANCE_ONLY, {}], [ISSUANCE_ONLY, { allowHeadlessAdjudication: true }]] as const) {
+      const meta = await metadata([...capabilities], extra);
       expect(meta.mission_supported).toBe(true);
       expect(meta.mission_derivation_supported).toBe(true);
       expect(meta.mission_record_endpoint).toBe(`${meta.issuer as string}/missions`);
@@ -129,10 +136,11 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
     expectWithheld(await metadata(ISSUANCE_ONLY, PROGRESSIVE));
   });
 
-  it("is advertised with every capability that adds no creation path enabled", async () => {
-    const meta = await metadata([...ISSUANCE_ONLY, ...OTHERS]);
-    expect(meta.mission_supported).toBe(true);
-    expect(meta.mission_derivation_supported).toBe(true);
+  it("is withheld, with every layer member, beside each capability that adds no creation path but whose base rows this server does not verify, and the record endpoint is still advertised", async () => {
+    expect(UNVERIFIED.length).toBeGreaterThan(0);
+    for (const capability of UNVERIFIED) {
+      expectWithheld(await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])]));
+    }
   });
 
   it("no assembly advertises a layer member without the base, and none outside the Mission Record configuration advertises either", async () => {
@@ -158,8 +166,8 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
 });
 
 describe("the Binding Profile member on the Mission Record configuration (@spec binding-profile#conformance, #2095)", () => {
-  it("is advertised, with the base, Mission Intent, the Approval Ceremony and Commitments, where the authorization-code approval is the only creation path and no headless approval service decides, also with every capability that adds no creation path", async () => {
-    for (const capabilities of [ISSUANCE_ONLY, [...ISSUANCE_ONLY, ...OTHERS]]) {
+  it("is advertised, with the base, Mission Intent, the Approval Ceremony and Commitments, with no optional capability and with the issuance-only set, where no headless approval service decides", async () => {
+    for (const capabilities of [[], ISSUANCE_ONLY]) {
       const meta = await metadata(capabilities);
       expect(meta.mission_binding_profile_supported).toBe(true);
       for (const member of PROFILE_REQUIRES) expect(meta[member], member).toBe(true);

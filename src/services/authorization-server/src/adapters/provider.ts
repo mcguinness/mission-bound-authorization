@@ -957,7 +957,9 @@ import {
   capabilityEnabled,
   type ProviderCapability,
   INTENT_DIRECT_SUBMISSION_CAPABILITIES,
-  APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES,
+  ALL_PROVIDER_CAPABILITIES,
+  OPT_IN_PROVIDER_CAPABILITIES,
+  MISSION_BASE_VERIFIED_CAPABILITIES,
   TOKEN_EXCHANGE_CAPABILITIES,
 } from "./capabilities.js";
 import {
@@ -8030,13 +8032,19 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       if (opts.missionRecords) {
         meta.mission_record_endpoint = `${opts.issuer}/missions`;
         // @spec mission-base#metadata (#2095): the base, and every layer that
-        // adds requirements to it, only where its rows are verified: the
-        // authorization-code approval is the only creation path and the
-        // approval page offers no Progressive ceiling. Another creation path
-        // widens this one path at a time. The record endpoint is served on
-        // every Mission Record assembly and is advertised wherever it is.
-        const approvalCodeOnly = !APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.some(enabled) && !opts.progressive;
-        if (approvalCodeOnly) {
+        // adds requirements to it, only where its rows are verified: every
+        // enabled capability is one of MISSION_BASE_VERIFIED_CAPABILITIES,
+        // so the authorization-code approval is the only creation path, and
+        // the approval page offers no Progressive ceiling. Each further
+        // capability widens this one at a time. The record endpoint is
+        // served on every Mission Record assembly and is advertised wherever
+        // it is.
+        const verifiedConfiguration =
+          !opts.progressive &&
+          [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].every(
+            (capability) => !enabled(capability) || MISSION_BASE_VERIFIED_CAPABILITIES.includes(capability),
+          );
+        if (verifiedConfiguration) {
           meta.mission_supported = true;
           meta.mission_derivation_supported = true;
           // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
@@ -8058,7 +8066,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // each of those four is: there the authorization-code approval is the
         // only creation path, it applies the profile's choices to every
         // Mission, and no headless service decides. Anywhere else the server
-        // does not apply the profile to every Mission, so it withholds it.
+        // does not apply the profile to every Mission, or does not verify it,
+        // so it withholds it.
         if (
           meta.mission_supported === true &&
           meta.mission_intent_supported === true &&
