@@ -515,7 +515,11 @@ function refundUndelivered(kernel: MissionKernel, ctx: object): void {
  * transient one, since an unavailable check establishes no state. A known
  * dependency refusal at a first code redemption keeps the code too
  * ({@link knownDependencyRefusals}), and so does a token-lifetime refusal
- * ({@link lifetimeRefusals}); no other `invalid_grant` does.
+ * ({@link lifetimeRefusals}). A first authorization code redemption also
+ * keeps its code on any other refusal that carries neither Mission member
+ * and arrives before the Mission issuance gate ran ({@link gateRan}). Code
+ * replay is refused before oidc-provider consumes the code, so it holds
+ * nothing.
  */
 function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
   const body = ctx.body as { error?: unknown; mission_error?: unknown; mission_refusal?: unknown } | undefined;
@@ -523,12 +527,26 @@ function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
   if (ctx.status === 503) return error === "temporarily_unavailable";
   if (ctx.status !== 400) return false;
   if (error === "mission_refused" || REQUEST_LEVEL_ERRORS.has(error as string)) return true;
-  return (
-    error === "invalid_grant" &&
-    body?.mission_error === undefined &&
-    body?.mission_refusal === undefined &&
-    (knownDependencyRefusals.has(ctx) || lifetimeRefusals.has(ctx))
-  );
+  if (body?.mission_error !== undefined || body?.mission_refusal !== undefined) return false;
+  if (isAuthorizationCodeRedemption(ctx) && !gateRan.has(ctx)) return true;
+  return error === "invalid_grant" && (knownDependencyRefusals.has(ctx) || lifetimeRefusals.has(ctx));
+}
+
+/**
+ * @spec mission-base#gating (#2095): the token requests the Mission issuance
+ * gate ran for. A refusal after it may follow a count or a transition, so
+ * only a refusal before it keeps a first authorization code.
+ */
+const gateRan = new WeakSet<object>();
+
+/** @spec mission-base#gating (#2095): record that the Mission issuance gate runs for the token request `ctx`. */
+function markGateRan(ctx: unknown): void {
+  if (ctx && typeof ctx === "object") gateRan.add(ctx);
+}
+
+/** A first issuance through an authorization code, never a device code. */
+function isAuthorizationCodeRedemption(ctx: unknown): boolean {
+  return (ctx as { oidc?: { params?: { grant_type?: unknown } } } | undefined)?.oidc?.params?.grant_type === "authorization_code";
 }
 
 /**
@@ -2087,6 +2105,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     if (!record) return configured;
     const remaining = Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000);
     if (remaining >= 1) return untilExpiry ? remaining : Math.min(configured, remaining);
+    // @spec mission-base#gating (#2095): the gate runs from here.
+    markGateRan(ctx);
     try {
       kernel.gateActive(record.id);
     } catch (e) {
@@ -3077,6 +3097,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (delegationClaims) {
         if (!target) throw new errors.InvalidGrant("delegation mint whose grant resolves no Mission");
         projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], target.record);
+        markGateRan(_ctx);
         try {
           const gated = kernel.gateActive(target.record.id);
           const claim = gated.parent
@@ -3124,6 +3145,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // (missionForBoundGrant throws).
         const boundRecord = target.record;
         projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], boundRecord);
+        markGateRan(_ctx);
         try {
           // gateActive, never gateDerivation: the grant's single count was
           // spent once where it was minted (the Dispatch handoff's
@@ -3146,6 +3168,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
       }
       const record = target.record;
       projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], record);
+      // @spec mission-base#gating (#2095): the scope projection above is
+      // decided before the gate, and a refusal there keeps a first code.
+      markGateRan(_ctx);
       try {
         // @spec control-plane#serialization — THE UNCOUPLED COUNTER. This hook
         // is synchronous and runs inside oidc-provider's own token `save()`,
