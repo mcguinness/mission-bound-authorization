@@ -18,9 +18,10 @@
  * - Contents: the kind, the provider grant id, the client id, the sender
  *   bindings (`jkt`, `x5t#S256`, the attestation key), the credential's own
  *   `exp`, a durable spent bit (a refresh token replaced, a code consumed),
- *   and for a code its `redirect_uri`, PKCE challenge and `dpop_jkt`. The
- *   Mission is resolved from the grant id when the credential is presented,
- *   so a held approval's code resolves once its approval commits.
+ *   and for a code its `redirect_uri`, PKCE challenge, `dpop_jkt` and the
+ *   resource indicators it was granted. The Mission is resolved from the
+ *   grant id when the credential is presented, so a held approval's code
+ *   resolves once its approval commits.
  * - Durability: the table is on the kernel database, so a row is as durable
  *   as the kernel store: the file-backed opt-in survives a restart, and the
  *   in-memory default does not.
@@ -52,6 +53,7 @@ CREATE TABLE IF NOT EXISTS mission_credential_associations (
   code_challenge TEXT,
   code_challenge_method TEXT,
   dpop_jkt TEXT,
+  resource_indicators TEXT,
   retain_until INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS mission_credential_associations_retain_until
@@ -80,6 +82,8 @@ export interface CredentialAssociation {
   codeChallenge?: string;
   codeChallengeMethod?: string;
   dpopJkt?: string;
+  /** A code's granted resource indicators (oidc-provider's `resource`), possibly none. */
+  resourceIndicators?: string[];
 }
 
 /** The digest a credential is keyed by: SHA-256 of its presented value, base64url. */
@@ -100,6 +104,7 @@ type Row = {
   code_challenge: string | null;
   code_challenge_method: string | null;
   dpop_jkt: string | null;
+  resource_indicators: string | null;
 };
 
 const optional = <K extends string>(key: K, value: string | null): Partial<Record<K, string>> =>
@@ -128,15 +133,15 @@ export class CredentialAssociationStore {
       .prepare(
         `INSERT INTO mission_credential_associations
            (digest, kind, grant_id, client_id, jkt, x5t_s256, attestation_jkt, exp, spent,
-            redirect_uri, code_challenge, code_challenge_method, dpop_jkt, retain_until)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            redirect_uri, code_challenge, code_challenge_method, dpop_jkt, resource_indicators, retain_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (digest) DO UPDATE SET
            kind = excluded.kind, grant_id = excluded.grant_id, client_id = excluded.client_id,
            jkt = excluded.jkt, x5t_s256 = excluded.x5t_s256, attestation_jkt = excluded.attestation_jkt,
            exp = excluded.exp, spent = MAX(spent, excluded.spent),
            redirect_uri = excluded.redirect_uri, code_challenge = excluded.code_challenge,
            code_challenge_method = excluded.code_challenge_method, dpop_jkt = excluded.dpop_jkt,
-           retain_until = excluded.retain_until`,
+           resource_indicators = excluded.resource_indicators, retain_until = excluded.retain_until`,
       )
       .run(
         digest,
@@ -152,6 +157,7 @@ export class CredentialAssociationStore {
         association.codeChallenge ?? null,
         association.codeChallengeMethod ?? null,
         association.dpopJkt ?? null,
+        association.resourceIndicators ? JSON.stringify(association.resourceIndicators) : null,
         retainUntil,
       );
     this.prune(this.opts.now(), PRUNE_ON_WRITE);
@@ -176,6 +182,7 @@ export class CredentialAssociationStore {
       ...optional("codeChallenge", row.code_challenge),
       ...optional("codeChallengeMethod", row.code_challenge_method),
       ...optional("dpopJkt", row.dpop_jkt),
+      ...(row.resource_indicators === null ? {} : { resourceIndicators: JSON.parse(row.resource_indicators) as string[] }),
     };
   }
 

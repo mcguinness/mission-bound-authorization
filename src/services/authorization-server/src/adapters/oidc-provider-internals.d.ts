@@ -87,6 +87,22 @@ declare module "oidc-provider/lib/helpers/check_attest_binding.js" {
   export function checkAttestBinding(ctx: KoaContextWithOIDC, model: { attestationJkt?: string | undefined }): Promise<void>;
 }
 
+/**
+ * The token endpoint's resolution of the resource a token request names or
+ * defaults to, against the model's granted `resourceIndicators`; it throws
+ * `InvalidTarget` for more than one value or one outside them. `config` is
+ * the provider's `features`.
+ */
+declare module "oidc-provider/lib/helpers/resolve_resource.js" {
+  import type { KoaContextWithOIDC } from "oidc-provider";
+  export default function resolveResource(
+    ctx: KoaContextWithOIDC,
+    model: { resource?: unknown; resourceIndicators: Set<unknown>; scopes?: Set<string> },
+    config: unknown,
+    scopes?: Set<string>,
+  ): Promise<string | undefined>;
+}
+
 declare module "oidc-provider/lib/helpers/epoch_time.js" {
   export default function epochTime(date?: number): number;
 }

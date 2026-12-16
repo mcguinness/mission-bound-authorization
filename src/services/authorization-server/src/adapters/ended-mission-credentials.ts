@@ -44,6 +44,7 @@ import certificateThumbprint from "oidc-provider/lib/helpers/certificate_thumbpr
 import epochTime from "oidc-provider/lib/helpers/epoch_time.js";
 import { checkDpopRequired, checkMtlsCert } from "oidc-provider/lib/helpers/grant_common.js";
 import checkPKCE from "oidc-provider/lib/helpers/pkce.js";
+import resolveResource from "oidc-provider/lib/helpers/resolve_resource.js";
 import dpopValidate, { CHALLENGE_OK_WINDOW } from "oidc-provider/lib/helpers/validate_dpop.js";
 import instance from "oidc-provider/lib/helpers/weak_cache.js";
 import {
@@ -92,7 +93,16 @@ function association(kind: CredentialKind, payload: AdapterPayload, expiresIn: n
     ...optionalString("codeChallenge", p.codeChallenge),
     ...optionalString("codeChallengeMethod", p.codeChallengeMethod),
     ...optionalString("dpopJkt", p.dpopJkt),
+    ...(kind === "authorization_code" ? { resourceIndicators: grantedResources(p.resource) } : {}),
   };
+}
+
+/**
+ * A code's granted resource indicators, as oidc-provider reads them from its
+ * `resource` (`resourceIndicators`, lib/models/base_token.js 9.10.0 L80-82).
+ */
+function grantedResources(resource: unknown): string[] {
+  return (Array.isArray(resource) ? resource : [resource]).filter((r): r is string => typeof r === "string");
 }
 
 export class EndedMissionCredentials {
@@ -221,6 +231,7 @@ export class EndedMissionCredentials {
     const proof = await this.codePresenter(ctx, held);
     if (proof === false) return original(ctx);
     await spendProof(ctx, proof);
+    await checkNamedResource(ctx, held);
     // The validated code is consumed: the durable bit first, which a
     // concurrent presentation loses, then the provider's copy where this
     // process still holds one.
@@ -262,6 +273,24 @@ export class EndedMissionCredentials {
       return false;
     }
   }
+}
+
+/**
+ * @spec mission-base#gating (#2095): before the gate, at the first issuance
+ * through a code, the authorization server "checks the audiences the request
+ * names". A `resource` the request names is resolved by oidc-provider's own
+ * rule (lib/helpers/resolve_resource.js 9.10.0) against the code's granted
+ * resource indicators: more than one value, or one the code was not granted,
+ * is refused `invalid_target` with no Mission member, before the code is
+ * consumed. A request that names no resource is not checked here.
+ * oidc-provider makes the same check after its DPoP replay check, so it
+ * follows {@link spendProof} here too.
+ */
+async function checkNamedResource(ctx: KoaContextWithOIDC, held: CredentialAssociation): Promise<void> {
+  if (!(ctx.oidc.params as { resource?: unknown } | undefined)?.resource) return;
+  const granted = held.resourceIndicators ?? [];
+  const { features } = instance(ctx.oidc.provider).configuration;
+  await resolveResource(ctx, { resource: granted, resourceIndicators: new Set(granted) }, features);
 }
 
 /**
