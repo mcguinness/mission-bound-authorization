@@ -463,6 +463,34 @@ describe("a presentation that is not recognized or whose presenter fails a check
   });
 });
 
+describe("a code of an ended Mission that is not otherwise valid carries no Mission member and is not consumed (@spec mission-base#gating, #2095)", () => {
+  it("after the record DELETE a code presented with another redirect_uri is refused bare invalid_grant and stays usable; with its own it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    await end(missionId, "cleanup");
+    const keys = await newKeys();
+    expectBare(
+      await token(AGENT, keys, {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: "http://localhost:9999/elsewhere",
+        code_verifier: VERIFIER,
+        resource: AUDIENCE,
+      }),
+    );
+    expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+    expectEnded(await redeem(code, keys), "revoked");
+  });
+
+  it("after the record DELETE a code past its own expiry is refused bare invalid_grant and is not consumed (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    await end(missionId, "cleanup");
+    const exp = as.kernel.credentialAssociations.find(credentialDigest(code))?.exp as number;
+    controlledClock.advance((exp + 1) * 1000 - Date.now());
+    expectBare(await redeem(code, await newKeys()));
+    expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+  });
+});
+
 describe("an active Mission's refresh and code redemption are unchanged (@spec mission-base#gating, #2095)", () => {
   it("control: an active Mission's code redeems for a Mission-bound access token and refresh token (@spec mission-base#gating, #2095)", async () => {
     const { code, missionId } = await approve();
