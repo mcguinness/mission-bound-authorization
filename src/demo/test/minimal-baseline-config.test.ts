@@ -432,7 +432,7 @@ describe("what this configuration does not implement is refused as the binding s
     expect(exchange.body.error).toBe("unsupported_grant_type");
   });
 
-  it("the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony and Commitments, withholds the profile member, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)", async () => {
+  it("the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)", async () => {
     const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
     expect(meta.mission_supported).toBe(true);
     expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);
@@ -442,7 +442,7 @@ describe("what this configuration does not implement is refused as the binding s
     expect(meta.mission_intent_supported).toBe(true);
     expect(meta.mission_approval_ceremony_supported).toBe(true);
     expect(meta.mission_commitments_supported).toBe(true);
-    expect(meta).not.toHaveProperty("mission_binding_profile_supported");
+    expect(meta.mission_binding_profile_supported).toBe(true);
     // oidc-provider always lists `implicit`; its token endpoint refuses it.
     expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token", "client_credentials"]);
     expect(meta.authorization_details_types_supported).toEqual(["mission_resource_access"]);

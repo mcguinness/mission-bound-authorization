@@ -51,6 +51,14 @@ const LAYER_MEMBERS = [
   "mission_binding_profile_supported",
 ];
 
+/** The members the Binding Profile composes: the base and the three layers it requires. */
+const PROFILE_REQUIRES = [
+  "mission_supported",
+  "mission_intent_supported",
+  "mission_approval_ceremony_supported",
+  "mission_commitments_supported",
+];
+
 const PROGRESSIVE = {
   progressive: {
     chainRateBound: { maxDrawdowns: 2, windowSeconds: 3600 },
@@ -139,9 +147,29 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
     for (const meta of assemblies) {
       const layers = LAYER_MEMBERS.filter((m) => meta[m] === true);
       if (layers.length > 0) expect(meta.mission_supported).toBe(true);
+      if (meta.mission_binding_profile_supported === true) {
+        for (const member of PROFILE_REQUIRES) expect(meta[member], member).toBe(true);
+      }
     }
     const outside = await metadata(ISSUANCE_ONLY, {}, false);
     expect(outside).not.toHaveProperty("mission_supported");
     for (const member of LAYER_MEMBERS) expect(outside).not.toHaveProperty(member);
+  });
+});
+
+describe("the Binding Profile member on the Mission Record configuration (@spec binding-profile#conformance, #2095)", () => {
+  it("is advertised, with the base, Mission Intent, the Approval Ceremony and Commitments, where the authorization-code approval is the only creation path and no headless approval service decides, also with every capability that adds no creation path", async () => {
+    for (const capabilities of [ISSUANCE_ONLY, [...ISSUANCE_ONLY, ...OTHERS]]) {
+      const meta = await metadata(capabilities);
+      expect(meta.mission_binding_profile_supported).toBe(true);
+      for (const member of PROFILE_REQUIRES) expect(meta[member], member).toBe(true);
+    }
+  });
+
+  it("is withheld where a headless approval service may decide, which withholds the Approval Ceremony while the base stays advertised", async () => {
+    const meta = await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: true });
+    expect(meta.mission_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
+    expect(meta).not.toHaveProperty("mission_binding_profile_supported");
   });
 });

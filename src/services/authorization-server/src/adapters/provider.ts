@@ -8051,13 +8051,22 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           // creation-path condition.
           meta.mission_commitments_supported = true;
         }
-        // @spec binding-profile#conformance: the member declares the whole
-        // document, which requires the base, Mission Intent, the Approval
-        // Ceremony and Commitments (Derivation stays optional) together with
-        // its own issuer-wide choices. It stays unadvertised while any of the
-        // document's authorization server requirements is unmet or unverified
-        // on an enabled creation path; the document's ledger rows name what
-        // remains (#2095).
+        // @spec binding-profile#conformance (#2095): the member declares the
+        // whole document, which requires the base, Mission Intent, the
+        // Approval Ceremony and Commitments (Derivation stays optional)
+        // together with its own issuer-wide choices. Advertised exactly where
+        // each of those four is: there the authorization-code approval is the
+        // only creation path, it applies the profile's choices to every
+        // Mission, and no headless service decides. Anywhere else the server
+        // does not apply the profile to every Mission, so it withholds it.
+        if (
+          meta.mission_supported === true &&
+          meta.mission_intent_supported === true &&
+          meta.mission_approval_ceremony_supported === true &&
+          meta.mission_commitments_supported === true
+        ) {
+          meta.mission_binding_profile_supported = true;
+        }
         if (enabled("status")) meta.mission_status_supported = true;
       } else if (enabled("status")) {
         meta.mission_status_endpoint = `${opts.issuer}${STATUS_ENDPOINT_PATH}`;
