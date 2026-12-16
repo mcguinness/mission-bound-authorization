@@ -387,7 +387,8 @@
    "base.public-clients",
    "base.envelope-creation",
    "base.audit-lookup",
-   "binding-profile.intent-risk-members"
+   "binding-profile.intent-risk-members",
+   "base.opaque-mission-access-tokens"
   ]
  },
  "profiles": [
@@ -118986,8 +118987,11 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "core.introspection"
+    "kind": "capabilities",
+    "all_of": [
+     "core.introspection",
+     "base.opaque-mission-access-tokens"
+    ]
    },
    "profiles": [],
    "surface": "introspection",
@@ -119011,7 +119015,7 @@
      "surface": "introspection"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An active opaque token's introspection response carries its `mission` reference and granted `authorization_details`. Applies only where the authorization server issues opaque Mission-bound access tokens and serves introspection (core.introspection); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An active opaque token's introspection response carries its `mission` reference and granted `authorization_details`. Applies only where the authorization server issues opaque Mission-bound access tokens and serves introspection (core.introspection); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none. The reference issues no opaque Mission-bound access token: only the Mission Record endpoint's client-credentials token is opaque, and it is bound to no Mission. So the row's condition is met on no configuration, introspection enabled or not."
   },
   {
    "id": "base.subset.immediate-source",
@@ -122839,9 +122843,21 @@
      "name": "an interaction cookie for another interaction's uid is refused on the interaction routes the AS serves (@spec mission-base#approval, #2095) > a user agent holding its own interaction's signed cookies and presenting an interaction cookie for another interaction's uid, unsigned or with its own interaction's signature, is refused that interaction's approval page and decision with an Approver session for it, and nothing is created; the other interaction's own cookies render and approve it",
      "surface": "lifecycle-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/introspection-endpoint.test.ts",
+     "name": "caller authentication (@spec mission#caller-authorization-and-minimization) > refuses an unauthenticated call with 401 + WWW-Authenticate",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/introspection-endpoint.test.ts",
+     "name": "strict token resolution: bare active:false, no Mission or token detail > wrong-audience caller: the ENTIRE response is minimized",
+     "surface": "lifecycle-endpoint",
+     "level": "endpoint"
     }
    ],
-   "notes": "#2095: witnessed for one fact, approval_event_id at the Mission Record GET: served only to the Mission's own client the deployment authorizes for it (approvalEvent), never to another client, the operator or in the signed Status. Round 11: on the minimal Mission Record configuration every surface it serves is witnessed: the record GET (another client's Mission answers 404 not_found with no fact, above), token error responses (another client presenting the Mission's refresh token or code, and an unknown refresh token, receive no Mission member; proved by an inserted middleware disclosing the termination), and the approval page (an interaction cookie for another interaction, unsigned or with another signature, is refused the page). Introspection and Status are not served there."
+   "notes": "#2095: witnessed for one fact, approval_event_id at the Mission Record GET: served only to the Mission's own client the deployment authorizes for it (approvalEvent), never to another client, the operator or in the signed Status. Round 11: on the minimal Mission Record configuration every surface it serves is witnessed: the record GET (another client's Mission answers 404 not_found with no fact, above), token error responses (another client presenting the Mission's refresh token or code, and an unknown refresh token, receive no Mission member; proved by an inserted middleware disclosing the termination), and the approval page (an interaction cookie for another interaction, unsigned or with another signature, is refused the page). With the issuance-only set the base is also advertised beside introspection, which refuses an unauthenticated caller 401 and minimizes the whole response for a caller that is not an audience of the token (the core's introspection caller rows). Status, and each other capability adding a disclosure surface, withholds the base."
   },
   {
    "id": "base.rs-enforcement.mission-required",
@@ -128288,7 +128304,7 @@
     },
     {
      "file": "src/services/authorization-server/test/base-metadata.test.ts",
-     "name": "the Binding Profile member on the Mission Record configuration (@spec binding-profile#conformance, #2095) > is advertised, with the base, Mission Intent, the Approval Ceremony and Commitments, where the authorization-code approval is the only creation path and no headless approval service decides, also with every capability that adds no creation path",
+     "name": "the Binding Profile member on the Mission Record configuration (@spec binding-profile#conformance, #2095) > is advertised, with the base, Mission Intent, the Approval Ceremony and Commitments, with no optional capability and with the issuance-only set, where no headless approval service decides",
      "surface": "mission-reference",
      "level": "endpoint"
     },
@@ -128309,9 +128325,15 @@
      "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised",
      "surface": "mission-reference",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, beside each capability that adds no creation path but whose base rows this server does not verify, and the record endpoint is still advertised",
+     "surface": "mission-reference",
+     "level": "endpoint"
     }
    ],
-   "notes": "Reference AS (Round 11): advertised exactly where the base, Mission Intent, the Approval Ceremony and Commitments are: the authorization-code approval is the only creation path, it applies the profile's choices to every Mission (the choices rows are tested there), and no headless service decides. A headless approval service, each other creation path and a Progressive ceiling withhold it. Proved by advertising it on every Mission Record assembly, by never advertising it, and by ignoring the Approval Ceremony's withholding. The independent fixture witnesses the advertising branch only."
+   "notes": "Reference AS (Round 11): advertised exactly where the base, Mission Intent, the Approval Ceremony and Commitments are: the authorization-code approval is the only creation path, it applies the profile's choices to every Mission (the choices rows are tested there), and no headless service decides. It is advertised with no optional capability and with the issuance-only set; a headless approval service, each other creation path, a Progressive ceiling and each capability whose base rows are not verified withhold it. Proved by advertising it on every Mission Record assembly, by never advertising it, and by ignoring the Approval Ceremony's withholding. The independent fixture witnesses the advertising branch only."
   },
   {
    "id": "binding-profile.choices.intent-carried",
@@ -128527,7 +128549,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "At a profile server no Intent can mark work high-risk. The floor itself is tested only as a function. Applies only where the authorization server implements a profile whose Intent member can mark the work high-risk (binding-profile.intent-risk-members); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+   "notes": "At a profile server no Intent can mark work high-risk. The floor itself is tested only as a function. Applies only where the authorization server implements a profile whose Intent member can mark the work high-risk (binding-profile.intent-risk-members); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none. The reference admits an Intent consumption bound (`max_budget`) only with standing-payment dispatch, a creation path that withholds the base and the profile; elsewhere intake refuses the member, so no configuration advertising the profile meets the condition (Round 11)."
   },
   {
    "id": "binding-profile.choices.first-response",
@@ -128737,6 +128759,12 @@
      "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised",
      "surface": "mission-reference",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "the base member on the Mission Record configuration (@spec mission-base#metadata, #2095) > is withheld, with every layer member, beside each capability that adds no creation path but whose base rows this server does not verify, and the record endpoint is still advertised",
+     "surface": "mission-reference",
+     "level": "endpoint"
     }
    ],
    "notes": "Round 11: each creation path that does not apply the profile's choices (template dispatch, child creation, Expansion, device authorization, Deferred Mission Approval) and a Progressive ceiling withhold the profile member with the base; proved by advertising the member on every Mission Record assembly. Applies only where the authorization server offers a creation path that does not apply the profile's choices (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
@@ -128773,7 +128801,7 @@
      "level": "endpoint"
     }
    ],
-   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path or a Progressive ceiling withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member."
+   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path, a Progressive ceiling or a capability whose base rows are not verified withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member."
   },
   {
    "id": "binding-profile.conformance.client-relies",
