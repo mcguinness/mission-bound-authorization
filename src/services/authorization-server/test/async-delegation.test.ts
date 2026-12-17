@@ -2022,10 +2022,11 @@ describe("a delegation limit requested at the token endpoint is read as at creat
     expect(rfBody.access_token).toBeUndefined();
   });
 
-  it("a zero the Mission's own entry carries is kept: with nothing requested the narrowing exchange and a refresh issue it, and a request restating it is refused as a client's zero, issuing nothing (D1404)", async () => {
-    // The ceiling loader admits a configured max_children of 0 and derivation
-    // keeps the lesser value. This harness's policy carries 5, so the witness
-    // writes the derived entry into the stored record and restores it after.
+  it("a zero a historical record's entry carries is kept: with nothing requested the narrowing exchange and a refresh issue it, and a request restating it is refused as a client's zero, issuing nothing (D1404, D1406)", async () => {
+    // Derivation leaves a children grant that permits no child out (D1406,
+    // childless-grant.test.ts), so only a record committed before that carries
+    // a zero. Its commitment is kept, and its tokens carry what it records. The
+    // witness writes such an entry into the stored record and restores it after.
     const { missionId, baseAccessToken, missionRefreshToken } = await limitRequest();
     const row = as.kernel.db.prepare("SELECT authority_set_json FROM missions WHERE id = ?").get(missionId) as { authority_set_json: string };
     const entries = JSON.parse(row.authority_set_json) as Array<{ actions: string[]; delegation?: { children?: Record<string, unknown> } }>;

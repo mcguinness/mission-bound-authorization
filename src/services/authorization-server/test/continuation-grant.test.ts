@@ -1372,39 +1372,47 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     }
   });
 
-  // @spec child-delegation#fanout (#2096, D1404): a zero the approved entry
-  // carries is the Mission's own restriction, kept and issued; only a request
-  // stating it is read as a client's zero.
-  it("(h2e) a zero the Mission's approved entry carries is kept: with nothing requested the grant issues it, a request restating it is refused as a client's zero with no hop, and one leaving delegation out is issued", async () => {
-    // The kernel's approval here takes the proposal as given, and derivation
-    // keeps the lesser of it and the ceiling, as it keeps a configured zero.
+  // @spec child-delegation#fanout (#2096, D1406): a zero a proposal carries
+  // permits no child, so derivation leaves the `children` grant out and the
+  // record, its commitment and the grant's token agree; only a request stating
+  // a zero is read as a client's zero.
+  it("(h2e) a zero the kernel's proposal carries is left out at derivation: the approved entry keeps max_depth without children, the grant issues it so, a request stating a zero is refused as a client's zero with no hop, and one restating the approved entry is issued", async () => {
+    // The kernel's approval here takes the proposal as given, as a re-derived
+    // set's entry would carry it; the ceiling's own `children` grant is positive.
     const { missionId, handle } = newLineage("apev-h2e", {}, MISSION_EXP, {}, [], {
       max_depth: 2,
       children: { max_children: 0, max_child_depth: 2 },
     });
-    const approved = as.kernel.get(missionId)?.authority_set[0]?.delegation as Record<string, unknown>;
-    expect((approved.children as Record<string, unknown>).max_children, "derivation keeps the zero").toBe(0);
+    const record = as.kernel.get(missionId);
+    const approved = record?.authority_set[0]?.delegation as Record<string, unknown>;
+    expect(approved.children, "derivation leaves the childless grant out").toBeUndefined();
+    expect(approved.max_depth, "ordinary delegation is kept").toBe(2);
+    expect(approved.allowed_delegates, "the ceiling's delegate list is kept").toBeDefined();
     const res = await tokenExchange({ subjectToken: await mintICA(handle) });
     const body = (await res.json()) as { access_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(200);
-    const issued = (decodeJwt(body.access_token as string).authorization_details as Array<{ delegation: { children?: Record<string, unknown> } }>)[0]?.delegation;
-    expect(issued?.children?.max_children).toBe(0);
+    const issued = (decodeJwt(body.access_token as string).authorization_details as Array<{ delegation?: Record<string, unknown> }>)[0];
+    expect(issued?.delegation, "the token carries the approved delegation").toEqual(approved);
     const hops = as.continuationStore.handlesForMission(missionId).length;
+    const zero = await tokenExchange({
+      subjectToken: await mintICA(handle),
+      extra: {
+        authorization_details: JSON.stringify([
+          pinnedToCurrentContract({ ...READ_ENTRY, delegation: { max_depth: 2, children: { max_children: 0 } } }),
+        ]),
+      },
+    });
+    const zeroBody = (await zero.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(zero.status, JSON.stringify(zeroBody)).toBe(400);
+    expect(zeroBody.error).toBe("invalid_authorization_details");
+    expect(zeroBody.error_description).toBe("delegation.children.max_children must be a positive integer");
+    expect(zeroBody.access_token).toBeUndefined();
+    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
     const restated = await tokenExchange({
       subjectToken: await mintICA(handle),
       extra: { authorization_details: JSON.stringify([pinnedToCurrentContract({ ...READ_ENTRY, delegation: approved })]) },
     });
-    const restatedBody = (await restated.json()) as { error?: string; error_description?: string; access_token?: string };
-    expect(restated.status, JSON.stringify(restatedBody)).toBe(400);
-    expect(restatedBody.error).toBe("invalid_authorization_details");
-    expect(restatedBody.error_description).toBe("delegation.children.max_children must be a positive integer");
-    expect(restatedBody.access_token).toBeUndefined();
-    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
-    const without = await tokenExchange({
-      subjectToken: await mintICA(handle),
-      extra: { authorization_details: JSON.stringify([pinnedToCurrentContract({ ...READ_ENTRY })]) },
-    });
-    expect(without.status, JSON.stringify(await without.clone().json())).toBe(200);
+    expect(restated.status, JSON.stringify(await restated.clone().json())).toBe(200);
   });
 
   it("(h3) malformed or repeated authorization_details -> invalid_request (ICA -02 5.5.3 rule 1)", async () => {

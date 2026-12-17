@@ -37,7 +37,7 @@ import {
 } from "@mission/core";
 export { isSubsetEntry, isSubsetSet } from "@mission/core";
 import type { CapabilitySourceBinding, JsonValue } from "@mission/core";
-import type { DeploymentDefinedTypes } from "./authorization-details-metadata.js";
+import { type DeploymentDefinedTypes, MISSION_RESOURCE_ACCESS_TYPE } from "./authorization-details-metadata.js";
 import { unionConditions } from "./discharge.js";
 import { childActorCeilingOrigin } from "./child-actor-eligibility.js";
 import { ceilingOrigin, combineOrigins, type RetainedOrigin } from "./eligibility-provenance.js";
@@ -551,13 +551,19 @@ export function deriveAuthoritySetWithProvenance(
   // narrowed against every ceiling entry governing it, as a proposal is,
   // while no proposal was submitted, so the empty result stays access_denied.
   const scopeKeyed = !hasProposal && Boolean(requestedScope?.length);
+  // @spec child-delegation#fanout (#2096, D1406): a ceiling `children` grant
+  // that permits no child is read as no grant, before any path below reads
+  // the ceiling: the inheriting returns of narrowDelegation and narrowChildren,
+  // their lesser-value calculation, and the equality that retains an entry
+  // where narrowing is not permitted. Index-aligned with `policy.ceiling`.
+  const ceilingEntries = policy.ceiling.map(withoutChildlessGrant);
   const proposals = hasProposal
     ? (proposal as readonly AuthorityEntry[])
     : scopeKeyed
       ? (requestedScope as readonly AuthorityEntry[]).filter((c) => intent.target_resources.includes(c.resource))
       : // Template mode / configured-mapping: no concrete proposal derives the
         // full policy ceiling narrowed to the Intent's target_resources.
-        policy.ceiling.filter((c) => intent.target_resources.includes(c.resource));
+        ceilingEntries.filter((c) => intent.target_resources.includes(c.resource));
 
   // @spec mission#authorization-derivation (#743, review #745 P2) — a
   // SUBMITTED proposal element is intersected against EVERY ceiling entry
@@ -603,7 +609,7 @@ export function deriveAuthoritySetWithProvenance(
     // entry does: equality alone decides below.
     const matchingCeilings =
       hasProposal || scopeKeyed
-        ? policy.ceiling.filter(
+        ? ceilingEntries.filter(
             (c) =>
               c.type === proposal.type &&
               (ofDeploymentType(proposal, deploymentTypes) || derivedResource(proposal, c) !== null),
@@ -903,7 +909,37 @@ function narrowChildren(
     readMatchers(ceiling.allowed_child_actors),
   );
   if (actors) out.allowed_child_actors = matchersToJson(actors);
-  return out;
+  // @spec child-delegation#fanout (#2096, D1406): the lesser value of a
+  // proposal's zero (one an already-derived set re-derived here carries) and
+  // the ceiling's limit permits no child, so the grant is left out.
+  return permitsChild(out) ? out : undefined;
+}
+
+/**
+ * @spec child-delegation#fanout (#2096, D1406): whether a `children` grant
+ * permits a child. A `max_children` or `max_child_depth` of 0 permits none.
+ */
+function permitsChild(children: JsonObject): boolean {
+  return asNum(children.max_children) !== 0 && asNum(children.max_child_depth) !== 0;
+}
+
+/**
+ * @spec child-delegation#fanout (#2096, D1406): a `mission_resource_access`
+ * entry whose `children` grant permits no child, without that grant, as an
+ * entry at the depth limit carries none. Its other delegation members are
+ * kept, so it is still delegable. A configured limit of 0 stays an internal
+ * restriction that derivation never records, presents, commits or issues as
+ * a value; child creation under the entry is refused `delegation_not_permitted`.
+ * Any other entry, a deployment-defined type's included, is returned as given
+ * (@spec mission#other-types). Never mutates its argument, which may be the
+ * policy's own entry.
+ */
+function withoutChildlessGrant(entry: AuthorityEntry): AuthorityEntry {
+  if (entry.type !== MISSION_RESOURCE_ACCESS_TYPE || !entry.delegation) return entry;
+  const children = asJsonObject(entry.delegation.children);
+  if (!children || permitsChild(children)) return entry;
+  const { children: _none, ...delegation } = entry.delegation;
+  return { ...entry, delegation: delegation as Delegation };
 }
 
 function narrowDelegation(
