@@ -25,14 +25,6 @@ author:
     email: public@karlmcguinness.com
 
 normative:
-  I-D.draft-mcguinness-oauth-mission-anchors:
-    title: "OAuth 2.0 Mission Anchors"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   RFC8414:
   RFC9728:
   I-D.draft-mcguinness-oauth-mission-base:
@@ -165,14 +157,9 @@ document the table marks optional:
 | OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}} | Base: the Mission, its record, issuance by code, refresh and Token Exchange, the subset rule, gating, lifecycle, the Mission Record endpoint, and resource server enforcement |
 | OAuth 2.0 Mission Intent {{I-D.draft-mcguinness-oauth-mission-intent}} | Layer: the Mission Intent, its ceiling on resources, lifetime and audiences, and its confirmation |
 | OAuth 2.0 Mission Approval Ceremony {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} | Layer: the Approver and Subject, approval authentication, authority sources, presentation, and the recorded approval |
-| OAuth 2.0 Mission Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} | Layer: the authority commitment, the entry commitment, and the approval event identifier |
+| OAuth 2.0 Mission Commitments {{I-D.draft-mcguinness-oauth-mission-commitments}} | Layer: the commitment construction, the authority commitment, the entry commitment, and the approval event identifier |
 | OAuth 2.0 Mission Derivation {{I-D.draft-mcguinness-oauth-mission-derivation}} | Optional layer: proposals and derived candidates ({{choices}}) |
 {: title="Documents this profile composes"}
-
-Intent, Commitments, and, where it is implemented, Derivation compute
-their anchors with OAuth 2.0 Mission Anchors
-{{I-D.draft-mcguinness-oauth-mission-anchors}}, which a conforming
-authorization server therefore also implements.
 
 A conforming client and a conforming resource server implement the
 roles each required document gives them. The roles of an optional
@@ -309,7 +296,7 @@ citations each received.
 | Contract part (citations) | Defined in |
 |---|---|
 | Resource Server Enforcement (16) | Base, "Resource Server Enforcement" and "Challenge Attributes", in part: `mission_denial` defines only `mission_required` here, and Mission-Bound Authorization's values, `insufficient_user_authentication`, and the rule against inferring the approved agent from `client_id` are not composed |
-| Integrity Anchors (15) | Anchors, "Anchors"; Commitments, "The Authority Commitment"; Intent, "The Intent Anchor"; optional Derivation, "Proposals" (`proposal_hash`) |
+| Integrity Anchors (15) | Commitments, "The Commitment Construction" and "The Authority Commitment"; Intent, "The Intent Anchor"; optional Derivation, "Proposals" (`proposal_hash`) |
 | Mission Approval (13) | Base, "Approval and Creation"; Approval Ceremony, in part: the Ceremony states the checks an activation under a standing approval makes, and standing consent management, including the record members that hold an activation's actor, time, policy version and prior decision, is not composed |
 | Mission Authority (13) | Base, "Approval and Creation"; Intent, "The Intent Ceiling"; optional Derivation, "Proposals" and "Derivation Without a Proposal", in part: declared transformation capabilities are not composed |
 | Mission Termination (13) | Base, "Lifecycle" and "The Mission Record", in part: termination when the Subject is deprovisioned is not composed |
@@ -325,7 +312,7 @@ citations each received.
 | Intent Submission Evidence (7) | Intent, "The Submission Envelope", in part: the evidence element shape and the required-evidence hook are not composed |
 | Mission-Bound Token Issuance (6) | Base, "Mission-Bound Tokens", in part: scope projection, claim reservation, and the exact echo of the granted `authorization_details` are not composed |
 | Mission Lifecycle (6) | Base, "Lifecycle" |
-| Commitment Mechanisms (5) | Commitments, "Other Commitments"; Anchors, "Anchors" |
+| Commitment Mechanisms (5) | Commitments, "The Commitment Construction" and "Other Commitments" |
 | Authority Sources (5) | Approval Ceremony, "Authority Sources" |
 | Consent Binding (5) | Not composed: its citers rely on the `authority_hash` trust analysis, which no composed document carries; Approval Ceremony, "Presenting the Approval" and "Changes Before the Decision" carry only the presentation rules |
 | Mission Claim (3) | Base, "The mission Claim", in part: the claim carries `id` and `issuer`, and its `expires_at` member is not composed |

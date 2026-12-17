@@ -84,7 +84,7 @@
    "architecture_name": "High-assurance architecture"
   }
  },
- "count": 59,
+ "count": 58,
  "drafts": [
   {
    "file": "draft-mcguinness-mission-control-plane.md",
@@ -310,7 +310,6 @@
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-mission-uma",
     "draft-mcguinness-oauth-mission",
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-approval",
     "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-approved-set-verification",
@@ -2495,7 +2494,6 @@
    "datatracker_url": "https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission/",
    "adoption_alias": "core",
    "normative_references": [
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-binding-profile",
@@ -2504,7 +2502,6 @@
     "draft-mcguinness-oauth-mission-intent"
    ],
    "adoption_requires": [
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-binding-profile",
@@ -2521,7 +2518,6 @@
     "draft-mcguinness-mission-security-model",
     "draft-mcguinness-mission-shaping",
     "draft-mcguinness-mission-substrate",
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-approval",
     "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-approved-set-verification",
@@ -2741,40 +2737,18 @@
    "summary": "An optional work description with exact target and lifetime ceilings and client confirmation.",
    "pull_when": "The client needs to bind its own description to the approved work.",
    "normative_references": [
-    "draft-mcguinness-oauth-mission-anchors",
-    "draft-mcguinness-oauth-mission-base"
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
    ],
    "references": [
     "draft-mcguinness-oauth-mission",
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-commitments"
    ],
    "adoption_requires": [
-    "draft-mcguinness-oauth-mission-anchors",
-    "draft-mcguinness-oauth-mission-base"
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
    ]
-  },
-  {
-   "file": "draft-mcguinness-oauth-mission-anchors.md",
-   "slug": "draft-mcguinness-oauth-mission-anchors",
-   "title": "OAuth 2.0 Mission Anchors",
-   "category": "std",
-   "role": "companion",
-   "spec_maturity": "sketch",
-   "maintenance": "lab-best-effort",
-   "group": "approval-time",
-   "verbs": [
-    "prove"
-   ],
-   "summary": "Typed, issuer-bound commitments to JSON values.",
-   "pull_when": "Independent parties must reproduce the same integrity anchor.",
-   "normative_references": [],
-   "references": [
-    "draft-mcguinness-oauth-mission",
-    "draft-mcguinness-oauth-mission-base"
-   ],
-   "adoption_requires": []
   },
   {
    "file": "draft-mcguinness-oauth-mission-approval-ceremony.md",
@@ -2814,19 +2788,16 @@
    "verbs": [
     "prove"
    ],
-   "summary": "Approval event identity and commitments to approved entries and the whole authority.",
-   "pull_when": "A verifier needs to identify the decision and verify approved permission data.",
+   "summary": "The commitment construction, approval event identity, and commitments to approved entries and the whole authority.",
+   "pull_when": "A verifier needs to identify the decision and verify approved permission data, or independent parties must reproduce the same anchor.",
    "normative_references": [
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-base"
    ],
    "references": [
     "draft-mcguinness-oauth-mission",
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-base"
    ],
    "adoption_requires": [
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-base"
    ]
   },
@@ -2845,18 +2816,18 @@
    "summary": "Submitted proposals and candidate authority from verified inputs.",
    "pull_when": "The issuer derives permissions under an explicit mapping or retains the submitted ceiling.",
    "normative_references": [
-    "draft-mcguinness-oauth-mission-anchors",
-    "draft-mcguinness-oauth-mission-base"
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
    ],
    "references": [
     "draft-mcguinness-oauth-mission",
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments",
     "draft-mcguinness-oauth-mission-intent"
    ],
    "adoption_requires": [
-    "draft-mcguinness-oauth-mission-anchors",
-    "draft-mcguinness-oauth-mission-base"
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
    ]
   },
   {
@@ -2874,7 +2845,6 @@
    "summary": "The family composition of the base, Intent, Approval Ceremony and Commitments.",
    "pull_when": "An application requires all three layers and their first-response checks.",
    "normative_references": [
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-commitments",
@@ -2883,7 +2853,6 @@
    ],
    "references": [
     "draft-mcguinness-oauth-mission",
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-commitments",
@@ -2891,7 +2860,6 @@
     "draft-mcguinness-oauth-mission-intent"
    ],
    "adoption_requires": [
-    "draft-mcguinness-oauth-mission-anchors",
     "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-commitments",

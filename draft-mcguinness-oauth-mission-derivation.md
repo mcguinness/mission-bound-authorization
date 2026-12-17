@@ -38,9 +38,9 @@ normative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-anchors:
-    title: "OAuth 2.0 Mission Anchors"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
+  I-D.draft-mcguinness-oauth-mission-commitments:
+    title: "OAuth 2.0 Mission Commitments"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-commitments.html
     author:
       -
         ins: K. McGuinness
@@ -108,6 +108,11 @@ This document keeps the names Mission-Bound Authorization for OAuth
 2.0 {{I-D.draft-mcguinness-oauth-mission}} uses for the same facts:
 `proposed_authority`, `proposal_hash`, and `policy_version`.
 
+From OAuth 2.0 Mission Commitments
+{{I-D.draft-mcguinness-oauth-mission-commitments}}, this document
+requires only the Commitment construction scope, which defines the
+anchor that `proposal_hash` carries ({{proposal}}).
+
 ## Conventions and Terminology {#terminology}
 
 {::boilerplate bcp14-tagged}
@@ -146,8 +151,9 @@ commits it:
   the submitted `authorization_details`, exactly as submitted.
 
 `proposal_hash`:
-: OPTIONAL. A string: the anchor of OAuth 2.0 Mission Anchors
-  {{I-D.draft-mcguinness-oauth-mission-anchors}} with `typ` `mission-proposed-authority`, `iss`
+: OPTIONAL. A string: the anchor of the commitment construction
+  ({{I-D.draft-mcguinness-oauth-mission-commitments}}, Section "The
+  Commitment Construction") with `typ` `mission-proposed-authority`, `iss`
   the Mission's issuer, and `value` the recorded `proposed_authority`.
   A Mission that records a proposal and not this member has the
   implied value computed over it. A recorded value MUST equal the

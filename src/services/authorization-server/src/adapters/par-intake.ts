@@ -46,7 +46,14 @@
 
 import type { IncomingMessage } from "node:http";
 import { parse as parseForm, unescape as unescapeForm } from "node:querystring";
-import { DuplicateMemberError, type JsonPathSegment, type JsonValue, parseJsonLocatingDuplicates } from "@mission/core";
+import {
+  DuplicateMemberError,
+  type JsonPathSegment,
+  type JsonValue,
+  jsonPointer,
+  parseJsonLocatingDuplicates,
+  type RoundedInteger,
+} from "@mission/core";
 import { compactVerify, type JWK } from "jose";
 import { errors, type KoaContextWithOIDC } from "oidc-provider";
 import { SubmissionAdmission } from "../kernel/intent.js";
@@ -112,6 +119,13 @@ interface RequestObjectIntake {
   lifetime?: number;
   /** Serialization of the mission_intent claim, when present. */
   submission: string | undefined;
+  /**
+   * Serialization of the authorization_details claim, present when it holds a
+   * number binary64 read as an integer though its text is not one
+   * ({@link serializeClaim}); the provider's own serialization otherwise
+   * stands.
+   */
+  proposal?: string;
 }
 
 const requestObjects = new WeakMap<IncomingMessage, RequestObjectIntake>();
@@ -230,7 +244,13 @@ export function takeParIntake(req: IncomingMessage): ParIntake | undefined {
  * - A client-signed payload is re-parsed strictly: a payload that is not
  *   UTF-8 is refused `invalid_request`. A repeated member name is refused
  *   by where it is, whatever its place in the text
- *   ({@link refuseDuplicate}). The provider's own pushed request object
+ *   ({@link refuseDuplicate}). A number beyond the binary64 range in the
+ *   `mission_intent` or `authorization_details` claim is refused at the same
+ *   places, `invalid_request` or `invalid_authorization_details`, before the
+ *   claims are re-serialized. A number binary64 reads as an integer though
+ *   its text is not one keeps its text in the re-serialization
+ *   ({@link serializeClaim}), so an exact limit refuses it as in the form.
+ *   The provider's own pushed request object
  *   for a form push (`alg` none, built after the form passed this intake)
  *   carries the form's values and is not read.
  * - A `mission_intent` claim must be a JSON object, the Submission envelope
@@ -252,7 +272,7 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     if (header.alg === "none") return;
     const jws = (ctx.oidc.params as { request?: unknown } | undefined)?.request;
     const segment = typeof jws === "string" ? jws.split(".")[1] : undefined;
-    // @spec commitments#construction (#2095): every refusal of the payload's
+    // @spec commitments#authority-commitment (#2095): every refusal of the payload's
     // content waits for the signature, so a Request Object whose signature
     // fails keeps its own refusal, invalid_request_object, whatever else it
     // holds.
@@ -269,7 +289,7 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     } catch {
       return refuseSigned(new errors.InvalidRequest("Request Object payload is not UTF-8"));
     }
-    let parsed: { value: JsonValue; duplicates: JsonPathSegment[][] };
+    let parsed: { value: JsonValue; duplicates: JsonPathSegment[][]; roundedIntegers: RoundedInteger[] };
     try {
       parsed = parseJsonLocatingDuplicates(text);
     } catch {
@@ -285,19 +305,52 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     };
     await refuse("request-object");
     await refuse("intent");
+    // @spec intent#intent-hash, intent#processing (step 1), commitments#algorithm
+    // (#2096): the claims are re-serialized below, which writes a number
+    // beyond the binary64 range as null, so such a number is refused here,
+    // by where it is, before anything adapts it. A string survives
+    // re-serialization as its escape and is checked by the validators.
+    const nonFinite = (claim: string) => nonFiniteNumberAt((payload as Record<string, JsonValue>)[claim], [claim]);
+    const inEnvelope = nonFinite("mission_intent");
+    if (inEnvelope !== undefined) {
+      return refuseSigned(new errors.InvalidRequest(`mission_intent is not I-JSON: ${beyondBinary64(inEnvelope)}`));
+    }
+    // @spec commitments#algorithm (#2096): each number binary64 read as an
+    // integer though its text is not one keeps that text when re-serialized.
+    const texts = new Map(parsed.roundedIntegers.map((r) => [jsonPointer(r.at), r.text]));
     let submission: string | undefined;
     try {
-      submission = requestObjectSubmission(payload);
+      submission = requestObjectSubmission(payload, texts);
       if (submission !== undefined) validateSubmission(submission);
     } catch (e) {
       return refuseSigned(e as Error);
     }
+    // @spec mission-base#requesting (#2096, D1404): a positive integer as
+    // the client wrote it, so a fraction binary64 reads as an integer
+    // (3600.0000000000001) is refused as the form refuses it.
     const lifetime = (payload as Record<string, unknown>).mission_expires_in;
-    if (lifetime !== undefined && (typeof lifetime !== "number" || !Number.isSafeInteger(lifetime) || lifetime <= 0)) {
+    if (
+      lifetime !== undefined &&
+      (typeof lifetime !== "number" ||
+        !Number.isSafeInteger(lifetime) ||
+        lifetime <= 0 ||
+        texts.has("/mission_expires_in"))
+    ) {
       return refuseSigned(new errors.InvalidRequest("mission_expires_in must be a positive integer"));
     }
     await refuse("proposal");
-    requestObjects.set(ctx.req, { submission, ...(typeof lifetime === "number" ? { lifetime } : {}) });
+    const inProposal = nonFinite("authorization_details");
+    if (inProposal !== undefined) {
+      return refuseSigned(new InvalidAuthorizationDetails(`authorization_details is not I-JSON: ${beyondBinary64(inProposal)}`));
+    }
+    const proposal = parsed.roundedIntegers.some((r) => r.at[0] === "authorization_details")
+      ? serializeClaim((payload as Record<string, JsonValue>).authorization_details as JsonValue, ["authorization_details"], texts)
+      : undefined;
+    requestObjects.set(ctx.req, {
+      submission,
+      ...(typeof lifetime === "number" ? { lifetime } : {}),
+      ...(proposal !== undefined ? { proposal } : {}),
+    });
   };
 }
 
@@ -323,7 +376,7 @@ const InvalidAuthorizationDetails = (errors as unknown as {
 }).InvalidAuthorizationDetails;
 
 /**
- * @spec commitments#construction, intent#processing (step 1) (#2095): the
+ * @spec commitments#authority-commitment, intent#processing (step 1) (#2095): the
  * refusal of a Request Object payload that repeats a member name, by where
  * the name is, so the order of the payload's text never decides it. The hook
  * refuses a repeat in the Request Object first, `invalid_request_object`
@@ -350,13 +403,39 @@ async function refuseDuplicate(
   at: JsonPathSegment[],
 ): Promise<never> {
   await assertSignatureFirst(ctx, jws, header, client);
-  const pointer = at.map((s) => `/${String(s).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
-  const why = `Request Object payload: ${new DuplicateMemberError(String(at[at.length - 1])).message} at ${pointer}`;
+  const why = `Request Object payload: ${new DuplicateMemberError(String(at[at.length - 1])).message} at ${jsonPointer(at)}`;
   throw where === "proposal"
     ? new InvalidAuthorizationDetails(why)
     : where === "intent"
       ? new errors.InvalidRequest(why)
       : new errors.InvalidRequestObject(why);
+}
+
+/** The JSON Pointer (RFC 6901) for a path of member names and array indexes. */
+/**
+ * The path to the first number in `value`, a claim of a Request Object
+ * payload at `at`, that is not finite, or undefined. A JSON number beyond the
+ * binary64 range, such as 1e400 or -1e400, parses to an infinity.
+ */
+function nonFiniteNumberAt(value: JsonValue | undefined, at: JsonPathSegment[]): JsonPathSegment[] | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? undefined : at;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      const found = nonFiniteNumberAt(value[i], [...at, i]);
+      if (found !== undefined) return found;
+    }
+  } else if (value !== null && typeof value === "object") {
+    for (const [name, member] of Object.entries(value)) {
+      const found = nonFiniteNumberAt(member, [...at, name]);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+/** Why a Request Object claim is not I-JSON: a number beyond the binary64 range, at its JSON Pointer. */
+function beyondBinary64(at: JsonPathSegment[]): string {
+  return `a number is beyond the binary64 range at ${jsonPointer(at)}`;
 }
 
 /**
@@ -415,7 +494,7 @@ async function signatureVerifies(jws: string, header: Record<string, unknown>, c
  * the object has no `mission_intent` claim. A claim whose value is not a JSON
  * object is refused `invalid_request`.
  */
-function requestObjectSubmission(payload: Record<string, JsonValue>): string | undefined {
+function requestObjectSubmission(payload: Record<string, JsonValue>, texts: ReadonlyMap<string, string>): string | undefined {
   if (!Object.hasOwn(payload, "mission_intent")) return undefined;
   const claim = payload.mission_intent;
   if (claim === null || typeof claim !== "object" || Array.isArray(claim)) {
@@ -423,7 +502,27 @@ function requestObjectSubmission(payload: Record<string, JsonValue>): string | u
       "mission_intent in a Request Object must be a JSON object, the Submission envelope itself, not its serialization",
     );
   }
-  return JSON.stringify(claim);
+  return serializeClaim(claim, ["mission_intent"], texts);
+}
+
+/**
+ * @spec commitments#algorithm (#2096): `value`, the Request Object claim at
+ * `at`, serialized as JSON.stringify serializes it, except that a number
+ * binary64 read as an integer though its text is not one keeps its text
+ * (`texts`, by JSON Pointer from the payload). The validators then read the
+ * number the client signed, so an exact limit refuses 1.0000000000000001
+ * as it does in the form, and every other member reads the parsed value.
+ */
+function serializeClaim(value: JsonValue, at: JsonPathSegment[], texts: ReadonlyMap<string, string>): string {
+  if (typeof value === "number") return texts.get(jsonPointer(at)) ?? JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v, i) => serializeClaim(v, [...at, i], texts)).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const members = Object.keys(value).map(
+      (name) => `${JSON.stringify(name)}:${serializeClaim(value[name] as JsonValue, [...at, name], texts)}`,
+    );
+    return `{${members.join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
 /**

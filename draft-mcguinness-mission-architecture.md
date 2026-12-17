@@ -41,14 +41,6 @@ informative:
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-anchors:
-    title: "OAuth 2.0 Mission Anchors"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-approval-ceremony:
     title: "OAuth 2.0 Mission Approval Ceremony"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-approval-ceremony.html
@@ -5112,9 +5104,8 @@ with no `suspended` state and its own termination reasons, served by
 |---|---|
 | `oauth-mission-base` | One issuer-qualified approval with bounded credentials, resource enforcement and independent withdrawal. {{I-D.draft-mcguinness-oauth-mission-base}} |
 | `oauth-mission-intent` | An optional work description with exact target and lifetime ceilings and client confirmation. {{I-D.draft-mcguinness-oauth-mission-intent}} |
-| `oauth-mission-anchors` | Typed, issuer-bound commitments to JSON values. {{I-D.draft-mcguinness-oauth-mission-anchors}} |
 | `oauth-mission-approval-ceremony` | Accountable approval, presentation, authentication and standing activation. {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} |
-| `oauth-mission-commitments` | Approval event identity and commitments to approved entries and the whole authority. {{I-D.draft-mcguinness-oauth-mission-commitments}} |
+| `oauth-mission-commitments` | The commitment construction, approval event identity, and commitments to approved entries and the whole authority. {{I-D.draft-mcguinness-oauth-mission-commitments}} |
 | `oauth-mission-derivation` | Submitted proposals and candidate authority from verified inputs. {{I-D.draft-mcguinness-oauth-mission-derivation}} |
 | `oauth-mission-binding-profile` | The family composition of the base, Intent, Approval Ceremony and Commitments. {{I-D.draft-mcguinness-oauth-mission-binding-profile}} |
 | `mission-shaping` | Client-side shaping of a user request or upstream trigger into a candidate Mission Intent, as untrusted proposal. |
@@ -5204,7 +5195,7 @@ with no `suspended` state and its own termination reasons, served by
   Identity Continuation and cross-domain transports; async delegation
   is dropped from the verb map and the continuation seam.
 
-- Map the independently usable OAuth base and its six layers and
+- Map the independently usable OAuth base and its five layers and
   profile documents (#2094). No substrate requirement changes.
 
 - Runtime-Enforced names its normative dependencies outside the

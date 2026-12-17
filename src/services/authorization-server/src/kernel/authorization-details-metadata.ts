@@ -205,7 +205,7 @@ export const MISSION_RESOURCE_ACCESS_SCHEMA: Record<string, JsonValue> = {
       type: "object",
       description: "@spec attenuation#delegation, child-delegation#fanout",
       properties: {
-        max_depth: { type: "integer", minimum: 0 },
+        max_depth: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         allowed_delegates: { type: "array", items: DELEGATE_MATCHER_SCHEMA },
         // @spec child-delegation#fanout — the per-entry child-creation controls.
         // `allowed_child_actors` is the same matcher shape as `allowed_delegates`
@@ -215,8 +215,8 @@ export const MISSION_RESOURCE_ACCESS_SCHEMA: Record<string, JsonValue> = {
           type: "object",
           description: "@spec child-delegation#fanout — per-entry child-creation controls",
           properties: {
-            max_children: { type: "integer", minimum: 0 },
-            max_child_depth: { type: "integer", minimum: 1 },
+            max_children: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+            max_child_depth: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
             allowed_child_actors: { type: "array", items: DELEGATE_MATCHER_SCHEMA },
             child_creation_policy: {
               type: "object",
@@ -362,6 +362,85 @@ export function authorizationDetailsTypesMetadata(
   };
 }
 
+const NO_ROUNDED_INTEGERS: ReadonlySet<string> = new Set();
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout,
+ * derivation-limits#requested-limit (#2096): whether `value`, the member at
+ * `at`, is an exact authorization limit as written: a safe integer (RFC 7493
+ * Section 2.2) whose text, where intake still holds it, is an integer too.
+ * `roundedIntegers` holds the JSON Pointers of the numbers binary64 read as
+ * integers though their text is not one (`RoundedInteger`). A larger
+ * integer, or a fraction rounded to an integer, would be enforced as a limit
+ * the client did not write: 9007199254740995 reads as 9007199254740996.
+ */
+export function isExactLimit(value: unknown, at: string, roundedIntegers: ReadonlySet<string>): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && !roundedIntegers.has(at);
+}
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096):
+ * the delegation limits an entry carries, each an exact limit at its floor.
+ * One reader for every route that takes them from a client.
+ */
+const DELEGATION_LIMITS = {
+  max_depth: { at: "/delegation/max_depth", floor: 0, refusal: "delegation.max_depth must be a non-negative integer" },
+  max_children: {
+    at: "/delegation/children/max_children",
+    floor: 1,
+    refusal: "delegation.children.max_children must be a positive integer",
+  },
+  max_child_depth: {
+    at: "/delegation/children/max_child_depth",
+    floor: 1,
+    refusal: "delegation.children.max_child_depth must be a positive integer",
+  },
+} as const;
+
+function limitRefusal(
+  member: keyof typeof DELEGATION_LIMITS,
+  value: unknown,
+  roundedIntegers: ReadonlySet<string>,
+): string | undefined {
+  const limit = DELEGATION_LIMITS[member];
+  return isExactLimit(value, limit.at, roundedIntegers) && value >= limit.floor ? undefined : limit.refusal;
+}
+
+const objectOrUndefined = (v: unknown): Record<string, unknown> | undefined =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): the refusal of a requested entry's delegation limit, read as the
+ * entry schema reads it, for a route that does not apply the whole schema
+ * (Token Exchange narrowing). A member absent, or a `delegation` or
+ * `children` that is not an object, is left to that route's own rules.
+ * @spec mission#other-types (#2096, D1405): the limits are this type's, so an
+ * entry of any other type, a deployment-defined one included, is left to its
+ * own type's definition, as {@link refusedMemberInRequest} and
+ * {@link malformedMatcherInRequest} leave it.
+ */
+export function delegationLimitViolation(
+  entry: unknown,
+  roundedIntegers: ReadonlySet<string> = NO_ROUNDED_INTEGERS,
+): string | undefined {
+  if (objectOrUndefined(entry)?.type !== MISSION_RESOURCE_ACCESS_TYPE) return undefined;
+  const d = objectOrUndefined(objectOrUndefined(entry)?.delegation);
+  if (d === undefined) return undefined;
+  if (d.max_depth !== undefined) {
+    const refused = limitRefusal("max_depth", d.max_depth, roundedIntegers);
+    if (refused) return refused;
+  }
+  const ch = objectOrUndefined(d.children);
+  if (ch === undefined) return undefined;
+  for (const member of ["max_children", "max_child_depth"] as const) {
+    if (ch[member] === undefined) continue;
+    const refused = limitRefusal(member, ch[member], roundedIntegers);
+    if (refused) return refused;
+  }
+  return undefined;
+}
+
 /**
  * Schema-conformance check for one `mission_resource_access` object
  * (draft-zehavi §5: the published schema "MUST validate exactly one
@@ -372,7 +451,10 @@ export function authorizationDetailsTypesMetadata(
  * (SUPPORTED_AUTHORIZATION_DETAILS_TYPES) before calling this — it assumes
  * `type` is already `mission_resource_access` and does not re-check it.
  */
-export function validateMissionResourceAccessSchema(entry: unknown): string | undefined {
+export function validateMissionResourceAccessSchema(
+  entry: unknown,
+  roundedIntegers: ReadonlySet<string> = NO_ROUNDED_INTEGERS,
+): string | undefined {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     return "authorization_details entry must be an object";
   }
@@ -525,9 +607,8 @@ export function validateMissionResourceAccessSchema(entry: unknown): string | un
       return "delegation must be an object";
     }
     const d = e.delegation as Record<string, unknown>;
-    if (typeof d.max_depth !== "number" || !Number.isInteger(d.max_depth) || d.max_depth < 0) {
-      return "delegation.max_depth must be a non-negative integer";
-    }
+    const depthRefused = limitRefusal("max_depth", d.max_depth, roundedIntegers);
+    if (depthRefused) return depthRefused;
     // @spec resource-access#matching-allowed-delegates (#1373): the shared
     // matcher rule, applied before derivation can rebuild a matcher without a
     // member it does not recognize.
@@ -542,19 +623,15 @@ export function validateMissionResourceAccessSchema(entry: unknown): string | un
         return "delegation.children must be an object";
       }
       const ch = d.children as Record<string, unknown>;
-      if (
-        ch.max_children !== undefined &&
-        (typeof ch.max_children !== "number" || !Number.isInteger(ch.max_children) || ch.max_children < 0)
-      ) {
-        return "delegation.children.max_children must be a non-negative integer";
-      }
-      if (
-        ch.max_child_depth !== undefined &&
-        (typeof ch.max_child_depth !== "number" ||
-          !Number.isInteger(ch.max_child_depth) ||
-          ch.max_child_depth < 1)
-      ) {
-        return "delegation.children.max_child_depth must be a positive integer";
+      // @spec child-delegation#fanout (#2096): each a positive integer. An
+      // entry that permits no child carries no `children`. A Token Exchange
+      // request is read by the same limits (delegationLimitViolation); the
+      // fan-out checks still refuse every child under a zero an entry
+      // carries.
+      for (const member of ["max_children", "max_child_depth"] as const) {
+        if (ch[member] === undefined) continue;
+        const refused = limitRefusal(member, ch[member], roundedIntegers);
+        if (refused) return refused;
       }
       if (ch.child_creation_policy !== undefined && !isActivationPolicyRef(ch.child_creation_policy)) {
         return "delegation.children.child_creation_policy must be an activation policy reference (id, version, digest)";

@@ -26,9 +26,9 @@ author:
     email: public@karlmcguinness.com
 
 normative:
-  I-D.draft-mcguinness-oauth-mission-anchors:
-    title: "OAuth 2.0 Mission Anchors"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html
+  I-D.draft-mcguinness-oauth-mission-commitments:
+    title: "OAuth 2.0 Mission Commitments"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-commitments.html
     author:
       -
         ins: K. McGuinness
@@ -56,14 +56,6 @@ normative:
     date: 2026
 
 informative:
-  I-D.draft-mcguinness-oauth-mission-commitments:
-    title: "OAuth 2.0 Mission Commitments"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-commitments.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission/
@@ -133,10 +125,13 @@ introspection, to a caller the authorization server authorizes
 ({{disclosure}}).
 
 This document defines the Mission Intent and the Submission envelope,
-and computes `intent_hash` with the construction of OAuth 2.0 Mission
-Anchors {{I-D.draft-mcguinness-oauth-mission-anchors}}
-({{intent-hash}}). Their members and names are intended to match those
-of Mission-Bound Authorization for OAuth 2.0
+and computes `intent_hash` ({{intent-hash}}) with the commitment
+construction of OAuth 2.0 Mission Commitments
+({{I-D.draft-mcguinness-oauth-mission-commitments}}, Section "The
+Commitment Construction"). This document requires only that document's
+Commitment construction scope, not its Mission Commitments layer. The
+members and names of the Intent and the Submission envelope are
+intended to match those of Mission-Bound Authorization for OAuth 2.0
 {{I-D.draft-mcguinness-oauth-mission}}; this document's definitions
 govern. A Mission created under this document has its base's record,
 lifecycle, and tokens.
@@ -403,8 +398,9 @@ server, such as the client's `mission_intent_hash` ({{confirming}}).
 
 ## The Intent Anchor {#intent-hash}
 
-`intent_hash` is the anchor that OAuth 2.0 Mission Anchors defines
-{{I-D.draft-mcguinness-oauth-mission-anchors}}, with `typ` `mission-intent`,
+`intent_hash` is the anchor of the commitment construction
+({{I-D.draft-mcguinness-oauth-mission-commitments}}, Section "The
+Commitment Construction"), with `typ` `mission-intent`,
 `iss` the Mission's issuer identifier, and `value` the recorded
 `intent`. The authorization server MUST reject a Submission envelope
 that is not I-JSON, or that has duplicate member names, rather than
@@ -641,7 +637,8 @@ the access token and receives, among other members:
 - Initial version: a Mission Intent layered on a Mission base,
   narrowing only, with the Intent defined here to match
   Mission-Bound Authorization for OAuth 2.0, and an intent anchor
-  computed with OAuth 2.0 Mission Anchors.
+  computed with the commitment construction of OAuth 2.0 Mission
+  Commitments.
 - The audience bound has a fixed position on each issuance path, and
   a distinct recipient only through an approved entry; Intent is the
   one registration of its parameters and error code.

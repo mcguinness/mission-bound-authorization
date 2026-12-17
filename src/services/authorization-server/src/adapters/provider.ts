@@ -803,6 +803,7 @@ import {
 import { ID_JAG_TOKEN_TYPE, IN_PROCESS_NON_ACCEPTANCE, type DestinationClientRegistration } from "../kernel/cross-domain.js";
 import {
   authorizationDetailsTypesMetadata,
+  delegationLimitViolation,
   malformedMatcherInRequest,
   refusedMemberInRequest,
   validateMissionResourceAccessSchema,
@@ -842,7 +843,7 @@ import {
   SourceUnavailableError,
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
-import { ExpiryPassedError, IntentError } from "../kernel/intent.js";
+import { ExpiryPassedError, IntentError, roundedIntegersByEntry, roundedLimitRefusal } from "../kernel/intent.js";
 import { actionClassesAt, evaluateApprovalFloor } from "../kernel/approval-floor.js";
 import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
@@ -2988,6 +2989,18 @@ export function buildProvider(opts: AdapterOptions): Provider {
               if (schemaError) {
                 throw new InvalidAuthorizationDetails(schemaError);
               }
+              // @spec resource-access#entry-validation, child-delegation#fanout
+              // (#2096, D1404): the hook reads each value as JSON.parse left it,
+              // so a delegation limit the client wrote as a fraction binary64
+              // reads as an integer (1.0000000000000001) is refused from the
+              // request's text: at PAR, and at the token endpoint's subset
+              // request on the authorization_code and refresh_token grants.
+              const rounded = roundedLimitRefusal((ctx as { oidc: { params: Record<string, unknown> } }).oidc.params.authorization_details);
+              if (rounded) {
+                throw rounded.error === "invalid_request"
+                  ? new errors.InvalidRequest(rounded.description)
+                  : new InvalidAuthorizationDetails(rounded.description);
+              }
             },
           },
           ...deploymentRarTypes,
@@ -3147,7 +3160,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
           // (duplicate member names rejected before canonicalization), and each
           // entry is of an advertised type + schema-valid (the per-entry RAR
           // validate hook above also enforces the latter two).
-          const proposalRaw = params.authorization_details;
+          // A Request Object's claim keeps a rounded integer's text (#2096).
+          const proposalRaw = requestObject?.proposal ?? params.authorization_details;
           if (typeof proposalRaw === "string") {
             const proposed = kernel.validateProposal(proposalRaw, intent.target_resources);
             // @spec device-authorization#request (#1202): the provider's RAR
@@ -4431,6 +4445,12 @@ async function handleDeferredGrant(
     if (typeof intent.mission_id !== "string" || !Array.isArray(intent.requested)) {
       throw new errors.InvalidRequest("deferred_authorization requires mission_id and requested[]");
     }
+    // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+    // D1404): per requested entry, the numbers the client wrote as fractions
+    // that binary64 read as integers; text the strict reader cannot read is
+    // refused as text that does not parse.
+    const roundedByEntry = roundedIntegersByEntry(raw, ["requested"]);
+    if (!roundedByEntry) throw new errors.InvalidRequest("deferred_authorization must be a JSON object");
     // @spec resource-access#entry-validation (#1278, D457): the requested
     // entries are minted onto the deferred token as submitted, and the subset
     // check below reads no `locations`, so an entry of this type carrying it
@@ -4480,6 +4500,15 @@ async function handleDeferredGrant(
         admit: (mission) => {
           const first = requested[0]?.resource;
           if (typeof first === "string") audienceCarriedEntries(mission, [first], requested, true);
+          // @spec resource-access#entry-validation, child-delegation#fanout
+          // (#2096, D1404): the deferred token carries the requested entries
+          // as submitted, so a requested delegation limit is the client's,
+          // read as at creation, once the Mission is active and the request
+          // within it.
+          for (const [i, entry] of requested.entries()) {
+            const refused = delegationLimitViolation(entry, roundedByEntry[i]);
+            if (refused) throw new InvalidAuthorizationDetails(refused);
+          }
         },
       });
     } catch (e) {

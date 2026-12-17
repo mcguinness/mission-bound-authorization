@@ -87,7 +87,7 @@ import {
   presentedTokenChildRefusal,
   presentedTokenFanoutRefusal,
 } from "../kernel/child-delegation.js";
-import { creationAcceptanceRef, IntentError, SubmissionAdmission } from "../kernel/intent.js";
+import { creationAcceptanceRef, IntentError, roundedIntegersByEntry, SubmissionAdmission } from "../kernel/intent.js";
 import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import {
   assertSuccessorMaxBudget,
@@ -717,14 +717,23 @@ export async function handleTokenExchangeGrant(
   // empty array requests nothing, as oidc-provider's own RAR check treats it.
   // The authorization rule evaluates it below.
   let requestedDetails: Record<string, unknown>[] | undefined;
+  // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+  // D1404): per requested entry, the numbers the client wrote as fractions
+  // that binary64 read as integers, for the schema check's exact limits.
+  let roundedByEntry: ReadonlySet<string>[] = [];
   if (params.authorization_details !== undefined) {
     let parsed: unknown = params.authorization_details;
     if (typeof parsed === "string") {
+      const text = parsed;
       try {
-        parsed = JSON.parse(parsed);
+        parsed = JSON.parse(text);
       } catch {
         throw new errors.InvalidRequest("authorization_details must be a JSON array");
       }
+      // Text the strict reader cannot read is refused as text that does not parse.
+      const rounded = roundedIntegersByEntry(text);
+      if (!rounded) throw new errors.InvalidRequest("authorization_details must be a JSON array");
+      roundedByEntry = rounded;
     }
     if (!Array.isArray(parsed) || !parsed.every((d) => typeof d === "object" && d !== null && !Array.isArray(d))) {
       throw new errors.InvalidRequest("authorization_details must be a JSON array of objects");
@@ -1032,14 +1041,14 @@ export async function handleTokenExchangeGrant(
   // ID-JAG then carries the requested subset, projected; absent, the whole
   // grant authority.
   if (requestedDetails !== undefined) {
-    for (const detail of requestedDetails) {
+    for (const [i, detail] of requestedDetails.entries()) {
       if (typeof detail.type !== "string" || !SUPPORTED_AUTHORIZATION_DETAILS_TYPES.has(detail.type)) {
         txError(ctx, 400, "invalid_authorization_details", `authorization details type ${String(detail.type)} is not implemented`);
         return;
       }
       // The supported set has one member, mission_resource_access, so its
       // schema check applies to every entry that reaches here.
-      const schemaError = validateMissionResourceAccessSchema(detail);
+      const schemaError = validateMissionResourceAccessSchema(detail, roundedByEntry[i]);
       if (schemaError) {
         txError(ctx, 400, "invalid_authorization_details", schemaError);
         return;

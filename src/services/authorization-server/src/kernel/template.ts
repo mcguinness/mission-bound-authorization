@@ -1140,11 +1140,11 @@ export function dispatchFromTemplate(
     }
     throw e;
   }
-  // Belt-and-suspenders: the final set MUST be a subset of BOTH ceilings. This
-  // is load-bearing, not decorative: a template ceiling entry that (mistakenly)
-  // carried a delegation/children grant the policy ceiling lacked would be
-  // INHERITED by the second derivation and widen past the policy; isSubsetSet
-  // against `derived` catches exactly that and refuses structurally.
+  // Belt-and-suspenders: the final set MUST be a subset of BOTH ceilings. The
+  // second derivation is given the policy derivation's provenance, so it never
+  // restores a delegation or children grant the policy-derived set lacks, a
+  // template ceiling's grant included (#2096, D1407); isSubsetSet against
+  // `derived` still refuses structurally should any path widen past the policy.
   // The `derived` half runs on the PRE-INHERITANCE set, and must stay there:
   // derivation never reads `capability_sources`, so the policy-derived set
   // structurally carries none and an inherited binding would read as one the

@@ -17,8 +17,13 @@ import { createLocalJWKSet, type CryptoKey, type JSONWebKeySet, jwtVerify, SignJ
 import { errors, type KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
 import { carriedUnder, isSubsetSetUnderIgnoringCapabilitySources } from "@mission/core";
-import { malformedMatcherInRequest, refusedMemberInRequest } from "../kernel/authorization-details-metadata.js";
+import {
+  delegationLimitViolation,
+  malformedMatcherInRequest,
+  refusedMemberInRequest,
+} from "../kernel/authorization-details-metadata.js";
 import { issuedWhole, projectThroughEffectiveUnder, SourceUnavailableError } from "../kernel/derive.js";
+import { roundedIntegersByEntry } from "../kernel/intent.js";
 import type { AuthorityEntry, MissionRecord } from "../kernel/types.js";
 import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "./child-grant.js";
@@ -298,12 +303,20 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   const requestedRaw = params.authorization_details;
   if (requestedRaw !== undefined) {
     let parsed: unknown = requestedRaw;
+    // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+    // D1404): per requested entry, the numbers the client wrote as fractions
+    // that binary64 read as integers; text the strict reader cannot read is
+    // refused as text that does not parse.
+    let rounded: ReadonlySet<string>[] = [];
     if (typeof requestedRaw === "string") {
       try {
         parsed = JSON.parse(requestedRaw);
       } catch {
         throw new errors.InvalidRequest("authorization_details must be a JSON array");
       }
+      const strict = roundedIntegersByEntry(requestedRaw);
+      if (!strict) throw new errors.InvalidRequest("authorization_details must be a JSON array");
+      rounded = strict;
     }
     if (!Array.isArray(parsed)) throw new errors.InvalidRequest("authorization_details must be a JSON array");
     // @spec resource-access#entry-validation (#1278, D457): the projection
@@ -322,6 +335,16 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
     if (malformedMatcher) {
       txError(ctx, 400, "invalid_authorization_details", malformedMatcher);
       return;
+    }
+    // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+    // D1404): a requested delegation limit is read as at creation, from the
+    // client's text.
+    for (const [i, entry] of parsed.entries()) {
+      const refused = delegationLimitViolation(entry, rounded[i]);
+      if (refused) {
+        txError(ctx, 400, "invalid_authorization_details", refused);
+        return;
+      }
     }
     requested = parsed as AuthorityEntry[];
   }

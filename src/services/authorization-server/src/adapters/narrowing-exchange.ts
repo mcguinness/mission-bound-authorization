@@ -24,10 +24,12 @@ import type { KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
 import { audienceProjection, audienceReferences, intentAudienceRefusal } from "../kernel/approved-audience.js";
 import {
+  delegationLimitViolation,
   malformedMatcherInRequest,
   refusedMemberInRequest,
 } from "../kernel/authorization-details-metadata.js";
 import { issuedWhole, projectThroughEffectiveUnder, SourceUnavailableError } from "../kernel/derive.js";
+import { roundedIntegersByEntry } from "../kernel/intent.js";
 import type { AuthorityEntry, MissionRecord } from "../kernel/types.js";
 import {
   ACCESS_TOKEN_TOKEN_TYPE,
@@ -62,6 +64,11 @@ const epochOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 interface NarrowingRequest {
   subjectToken: string;
   requested: AuthorityEntry[] | undefined;
+  /**
+   * Per requested entry, the numbers binary64 read as integers though the
+   * client's text is not one, for the delegation limits' check at step 6.
+   */
+  roundedByEntry: ReadonlySet<string>[];
   /** The target the request names, if it names one. */
   named: string | undefined;
 }
@@ -108,6 +115,7 @@ function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | unde
     return undefined;
   }
   let requested: AuthorityEntry[] | undefined;
+  let roundedByEntry: ReadonlySet<string>[] = [];
   const requestedRaw = params.authorization_details;
   if (requestedRaw !== undefined) {
     let parsed: unknown = requestedRaw;
@@ -118,28 +126,23 @@ function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | unde
         txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
         return undefined;
       }
+      // @spec resource-access#entry-validation (#2096, D1404): the limits are
+      // read from the client's text, so text the strict reader cannot read is
+      // refused as text that does not parse.
+      const rounded = roundedIntegersByEntry(requestedRaw);
+      if (!rounded) {
+        txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
+        return undefined;
+      }
+      roundedByEntry = rounded;
     }
     if (!Array.isArray(parsed)) {
       txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
       return undefined;
     }
-    // @spec resource-access#entry-validation (#1278, D457), resource-access#matching-allowed-delegates
-    // (#1373): the projection rebuilds each requested entry without
-    // `locations` and each delegate matcher from `sub` and `sub_profile`, so an
-    // entry carrying either is refused here, before anything is read.
-    const refusedMember = refusedMemberInRequest(parsed);
-    if (refusedMember) {
-      txError(ctx, 400, "invalid_authorization_details", refusedMember);
-      return undefined;
-    }
-    const malformedMatcher = malformedMatcherInRequest(parsed);
-    if (malformedMatcher) {
-      txError(ctx, 400, "invalid_authorization_details", malformedMatcher);
-      return undefined;
-    }
     requested = parsed as AuthorityEntry[];
   }
-  return { subjectToken, requested, named: (resource ?? audience) as string | undefined };
+  return { subjectToken, requested, roundedByEntry, named: (resource ?? audience) as string | undefined };
 }
 
 export async function handleNarrowingExchange(
@@ -274,6 +277,35 @@ export async function handleNarrowingExchange(
   if (outsideIntent !== undefined) {
     txError(ctx, 400, "invalid_target", outsideIntent);
     return;
+  }
+  // @spec resource-access#entry-validation (#1278, D457), resource-access#matching-allowed-delegates
+  // (#1373): the projection rebuilds each requested entry without
+  // `locations` and each delegate matcher from `sub` and `sub_profile`, so an
+  // entry carrying either, or another member this type refuses, is refused
+  // before the subset rule reads it. @spec mission-base#exchange (#2096,
+  // D1405): part of the subset rule's step, so an ended Mission, and the
+  // subject token's own validity, answer first.
+  const refusedMember = refusedMemberInRequest(request.requested ?? []);
+  if (refusedMember) {
+    txError(ctx, 400, "invalid_authorization_details", refusedMember);
+    return;
+  }
+  const malformedMatcher = malformedMatcherInRequest(request.requested ?? []);
+  if (malformedMatcher) {
+    txError(ctx, 400, "invalid_authorization_details", malformedMatcher);
+    return;
+  }
+  // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+  // D1404): a requested delegation limit is the client's, read as at
+  // creation: `max_depth` a non-negative integer, `children.max_children` and
+  // `max_child_depth` positive integers, each a safe integer written as an
+  // integer. Part of the subset rule's step, so an ended Mission answers first.
+  for (const [i, entry] of (request.requested ?? []).entries()) {
+    const refused = delegationLimitViolation(entry, request.roundedByEntry[i]);
+    if (refused) {
+      txError(ctx, 400, "invalid_authorization_details", refused);
+      return;
+    }
   }
   let effective: AuthorityEntry[];
   try {

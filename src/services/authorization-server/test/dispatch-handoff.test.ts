@@ -88,6 +88,8 @@ import {
   SourceUnavailableError,
 } from "../src/index.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { nestedPastStrictReader, withRawBrackets } from "./nested-json.helper.js";
+import { roundedIntegersByEntry } from "../src/kernel/intent.js";
 
 const PORT = 14583;
 const ISSUER = `http://localhost:${PORT}`;
@@ -1367,6 +1369,42 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
     const hb = (await h.json()) as { access_token: string };
     expect(h.status, JSON.stringify(hb)).toBe(200);
     expect(actionsOf(decodeJwt(hb.access_token).authorization_details)).toEqual(actionsOf(narrow));
+  });
+
+  // @spec resource-access#entry-validation (#2096, D1404): a requested
+  // delegation limit is read as at creation, from the client's text.
+  it("a requested max_depth that is not a safe integer written as an integer at its floor is refused invalid_authorization_details naming it, issuing no handoff grant; the instance's own max_depth written with a fraction part of zero is issued as that integer", async () => {
+    const instance = await dispatchInstance(undefined, DERIVATION_POLICY.ceiling[0].delegation);
+    const delegation = instance.authority[0]?.delegation as Record<string, unknown>;
+    expect(Number.isSafeInteger(delegation?.max_depth), "the instance carries the template's delegation").toBe(true);
+    const textWith = (text: string) => {
+      const out = JSON.stringify(narrowOf(instance.authority).map((e) => ({ ...e, delegation: { ...delegation, max_depth: 7777777 } })));
+      expect(out.split("7777777")).toHaveLength(2);
+      return out.replace("7777777", text);
+    };
+    for (const text of ["-1", "1.5", "9007199254740992", "1.0000000000000001", "0.99999999999999999"]) {
+      const res = await handoff(instance.token, { authorization_details: textWith(text) });
+      const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
+      expect(res.status, `${text} ${JSON.stringify(body)}`).toBe(400);
+      expect(body.error, text).toBe("invalid_authorization_details");
+      expect(body.error_description, text).toBe("delegation.max_depth must be a non-negative integer");
+      expect(body.access_token, text).toBeUndefined();
+    }
+    // Text the strict reader cannot read is refused as text that does not parse.
+    const nested = nestedPastStrictReader(textWith("1.0000000000000001"));
+    expect(roundedIntegersByEntry(nested), "the strict reader cannot read it").toBeUndefined();
+    const deep = await withRawBrackets(() => handoff(instance.token, { authorization_details: nested }));
+    const deepBody = (await deep.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(deep.status, JSON.stringify(deepBody)).toBe(400);
+    expect(deepBody.error).toBe("invalid_request");
+    expect(deepBody.error_description).toBe("authorization_details must be a JSON array");
+    expect(deepBody.access_token).toBeUndefined();
+    const own = delegation.max_depth as number;
+    const ok = await handoff(instance.token, { authorization_details: textWith(`${own}.0`) });
+    const okb = (await ok.json()) as { access_token?: string };
+    expect(ok.status, JSON.stringify(okb)).toBe(200);
+    const issued = decodeJwt(okb.access_token as string).authorization_details as Array<{ delegation?: { max_depth?: unknown } }>;
+    expect(issued[0]?.delegation?.max_depth).toBe(own);
   });
 
   // @spec resource-access#entry-validation (#1278, D457): the handed-off
