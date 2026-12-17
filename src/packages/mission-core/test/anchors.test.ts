@@ -13,8 +13,10 @@ import {
   GOVERNED_POLICY_TYP,
   intentHash,
   isActivationPolicyRef,
+  isIntegerText,
   parseJsonLocatingDuplicates,
   parseStrictJson,
+  type RoundedInteger,
   verifyAnchor,
 } from "../src/index.js";
 
@@ -153,6 +155,56 @@ describe("parseStrictJson", () => {
     expect(() => parseStrictJson('{"__proto__":null,"__proto__":{}}')).toThrow(
       DuplicateMemberError,
     );
+  });
+});
+
+describe("rounded integers: a number binary64 reads as an integer though its text is not one (@spec commitments#algorithm, #2096)", () => {
+  it("reads a number's text as an integer once the exponent is applied, and as no integer when a nonzero digit follows the point", () => {
+    for (const text of [
+      "0",
+      "-0",
+      "1",
+      "100",
+      "1.0",
+      "1.000",
+      "1e2",
+      "1E+2",
+      "1.5e1",
+      "120e-1",
+      "0.0",
+      "0e-5",
+      "-7",
+      "9007199254740993",
+    ]) {
+      expect(isIntegerText(text), text).toBe(true);
+    }
+    for (const text of [
+      "0.5",
+      "1.0000000000000001",
+      "1e-400",
+      "-1e-1",
+      "1.25e1",
+      "125e-1",
+      "0.99999999999999999",
+      "9007199254740991.4",
+    ]) {
+      expect(isIntegerText(text), text).toBe(false);
+    }
+  });
+
+  it("records each one with its path and text, at any depth, and only where the parsed value is an integer", () => {
+    const text =
+      '{"a":1.0000000000000001,"b":[0.99999999999999999,{"c":1e-400}],"d":1.5,"e":1.0,"f":1e2,"g":9007199254740993}';
+    const rounded: RoundedInteger[] = [];
+    const value = parseStrictJson(text, rounded) as Record<string, unknown>;
+    expect(rounded).toEqual([
+      { at: ["a"], text: "1.0000000000000001" },
+      { at: ["b", 0], text: "0.99999999999999999" },
+      { at: ["b", 1, "c"], text: "1e-400" },
+    ]);
+    // The parsed value is what JSON.parse reads, every number included.
+    expect(value).toEqual(JSON.parse(text));
+    expect(parseJsonLocatingDuplicates(text).roundedIntegers).toEqual(rounded);
   });
 });
 

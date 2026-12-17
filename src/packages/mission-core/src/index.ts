@@ -445,9 +445,12 @@ export {
 } from "./scope-projection.js";
 export {
   DuplicateMemberError,
+  isIntegerText,
   type JsonPathSegment,
+  jsonPointer,
   parseJsonLocatingDuplicates,
   parseStrictJson,
+  type RoundedInteger,
 } from "./strict-json.js";
 export {
   ACCEPT_TXN_CHALLENGE_HEADER,

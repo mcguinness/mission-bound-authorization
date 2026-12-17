@@ -205,7 +205,7 @@ export const MISSION_RESOURCE_ACCESS_SCHEMA: Record<string, JsonValue> = {
       type: "object",
       description: "@spec attenuation#delegation, child-delegation#fanout",
       properties: {
-        max_depth: { type: "integer", minimum: 0 },
+        max_depth: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         allowed_delegates: { type: "array", items: DELEGATE_MATCHER_SCHEMA },
         // @spec child-delegation#fanout — the per-entry child-creation controls.
         // `allowed_child_actors` is the same matcher shape as `allowed_delegates`
@@ -215,8 +215,8 @@ export const MISSION_RESOURCE_ACCESS_SCHEMA: Record<string, JsonValue> = {
           type: "object",
           description: "@spec child-delegation#fanout — per-entry child-creation controls",
           properties: {
-            max_children: { type: "integer", minimum: 0 },
-            max_child_depth: { type: "integer", minimum: 1 },
+            max_children: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+            max_child_depth: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
             allowed_child_actors: { type: "array", items: DELEGATE_MATCHER_SCHEMA },
             child_creation_policy: {
               type: "object",
@@ -362,6 +362,22 @@ export function authorizationDetailsTypesMetadata(
   };
 }
 
+const NO_ROUNDED_INTEGERS: ReadonlySet<string> = new Set();
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout,
+ * derivation-limits#requested-limit (#2096): whether `value`, the member at
+ * `at`, is an exact authorization limit as written: a safe integer (RFC 7493
+ * Section 2.2) whose text, where intake still holds it, is an integer too.
+ * `roundedIntegers` holds the JSON Pointers of the numbers binary64 read as
+ * integers though their text is not one (`RoundedInteger`). A larger
+ * integer, or a fraction rounded to an integer, would be enforced as a limit
+ * the client did not write: 9007199254740995 reads as 9007199254740996.
+ */
+export function isExactLimit(value: unknown, at: string, roundedIntegers: ReadonlySet<string>): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && !roundedIntegers.has(at);
+}
+
 /**
  * Schema-conformance check for one `mission_resource_access` object
  * (draft-zehavi §5: the published schema "MUST validate exactly one
@@ -372,7 +388,10 @@ export function authorizationDetailsTypesMetadata(
  * (SUPPORTED_AUTHORIZATION_DETAILS_TYPES) before calling this — it assumes
  * `type` is already `mission_resource_access` and does not re-check it.
  */
-export function validateMissionResourceAccessSchema(entry: unknown): string | undefined {
+export function validateMissionResourceAccessSchema(
+  entry: unknown,
+  roundedIntegers: ReadonlySet<string> = NO_ROUNDED_INTEGERS,
+): string | undefined {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     return "authorization_details entry must be an object";
   }
@@ -525,7 +544,7 @@ export function validateMissionResourceAccessSchema(entry: unknown): string | un
       return "delegation must be an object";
     }
     const d = e.delegation as Record<string, unknown>;
-    if (typeof d.max_depth !== "number" || !Number.isInteger(d.max_depth) || d.max_depth < 0) {
+    if (!isExactLimit(d.max_depth, "/delegation/max_depth", roundedIntegers) || d.max_depth < 0) {
       return "delegation.max_depth must be a non-negative integer";
     }
     // @spec resource-access#matching-allowed-delegates (#1373): the shared
@@ -544,14 +563,13 @@ export function validateMissionResourceAccessSchema(entry: unknown): string | un
       const ch = d.children as Record<string, unknown>;
       if (
         ch.max_children !== undefined &&
-        (typeof ch.max_children !== "number" || !Number.isInteger(ch.max_children) || ch.max_children < 0)
+        (!isExactLimit(ch.max_children, "/delegation/children/max_children", roundedIntegers) || ch.max_children < 0)
       ) {
         return "delegation.children.max_children must be a non-negative integer";
       }
       if (
         ch.max_child_depth !== undefined &&
-        (typeof ch.max_child_depth !== "number" ||
-          !Number.isInteger(ch.max_child_depth) ||
+        (!isExactLimit(ch.max_child_depth, "/delegation/children/max_child_depth", roundedIntegers) ||
           ch.max_child_depth < 1)
       ) {
         return "delegation.children.max_child_depth must be a positive integer";

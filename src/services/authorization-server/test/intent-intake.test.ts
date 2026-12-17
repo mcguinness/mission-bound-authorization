@@ -692,6 +692,51 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     }
   });
 
+  it("refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)", async () => {
+    const intentWith = (limit: string) => `{"intent":${JSON.stringify(INTENT).slice(0, -1)},"requested_derivation_limit":${limit}}}`;
+    const delegation = (n: string) => [
+      ["max_depth", `${entry},"delegation":{"max_depth":${n}}`],
+      ["max_children", `${entry},"delegation":{"max_depth":1,"children":{"max_children":${n}}}`],
+      ["max_child_depth", `${entry},"delegation":{"max_depth":1,"children":{"max_child_depth":${n}}}`],
+    ] as const;
+    const object = (intent: string, proposal: string) => objectPayload(`"mission_intent":${intent}`, proposalClaim(proposal));
+    // 2^53 reads as itself, 2^53 + 1 as 2^53, and 2^53 + 3 as 2^53 + 4: a limit above the one written.
+    const UNSAFE = ["9007199254740992", "9007199254740993", "9007199254740995"];
+    // Each reads as an integer: 1, 1 and 3. A member check on the parsed value alone would accept it.
+    const ROUNDED = ["1.0000000000000001", "0.99999999999999999", "2.9999999999999999"];
+    for (const n of [...UNSAFE, ...ROUNDED]) {
+      const intentRefused = (res: Pushed, label: string) => {
+        expectRefused(res, "invalid_request", label);
+        expect(res.body.error_description, label).toContain("requested_derivation_limit");
+      };
+      intentRefused(await pushRaw(`[{${entry}}]`, intentWith(n)), `form: requested_derivation_limit ${n}`);
+      intentRefused(await pushObjectText(await object(intentWith(n), entry)), `Request Object: requested_derivation_limit ${n}`);
+      for (const [member, proposal] of delegation(n)) {
+        const entryRefused = (res: Pushed, label: string) => {
+          expectRefused(res, "invalid_authorization_details", label);
+          expect(res.body.error_description, label).toContain(member);
+        };
+        entryRefused(await pushRaw(`[{${proposal}}]`), `form: ${member} ${n}`);
+        entryRefused(await pushObjectText(await object(JSON.stringify(ENVELOPE), proposal)), `Request Object: ${member} ${n}`);
+      }
+    }
+    // max_depth's floor is 0, so a fraction read as 0 is refused for its text alone.
+    for (const n of ["1e-400", "0.4"]) {
+      const [, proposal] = delegation(n)[0];
+      expectRefused(await pushRaw(`[{${proposal}}]`), "invalid_authorization_details", `form: max_depth ${n}`);
+      expectRefused(await pushObjectText(await object(JSON.stringify(ENVELOPE), proposal)), "invalid_authorization_details", `Request Object: max_depth ${n}`);
+    }
+    // Controls: an integer written with a fraction of zeros or an exponent, and the largest safe integer.
+    for (const n of ["1.0", "1e0", "10E-1", "9007199254740991"]) {
+      expectAccepted(await pushRaw(`[{${entry}}]`, intentWith(n)), `control: form, requested_derivation_limit ${n}`);
+      expectAccepted(await pushObjectText(await object(intentWith(n), entry)), `control: Request Object, requested_derivation_limit ${n}`);
+      for (const [member, proposal] of delegation(n)) {
+        expectAccepted(await pushRaw(`[{${proposal}}]`), `control: form, ${member} ${n}`);
+        expectAccepted(await pushObjectText(await object(JSON.stringify(ENVELOPE), proposal)), `control: Request Object, ${member} ${n}`);
+      }
+    }
+  });
+
   /** Raw JSON text holding the number `n`: as a member, in an array, in an object in an array in an object, and in an array in an array. */
   const holding = (n: string): [where: string, text: string][] => [
     ["a member", n],
@@ -708,8 +753,11 @@ describe("authorization_details that is not I-JSON or has duplicate member names
   };
   /** Numbers beyond the binary64 range, which parse to an infinity. */
   const BEYOND = ["1e400", "-1e400"];
-  /** Finite numbers, the last four rounded on parse (beyond 2^53, more digits than binary64 holds, below the smallest subnormal). */
-  const FINITE = ["1.5", "-2", "-1e300", "9007199254740993", "3.141592653589793238462643383279", "1e-400"];
+  /**
+   * Finite numbers, the last five rounded on parse (beyond 2^53, more digits than binary64 holds, below the
+   * smallest subnormal, and a fraction read as an integer), each accepted where no member's check applies.
+   */
+  const FINITE = ["1.5", "-2", "-1e300", "9007199254740993", "3.141592653589793238462643383279", "1e-400", "1.0000000000000001"];
   /** The envelope text with one evidence entry of this type whose member `n` is this raw text. */
   const evidenceEnvelope = (type: string, n: string) =>
     `{"intent":${JSON.stringify(INTENT)},"evidence":[{"type":${JSON.stringify(type)},"n":${n}}]}`;

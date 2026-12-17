@@ -3147,7 +3147,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
           // (duplicate member names rejected before canonicalization), and each
           // entry is of an advertised type + schema-valid (the per-entry RAR
           // validate hook above also enforces the latter two).
-          const proposalRaw = params.authorization_details;
+          // A Request Object's claim keeps a rounded integer's text (#2096).
+          const proposalRaw = requestObject?.proposal ?? params.authorization_details;
           if (typeof proposalRaw === "string") {
             const proposed = kernel.validateProposal(proposalRaw, intent.target_resources);
             // @spec device-authorization#request (#1202): the provider's RAR

@@ -25,13 +25,17 @@ import {
   isAbsoluteUri,
   isCurrencyCode,
   isValidAmount,
+  type JsonPathSegment,
+  jsonPointer,
   type JsonValue,
   MISSION_INTENT_EVIDENCE_TYP,
   parseStrictJson,
+  type RoundedInteger,
 } from "@mission/core";
 import { type AmountBindingCandidate, amountBearingBindingError } from "@mission/demo-data";
 import {
   type DeploymentDefinedTypes,
+  isExactLimit,
   SUPPORTED_AUTHORIZATION_DETAILS_TYPES,
   validateMissionResourceAccessSchema,
 } from "./authorization-details-metadata.js";
@@ -604,8 +608,9 @@ export function validateMissionIntentSubmission(
     throw new IntentError("invalid_request", "mission_intent exceeds size bound");
   }
   let parsed: JsonValue;
+  const rounded: RoundedInteger[] = [];
   try {
-    parsed = parseStrictJson(raw);
+    parsed = parseStrictJson(raw, rounded);
   } catch (e) {
     if (e instanceof DuplicateMemberError) {
       throw new IntentError("invalid_request", e.message);
@@ -643,7 +648,7 @@ export function validateMissionIntentSubmission(
   if (obj.intent === null || typeof obj.intent !== "object" || Array.isArray(obj.intent)) {
     throw new IntentError("invalid_request", "intent must be a JSON object");
   }
-  const intent = validateMissionIntentObject(obj.intent as Record<string, JsonValue>, opts);
+  const intent = validateMissionIntentObject(obj.intent as Record<string, JsonValue>, opts, roundedUnder(rounded, ["intent"]));
   // @spec mission#submission-processing (#1503 finding 12): the evidence
   // array's shape, its bounds and each entry's structure are step 1 checks
   // on every carrier. They run after the Intent's step 2 checks here, which
@@ -1029,8 +1034,9 @@ export function validateMissionIntent(raw: string, opts: IntentIntakeOptions = {
     throw new IntentError("invalid_request", "mission_intent exceeds size bound");
   }
   let parsed: JsonValue;
+  const rounded: RoundedInteger[] = [];
   try {
-    parsed = parseStrictJson(raw);
+    parsed = parseStrictJson(raw, rounded);
   } catch (e) {
     if (e instanceof DuplicateMemberError) {
       throw new IntentError("invalid_request", e.message);
@@ -1040,7 +1046,7 @@ export function validateMissionIntent(raw: string, opts: IntentIntakeOptions = {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new IntentError("invalid_request", "mission_intent must be a JSON object");
   }
-  return validateMissionIntentObject(parsed as Record<string, JsonValue>, opts);
+  return validateMissionIntentObject(parsed as Record<string, JsonValue>, opts, roundedUnder(rounded, []));
 }
 
 /**
@@ -1076,6 +1082,7 @@ export interface IntentIntakeOptions {
 function validateMissionIntentObject(
   obj: Record<string, JsonValue>,
   opts: IntentIntakeOptions = {},
+  roundedIntegers: ReadonlySet<string> = new Set(),
 ): MissionIntent {
   // Closed top level (@spec mission#submission-via-par). The members a
   // companion defines are known only where the AS implements that companion
@@ -1162,11 +1169,11 @@ function validateMissionIntentObject(
   // (@spec mission#mission-intent's `requested_derivation_limit`). A request
   // only: the effective, AS-clamped `derivation_limit` is established at the
   // approval event, never copied verbatim (@spec mission#derivation-issuance-policy).
+  // An exact limit (#2096): a safe integer, written as an integer.
   const requestedDerivationLimit = obj.requested_derivation_limit;
   if (
     requestedDerivationLimit !== undefined &&
-    (typeof requestedDerivationLimit !== "number" ||
-      !Number.isInteger(requestedDerivationLimit) ||
+    (!isExactLimit(requestedDerivationLimit, "/requested_derivation_limit", roundedIntegers) ||
       requestedDerivationLimit < 1)
   ) {
     throw new IntentError("invalid_request", "requested_derivation_limit must be an integer >= 1");
@@ -1197,8 +1204,9 @@ export function validateAuthorityProposal(
     throw new IntentError("invalid_request", "authorization_details exceeds size bound");
   }
   let parsed: JsonValue;
+  const rounded: RoundedInteger[] = [];
   try {
-    parsed = parseStrictJson(raw);
+    parsed = parseStrictJson(raw, rounded);
   } catch (e) {
     // @spec commitments#authority-commitment (#2095): a proposal with duplicate
     // member names is refused invalid_authorization_details, never adapted.
@@ -1216,13 +1224,29 @@ export function validateAuthorityProposal(
   if (!Array.isArray(parsed) || parsed.length > MAX_ARRAY_LEN) {
     throw new IntentError("invalid_request", "authorization_details must be a JSON array");
   }
-  for (const entry of parsed) {
-    validateProposedEntry(entry, targetResources, deploymentTypes);
+  for (const [i, entry] of parsed.entries()) {
+    validateProposedEntry(entry, targetResources, deploymentTypes, roundedUnder(rounded, [i]));
   }
   return parsed as unknown as AuthorityEntry[];
 }
 
-function validateProposedEntry(entry: JsonValue, targetResources: string[], deploymentTypes?: DeploymentDefinedTypes): void {
+/**
+ * The JSON Pointers, from `prefix`, of the numbers under it that binary64
+ * read as integers though their text is not one (`RoundedInteger`), for an
+ * exact limit's check (#2096).
+ */
+function roundedUnder(rounded: readonly RoundedInteger[], prefix: readonly JsonPathSegment[]): ReadonlySet<string> {
+  return new Set(
+    rounded.filter((r) => prefix.every((s, i) => r.at[i] === s)).map((r) => jsonPointer(r.at.slice(prefix.length))),
+  );
+}
+
+function validateProposedEntry(
+  entry: JsonValue,
+  targetResources: string[],
+  deploymentTypes?: DeploymentDefinedTypes,
+  roundedIntegers?: ReadonlySet<string>,
+): void {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new IntentError("invalid_request", "authorization_details entries must be objects");
   }
@@ -1280,7 +1304,7 @@ function validateProposedEntry(entry: JsonValue, targetResources: string[], depl
   // mission_resource_access is implemented (the type check above already
   // refused anything else); a failing entry is refused
   // invalid_authorization_details, never silently kept.
-  const schemaError = validateMissionResourceAccessSchema(e);
+  const schemaError = validateMissionResourceAccessSchema(e, roundedIntegers);
   if (schemaError) {
     throw new IntentError(
       "invalid_authorization_details",
