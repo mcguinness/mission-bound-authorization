@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
                         OAuth 2.0 Mission Intent
@@ -53,7 +53,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -131,12 +131,16 @@ Table of Contents
    (Section 6).
 
    This document defines the Mission Intent and the Submission envelope,
-   and computes intent_hash with the construction of OAuth 2.0 Mission
-   Anchors [I-D.draft-mcguinness-oauth-mission-anchors] (Section 4.1).
-   Their members and names are intended to match those of Mission-Bound
-   Authorization for OAuth 2.0 [I-D.draft-mcguinness-oauth-mission];
-   this document's definitions govern.  A Mission created under this
-   document has its base's record, lifecycle, and tokens.
+   and computes intent_hash (Section 4.1) with the commitment
+   construction of OAuth 2.0 Mission Commitments
+   ([I-D.draft-mcguinness-oauth-mission-commitments], Section "The
+   Commitment Construction").  This document requires only that
+   document's Commitment construction scope, not its Mission Commitments
+   layer.  The members and names of the Intent and the Submission
+   envelope are intended to match those of Mission-Bound Authorization
+   for OAuth 2.0 [I-D.draft-mcguinness-oauth-mission]; this document's
+   definitions govern.  A Mission created under this document has its
+   base's record, lifecycle, and tokens.
 
 1.1.  Conventions and Terminology
 
@@ -409,15 +413,15 @@ Table of Contents
 
 4.1.  The Intent Anchor
 
-   intent_hash is the anchor that OAuth 2.0 Mission Anchors defines
-   [I-D.draft-mcguinness-oauth-mission-anchors], with typ mission-
-   intent, iss the Mission's issuer identifier, and value the recorded
-   intent.  The authorization server MUST reject a Submission envelope
-   that is not I-JSON, or that has duplicate member names, rather than
-   adapt it, so that what it records can be committed.  The construction
-   produces the same bytes as the intent_hash of Mission-Bound
-   Authorization for OAuth 2.0 [I-D.draft-mcguinness-oauth-mission] for
-   the same Intent and issuer.
+   intent_hash is the anchor of the commitment construction
+   ([I-D.draft-mcguinness-oauth-mission-commitments], Section "The
+   Commitment Construction"), with typ mission-intent, iss the Mission's
+   issuer identifier, and value the recorded intent.  The authorization
+   server MUST reject a Submission envelope that is not I-JSON, or that
+   has duplicate member names, rather than adapt it, so that what it
+   records can be committed.  The construction produces the same bytes
+   as the intent_hash of Mission-Bound Authorization for OAuth 2.0
+   [I-D.draft-mcguinness-oauth-mission] for the same Intent and issuer.
 
 5.  Confirming the Intent
 
@@ -532,15 +536,15 @@ Table of Contents
 
 11.1.  Normative References
 
-   [I-D.draft-mcguinness-oauth-mission-anchors]
-              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
-              <https://mcguinness.github.io/mission-bound-authorization/
-              draft-mcguinness-oauth-mission-anchors.html>.
-
    [I-D.draft-mcguinness-oauth-mission-base]
               McGuinness, K., "OAuth 2.0 Mission", 2026,
               <https://mcguinness.github.io/mission-bound-authorization/
               draft-mcguinness-oauth-mission-base.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-commitments]
+              McGuinness, K., "OAuth 2.0 Mission Commitments", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-commitments.html>.
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,
@@ -617,11 +621,6 @@ Table of Contents
               McGuinness, K., "Mission-Bound Authorization for OAuth
               2.0", 2026, <https://datatracker.ietf.org/doc/draft-
               mcguinness-oauth-mission/>.
-
-   [I-D.draft-mcguinness-oauth-mission-commitments]
-              McGuinness, K., "OAuth 2.0 Mission Commitments", 2026,
-              <https://mcguinness.github.io/mission-bound-authorization/
-              draft-mcguinness-oauth-mission-commitments.html>.
 
 The Bounded Work Framework's Requirements
 
@@ -728,7 +727,7 @@ Document History
    *  Initial version: a Mission Intent layered on a Mission base,
       narrowing only, with the Intent defined here to match Mission-
       Bound Authorization for OAuth 2.0, and an intent anchor computed
-      with OAuth 2.0 Mission Anchors.
+      with the commitment construction of OAuth 2.0 Mission Commitments.
 
    *  The audience bound has a fixed position on each issuance path, and
       a distinct recipient only through an approved entry; Intent is the

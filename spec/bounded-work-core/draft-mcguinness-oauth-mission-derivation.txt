@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
                       OAuth 2.0 Mission Derivation
@@ -50,7 +50,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -116,6 +116,11 @@ Table of Contents
    2.0 [I-D.draft-mcguinness-oauth-mission] uses for the same facts:
    proposed_authority, proposal_hash, and policy_version.
 
+   From OAuth 2.0 Mission Commitments
+   [I-D.draft-mcguinness-oauth-mission-commitments], this document
+   requires only the Commitment construction scope, which defines the
+   anchor that proposal_hash carries (Section 2).
+
 1.1.  Conventions and Terminology
 
    The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
@@ -157,12 +162,13 @@ Table of Contents
       otherwise.  An array: the submitted authorization_details, exactly
       as submitted.
 
-   proposal_hash:  OPTIONAL.  A string: the anchor of OAuth 2.0 Mission
-      Anchors [I-D.draft-mcguinness-oauth-mission-anchors] with typ
-      mission-proposed-authority, iss the Mission's issuer, and value
-      the recorded proposed_authority.  A Mission that records a
-      proposal and not this member has the implied value computed over
-      it.  A recorded value MUST equal the implied value.
+   proposal_hash:  OPTIONAL.  A string: the anchor of the commitment
+      construction ([I-D.draft-mcguinness-oauth-mission-commitments],
+      Section "The Commitment Construction") with typ mission-proposed-
+      authority, iss the Mission's issuer, and value the recorded
+      proposed_authority.  A Mission that records a proposal and not
+      this member has the implied value computed over it.  A recorded
+      value MUST equal the implied value.
 
    The proposal, the Approved Authority, and any description of the task
    are committed separately, so the difference between what was sought
@@ -290,15 +296,15 @@ Table of Contents
 
 10.1.  Normative References
 
-   [I-D.draft-mcguinness-oauth-mission-anchors]
-              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
-              <https://mcguinness.github.io/mission-bound-authorization/
-              draft-mcguinness-oauth-mission-anchors.html>.
-
    [I-D.draft-mcguinness-oauth-mission-base]
               McGuinness, K., "OAuth 2.0 Mission", 2026,
               <https://mcguinness.github.io/mission-bound-authorization/
               draft-mcguinness-oauth-mission-base.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-commitments]
+              McGuinness, K., "OAuth 2.0 Mission Commitments", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-commitments.html>.
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,

@@ -8,21 +8,22 @@
 <meta content="Karl McGuinness" name="author">
 <meta content="
        OAuth 2.0 Mission fixes what was approved but gives no way to
-check it later or to cite it compactly. This document defines
-commitments as a layer on it, using the anchor construction of OAuth
-2.0 Mission Anchors: an
-authority commitment over a Mission's
-approved authority; an entry commitment that cites one approved entry;
-and an approval event identifier that keeps one approval from creating
-two Missions. Other layers commit their own objects with the same
-construction. The commitments are provenance, disclosed only to
-authorized parties, and add requirements to the base without relaxing
-any. 
+check it later or to cite it compactly. This document defines a
+commitment construction: a digest of a JSON value, separated by object
+type and bound to an issuer. Other specifications can use the
+construction on its own. With it, this document defines commitments as
+a layer on OAuth 2.0 Mission: an authority commitment over a Mission's approved authority;
+an entry commitment that cites one approved entry; and an approval
+event identifier that keeps one approval from creating two Missions.
+The commitments are provenance, disclosed only to authorized parties,
+and add requirements to the base without relaxing any. 
     " name="description">
 <meta content="xml2rfc 3.35.0" name="generator">
 <meta content="oauth" name="keyword">
 <meta content="mission" name="keyword">
 <meta content="commitment" name="keyword">
+<meta content="digest" name="keyword">
+<meta content="JCS" name="keyword">
 <meta content="integrity" name="keyword">
 <meta content="draft-mcguinness-oauth-mission-commitments-latest" name="ietf.draft">
 <!-- Generator version information:
@@ -1058,7 +1059,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 19 June 2027</td>
+<td class="center">Expires 20 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1071,12 +1072,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-commitments-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-16" class="published">16 December 2026</time>
+<time datetime="2026-12-17" class="published">17 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-19">19 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-20">20 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1090,16 +1091,15 @@ svg {
 <section id="section-abstract">
       <h2 id="abstract"><a href="#abstract" class="selfRef">Abstract</a></h2>
 <p id="section-abstract-1">OAuth 2.0 Mission fixes what was approved but gives no way to
-check it later or to cite it compactly. This document defines
-commitments as a layer on it, using the anchor construction of OAuth
-2.0 Mission Anchors: an
-authority commitment over a Mission's
-approved authority; an entry commitment that cites one approved entry;
-and an approval event identifier that keeps one approval from creating
-two Missions. Other layers commit their own objects with the same
-construction. The commitments are provenance, disclosed only to
-authorized parties, and add requirements to the base without relaxing
-any.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
+check it later or to cite it compactly. This document defines a
+commitment construction: a digest of a JSON value, separated by object
+type and bound to an issuer. Other specifications can use the
+construction on its own. With it, this document defines commitments as
+a layer on OAuth 2.0 Mission: an authority commitment over a Mission's approved authority;
+an entry commitment that cites one approved entry; and an approval
+event identifier that keeps one approval from creating two Missions.
+The commitments are provenance, disclosed only to authorized parties,
+and add requirements to the base without relaxing any.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
 </section>
 <section class="note rfcEditorRemove" id="section-note.1">
       <h2 id="name-about-this-document">
@@ -1131,7 +1131,7 @@ any.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 19 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 20 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1169,19 +1169,33 @@ any.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
             </ul>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.2">
-            <p id="section-toc.1-1.2.1" class="keepWithNext"><a href="#section-2" class="auto internal xref">2</a>.  <a href="#name-the-commitment-construction" class="internal xref">The Commitment Construction</a></p>
+            <p id="section-toc.1-1.2.1" class="keepWithNext"><a href="#section-2" class="auto internal xref">2</a>.  <a href="#name-conformance" class="internal xref">Conformance</a></p>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3">
-            <p id="section-toc.1-1.3.1"><a href="#section-3" class="auto internal xref">3</a>.  <a href="#name-the-authority-commitment" class="internal xref">The Authority Commitment</a></p>
+            <p id="section-toc.1-1.3.1"><a href="#section-3" class="auto internal xref">3</a>.  <a href="#name-the-commitment-construction" class="internal xref">The Commitment Construction</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.1">
+                <p id="section-toc.1-1.3.2.1.1"><a href="#section-3.1" class="auto internal xref">3.1</a>.  <a href="#name-canonicalization" class="internal xref">Canonicalization</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.2">
+                <p id="section-toc.1-1.3.2.2.1"><a href="#section-3.2" class="auto internal xref">3.2</a>.  <a href="#name-input-and-algorithm" class="internal xref">Input and Algorithm</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.3">
+                <p id="section-toc.1-1.3.2.3.1"><a href="#section-3.3" class="auto internal xref">3.3</a>.  <a href="#name-other-commitments" class="internal xref">Other Commitments</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.4">
+                <p id="section-toc.1-1.3.2.4.1"><a href="#section-3.4" class="auto internal xref">3.4</a>.  <a href="#name-the-mission-namespace" class="internal xref">The mission- Namespace</a></p>
+</li>
+            </ul>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4">
-            <p id="section-toc.1-1.4.1"><a href="#section-4" class="auto internal xref">4</a>.  <a href="#name-the-entry-commitment" class="internal xref">The Entry Commitment</a></p>
+            <p id="section-toc.1-1.4.1"><a href="#section-4" class="auto internal xref">4</a>.  <a href="#name-the-authority-commitment" class="internal xref">The Authority Commitment</a></p>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5">
-            <p id="section-toc.1-1.5.1"><a href="#section-5" class="auto internal xref">5</a>.  <a href="#name-the-approval-event" class="internal xref">The Approval Event</a></p>
+            <p id="section-toc.1-1.5.1"><a href="#section-5" class="auto internal xref">5</a>.  <a href="#name-the-entry-commitment" class="internal xref">The Entry Commitment</a></p>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6">
-            <p id="section-toc.1-1.6.1"><a href="#section-6" class="auto internal xref">6</a>.  <a href="#name-other-commitments" class="internal xref">Other Commitments</a></p>
+            <p id="section-toc.1-1.6.1"><a href="#section-6" class="auto internal xref">6</a>.  <a href="#name-the-approval-event" class="internal xref">The Approval Event</a></p>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7">
             <p id="section-toc.1-1.7.1"><a href="#section-7" class="auto internal xref">7</a>.  <a href="#name-disclosure" class="internal xref">Disclosure</a></p>
@@ -1242,27 +1256,28 @@ document extends, records one approval of authorization details
 Approved Authority when the Mission is created, but gives no party a compact value to check the
 approved authority against, a way to cite one approved entry, or an
 identifier for the approval event itself.<a href="#section-1-1" class="pilcrow">¶</a></p>
-<p id="section-1-2">This document adds those as a layer on the base:<a href="#section-1-2" class="pilcrow">¶</a></p>
+<p id="section-1-2">This document defines:<a href="#section-1-2" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-1-3.1">
-          <p id="section-1-3.1.1">the use of the anchor construction of OAuth 2.0 Mission Anchors for
-the objects below (<a href="#construction" class="auto internal xref">Section 2</a>);<a href="#section-1-3.1.1" class="pilcrow">¶</a></p>
+          <p id="section-1-3.1.1">the commitment construction (<a href="#construction" class="auto internal xref">Section 3</a>), which other
+specifications can use without the Mission Commitments layer
+(<a href="#conformance" class="auto internal xref">Section 2</a>);<a href="#section-1-3.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.2">
           <p id="section-1-3.2.1"><code>authority_hash</code>, the authority commitment over the Approved
-Authority (<a href="#authority-commitment" class="auto internal xref">Section 3</a>);<a href="#section-1-3.2.1" class="pilcrow">¶</a></p>
+Authority (<a href="#authority-commitment" class="auto internal xref">Section 4</a>);<a href="#section-1-3.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.3">
           <p id="section-1-3.3.1">the entry commitment, which cites one approved entry
-(<a href="#entry-commitment" class="auto internal xref">Section 4</a>);<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
+(<a href="#entry-commitment" class="auto internal xref">Section 5</a>);<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.4">
           <p id="section-1-3.4.1"><code>approval_event_id</code>, which identifies the approval event and keeps a
-retried approval from creating a second Mission (<a href="#approval-event" class="auto internal xref">Section 5</a>);<a href="#section-1-3.4.1" class="pilcrow">¶</a></p>
+retried approval from creating a second Mission (<a href="#approval-event" class="auto internal xref">Section 6</a>);<a href="#section-1-3.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.5">
           <p id="section-1-3.5.1">the rules other specifications follow to define further commitments
-(<a href="#other-commitments" class="auto internal xref">Section 6</a>); and<a href="#section-1-3.5.1" class="pilcrow">¶</a></p>
+(<a href="#other-commitments" class="auto internal xref">Section 3.3</a>); and<a href="#section-1-3.5.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-1-3.6">
           <p id="section-1-3.6.1">how a client confirms that a Mission carries these facts
@@ -1270,9 +1285,10 @@ retried approval from creating a second Mission (<a href="#approval-event" class
 </li>
       </ul>
 <p id="section-1-4">The commitments are provenance and grant no authority. This document
-adds requirements to its base and relaxes none. The construction, its
-<code>typ</code> values, and the members <code>authority_hash</code> and <code>approval_event_id</code>
-are intended to match those of Mission-Bound Authorization for OAuth 2.0
+adds requirements to its base and relaxes none. The construction, the
+<code>typ</code> values this document defines, and the members <code>authority_hash</code>
+and <code>approval_event_id</code> are intended to match those of Mission-Bound
+Authorization for OAuth 2.0
 <span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span> and to produce the same bytes for
 the same inputs; this document's definitions govern. A Mission created
 under this document is not a Mission of that document.<a href="#section-1-4" class="pilcrow">¶</a></p>
@@ -1306,7 +1322,7 @@ that commits to exactly one byte sequence.<a href="#section-1.1-3.4.1" class="pi
 <dt id="section-1.1-3.5">Anchor:</dt>
           <dd style="margin-left: 1.5em" id="section-1.1-3.6">
             <p id="section-1.1-3.6.1">A commitment made with the envelope construction of
-<a href="#construction" class="auto internal xref">Section 2</a>.<a href="#section-1.1-3.6.1" class="pilcrow">¶</a></p>
+<a href="#construction" class="auto internal xref">Section 3</a>.<a href="#section-1.1-3.6.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 </dl>
@@ -1314,148 +1330,464 @@ that commits to exactly one byte sequence.<a href="#section-1.1-3.4.1" class="pi
 </div>
 </section>
 </div>
-<div id="construction">
+<div id="conformance">
 <section id="section-2">
-      <h2 id="name-the-commitment-construction">
-<a href="#section-2" class="section-number selfRef">2. </a><a href="#name-the-commitment-construction" class="section-name selfRef">The Commitment Construction</a>
+      <h2 id="name-conformance">
+<a href="#section-2" class="section-number selfRef">2. </a><a href="#name-conformance" class="section-name selfRef">Conformance</a>
       </h2>
-<p id="section-2-1">This document computes its anchors with the construction of OAuth 2.0
-Mission Anchors <span>[<a href="#I-D.draft-mcguinness-oauth-mission-anchors" class="cite xref">I-D.draft-mcguinness-oauth-mission-anchors</a>]</span>, under its canonicalization,
-input, and algorithm rules. An authorization server
-that implements this document <span class="bcp14">MUST</span> refuse <code>authorization_details</code> that
-is not I-JSON <span>[<a href="#RFC7493" class="cite xref">RFC7493</a>]</span>, or that has duplicate member names, with
-<code>invalid_authorization_details</code> (<span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>), so that what it records
-can be committed.<a href="#section-2-1" class="pilcrow">¶</a></p>
-</section>
-</div>
-<div id="authority-commitment">
-<section id="section-3">
-      <h2 id="name-the-authority-commitment">
-<a href="#section-3" class="section-number selfRef">3. </a><a href="#name-the-authority-commitment" class="section-name selfRef">The Authority Commitment</a>
-      </h2>
-<p id="section-3-1"><code>authority_hash</code> is the anchor with <code>typ</code> <code>mission-authority-set</code> and
-<code>value</code> the Approved Authority, as the JSON array of entries the
-Mission records. The authorization server computes it when the
-approval decision commits, and it is fixed with the Mission like the
-base's other facts:<a href="#section-3-1" class="pilcrow">¶</a></p>
-<span class="break"></span><dl class="dlParallel" id="section-3-2">
-        <dt id="section-3-2.1">
-<code>authority_hash</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-3-2.2">
-          <p id="section-3-2.2.1"><span class="bcp14">OPTIONAL</span>. A string: the authority commitment. A Mission that does not
-record it has an implied value: the anchor computed over its recorded
-Approved Authority, with <code>iss</code> the Mission's issuer. A recorded value
-<span class="bcp14">MUST</span> equal the implied value.<a href="#section-3-2.2.1" class="pilcrow">¶</a></p>
+<p id="section-2-1">This document has two conformance scopes:<a href="#section-2-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-2-2">
+        <dt id="section-2-2.1">Commitment construction:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-2.2">
+          <p id="section-2-2.2.1"><a href="#construction" class="auto internal xref">Section 3</a> and its subsections, with the terms of
+<a href="#terminology" class="auto internal xref">Section 1.1</a>. It defines no Mission behavior and does not depend
+on the Mission base.<a href="#section-2-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-2-2.3">Mission Commitments:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-2.4">
+          <p id="section-2-2.4.1">Every provision of this document, the commitment construction
+included. Where this document speaks of implementing this document,
+it means this scope.<a href="#section-2-2.4.1" class="pilcrow">¶</a></p>
 </dd>
       <dd class="break"></dd>
 </dl>
-<p id="section-3-3">An authorization server that emits or verifies a Mission's
+<p id="section-2-3">A specification <span class="bcp14">MAY</span> use the commitment construction defined in this
+document independently of the Mission Commitments layer. Such use does
+not require implementation of the authority commitment, entry
+commitment, approval event identifier, disclosure, or authorization
+server metadata provisions of this document, except where the using
+specification explicitly requires them.<a href="#section-2-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="construction">
+<section id="section-3">
+      <h2 id="name-the-commitment-construction">
+<a href="#section-3" class="section-number selfRef">3. </a><a href="#name-the-commitment-construction" class="section-name selfRef">The Commitment Construction</a>
+      </h2>
+<p id="section-3-1">A party implements this construction when a specification it
+implements uses it. A specification that uses the construction states
+what that specification commits, under which <code>typ</code>, and where the
+anchor is carried. An anchor is unsalted, so a specification that
+commits an object with little entropy also states who may see its
+anchor (<a href="#privacy" class="auto internal xref">Section 12</a>).<a href="#section-3-1" class="pilcrow">¶</a></p>
+<p id="section-3-2">An anchor over a JSON value is computed as follows:<a href="#section-3-2" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-3-3">
+<li id="section-3-3.1">
+          <p id="section-3-3.1.1">Construct the envelope, where <code>typ</code> names the kind of object
+committed, <code>iss</code> is the issuer identifier of the party that makes
+the commitment, unless the specification using the construction
+names another, such as the issuer an object's own format defines,
+and <code>value</code> is the object:<a href="#section-3-3.1.1" class="pilcrow">¶</a></p>
+<div class="alignLeft art-text artwork" id="section-3-3.1.2">
+<pre>
+{ "typ": "&lt;object type&gt;", "iss": "&lt;issuer&gt;", "value": &lt;object&gt; }
+</pre><a href="#section-3-3.1.2" class="pilcrow">¶</a>
+</div>
+</li>
+        <li id="section-3-3.2">
+          <p id="section-3-3.2.1">Canonicalize the envelope with JCS <span>[<a href="#RFC8785" class="cite xref">RFC8785</a>]</span>.<a href="#section-3-3.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-3-3.3">
+          <p id="section-3-3.3.1">Compute SHA-256 <span>[<a href="#RFC6234" class="cite xref">RFC6234</a>]</span> over the canonical bytes.<a href="#section-3-3.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-3-3.4">
+          <p id="section-3-3.4.1">Encode the result as <code>sha-256:</code> followed by the base64url encoding
+of the digest, without padding (<span>[<a href="#RFC4648" class="cite xref">RFC4648</a>]</span>).<a href="#section-3-3.4.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+<p id="section-3-4">The <code>typ</code> value separates object types, so a digest of one kind of
+object cannot stand for another. The <code>iss</code> binding keeps a committed
+object from being transplanted from one authorization server to
+another. A specification that commits an object defines its <code>typ</code>
+value, which <span class="bcp14">MUST</span> be a collision-resistant name, for example a short
+name prefixed within a namespace the defining specification controls,
+following the Collision-Resistant Name guidance of
+<span><a href="https://rfc-editor.org/rfc/rfc7519#section-2" class="relref">Section 2</a> of [<a href="#RFC7519" class="cite xref">RFC7519</a>]</span>. Anchor <code>typ</code> values with the <code>mission-</code>
+prefix form a namespace that this document lists (<a href="#namespace" class="auto internal xref">Section 3.4</a>);
+there is no IANA registry of <code>typ</code> values.<a href="#section-3-4" class="pilcrow">¶</a></p>
+<div id="canonicalization">
+<section id="section-3.1">
+        <h3 id="name-canonicalization">
+<a href="#section-3.1" class="section-number selfRef">3.1. </a><a href="#name-canonicalization" class="section-name selfRef">Canonicalization</a>
+        </h3>
+<p id="section-3.1-1">JCS alone leaves gaps that two implementations could fill differently.
+These rules close them, for computing an anchor and for comparing
+committed values:<a href="#section-3.1-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-3.1-2.1">
+            <p id="section-3.1-2.1.1">The committed <code>value</code> is exactly the object the authorization server
+recorded, so an auditor reproduces the anchor from the record alone.<a href="#section-3.1-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.1-2.2">
+            <p id="section-3.1-2.2.1">JCS does not reorder arrays, and no sorting is defined, so array
+order is significant. The authorization server presents each
+committed array in its recorded order wherever it emits it.<a href="#section-3.1-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.1-2.3">
+            <p id="section-3.1-2.3.1">URI values are committed and compared byte for byte, with no
+normalization, unless a type defines a normalization for a
+comparison of its own; anchor computation is always byte-exact over
+the recorded values.<a href="#section-3.1-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="algorithm">
+<section id="section-3.2">
+        <h3 id="name-input-and-algorithm">
+<a href="#section-3.2" class="section-number selfRef">3.2. </a><a href="#name-input-and-algorithm" class="section-name selfRef">Input and Algorithm</a>
+        </h3>
+<p id="section-3.2-1">Every committed value and its envelope are I-JSON <span>[<a href="#RFC7493" class="cite xref">RFC7493</a>]</span> data, as
+<span><a href="https://rfc-editor.org/rfc/rfc8785#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC8785" class="cite xref">RFC8785</a>]</span> requires. The party computing or verifying
+an anchor <span class="bcp14">MUST</span> reject input that is not I-JSON rather than adapt it,
+and <span class="bcp14">MUST</span> parse received JSON with a parser that rejects duplicate
+member names. The anchor is over the parsed data, not the source text,
+so a value that needs exact decimal or large-integer semantics is
+carried as a string.<a href="#section-3.2-1" class="pilcrow">¶</a></p>
+<p id="section-3.2-2"><code>sha-256</code> is mandatory to implement for a party that computes anchors,
+and is the only algorithm defined. A new algorithm enters only through
+a new prefix that a specification using this construction defines, named from the
+Named Information Hash Algorithm Registry <span>[<a href="#RFC6920" class="cite xref">RFC6920</a>]</span>, and there is no
+negotiation. A verifier <span class="bcp14">MUST</span> reject an anchor whose prefix it does not
+recognize, so a later algorithm cannot be used to downgrade. A
+specification that introduces a new prefix defines where a parallel
+anchor is carried, how the old and new values are shown to commit to
+the same object, producer and verifier behavior while both are in use,
+and the transition; it never changes an anchor already made, including
+an implied value.<a href="#section-3.2-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="other-commitments">
+<section id="section-3.3">
+        <h3 id="name-other-commitments">
+<a href="#section-3.3" class="section-number selfRef">3.3. </a><a href="#name-other-commitments" class="section-name selfRef">Other Commitments</a>
+        </h3>
+<p id="section-3.3-1">A specification can commit its own objects with this construction. It
+defines a new <code>typ</code> value under the naming rule of <a href="#construction" class="auto internal xref">Section 3</a>;
+<a href="#namespace" class="auto internal xref">Section 3.4</a> lists every anchor <code>typ</code> value with the <code>mission-</code>
+prefix.<a href="#section-3.3-1" class="pilcrow">¶</a></p>
+<p id="section-3.3-2">A commitment can take one of three forms, and a specification that
+defines one states which:<a href="#section-3.3-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-3.3-3.1">
+            <p id="section-3.3-3.1.1"><strong>Anchor</strong>: the envelope construction of <a href="#construction" class="auto internal xref">Section 3</a>. A
+commitment over an object governed outside the authorization server,
+such as an organizational policy, uses the issuer that the object's
+format defines, so the object commits identically wherever it is
+recorded.<a href="#section-3.3-3.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.3-3.2">
+            <p id="section-3.3-3.2.1"><strong>Canonical-object digest</strong>: the <code>sha-256:</code> digest of the JCS form of
+a JSON object without the envelope, where the protocol context
+already fixes what is committed.<a href="#section-3.3-3.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.3-3.3">
+            <p id="section-3.3-3.3.1"><strong>Raw-octet digest</strong>: the <code>sha-256:</code> digest of an exact octet
+sequence the specification defines, such as an artifact as
+exchanged.<a href="#section-3.3-3.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-3.3-4">The input and algorithm rules of <a href="#algorithm" class="auto internal xref">Section 3.2</a> bind all three forms,
+including the rules for a new algorithm prefix, and the I-JSON rule
+binds the two JSON forms.<a href="#section-3.3-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="namespace">
+<section id="section-3.4">
+        <h3 id="name-the-mission-namespace">
+<a href="#section-3.4" class="section-number selfRef">3.4. </a><a href="#name-the-mission-namespace" class="section-name selfRef">The mission- Namespace</a>
+        </h3>
+<p id="section-3.4-1">This document lists every anchor <code>typ</code> value with the <code>mission-</code>
+prefix. Other identifiers that share the prefix, such as JOSE <code>typ</code>
+header values and media types, are not anchor <code>typ</code> values and are not
+listed. Each entry gives the exact value, the specification that
+defines it, and the object it commits. A listed value never changes
+and is never reused for another object, so anchors and test vectors
+computed under it stay valid. The values <code>mission-intent</code>,
+<code>mission-authority-set</code>, <code>mission-authority-entry</code>, and
+<code>mission-proposed-authority</code>, which OAuth 2.0 Mission Intent,
+Derivation, and this document define, commit the same objects as the
+same values of Mission-Bound Authorization for OAuth 2.0
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, so an anchor computed under
+either document verifies under the other.<a href="#section-3.4-1" class="pilcrow">¶</a></p>
+<span id="name-anchor-typ-values-with-the-"></span><table class="center" id="table-1">
+          <caption>
+<a href="#table-1" class="selfRef">Table 1</a>:
+<a href="#name-anchor-typ-values-with-the-" class="selfRef">Anchor typ values with the mission- prefix</a>
+          </caption>
+<thead>
+            <tr>
+              <th class="text-left" rowspan="1" colspan="1">Value</th>
+              <th class="text-left" rowspan="1" colspan="1">Defined by</th>
+              <th class="text-left" rowspan="1" colspan="1">Committed object</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-activation-policy</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-approval-governance</td>
+              <td class="text-left" rowspan="1" colspan="1">an activation policy snapshot: its media type and exact bytes</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-approval-context-v1</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-approval-governance</td>
+              <td class="text-left" rowspan="1" colspan="1">the approval context manifest</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-approval-context-v2</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-approval-governance</td>
+              <td class="text-left" rowspan="1" colspan="1">none: reserved as the wrong value of that document's wrong-<code>typ</code> test vector</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-approval-policy</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-approval-governance</td>
+              <td class="text-left" rowspan="1" colspan="1">an approval policy snapshot: its media type and exact bytes</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-authority-ceiling</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-progressive</td>
+              <td class="text-left" rowspan="1" colspan="1">an authority ceiling and its drawdown policy</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-authority-entry</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-commitments</td>
+              <td class="text-left" rowspan="1" colspan="1">one entry of the approved authority, as recorded</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-authority-set</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-commitments</td>
+              <td class="text-left" rowspan="1" colspan="1">the approved authority, as recorded</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-consent-disclosure</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-consent-evidence</td>
+              <td class="text-left" rowspan="1" colspan="1">the consent disclosure object</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-creation-fingerprint</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-expansion</td>
+              <td class="text-left" rowspan="1" colspan="1">a creation operation fingerprint</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-delegation-chain</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-cross-org-delegation</td>
+              <td class="text-left" rowspan="1" colspan="1">an ordered chain of compact JWS delegation tokens</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-derivation-entries</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-audit</td>
+              <td class="text-left" rowspan="1" colspan="1">the <code>authorization_details</code> of an issued token</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-intent</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-intent</td>
+              <td class="text-left" rowspan="1" colspan="1">the approved Mission Intent</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-intent-evidence</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission</td>
+              <td class="text-left" rowspan="1" colspan="1">one submission evidence entry, as presented</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-origin-subject</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-runtime-evidence</td>
+              <td class="text-left" rowspan="1" colspan="1">an origin principal: the closed <code>{iss, sub}</code> object</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-policy-view</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-runtime</td>
+              <td class="text-left" rowspan="1" colspan="1">a materialized policy view manifest</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-proposed-authority</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-derivation</td>
+              <td class="text-left" rowspan="1" colspan="1">the submitted <code>authorization_details</code>, as recorded</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-shaping-evidence</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-shaping</td>
+              <td class="text-left" rowspan="1" colspan="1">a shaping evidence object</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-substrate-context</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-substrate</td>
+              <td class="text-left" rowspan="1" colspan="1">the context object of that document's illustrative worked example</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-submission-evidence-v1</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-approval-governance</td>
+              <td class="text-left" rowspan="1" colspan="1">the recorded <code>submission_evidence</code> array</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-template</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-template</td>
+              <td class="text-left" rowspan="1" colspan="1">a Mission Template</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-unwind-plan</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-mission-orchestration</td>
+              <td class="text-left" rowspan="1" colspan="1">a step's unwind plan</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>mission-work-product-provenance</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">draft-mcguinness-oauth-mission-work-products</td>
+              <td class="text-left" rowspan="1" colspan="1">a work product's provenance object</td>
+            </tr>
+          </tbody>
+        </table>
+<p id="section-3.4-3">The change controller of this document, its author until a working
+group adopts it, maintains this list. A specification adds a value by
+asking in the public issue tracker of this document's repository,
+giving the value, its defining specification, and the committed
+object, and the next revision of this document lists it. A
+specification that does not use this list names its <code>typ</code> values in a
+namespace it controls (<a href="#construction" class="auto internal xref">Section 3</a>).<a href="#section-3.4-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="authority-commitment">
+<section id="section-4">
+      <h2 id="name-the-authority-commitment">
+<a href="#section-4" class="section-number selfRef">4. </a><a href="#name-the-authority-commitment" class="section-name selfRef">The Authority Commitment</a>
+      </h2>
+<p id="section-4-1"><code>authority_hash</code> is the anchor with <code>typ</code> <code>mission-authority-set</code> and
+<code>value</code> the Approved Authority, as the JSON array of entries the
+Mission records. The authorization server computes it when the
+approval decision commits, and it is fixed with the Mission like the
+base's other facts:<a href="#section-4-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-4-2">
+        <dt id="section-4-2.1">
+<code>authority_hash</code>:</dt>
+        <dd style="margin-left: 1.5em" id="section-4-2.2">
+          <p id="section-4-2.2.1"><span class="bcp14">OPTIONAL</span>. A string: the authority commitment. A Mission that does not
+record it has an implied value: the anchor computed over its recorded
+Approved Authority, with <code>iss</code> the Mission's issuer. A recorded value
+<span class="bcp14">MUST</span> equal the implied value.<a href="#section-4-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-4-3">An authorization server
+that implements this document <span class="bcp14">MUST</span> refuse <code>authorization_details</code> that
+is not I-JSON <span>[<a href="#RFC7493" class="cite xref">RFC7493</a>]</span>, or that has duplicate member names, with
+<code>invalid_authorization_details</code> (<span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>), so that what it records
+can be committed.<a href="#section-4-3" class="pilcrow">¶</a></p>
+<p id="section-4-4">An authorization server that emits or verifies a Mission's
 <code>authority_hash</code> <span class="bcp14">MUST</span> resolve it, recorded or implied, from the
 Mission's recorded Approved Authority: never from the subset a token
-carries, a projection it serves, or authority narrowed after approval.<a href="#section-3-3" class="pilcrow">¶</a></p>
-<p id="section-3-4">This document applies to every Mission that an authorization server
+carries, a projection it serves, or authority narrowed after approval.<a href="#section-4-4" class="pilcrow">¶</a></p>
+<p id="section-4-5">This document applies to every Mission that an authorization server
 implementing it creates: each records <code>approval_event_id</code>
-(<a href="#approval-event" class="auto internal xref">Section 5</a>) and may record <code>authority_hash</code>.<a href="#section-3-4" class="pilcrow">¶</a></p>
-<p id="section-3-5"><code>authority_hash</code> commits authority, not a Mission. Two Missions that
+(<a href="#approval-event" class="auto internal xref">Section 6</a>) and may record <code>authority_hash</code>.<a href="#section-4-5" class="pilcrow">¶</a></p>
+<p id="section-4-6"><code>authority_hash</code> commits authority, not a Mission. Two Missions that
 approve byte-identical authority share it, so a party <span class="bcp14">MUST NOT</span> use it
-as a Mission Identifier or as a replay or idempotency key.<a href="#section-3-5" class="pilcrow">¶</a></p>
+as a Mission Identifier or as a replay or idempotency key.<a href="#section-4-6" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="entry-commitment">
-<section id="section-4">
+<section id="section-5">
       <h2 id="name-the-entry-commitment">
-<a href="#section-4" class="section-number selfRef">4. </a><a href="#name-the-entry-commitment" class="section-name selfRef">The Entry Commitment</a>
+<a href="#section-5" class="section-number selfRef">5. </a><a href="#name-the-entry-commitment" class="section-name selfRef">The Entry Commitment</a>
       </h2>
-<p id="section-4-1">The entry commitment is the anchor with <code>typ</code> <code>mission-authority-entry</code>,
+<p id="section-5-1">The entry commitment is the anchor with <code>typ</code> <code>mission-authority-entry</code>,
 <code>iss</code> the Mission's issuer, and <code>value</code> one entry of the Approved
 Authority exactly as recorded. A specification that cites an approved
 entry by digest, such as a decision record naming the entry it
-evaluated, computes it this way.<a href="#section-4-1" class="pilcrow">¶</a></p>
-<p id="section-4-2">Entries with identical canonical envelopes have the same entry
+evaluated, computes it this way.<a href="#section-5-1" class="pilcrow">¶</a></p>
+<p id="section-5-2">Entries with identical canonical envelopes have the same entry
 commitment, and within one Mission they are one entry for every
 purpose that selects by it. Because the envelope binds the issuer and
 not the Mission, a protocol that uses the entry commitment to select or
 cite an entry <span class="bcp14">MUST</span> also bind the Mission's issuer and Mission
 Identifier, directly or through an integrity-protected object that
-carries them.<a href="#section-4-2" class="pilcrow">¶</a></p>
+carries them.<a href="#section-5-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="approval-event">
-<section id="section-5">
+<section id="section-6">
       <h2 id="name-the-approval-event">
-<a href="#section-5" class="section-number selfRef">5. </a><a href="#name-the-approval-event" class="section-name selfRef">The Approval Event</a>
+<a href="#section-6" class="section-number selfRef">6. </a><a href="#name-the-approval-event" class="section-name selfRef">The Approval Event</a>
       </h2>
-<p id="section-5-1"><code>approval_event_id</code> identifies the approval event that created a
-Mission. It is fixed with the Mission:<a href="#section-5-1" class="pilcrow">¶</a></p>
-<span class="break"></span><dl class="dlParallel" id="section-5-2">
-        <dt id="section-5-2.1">
+<p id="section-6-1"><code>approval_event_id</code> identifies the approval event that created a
+Mission. It is fixed with the Mission:<a href="#section-6-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-6-2">
+        <dt id="section-6-2.1">
 <code>approval_event_id</code>:</dt>
-        <dd style="margin-left: 1.5em" id="section-5-2.2">
-          <p id="section-5-2.2.1"><span class="bcp14">REQUIRED</span>. A string, unique among the authorization server's
+        <dd style="margin-left: 1.5em" id="section-6-2.2">
+          <p id="section-6-2.2.1"><span class="bcp14">REQUIRED</span>. A string, unique among the authorization server's
 Missions: the identifier of the approval event that created this
-Mission.<a href="#section-5-2.2.1" class="pilcrow">¶</a></p>
+Mission.<a href="#section-6-2.2.1" class="pilcrow">¶</a></p>
 </dd>
       <dd class="break"></dd>
 </dl>
-<p id="section-5-3">It is the approval's idempotency key: the authorization server
+<p id="section-6-3">It is the approval's idempotency key: the authorization server
 recognizes a retried or duplicate delivery of one approval decision,
 such as a replayed callback or a double-submitted consent form, by it,
 and answers as its base requires, with the outcome of the first
 decision and never a second Mission or a second grant
-(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>).<a href="#section-5-3" class="pilcrow">¶</a></p>
-<p id="section-5-4">The authorization server:<a href="#section-5-4" class="pilcrow">¶</a></p>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>).<a href="#section-6-3" class="pilcrow">¶</a></p>
+<p id="section-6-4">The authorization server:<a href="#section-6-4" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="section-5-5.1">
-          <p id="section-5-5.1.1"><span class="bcp14">MUST</span> allocate <code>approval_event_id</code> itself, and <span class="bcp14">MUST NOT</span> derive it from
-a value a client supplies or can reuse;<a href="#section-5-5.1.1" class="pilcrow">¶</a></p>
+<li class="normal" id="section-6-5.1">
+          <p id="section-6-5.1.1"><span class="bcp14">MUST</span> allocate <code>approval_event_id</code> itself, and <span class="bcp14">MUST NOT</span> derive it from
+a value a client supplies or can reuse;<a href="#section-6-5.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-5-5.2">
-          <p id="section-5-5.2.1"><span class="bcp14">MUST</span> allocate it before the decision commits and bind it to the
+        <li class="normal" id="section-6-5.2">
+          <p id="section-6-5.2.1"><span class="bcp14">MUST</span> allocate it before the decision commits and bind it to the
 approval interaction, never to a <code>request_uri</code> or another value the
-client supplies; and<a href="#section-5-5.2.1" class="pilcrow">¶</a></p>
+client supplies; and<a href="#section-6-5.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-5-5.3">
-          <p id="section-5-5.3.1"><span class="bcp14">MUST NOT</span> create a Mission from a decision delivered after the
+        <li class="normal" id="section-6-5.3">
+          <p id="section-6-5.3.1"><span class="bcp14">MUST NOT</span> create a Mission from a decision delivered after the
 interaction's lifetime, and retains the identifier for at least that
-lifetime.<a href="#section-5-5.3.1" class="pilcrow">¶</a></p>
+lifetime.<a href="#section-6-5.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-</section>
-</div>
-<div id="other-commitments">
-<section id="section-6">
-      <h2 id="name-other-commitments">
-<a href="#section-6" class="section-number selfRef">6. </a><a href="#name-other-commitments" class="section-name selfRef">Other Commitments</a>
-      </h2>
-<p id="section-6-1">A specification can commit other objects with the construction of
-<a href="#construction" class="auto internal xref">Section 2</a>. It defines a new <code>typ</code> value under the naming rule
-of <span>[<a href="#I-D.draft-mcguinness-oauth-mission-anchors" class="cite xref">I-D.draft-mcguinness-oauth-mission-anchors</a>]</span>, which lists every
-anchor <code>typ</code> value with the <code>mission-</code> prefix.<a href="#section-6-1" class="pilcrow">¶</a></p>
-<p id="section-6-2">A commitment can take one of three forms, and a specification that
-defines one states which:<a href="#section-6-2" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="section-6-3.1">
-          <p id="section-6-3.1.1"><strong>Anchor</strong>: the envelope construction of <a href="#construction" class="auto internal xref">Section 2</a>. A
-commitment over an object governed outside the authorization server,
-such as an organizational policy, uses the issuer that the object's
-format defines, so the object commits identically wherever it is
-recorded.<a href="#section-6-3.1.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-6-3.2">
-          <p id="section-6-3.2.1"><strong>Canonical-object digest</strong>: the <code>sha-256:</code> digest of the JCS form of
-a JSON object without the envelope, where the protocol context
-already fixes what is committed.<a href="#section-6-3.2.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="section-6-3.3">
-          <p id="section-6-3.3.1"><strong>Raw-octet digest</strong>: the <code>sha-256:</code> digest of an exact octet
-sequence the specification defines, such as an artifact as
-exchanged.<a href="#section-6-3.3.1" class="pilcrow">¶</a></p>
-</li>
-      </ul>
-<p id="section-6-4">The input and algorithm rules of <span>[<a href="#I-D.draft-mcguinness-oauth-mission-anchors" class="cite xref">I-D.draft-mcguinness-oauth-mission-anchors</a>]</span> bind all three
-forms, including
-its rules for a new algorithm prefix, and its I-JSON rule binds the two
-JSON forms (<a href="#construction" class="auto internal xref">Section 2</a>).<a href="#section-6-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="disclosure">
@@ -1463,9 +1795,9 @@ JSON forms (<a href="#construction" class="auto internal xref">Section 2</a>).<a
       <h2 id="name-disclosure">
 <a href="#section-7" class="section-number selfRef">7. </a><a href="#name-disclosure" class="section-name selfRef">Disclosure</a>
       </h2>
-<p id="section-7-1">An issuer <span class="bcp14">MUST NOT</span> put a commitment this document defines in an
-access token or in a token or grant that carries the Mission to
-another issuer. A resource server enforces the authorization
+<p id="section-7-1">An issuer <span class="bcp14">MUST NOT</span> put <code>authority_hash</code>, an entry commitment, or
+<code>approval_event_id</code> in an access token or in a token or grant that
+carries the Mission to another issuer. A resource server enforces the authorization
 details the token carries. A receiving issuer checks the authority
 it receives without requiring the Mission's <code>authority_hash</code>.<a href="#section-7-1" class="pilcrow">¶</a></p>
 <p id="section-7-2">A specification defining a delegation chain that a verifier validates
@@ -1492,7 +1824,7 @@ where the authorization server authorizes it to, from the Mission
 Record endpoint's <code>GET</code> response or from an introspection response for
 a token issued under the Mission (<a href="#disclosure" class="auto internal xref">Section 7</a>). Every Mission an
 implementing authorization server creates records <code>approval_event_id</code>
-(<a href="#approval-event" class="auto internal xref">Section 5</a>), so its presence confirms that the Mission was
+(<a href="#approval-event" class="auto internal xref">Section 6</a>), so its presence confirms that the Mission was
 created under this document. A client that cannot read it does not
 rely on this document's facts for that Mission
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Extension
@@ -1504,10 +1836,8 @@ Points").<a href="#section-8-1" class="pilcrow">¶</a></p>
       <h2 id="name-use-by-other-layers">
 <a href="#section-9" class="section-number selfRef">9. </a><a href="#name-use-by-other-layers" class="section-name selfRef">Use by Other Layers</a>
       </h2>
-<p id="section-9-1">Another layer commits the objects it records with the construction of
-<a href="#construction" class="auto internal xref">Section 2</a>, under its own <code>typ</code> (<a href="#other-commitments" class="auto internal xref">Section 6</a>). A layer
-that roots a Mission in an earlier approval, such as standing consent,
-refers to that approval through <code>approval_event_id</code> and to its
+<p id="section-9-1">A layer that roots a Mission in an earlier approval, such as standing
+consent, refers to that approval through <code>approval_event_id</code> and to its
 consented authority through <code>authority_hash</code>.<a href="#section-9-1" class="pilcrow">¶</a></p>
 </section>
 </div>
@@ -1529,6 +1859,8 @@ facts, which a client confirms for each Mission (<a href="#confirming" class="au
 </dd>
       <dd class="break"></dd>
 </dl>
+<p id="section-10-3">An authorization server <span class="bcp14">MUST NOT</span> advertise <code>mission_commitments_supported</code>
+solely because it implements the commitment construction.<a href="#section-10-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="security">
@@ -1538,20 +1870,23 @@ facts, which a client confirms for each Mission (<a href="#confirming" class="au
       </h2>
 <p id="section-11-1"><strong>What a commitment proves.</strong> An anchor proves that a recorded object
 is the one committed. It does not prove that the authority serves the
-task, that the approval was proper, or that the Mission is active.<a href="#section-11-1" class="pilcrow">¶</a></p>
+task, that the approval was proper, or that the Mission is active. An
+anchor commits bytes, not meaning: a party relies on an anchor only for
+an object whose canonical form it reproduces.<a href="#section-11-1" class="pilcrow">¶</a></p>
 <p id="section-11-2"><strong>Domain separation and transplant.</strong> The <code>typ</code> member keeps a digest
 of one kind of object from standing for another, and the <code>iss</code> member
-keeps a commitment from verifying at another authorization server.<a href="#section-11-2" class="pilcrow">¶</a></p>
+keeps a committed object from being transplanted from one issuer to
+another.<a href="#section-11-2" class="pilcrow">¶</a></p>
 <p id="section-11-3"><strong>Canonicalization.</strong> Rejecting duplicate member names and non-I-JSON
 input before canonicalization, and committing over parsed data, keeps
 two parties from computing different digests for what they believe is
-the same object (<a href="#construction" class="auto internal xref">Section 2</a>).<a href="#section-11-3" class="pilcrow">¶</a></p>
+the same object (<a href="#algorithm" class="auto internal xref">Section 3.2</a>).<a href="#section-11-3" class="pilcrow">¶</a></p>
 <p id="section-11-4"><strong>Algorithm downgrade.</strong> A verifier rejects an unknown prefix, and no
 negotiation exists, so a weaker algorithm cannot be substituted.<a href="#section-11-4" class="pilcrow">¶</a></p>
 <p id="section-11-5"><strong>Not an identifier.</strong> <code>authority_hash</code> and the entry commitment repeat
-across Missions with identical content (<a href="#authority-commitment" class="auto internal xref">Section 3</a>,
-<a href="#entry-commitment" class="auto internal xref">Section 4</a>). <code>approval_event_id</code> is the identifier that keeps
-a replayed approval from creating a second Mission (<a href="#approval-event" class="auto internal xref">Section 5</a>).<a href="#section-11-5" class="pilcrow">¶</a></p>
+across Missions with identical content (<a href="#authority-commitment" class="auto internal xref">Section 4</a>,
+<a href="#entry-commitment" class="auto internal xref">Section 5</a>). <code>approval_event_id</code> is the identifier that keeps
+a replayed approval from creating a second Mission (<a href="#approval-event" class="auto internal xref">Section 6</a>).<a href="#section-11-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="privacy">
@@ -1560,11 +1895,14 @@ a replayed approval from creating a second Mission (<a href="#approval-event" cl
 <a href="#section-12" class="section-number selfRef">12. </a><a href="#name-privacy-considerations" class="section-name selfRef">Privacy Considerations</a>
       </h2>
 <p id="section-12-1">The anchors are unsalted: a party that holds or guesses a candidate
-object can confirm it against the commitment, so over low-entropy
-authority an anchor discloses it. The authorization server discloses
+object can confirm it against the commitment, so an anchor over an
+object with little entropy, such as a small authority set or a short
+description of a task, discloses it to every party that can see the
+anchor (<a href="#construction" class="auto internal xref">Section 3</a>).<a href="#section-12-1" class="pilcrow">¶</a></p>
+<p id="section-12-2">Under the Mission Commitments layer, the authorization server discloses
 each commitment only to a caller authorized for it (<a href="#disclosure" class="auto internal xref">Section 7</a>).
 <code>approval_event_id</code> and <code>authority_hash</code> let a party that sees several
-of them correlate Missions; the same disclosure rule bounds that.<a href="#section-12-1" class="pilcrow">¶</a></p>
+of them correlate Missions; the same disclosure rule bounds that.<a href="#section-12-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="iana">
@@ -1580,7 +1918,7 @@ in the "OAuth Authorization Server Metadata" registry, Reference
 <code>approval_event_id</code> in the "OAuth Mission Members" registry
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), as Mission Record members that also appear in the
 introspection <code>mission</code> member and the endpoint's response, Reference
-<a href="#authority-commitment" class="auto internal xref">Section 3</a>. It defines no registry of <code>typ</code> values.<a href="#section-13-3" class="pilcrow">¶</a></p>
+<a href="#authority-commitment" class="auto internal xref">Section 4</a>. It defines no registry of <code>typ</code> values.<a href="#section-13-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-combined-references">
@@ -1594,10 +1932,6 @@ introspection <code>mission</code> member and the endpoint's response, Reference
 <a href="#section-14.1" class="section-number selfRef">14.1. </a><a href="#name-normative-references" class="section-name selfRef">Normative References</a>
         </h3>
 <dl class="references">
-<dt id="I-D.draft-mcguinness-oauth-mission-anchors">[I-D.draft-mcguinness-oauth-mission-anchors]</dt>
-        <dd>
-<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission Anchors"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-anchors.html</a>&gt;</span>. </dd>
-<dd class="break"></dd>
 <dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
@@ -1606,9 +1940,25 @@ introspection <code>mission</code> member and the endpoint's response, Reference
         <dd>
 <span class="refAuthor">Bradner, S.</span>, <span class="refTitle">"Key words for use in RFCs to Indicate Requirement Levels"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 2119</span>, <span class="seriesInfo">DOI 10.17487/RFC2119</span>, <time datetime="1997-03" class="refDate">March 1997</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc2119">https://www.rfc-editor.org/rfc/rfc2119</a>&gt;</span>. </dd>
 <dd class="break"></dd>
+<dt id="RFC4648">[RFC4648]</dt>
+        <dd>
+<span class="refAuthor">Josefsson, S.</span>, <span class="refTitle">"The Base16, Base32, and Base64 Data Encodings"</span>, <span class="seriesInfo">RFC 4648</span>, <span class="seriesInfo">DOI 10.17487/RFC4648</span>, <time datetime="2006-10" class="refDate">October 2006</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc4648">https://www.rfc-editor.org/rfc/rfc4648</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6234">[RFC6234]</dt>
+        <dd>
+<span class="refAuthor">Eastlake 3rd, D.</span> and <span class="refAuthor">T. Hansen</span>, <span class="refTitle">"US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF)"</span>, <span class="seriesInfo">RFC 6234</span>, <span class="seriesInfo">DOI 10.17487/RFC6234</span>, <time datetime="2011-05" class="refDate">May 2011</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6234">https://www.rfc-editor.org/rfc/rfc6234</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6920">[RFC6920]</dt>
+        <dd>
+<span class="refAuthor">Farrell, S.</span>, <span class="refAuthor">Kutscher, D.</span>, <span class="refAuthor">Dannewitz, C.</span>, <span class="refAuthor">Ohlman, B.</span>, <span class="refAuthor">Keranen, A.</span>, and <span class="refAuthor">P. Hallam-Baker</span>, <span class="refTitle">"Naming Things with Hashes"</span>, <span class="seriesInfo">RFC 6920</span>, <span class="seriesInfo">DOI 10.17487/RFC6920</span>, <time datetime="2013-04" class="refDate">April 2013</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6920">https://www.rfc-editor.org/rfc/rfc6920</a>&gt;</span>. </dd>
+<dd class="break"></dd>
 <dt id="RFC7493">[RFC7493]</dt>
         <dd>
 <span class="refAuthor">Bray, T., Ed.</span>, <span class="refTitle">"The I-JSON Message Format"</span>, <span class="seriesInfo">RFC 7493</span>, <span class="seriesInfo">DOI 10.17487/RFC7493</span>, <time datetime="2015-03" class="refDate">March 2015</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7493">https://www.rfc-editor.org/rfc/rfc7493</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7519">[RFC7519]</dt>
+        <dd>
+<span class="refAuthor">Jones, M.</span>, <span class="refAuthor">Bradley, J.</span>, and <span class="refAuthor">N. Sakimura</span>, <span class="refTitle">"JSON Web Token (JWT)"</span>, <span class="seriesInfo">RFC 7519</span>, <span class="seriesInfo">DOI 10.17487/RFC7519</span>, <time datetime="2015-05" class="refDate">May 2015</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7519">https://www.rfc-editor.org/rfc/rfc7519</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="RFC7662">[RFC7662]</dt>
         <dd>
@@ -1621,6 +1971,10 @@ introspection <code>mission</code> member and the endpoint's response, Reference
 <dt id="RFC8414">[RFC8414]</dt>
         <dd>
 <span class="refAuthor">Jones, M.</span>, <span class="refAuthor">Sakimura, N.</span>, and <span class="refAuthor">J. Bradley</span>, <span class="refTitle">"OAuth 2.0 Authorization Server Metadata"</span>, <span class="seriesInfo">RFC 8414</span>, <span class="seriesInfo">DOI 10.17487/RFC8414</span>, <time datetime="2018-06" class="refDate">June 2018</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8414">https://www.rfc-editor.org/rfc/rfc8414</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8785">[RFC8785]</dt>
+        <dd>
+<span class="refAuthor">Rundgren, A.</span>, <span class="refAuthor">Jordan, B.</span>, and <span class="refAuthor">S. Erdtman</span>, <span class="refTitle">"JSON Canonicalization Scheme (JCS)"</span>, <span class="seriesInfo">RFC 8785</span>, <span class="seriesInfo">DOI 10.17487/RFC8785</span>, <time datetime="2020-06" class="refDate">June 2020</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8785">https://www.rfc-editor.org/rfc/rfc8785</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="RFC9396">[RFC9396]</dt>
       <dd>
@@ -1738,9 +2092,10 @@ entry_commitment =
 <p id="appendix-C-2">-00<a href="#appendix-C-2" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-C-3.1">
-          <p id="appendix-C-3.1.1">Initial version: the authority and entry commitments, computed with
-OAuth 2.0 Mission Anchors, and the approval event identifier,
-layered on a Mission base.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-3.1.1">Initial version: a commitment construction that other specifications
+can use without this layer, with the list of anchor <code>typ</code> values with
+the <code>mission-</code> prefix; and, layered on a Mission base, the authority
+and entry commitments and the approval event identifier.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-3.2">
           <p id="appendix-C-3.2.1">A client confirms the commitments for each Mission through

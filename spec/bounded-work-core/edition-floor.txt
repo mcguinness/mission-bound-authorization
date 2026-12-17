@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: floor
-Generated: 2026-12-16T23:19:57Z
-Source repository commit: f17c2614f297e38e7c9f0b6c9d3d212558cb5121
+Generated: 2026-12-17T23:28:47Z
+Source repository commit: 63e8ab748c1c78fbc88b93be83fc87a605e68e61
 Member count: 7
 
 Reading order:
@@ -28,8 +28,8 @@ Reading order:
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Informational                          16 December 2026
-Expires: 19 June 2027
+Intended status: Informational                          17 December 2026
+Expires: 20 June 2027
 
 
             An Architecture for Mission-Bound Authorization
@@ -82,7 +82,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -4857,11 +4857,6 @@ Table of Contents
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission.html>.
 
-   [I-D.draft-mcguinness-oauth-mission-anchors]
-              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
-              <https://mcguinness.github.io/mission-bound-authorization/
-              draft-mcguinness-oauth-mission-anchors.html>.
-
    [I-D.draft-mcguinness-oauth-mission-approval]
               McGuinness, K., "Mission Deferred Approval for OAuth 2.0",
               2026, <https://mcguinness.github.io/mission-bound-
@@ -6200,18 +6195,15 @@ Appendix I.  Mission Document Map
    |mission-     |lifetime ceilings and client confirmation.            |
    |intent       |[I-D.draft-mcguinness-oauth-mission-intent]           |
    +-------------+------------------------------------------------------+
-   |oauth-       |Typed, issuer-bound commitments to JSON values.       |
-   |mission-     |[I-D.draft-mcguinness-oauth-mission-anchors]          |
-   |anchors      |                                                      |
-   +-------------+------------------------------------------------------+
    |oauth-       |Accountable approval, presentation, authentication and|
    |mission-     |standing activation.                                  |
    |approval-    |[I-D.draft-mcguinness-oauth-mission-approval-ceremony]|
    |ceremony     |                                                      |
    +-------------+------------------------------------------------------+
-   |oauth-       |Approval event identity and commitments to approved   |
-   |mission-     |entries and the whole authority.                      |
-   |commitments  |[I-D.draft-mcguinness-oauth-mission-commitments]      |
+   |oauth-       |The commitment construction, approval event identity, |
+   |mission-     |and commitments to approved entries and the whole     |
+   |commitments  |authority.                                            |
+   |             |[I-D.draft-mcguinness-oauth-mission-commitments]      |
    +-------------+------------------------------------------------------+
    |oauth-       |Submitted proposals and candidate authority from      |
    |mission-     |verified inputs.                                      |
@@ -6512,7 +6504,7 @@ Appendix J.  Document History
       Identity Continuation and cross-domain transports; async
       delegation is dropped from the verb map and the continuation seam.
 
-   *  Map the independently usable OAuth base and its six layers and
+   *  Map the independently usable OAuth base and its five layers and
       profile documents (#2094).  No substrate requirement changes.
 
    *  Runtime-Enforced names its normative dependencies outside the
@@ -6913,8 +6905,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
                      Mission Substrate Requirements
@@ -6972,7 +6964,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -8524,8 +8516,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
                Mission-Bound Authorization for OAuth 2.0
@@ -8569,7 +8561,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -8768,9 +8760,8 @@ Table of Contents
    *  [I-D.draft-mcguinness-oauth-mission-approval-ceremony] defines the
       trusted decision and account confirmation.
 
-   *  [I-D.draft-mcguinness-oauth-mission-commitments] and
-      [I-D.draft-mcguinness-oauth-mission-anchors] define commitments to
-      the approval and authority.
+   *  [I-D.draft-mcguinness-oauth-mission-commitments] defines
+      commitments to the approval and authority.
 
    An implementation of this document MUST apply the Binding Profile
    [I-D.draft-mcguinness-oauth-mission-binding-profile].  It also
@@ -14732,11 +14723,6 @@ Table of Contents
               <https://datatracker.ietf.org/doc/html/draft-mcguinness-
               oauth-client-instance-id-01>.
 
-   [I-D.draft-mcguinness-oauth-mission-anchors]
-              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
-              <https://mcguinness.github.io/mission-bound-authorization/
-              draft-mcguinness-oauth-mission-anchors.html>.
-
    [I-D.draft-mcguinness-oauth-mission-approval-ceremony]
               McGuinness, K., "OAuth 2.0 Mission Approval Ceremony",
               2026, <https://mcguinness.github.io/mission-bound-
@@ -16084,8 +16070,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
                Mission Status and Lifecycle for OAuth 2.0
@@ -16137,7 +16123,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -18566,8 +18552,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
                    Mission-Bound Runtime Enforcement
@@ -18626,7 +18612,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -24243,8 +24229,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
                         Mission Runtime Evidence
@@ -24294,7 +24280,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -27452,8 +27438,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
            Mission-Bound Runtime Enforcement: AuthZEN Profile
@@ -27503,7 +27489,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 

@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        16 December 2026
-Expires: 19 June 2027
+Intended status: Standards Track                        17 December 2026
+Expires: 20 June 2027
 
 
               Mission-Bound Authorization Binding Profile
@@ -53,7 +53,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 19 June 2027.
+   This Internet-Draft will expire on 20 June 2027.
 
 Copyright Notice
 
@@ -184,7 +184,9 @@ Table of Contents
    |                                                      |approval       |
    +------------------------------------------------------+---------------+
    |OAuth 2.0 Mission Commitments                         |Layer: the     |
-   |[I-D.draft-mcguinness-oauth-mission-commitments]      |authority      |
+   |[I-D.draft-mcguinness-oauth-mission-commitments]      |commitment     |
+   |                                                      |construction,  |
+   |                                                      |the authority  |
    |                                                      |commitment, the|
    |                                                      |entry          |
    |                                                      |commitment, and|
@@ -200,11 +202,6 @@ Table of Contents
    +------------------------------------------------------+---------------+
 
                   Table 1: Documents this profile composes
-
-   Intent, Commitments, and, where it is implemented, Derivation compute
-   their anchors with OAuth 2.0 Mission Anchors
-   [I-D.draft-mcguinness-oauth-mission-anchors], which a conforming
-   authorization server therefore also implements.
 
    A conforming client and a conforming resource server implement the
    roles each required document gives them.  The roles of an optional
@@ -359,9 +356,9 @@ Table of Contents
     |               | against inferring the approved agent from       |
     |               | client_id are not composed                      |
     +---------------+-------------------------------------------------+
-    | Integrity     | Anchors, "Anchors"; Commitments, "The Authority |
-    | Anchors (15)  | Commitment"; Intent, "The Intent Anchor";       |
-    |               | optional Derivation, "Proposals"                |
+    | Integrity     | Commitments, "The Commitment Construction" and  |
+    | Anchors (15)  | "The Authority Commitment"; Intent, "The Intent |
+    |               | Anchor"; optional Derivation, "Proposals"       |
     |               | (proposal_hash)                                 |
     +---------------+-------------------------------------------------+
     | Mission       | Base, "Approval and Creation"; Approval         |
@@ -443,8 +440,8 @@ Table of Contents
     | Mission       | Base, "Lifecycle"                               |
     | Lifecycle (6) |                                                 |
     +---------------+-------------------------------------------------+
-    | Commitment    | Commitments, "Other Commitments"; Anchors,      |
-    | Mechanisms    | "Anchors"                                       |
+    | Commitment    | Commitments, "The Commitment Construction" and  |
+    | Mechanisms    | "Other Commitments"                             |
     | (5)           |                                                 |
     +---------------+-------------------------------------------------+
     | Authority     | Approval Ceremony, "Authority Sources"          |
@@ -569,11 +566,6 @@ Table of Contents
 10.  References
 
 10.1.  Normative References
-
-   [I-D.draft-mcguinness-oauth-mission-anchors]
-              McGuinness, K., "OAuth 2.0 Mission Anchors", 2026,
-              <https://mcguinness.github.io/mission-bound-authorization/
-              draft-mcguinness-oauth-mission-anchors.html>.
 
    [I-D.draft-mcguinness-oauth-mission-approval-ceremony]
               McGuinness, K., "OAuth 2.0 Mission Approval Ceremony",
