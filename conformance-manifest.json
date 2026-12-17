@@ -175,20 +175,20 @@
     "content_sha256": "4719bc8d1499ef24526d361136b7de8febb099aed2a953a9e2786e30094727e8"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
-    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
-    "content_sha256": "6978bda4adc72af3b4ed983f3d248445e6d6a7b1252a5af1a4ce69e25162fd63"
+    "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
+    "content_sha256": "2630144e91576a3726310908d04fe3f848cec7b6b473600ca8651bdd6fd95553"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
-    "revision": "fee0faf820b7d08591886212f690459f9a9c99c5",
-    "content_sha256": "cfd7e5c7c3195d06206d6dcb0cfdb8e567855d9c8f8204e47ecf5c7b74c9cd51"
+    "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
+    "content_sha256": "b97d8b53f8ba7ac88a1aedaf70eb4cc157285226a82da0698e18b9d8ce61612b"
    },
    "draft-mcguinness-oauth-mission-derivation.md": {
-    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
-    "content_sha256": "521a8ab9dc4c0d6c166ce6eced80c0e2dfed7e8feca87cab72eab4da7b4c24e2"
+    "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
+    "content_sha256": "6636b422384de4e0973779be0e4afbf3efff546b0862e607893f960944e42c1e"
    },
    "draft-mcguinness-oauth-mission-intent.md": {
-    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
-    "content_sha256": "a44084be96887567297a7b4b8ee2281b538c719ed074eeab3f93e0fadadfeeb3"
+    "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
+    "content_sha256": "c49a49b40189bc27b601f65a47fe61ab2f1d1aa1ed55a1863c50c50676754b81"
    }
   }
  },
@@ -125074,9 +125074,15 @@
      "name": "core-standalone fixture record (vectors/core-standalone) > computes the same anchors from the record's objects when the record omits them",
      "level": "endpoint",
      "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/commitment-construction.test.ts",
+     "name": "each anchor the authorization server emits is the commitment construction over the value the Mission records (@spec commitments#construction, #2095) > the intent anchor in the first token response, and the authority and proposal anchors in introspection, are each the SHA-256 of the JCS form of { typ, iss, value }, written sha-256: and base64url, under its own typ and the Mission's issuer (@spec commitments#construction, #2095)",
+     "level": "endpoint",
+     "surface": "commitment"
     }
    ],
-   "notes": "Witnessed on the independent fixture, which sorts keys as JCS does (#2095); string escaping and number forms rest on the fixture's vector."
+   "notes": "Witnessed on the independent fixture, which sorts keys as JCS does (#2095); string escaping and number forms rest on the fixture's vector. The reference AS's emitted intent_hash equals the SHA-256 of the canonical envelope the construction test writes member by member (#2095)."
   },
   {
    "id": "intent.intent-hash.reject-non-ijson",
@@ -125095,7 +125101,7 @@
     "normative": "A Submission envelope that is not I-JSON or has duplicate member names is refused, never normalized and recorded."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/request-object-submission.test.ts",
@@ -125138,9 +125144,15 @@
      "name": "Request Object payload intake (@spec intent#intent-hash) > refuses a Request Object whose payload bytes inside the mission_intent claim are not UTF-8 with invalid_request, rather than reading them as U+FFFD",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a number beyond the binary64 range in an integer member the Intent or a built-in type defines, in the form and in a Request Object, and accepts the member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "An envelope holding an unpaired surrogate or a noncharacter, or carried in bytes that are not UTF-8, is refused invalid_request in the form and Request Object carriages rather than adapted (#2095). Duplicate member names are refused by the earlier citations."
+   "notes": "An envelope holding an unpaired surrogate or a noncharacter, or carried in bytes that are not UTF-8, is refused invalid_request in the form and Request Object carriages rather than adapted (#2095). Duplicate member names are refused by the earlier citations. Partial, as anchors.algorithm.reject-non-ijson is: Numbers: every number the Intent and the built-in types define is an integer, and the integer check refuses one beyond the binary64 range (1e400) in the form and Request Object carriages before anything is committed (the binary64 test; mutants that drop the max_depth or requested_derivation_limit check are accepted 201 and killed). The generic guard checks strings and member names, not numbers: content a registered evidence type or a deployment-defined type admits as a number gets 500 server_error in the form carriage, when canonicalization fails, and is committed as null in the Request Object carriage, adapted rather than refused. The evidence registry ships empty and no deployment-defined type is configured by default. A number with more precision than binary64 is rounded on parse, which the construction's parsed-data rule specifies (#2095)."
   },
   {
    "id": "intent.confirming.client-recomputes",
@@ -125346,7 +125358,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The Mission Record configuration advertises mission_intent_supported true where no enabled capability adds another path that accepts the Submission envelope directly, the only configuration in which every applicable authorization server requirement of this document is met and verified; it withholds the member wherever template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval is enabled (#2095). With every other capability enabled the member is withheld with the base (Round 11), Expansion and child creation by Token Exchange are refused as not enabled, the dispatch grant is unsupported, the device authorization endpoint is not served, and no Mission results. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds this member with the base and every layer, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises it with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel."
+   "notes": "The Mission Record configuration advertises mission_intent_supported true where no enabled capability adds another path that accepts the Submission envelope directly, the only configuration in which every applicable authorization server requirement of this document is met and verified, except the number facet of the I-JSON rows; it withholds the member wherever template dispatch, standing-payment dispatch, child creation, Expansion, device authorization or Deferred Mission Approval is enabled (#2095). With every other capability enabled the member is withheld with the base (Round 11), Expansion and child creation by Token Exchange are refused as not enabled, the dispatch grant is unsupported, the device authorization endpoint is not served, and no Mission results. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds this member with the base and every layer, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises it with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel. The consolidation (#2095) leaves intent.intent-hash.reject-non-ijson and anchors.algorithm.reject-non-ijson partial, because the generic I-JSON guard does not check numbers. The advertised configuration refuses an out-of-range number through the integer checks of every numeric member it defines; the member stays advertised, and a generic number check is an owner call in the consolidation PR."
   },
   {
    "id": "intent.metadata.client-advertised",
@@ -127578,7 +127590,7 @@
      "surface": "commitment"
     }
    ],
-   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The reference AS's emitted intent_hash, authority_hash and proposal_hash equal the SHA-256 of the canonical envelope bytes the test writes member by member, with no code of the server's; mutants that drop iss from the envelope or commit the Approved Authority under another typ are killed. The independent fixture keeps W1 and W2 apart under the same construction."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The reference AS's emitted intent_hash, authority_hash and proposal_hash equal the SHA-256 of the canonical envelope bytes the test writes member by member, with no code of the server's; mutants that drop iss from the envelope or commit the Approved Authority under another typ are killed. The independent fixture keeps W1 and W2 apart under the same construction. The proposal the test commits carries a non-ASCII string and an integer."
   },
   {
    "id": "anchors.anchors.typ-collision-resistant",
@@ -127615,19 +127627,19 @@
    "surface": "commitment",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Every emitted copy of a committed array keeps its recorded order, so the anchor recomputed over it matches."
+    "normative": "Every copy of the Approved Authority the server emits (the token response and access token at issuance and after a refresh, introspection, and the Mission Record endpoint) keeps the recorded order of its entries and of the arrays inside them, so the anchor recomputed over it matches; the proposal is recorded in its submitted order."
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/commitment-construction.test.ts",
-     "name": "each committed array keeps its recorded order wherever the authorization server emits it (@spec commitments#canonicalization, #2095) > the Approved Authority's entries, and the arrays inside them, keep their recorded order in the token response, the access token, introspection and the Mission Record endpoint, and the authority anchor recomputed over each copy is the one the server emits (@spec commitments#canonicalization, #2095)",
+     "name": "each committed array keeps its recorded order wherever the authorization server emits it (@spec commitments#canonicalization, #2095) > the proposal is recorded in its submitted order, and the Approved Authority's entries, and the arrays inside them, keep their recorded order in the token response, the access token, introspection and the Mission Record endpoint, at issuance and after a refresh, and the authority anchor recomputed over each copy is the one the server emits (@spec commitments#canonicalization, #2095)",
      "level": "endpoint",
      "surface": "commitment"
     }
    ],
-   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The recorded order is one no sort yields; mutants that reverse the entries, or sort the actions inside them, on the Mission Record endpoint are killed."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The test compares the recorded proposal, and the order of the approved entries and their actions, with the literals the client submitted; the order is one no sort yields. On the Mission Record configuration the Intent and the proposal are emitted only as anchors. Mutants that reverse the entries, or sort the actions inside them, on the Mission Record endpoint, and that reverse the refreshed copy, are killed."
   },
   {
    "id": "anchors.algorithm.reject-non-ijson",
@@ -127671,9 +127683,15 @@
      "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a Request Object whose authorization_details claim holds an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, and accepts it without the fault",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a number beyond the binary64 range in an integer member the Intent or a built-in type defines, in the form and in a Request Object, and accepts the member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The anchors of the layers that use the construction are computed over input the intake checks or over values the server builds: every Mission creation on the Mission Record configuration passes the Submission envelope and authorization_details checks, and a Mission request without an Intent is refused there. Strings and member names are checked in both carriages. Partial: numbers are not. A number beyond the binary64 range parses to a non-finite value: in the form carriage an evidence entry holding 1e400 is refused 500 server_error, when canonicalization fails, and in the Request Object carriage the claim is re-serialized and the value committed as null, adapted rather than refused."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The anchors of the layers that use the construction are computed over input the intake checks or over values the server builds: every Mission creation on the Mission Record configuration passes the Submission envelope and authorization_details checks, and a Mission request without an Intent is refused there. Strings and member names are checked in both carriages. Partial: the generic guard does not check numbers. Numbers: every number the Intent and the built-in types define is an integer, and the integer check refuses one beyond the binary64 range (1e400) in the form and Request Object carriages before anything is committed (the binary64 test; mutants that drop the max_depth or requested_derivation_limit check are accepted 201 and killed). The generic guard checks strings and member names, not numbers: content a registered evidence type or a deployment-defined type admits as a number gets 500 server_error in the form carriage, when canonicalization fails, and is committed as null in the Request Object carriage, adapted rather than refused. The evidence registry ships empty and no deployment-defined type is configured by default. A number with more precision than binary64 is rounded on parse, which the construction's parsed-data rule specifies (#2095)."
   },
   {
    "id": "commitments.algorithm.reject-non-ijson-verifier",
@@ -127761,7 +127779,7 @@
      "surface": "par"
     }
    ],
-   "notes": "Twin of anchors.algorithm.duplicate-members for the computing party, which the sentence also binds (#2095). The Submission envelope and authorization_details are parsed by a parser that refuses a repeated member name, in the form carriage and in the Request Object carriage."
+   "notes": "Twin of anchors.algorithm.duplicate-members for the computing party, which the sentence also binds (#2095). The Submission envelope and authorization_details are parsed by a parser that refuses a repeated member name, in the form carriage and in the Request Object carriage. The witnesses are at PAR; the other creation intakes (device authorization, Deferred Mission Approval, template dispatch and Expansion) read through the same parser but are not cited, and each is withheld in the configuration that advertises the member."
   },
   {
    "id": "anchors.algorithm.unknown-prefix",
@@ -127841,7 +127859,7 @@
     "normative": "authorization_details that is not I-JSON or has duplicate member names is refused with invalid_authorization_details."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/intent-intake.test.ts",
@@ -127884,9 +127902,15 @@
      "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a Request Object whose signature fails with invalid_request_object, its signature error, when it also repeats a member name in an entry, in the envelope or among its claims",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a number beyond the binary64 range in an integer member the Intent or a built-in type defines, in the form and in a Request Object, and accepts the member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "At PAR on the Mission Record configuration a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. In a signed Request Object, per the owner's round 10 table: a duplicate inside an authorization_details entry is refused invalid_authorization_details; a repeated claim, or a duplicate inside another claim, invalid_request_object; a duplicate inside the mission_intent claim invalid_request at Intent step 1; by place, whatever the text order (Request Object, then envelope, then entry), and only after the signature verifies, so a failing signature keeps invalid_request_object. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion); authorization_details at the token endpoint narrows a token without being recorded (my classification). Proved by dropping the I-JSON check, adapting duplicates, refusing them invalid_request, classifying by text order, checking before the signature, and dropping the duplicate's path. The consolidation moved this sentence, unchanged, from The Commitment Construction to The Authority Commitment: it binds the Mission Commitments layer, not a specification that uses the construction alone (#2095)."
+   "notes": "At PAR on the Mission Record configuration a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. In a signed Request Object, per the owner's round 10 table: a duplicate inside an authorization_details entry is refused invalid_authorization_details; a repeated claim, or a duplicate inside another claim, invalid_request_object; a duplicate inside the mission_intent claim invalid_request at Intent step 1; by place, whatever the text order (Request Object, then envelope, then entry), and only after the signature verifies, so a failing signature keeps invalid_request_object. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion); authorization_details at the token endpoint narrows a token without being recorded (my classification). Proved by dropping the I-JSON check, adapting duplicates, refusing them invalid_request, classifying by text order, checking before the signature, and dropping the duplicate's path. The consolidation moved this sentence, unchanged, from The Commitment Construction to The Authority Commitment: it binds the Mission Commitments layer, not a specification that uses the construction alone (#2095). Partial, as anchors.algorithm.reject-non-ijson is: Numbers: every number the Intent and the built-in types define is an integer, and the integer check refuses one beyond the binary64 range (1e400) in the form and Request Object carriages before anything is committed (the binary64 test; mutants that drop the max_depth or requested_derivation_limit check are accepted 201 and killed). The generic guard checks strings and member names, not numbers: content a registered evidence type or a deployment-defined type admits as a number gets 500 server_error in the form carriage, when canonicalization fails, and is committed as null in the Request Object carriage, adapted rather than refused. The evidence registry ships empty and no deployment-defined type is configured by default. A number with more precision than binary64 is rounded on parse, which the construction's parsed-data rule specifies (#2095)."
   },
   {
    "id": "commitments.authority-commitment.hash-matches",
@@ -128552,7 +128576,7 @@
    "id": "commitments.disclosure.not-on-tokens",
    "spec": "draft-mcguinness-oauth-mission-commitments.md",
    "anchor": "disclosure",
-   "text": "An issuer MUST NOT put a commitment this document defines in an access token or in a token or grant that carries the Mission to another issuer.",
+   "text": "An issuer MUST NOT put `authority_hash`, an entry commitment, or `approval_event_id` in an access token or in a token or grant that carries the Mission to another issuer.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -128772,7 +128796,7 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds this member with the base and every layer, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises it with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel."
+   "notes": "The Mission Record configuration advertises mission_commitments_supported wherever the authorization-code approval is the only creation path and the page offers no Progressive ceiling (none of APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES; #2095), with every applicable AS row of the document tested except the number facet of its I-JSON rows; a headless approval service withholds only the Approval Ceremony member. standing-payment-dispatch needs templates, so its case is the templates case. Proved by advertising regardless of the list, of one listed capability, of Progressive, and by tying it to headless adjudication. Round 11: the member follows the base, which is advertised only where every enabled capability is a verified one (MISSION_BASE_VERIFIED_CAPABILITIES: introspection, revocation propagation, derivation limits); each other capability, though it adds no creation path, withholds the base and the member until its base rows are verified, and so does a declared authority dependency. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds this member with the base and every layer, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises it with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel. The consolidation (#2095) gates the construction's rows on this member: anchors.algorithm.reject-non-ijson and commitments.construction.reject-non-ijson are partial, because the generic I-JSON guard does not check numbers. The advertised configuration refuses an out-of-range number through the integer checks of every numeric member it defines; the member stays advertised, and a generic number check is an owner call in the consolidation PR."
   },
   {
    "id": "commitments.metadata.not-construction-only",
@@ -128788,19 +128812,19 @@
    "surface": "mission-reference",
    "assertion": "refusal",
    "observation": {
-    "normative": "Where the server computes the construction's anchors but does not apply the Mission Commitments layer, discovery carries no mission_commitments_supported."
+    "normative": "Computing the construction's anchors does not by itself advertise the member: a configuration that computes them without a verified Mission Commitments layer carries no mission_commitments_supported in discovery."
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/commitment-construction.test.ts",
-     "name": "a server that computes the construction where it does not verify the Commitments layer advertises no mission_commitments_supported (@spec commitments#metadata, #2095) > where the approval page offers a Progressive ceiling, the server still records each Mission's construction anchors and approval event, and advertises neither mission_commitments_supported nor the layers that use the construction (@spec commitments#metadata, #2095)",
+     "name": "a server that computes the construction where it does not verify the Commitments layer advertises no mission_commitments_supported (@spec commitments#metadata, #2095) > where the approval page offers a Progressive ceiling, the server still computes each Mission's construction anchors, and advertises neither mission_commitments_supported nor the layers that use the construction (@spec commitments#metadata, #2095)",
      "level": "endpoint",
      "surface": "mission-reference"
     }
    ],
-   "notes": "#2095, the consolidation. The configuration with a Progressive ceiling records each Mission's construction anchors and approval event but does not verify the layer, and withholds the member with every layer that uses the construction; a mutant advertising the member on every Mission Record configuration is killed. No configuration of the reference AS implements the construction without the layer."
+   "notes": "#2095, the consolidation. No configuration of the reference AS uses the construction without recording the layer's facts, so the premise does not arise as stated; the test establishes that computing the construction does not by itself advertise the member. The configuration with a Progressive ceiling computes each Mission's intent and authority anchors (recomputed by the test) but does not verify the layer, since it withholds the base the layer needs, and it withholds the member with every layer that uses the construction. A mutant that advertises the member on every Mission Record configuration, whatever is verified, is killed."
   },
   {
    "id": "binding-profile.conformance.profile-claim",
