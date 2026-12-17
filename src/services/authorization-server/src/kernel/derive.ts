@@ -487,7 +487,9 @@ export interface DerivedAuthority {
  * proposal is itself an already-derived set re-derived under a further
  * ceiling (a template's or a governed root's): each derived entry then keeps
  * its proposal entry's origin as well ({@link combineOrigins}), so a second
- * derivation never drops an obligation the first one recorded.
+ * derivation never drops an obligation the first one recorded. Such a
+ * proposal has settled its grants, so a `delegation` or `children` grant it
+ * does not carry is never taken from the further ceiling (#2096, D1407).
  *
  * The child-actor origin is recorded the same way and kept apart (@spec
  * child-delegation#fanout, #1304, D486): `policy` where the ceiling entry's
@@ -551,6 +553,12 @@ export function deriveAuthoritySetWithProvenance(
   // narrowed against every ceiling entry governing it, as a proposal is,
   // while no proposal was submitted, so the empty result stays access_denied.
   const scopeKeyed = !hasProposal && Boolean(requestedScope?.length);
+  // @spec child-delegation#fanout (#2096, D1407): an already-derived proposal,
+  // given with its provenance, has settled its grants. A `delegation` or
+  // `children` grant it does not carry is one its first derivation left out,
+  // a child-less grant included, so a further ceiling never restores it. A
+  // client proposal's omission still inherits the ceiling's grant.
+  const settled = hasProposal && proposalProvenance !== undefined;
   // @spec child-delegation#fanout (#2096, D1406): a ceiling `children` grant
   // that permits no child is read as no grant, before any path below reads
   // the ceiling: the inheriting returns of narrowDelegation and narrowChildren,
@@ -629,7 +637,7 @@ export function deriveAuthoritySetWithProvenance(
       // when it equals the ceiling entry, and is never modified under a
       // claimed subset relation.
       const entry = narrowingPermits(narrowing, proposal, ceiling)
-        ? intersect(proposal, ceiling)
+        ? intersect(proposal, ceiling, settled)
         : entriesEqual(proposal, ceiling)
           ? proposal
           : null;
@@ -671,7 +679,7 @@ export function deriveAuthoritySetWithProvenance(
  * the validating server's trusted catalog resolution and are attached in
  * `approve`, before `authority_hash`.
  */
-function intersect(proposal: AuthorityEntry, ceiling: AuthorityEntry): AuthorityEntry | null {
+function intersect(proposal: AuthorityEntry, ceiling: AuthorityEntry, settled: boolean): AuthorityEntry | null {
   const resource = derivedResource(proposal, ceiling);
   if (resource === null) return null;
   const actions = proposal.actions.filter((a) => ceiling.actions.includes(a));
@@ -730,7 +738,7 @@ function intersect(proposal: AuthorityEntry, ceiling: AuthorityEntry): Authority
   }
   Object.assign(constraints, common.values);
   if (Object.keys(constraints).length > 0) entry.constraints = constraints;
-  const delegation = narrowDelegation(proposal.delegation, ceiling.delegation);
+  const delegation = narrowDelegation(proposal.delegation, ceiling.delegation, settled);
   if (delegation) entry.delegation = delegation;
   // @spec resource-access#resource-contract, resource-access#subset step 4
   // (#249, D553): the reference is carried, never narrowed or intersected. A
@@ -794,7 +802,9 @@ function minAmount(
 //     branch, which takes the proposal's.
 //   - ceiling present, proposal omits -> INHERIT the ceiling's delegation
 //     unchanged (exactly like `[...ceilVendors]` / minAmount(undefined,cap)=cap;
-//     how a base mission acquires the delegable `children` on-switch).
+//     how a base mission acquires the delegable `children` on-switch). Not
+//     where the proposal is an already-derived set (`settled`, #2096, D1407):
+//     its omission is a decided absence, so the result is absent.
 //   - both present -> narrow. `max_depth` -> min. `allowed_delegates` is a
 //     RESTRICTION *inside* an already-granted delegation, so it mirrors
 //     `constraints.vendors` EXACTLY (ceiling-absent takes the proposal's; a
@@ -890,9 +900,12 @@ function narrowMatchers(
 function narrowChildren(
   proposal: JsonObject | undefined,
   ceiling: JsonObject | undefined,
+  settled: boolean,
 ): JsonObject | undefined {
   if (!ceiling) return undefined; // GRANT flip: no children on-switch in the ceiling
-  if (!proposal) return structuredClone(ceiling); // inherit the ceiling's children
+  // A client proposal inherits the ceiling's children; an already-derived one
+  // keeps the absence its first derivation decided (#2096, D1407).
+  if (!proposal) return settled ? undefined : structuredClone(ceiling);
   const out: JsonObject = {};
   // @spec child-delegation#fanout, approval-governance#activation-policy-commitment: the
   // ceiling's `child_creation_policy` reference is carried, never taken from
@@ -945,13 +958,15 @@ function withoutChildlessGrant(entry: AuthorityEntry): AuthorityEntry {
 function narrowDelegation(
   proposal: AuthorityEntry["delegation"],
   ceiling: AuthorityEntry["delegation"],
+  settled: boolean,
 ): AuthorityEntry["delegation"] | undefined {
   if (!ceiling) return undefined; // GRANT flip (see block comment above)
-  if (!proposal) return structuredClone(ceiling); // inherit unchanged
+  // Inherit unchanged, except under an already-derived proposal (#2096, D1407).
+  if (!proposal) return settled ? undefined : structuredClone(ceiling);
   const out: Delegation = { max_depth: Math.min(proposal.max_depth, ceiling.max_depth) };
   const delegates = narrowMatchers(proposal.allowed_delegates, ceiling.allowed_delegates);
   if (delegates) out.allowed_delegates = delegates;
-  const children = narrowChildren(asJsonObject(proposal.children), asJsonObject(ceiling.children));
+  const children = narrowChildren(asJsonObject(proposal.children), asJsonObject(ceiling.children), settled);
   if (children) out.children = children;
   return out;
 }

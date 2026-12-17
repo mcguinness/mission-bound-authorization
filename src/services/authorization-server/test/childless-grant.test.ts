@@ -9,10 +9,23 @@
  * issued token agree; each keeps `max_depth` and `allowed_delegates`, and child
  * creation under it is refused `delegation_not_permitted`. A deployment-defined
  * type's entry is left to its own definition.
+ *
+ * (#2096, D1407) A second derivation over an already-derived set, given that
+ * set's provenance as a Template dispatch and a governed activation give it,
+ * never restores a `delegation` or `children` grant the set lacks: a further
+ * ceiling's grant is not inherited there, so the second result stays a subset
+ * of the first. A client proposal's omission still inherits.
  */
 
 import { type Server } from "node:http";
-import { authorityHash, canonicalize, type JsonValue, NARROWING_UNDECLARED, type NarrowingDeclaration } from "@mission/core";
+import {
+  authorityHash,
+  canonicalize,
+  isSubsetSet,
+  type JsonValue,
+  NARROWING_UNDECLARED,
+  type NarrowingDeclaration,
+} from "@mission/core";
 import { APPROVAL_FLOOR, AUTHORITY_SOURCES, CANONICAL_RESOURCE, DERIVATION_POLICY } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -50,6 +63,15 @@ const policyWith = (children: Record<string, unknown>) => ({
 });
 const ZERO_CHILDREN = policyWith({ max_children: 0, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] });
 const ZERO_DEPTH = policyWith({ max_children: 5, max_child_depth: 0 });
+/** The demo policy with the payments entries granting no delegation at all. */
+const NO_DELEGATION = {
+  ...DERIVATION_POLICY,
+  ceiling: DERIVATION_POLICY.ceiling.map((e) => {
+    if (e.resource !== RESOURCE) return e;
+    const { delegation: _none, ...rest } = e;
+    return rest;
+  }),
+};
 
 /** A read entry restating the ceiling's Common Constraints, with an optional delegation. */
 const readEntry = (delegation?: Record<string, unknown>): AuthorityEntry =>
@@ -205,6 +227,64 @@ describe("derivation leaves out a children grant that permits no child (@spec ch
       { [TYPE]: { metadata: { schema: { type: "object" } }, validate: () => undefined } } as never,
     );
     expect(derived.entries.map((e) => canonicalize(e as unknown as JsonValue))).toEqual([canonicalize(own as JsonValue)]);
+  });
+});
+
+describe("a second derivation never restores a grant its already-derived proposal lacks (@spec child-delegation#fanout, #2096, D1407)", () => {
+  /** A further ceiling, as a template's or a governed root's, granting a child under a limit of 3. */
+  const FURTHER = {
+    policy_version: "further",
+    ceiling: [readEntry({ max_depth: 2, allowed_delegates: [{ sub_profile: "ai_agent" }], children: { max_children: 3, max_child_depth: 2 } })],
+  };
+  /**
+   * Derive under `policy`, then re-derive that set under FURTHER with its
+   * provenance, as dispatch and activation do; `check` reads the entries
+   * before the second is compared with the first.
+   */
+  const twice = (policy: typeof DERIVATION_POLICY, check: (first: AuthorityEntry[], second: AuthorityEntry[]) => void) => {
+    const first = deriveAuthoritySetWithProvenance(intent(), policy as never, [readEntry()]);
+    const second = deriveAuthoritySetWithProvenance(intent(), FURTHER, first.entries, first.provenance, first.childActorProvenance);
+    expect(first.entries.length).toBeGreaterThan(0);
+    expect(second.entries.length).toBeGreaterThan(0);
+    check(first.entries, second.entries);
+    expect(isSubsetSet(second.entries, first.entries), "the second derivation is a subset of the first").toBe(true);
+  };
+  const delegationOf = (e: AuthorityEntry) => e.delegation as Record<string, unknown> | undefined;
+
+  for (const [name, policy] of [
+    ["a max_children of 0", ZERO_CHILDREN],
+    ["a max_child_depth of 0", ZERO_DEPTH],
+  ] as const) {
+    it(`first under ${name}, then under a ceiling granting 3: the second carries no children and keeps the ordinary delegation`, () => {
+      twice(policy, (first, second) => {
+        for (const e of [...first, ...second]) {
+          expect(delegationOf(e)?.children, "no child grant reappears").toBeUndefined();
+          expect(delegationOf(e)?.max_depth).toBe(2);
+          expect(delegationOf(e)?.allowed_delegates).toEqual([{ sub_profile: "ai_agent" }]);
+        }
+      });
+    });
+  }
+
+  it("first under a policy granting no delegation, then under a ceiling granting it: the second carries none", () => {
+    twice(NO_DELEGATION, (first, second) => {
+      for (const e of [...first, ...second]) expect(e.delegation).toBeUndefined();
+    });
+  });
+
+  it("first under the policy's positive grant, then under 3: the lesser value, with the first's child actors", () => {
+    twice(DERIVATION_POLICY, (_first, second) => {
+      for (const e of second) {
+        expect(delegationOf(e)?.children).toEqual({ max_children: 3, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] });
+      }
+    });
+  });
+
+  it("a client proposal naming no grant still inherits the ceiling's, delegation and children both", () => {
+    const { entries } = deriveAuthoritySetWithProvenance(intent(), FURTHER, [readEntry()]);
+    expect(entries.map(delegationOf)).toEqual([FURTHER.ceiling[0]?.delegation]);
+    const named = deriveAuthoritySetWithProvenance(intent(), FURTHER, [readEntry({ max_depth: 1 })]);
+    expect(delegationOf(named.entries[0] as AuthorityEntry)?.children).toEqual({ max_children: 3, max_child_depth: 2 });
   });
 });
 

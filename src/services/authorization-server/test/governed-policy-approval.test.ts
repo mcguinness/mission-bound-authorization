@@ -21,6 +21,8 @@ import {
   type AuthorityEntry,
   type AuthoritySourceCatalog,
   type CapabilitySourceResolver,
+  ChildDelegationError,
+  createChildMission,
   eligibleGovernedPolicyConsents,
   evaluateGovernedPolicyRules,
   type GovernedActivation,
@@ -40,6 +42,7 @@ import {
   governedPolicyConsentDisclosure,
   recordGovernedPolicyConsent,
   type RegisteredActivationPolicy,
+  resolvedAnchors,
   signApprovalGovernanceRecord,
   type UnsignedApprovalGovernanceRecord,
   validateMissionIntent,
@@ -1368,6 +1371,81 @@ describe("governed activation retains child-actor provenance (@spec child-delega
     expect(children.allowed_child_actors).toEqual([{ sub_profile: "ai_agent" }]);
     expect(mission.child_actor_provenance).toEqual(["policy"]);
     expect(kernel.get(mission.id)?.child_actor_provenance).toEqual(["policy"]);
+  });
+});
+
+// @spec child-delegation#fanout (#2096, D1407): the root-ceiling derivation of
+// an activation is given the policy derivation's provenance, so a grant the
+// policy derivation left out, a child-less one included, is never restored
+// from the root ceiling. The activation commits, its commitment is over what
+// it records, and the final subset assertions still hold.
+describe("a governed activation keeps the absence of a grant its policy derivation decided (@spec child-delegation#fanout, #2096, D1407)", () => {
+  const policyWith = (map: (e: AuthorityEntry) => AuthorityEntry) => ({
+    ...DERIVATION_POLICY,
+    ceiling: DEPLOYMENT_CEILING.map((e) => (e.resource === RESOURCE && e.delegation ? map(e) : e)),
+  });
+  const withChildren = (children: Record<string, unknown>) =>
+    policyWith((e) => ({ ...e, delegation: { ...(e.delegation as NonNullable<AuthorityEntry["delegation"]>), children } }));
+  /** A root ceiling granting delegation and a child under a limit of 3. */
+  const granting = {
+    ...readEntry(),
+    delegation: { max_depth: 2, allowed_delegates: [{ sub_profile: "ai_agent" }], children: { max_children: 3, max_child_depth: 2 } },
+  } as AuthorityEntry;
+  const activatedUnder = (policy: unknown) => {
+    const kernel = makeKernel({ policy, doc: rootDoc({ authority_ceiling: [granting] }) });
+    const { mission } = activate(kernel, consent(kernel).consent_id);
+    expect(mission.authority_set.length).toBeGreaterThan(0);
+    expect(resolvedAnchors(mission).authority_hash).toBe(authorityHash(ISS, mission.authority_set as never));
+    expect(kernel.get(mission.id)?.authority_set).toEqual(mission.authority_set);
+    return { kernel, mission };
+  };
+  /** Why a child under `mission` is refused, or undefined when it is created. */
+  const childRefusal = (kernel: MissionKernel, mission: MissionRecord): string | undefined => {
+    try {
+      createChildMission(kernel, {
+        parentId: mission.id,
+        intent: intent(),
+        proposedAuthority: [{ ...readEntry(["payments:invoice.read"]) }],
+        childActor: { sub: "child-agent", sub_profile: "ai_agent" },
+      });
+      return undefined;
+    } catch (e) {
+      expect(e).toBeInstanceOf(ChildDelegationError);
+      return (e as ChildDelegationError).reason;
+    }
+  };
+  const delegationOf = (e: AuthorityEntry) => e.delegation as Record<string, unknown> | undefined;
+
+  for (const [name, children] of [
+    ["a max_children of 0", { max_children: 0, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] }],
+    ["a max_child_depth of 0", { max_children: 5, max_child_depth: 0 }],
+  ] as const) {
+    it(`a policy granting ${name} under a root ceiling granting 3: the activated Mission carries no children, keeps its ordinary delegation, and a child is refused`, () => {
+      const { kernel, mission } = activatedUnder(withChildren(children));
+      for (const e of mission.authority_set) {
+        expect(delegationOf(e)?.children, "the root ceiling's grant is not restored").toBeUndefined();
+        expect(delegationOf(e)?.max_depth).toBe(2);
+        expect(delegationOf(e)?.allowed_delegates).toEqual([{ sub_profile: "ai_agent" }]);
+      }
+      expect(childRefusal(kernel, mission)).toBe("delegation_not_permitted");
+    });
+  }
+
+  it("a policy granting no delegation under a root ceiling granting it: the activated Mission carries none", () => {
+    const { kernel, mission } = activatedUnder(policyWith(({ delegation: _none, ...e }) => e as AuthorityEntry));
+    for (const e of mission.authority_set) expect(e.delegation).toBeUndefined();
+    expect(childRefusal(kernel, mission)).toBe("delegation_not_permitted");
+  });
+
+  it("the policy's positive grant under the root ceiling's 3: the activated Mission carries the lesser value", () => {
+    const { mission } = activatedUnder(DERIVATION_POLICY);
+    for (const e of mission.authority_set) {
+      expect(delegationOf(e)).toEqual({
+        max_depth: 2,
+        allowed_delegates: [{ sub_profile: "ai_agent" }],
+        children: { max_children: 3, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] },
+      });
+    }
   });
 });
 
