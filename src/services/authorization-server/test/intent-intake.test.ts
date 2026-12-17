@@ -692,7 +692,7 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     }
   });
 
-  it("refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)", async () => {
+  it("refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object, as is a requested_derivation_limit below 1, with invalid_request; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)", async () => {
     const intentWith = (limit: string) => `{"intent":${JSON.stringify(INTENT).slice(0, -1)},"requested_derivation_limit":${limit}}}`;
     const delegation = (n: string) => [
       ["max_depth", `${entry},"delegation":{"max_depth":${n}}`],
@@ -718,6 +718,16 @@ describe("authorization_details that is not I-JSON or has duplicate member names
         };
         entryRefused(await pushRaw(`[{${proposal}}]`), `form: ${member} ${n}`);
         entryRefused(await pushObjectText(await object(JSON.stringify(ENVELOPE), proposal)), `Request Object: ${member} ${n}`);
+      }
+    }
+    // Derivation Limits: a requested_derivation_limit below 1 is refused invalid_request.
+    for (const n of ["0", "-1", "0.0", "-0"]) {
+      for (const [carriage, res] of [
+        ["form", await pushRaw(`[{${entry}}]`, intentWith(n))],
+        ["Request Object", await pushObjectText(await object(intentWith(n), entry))],
+      ] as const) {
+        expectRefused(res, "invalid_request", `${carriage}: requested_derivation_limit ${n}`);
+        expect(res.body.error_description, `${carriage}: ${n}`).toContain("requested_derivation_limit must be an integer >= 1");
       }
     }
     // max_depth's floor is 0, so a fraction read as 0 is refused for its text alone.

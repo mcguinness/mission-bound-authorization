@@ -8147,19 +8147,25 @@
    "surface": "par",
    "assertion": "refusal",
    "observation": {
-    "normative": "requested_derivation_limit of 0 or less fails invalid_request",
-    "local": "the kernel test drives the input but asserts a message regex; the invalid_request code is not yet asserted"
+    "normative": "requested_derivation_limit of 0 or less fails invalid_request"
    },
-   "level": "unit",
-   "coverage": "partial",
+   "level": "endpoint",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/kernel.test.ts",
      "name": "intent validation (@spec mission#submission-via-par) > rejects requested_derivation_limit below 1",
      "level": "unit",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object, as is a requested_derivation_limit below 1, with invalid_request; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)",
+     "level": "endpoint",
+     "surface": "par"
     }
-   ]
+   ],
+   "notes": "At PAR, in the form and in a Request Object, a requested_derivation_limit of 0, -1, 0.0 or -0 is refused invalid_request, the description naming the member; so are a value beyond 2^53 - 1 and a fraction binary64 reads as an integer (0.99999999999999999 reads as 1), and 1.0, 1e0 and 2^53 - 1 are accepted (#2096 review). Proved for this member alone by lowering the floor to 0 (0 accepted 201), by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201); also by passing no text to the Intent check (accepted 201)."
   },
   {
    "id": "derivation-limits.effective.effective-limit-is-clamped-minimum",
@@ -69002,9 +69008,21 @@
      "name": "the floor over a consented authority ceiling (@spec mission#approval-authentication, progressive#progressive-authorization, #1255) > refuses a consented drawdown_policy the issuer does not hold, at an unknown id or another version, invalid_request before any write: no grant, Mission or code",
      "level": "endpoint",
      "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "ceiling consent (@spec progressive#progressive-authorization) > refuses an offered or consented ceiling holding a number beyond the binary64 range with invalid_authorization_details, as a proposal's text is refused, committing nothing; finite numbers, rounded on parse or not, are committed as parsed (@spec progressive#progressive-authorization, commitments#authority-commitment, #2096)",
+     "level": "unit",
+     "surface": "commitment"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "ceiling consent (@spec progressive#progressive-authorization) > a decision consenting the rendered ceiling with a number beyond the binary64 range in place of one it rendered is refused invalid_authorization_details, creating no Mission (#2096)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017)."
+   "notes": "Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). #2096 review: a consented ceiling holding a number beyond the binary64 range is refused invalid_authorization_details, the refusal an unpaired surrogate in an entry already received, before it is committed, rather than re-serialized as null. Proved by dropping the check: consentCeiling commits the ceiling instead of refusing it. Over HTTP, a decision that writes 1e400 in place of a number the page rendered is refused invalid_authorization_details, with no code and no Mission; without the check the offer comparison refused it invalid_request, so that test witnesses the code. A probe without the check found the commitment reachable over HTTP: the page rendered a deployment offer holding the number, and a decision writing 1e400 back where the rendering showed null was approved, the Mission's ceiling holding null and its ceiling_hash and ceiling_consent_hash computed over null."
   },
   {
    "id": "progressive.ceiling.hash-omits-absent-policy",
@@ -69138,9 +69156,15 @@
      "name": "the ceiling consent disclosure (@spec progressive#progressive-authorization, #1017) > the decision is bound to the offer the page rendered, not to an offer computed at the decision",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "ceiling consent (@spec progressive#progressive-authorization) > a deployment offer holding a number beyond the binary64 range is refused 400 invalid_authorization_details before the approval page renders it, so no approval consents its re-serialization (#2096)",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Not implemented: the reference approval page renders no ceiling, because the Approver's decision posts the consented ceiling with no rendering of it and the page never receives it (#1017). D569: the single ceiling-disclosure requirement; Security Considerations cross-references it. Proved by omitting the ceiling section, by not binding the decision to the offer, and by binding the ceiling without the drawdown policy. The binding to the rendered offer is proved by computing the offer afresh at the decision."
+   "notes": "Not implemented: the reference approval page renders no ceiling, because the Approver's decision posts the consented ceiling with no rendering of it and the page never receives it (#1017). D569: the single ceiling-disclosure requirement; Security Considerations cross-references it. Proved by omitting the ceiling section, by not binding the decision to the offer, and by binding the ceiling without the drawdown policy. The binding to the rendered offer is proved by computing the offer afresh at the decision. #2096 review: a deployment offer holding a number beyond the binary64 range is refused 400 invalid_authorization_details before the approval page renders it, the refusal an unpaired surrogate in an entry already received. Proved by dropping the check: the page renders the offer. A probe then found a decision echoing the rendering's null refused invalid_request by the offer comparison, as the retained offer still holds the number, but a decision writing 1e400 back approved, the Mission's ceiling and its hashes committed over null."
   },
   {
    "id": "progressive.ceiling.client-input-not-consent",
@@ -69677,9 +69701,15 @@
      "name": "the expansion deferral's approval page (@spec expansion#completion-modes, progressive#fresh-approval, progressive#ceiling-reconsent, progressive#ceiling-review, #1558) > a re-consent is bound to the offer the page rendered: an offer changed since asks for a fresh decision on the page rendered again",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/progressive-drawdown-endpoint.test.ts",
+     "name": "the deferred expansion's consent disclosure (@spec progressive#fresh-approval, progressive#ceiling-reconsent, progressive#ceiling-review, #1017) > a re-consent offer holding a number beyond the binary64 range is refused invalid_authorization_details before the disclosure renders or retains it, so a re-consent echoing its re-serialization is refused (@spec progressive#ceiling-reconsent, #2096)",
+     "level": "unit",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). Proved by omitting the offer, by not binding the re-consent, and by binding it to an offer computed at the approval. #1480 review: partial until an approval surface renders it. Surface moved from token-endpoint: the requirement is a disclosure. #1558: the AS's expansion deferral page renders it to the authenticated Approver, and the decision binds to that rendering."
+   "notes": "Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). Proved by omitting the offer, by not binding the re-consent, and by binding it to an offer computed at the approval. #1480 review: partial until an approval surface renders it. Surface moved from token-endpoint: the requirement is a disclosure. #1558: the AS's expansion deferral page renders it to the authenticated Approver, and the decision binds to that rendering. #2096 review: a re-consent offer holding a number beyond the binary64 range is refused invalid_authorization_details before the disclosure renders or retains it. Proved by dropping the check: the disclosure retains the offer, and with the test's refusal assertions relaxed, a re-consent echoing its re-serialization is accepted."
   },
   {
    "id": "progressive.ceiling-reconsent.chain-restrictions-carry",
@@ -81431,9 +81461,15 @@
      "name": "entry validation at PAR (@spec resource-access#entry-validation, #1376) > accepts a delegation.max_depth of 0, with and without a children grant (positive control)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object, as is a requested_derivation_limit below 1, with invalid_request; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "#1376 states the rule the reference already enforced. Proved by mutation, each alone: dropping the < 0 test admits -1; dropping the integer test admits 1.5; refusing values below 1 fails the 0 positive control. Cases ev-depth-01 to ev-depth-03 run (entry-validation)."
+   "notes": "#1376 states the rule the reference already enforced. Proved by mutation, each alone: dropping the < 0 test admits -1; dropping the integer test admits 1.5; refusing values below 1 fails the 0 positive control. Cases ev-depth-01 to ev-depth-03 run (entry-validation). #2096 review: a value the server cannot read exactly is refused too, in the form and in a Request Object: beyond 2^53 - 1 (9007199254740995 would read as 9007199254740996), or a fraction binary64 reads as an integer (1.0000000000000001, 0.4 and 1e-400 read as 1, 0 and 0), which the strict parser records by its text; 1.0, 1e0 and 2^53 - 1 are accepted. The published schema states the maximum. Proved for this member alone by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201); also by passing no text to the entry check (accepted 201 in the form) and by validating a Request Object's proposal as the provider re-serialized it (accepted 201)."
   },
   {
    "id": "resource-access.entry-validation.matcher-members",
@@ -89185,7 +89221,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1192 review (P1): the token's delegation restrictions govern creation, not only the authority copied into the child. Shown over HTTP before the fix (a token with allowed_child_actors [] or max_children 0 created a child, 200). The depth control is witnessed at the kernel: the authorization_details schema admits no max_child_depth below 1, so only a grandchild can exceed it. Proved by disabling each gate (the token's actor, depth and count controls at creation, the recovery controls, the recorded child counted once): each is killed by the tests cited, measured before #2095 with async-family tokens as the presented token; at #2095 the presented tokens are narrowed access tokens of the parent Mission (owner ruling D1378). Re-run in the #2095 final ledger pass: skipping the kernel's presented-token bound at creation fails the allowed_child_actors [] case, the delegation-right witness and the first-match attribution witness at creation. The token's children-object presence needs no separate gate: a child always carries its parent entry's children object or a narrower one, so the authority bound refuses a token without one. #1192 re-review: attribution to the first matching token entry is stated and witnessed with overlapping entries in both orders, for the actor and count controls, at creation and on recovery (the rule lives in one helper, presentedTokenJustification; taking the last match instead is killed by those tests)."
+   "notes": "#1192 review (P1): the token's delegation restrictions govern creation, not only the authority copied into the child. Shown over HTTP before the fix (a token with allowed_child_actors [] or max_children 0 created a child, 200). The depth control is witnessed at the kernel: the authorization_details schema admits no max_child_depth below 1, so only a grandchild can exceed it. Proved by disabling each gate (the token's actor, depth and count controls at creation, the recovery controls, the recorded child counted once): each is killed by the tests cited, measured before #2095 with async-family tokens as the presented token; at #2095 the presented tokens are narrowed access tokens of the parent Mission (owner ruling D1378). Re-run in the #2095 final ledger pass: skipping the kernel's presented-token bound at creation fails the allowed_child_actors [] case, the delegation-right witness and the first-match attribution witness at creation. The token's children-object presence needs no separate gate: a child always carries its parent entry's children object or a narrower one, so the authority bound refuses a token without one. #1192 re-review: attribution to the first matching token entry is stated and witnessed with overlapping entries in both orders, for the actor and count controls, at creation and on recovery (the rule lives in one helper, presentedTokenJustification; taking the last match instead is killed by those tests). Since the #2096 review the schema admits no max_children below 1 either, so the count control is witnessed over HTTP at capacity: max_children 1 with a child already drawn on the entry refuses fanout_exceeded, at creation and on recovery, in both attribution orders; a presented token's zero is witnessed at the kernel. Proved again by not applying the token's count control: each count witness creates the child (200)."
   },
   {
    "id": "child-delegation.creation-idempotency.recovery-within-presented-token",
@@ -90262,6 +90298,87 @@
     }
    ],
    "notes": "#1528 (D660). Proved by mutation: disabling the nested children check in unsupportedDelegationMember fails the witness (the configuration loads)."
+  },
+  {
+   "id": "child-delegation.fanout.max-children-positive-integer",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "fanout",
+   "text": "A positive integer. The maximum number of concurrently non-terminal Child Missions drawing on this entry, per parent Mission.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a submitted entry whose delegation.children.max_children is not a positive integer (0, -0, 0.0, -1, beyond 2^53 - 1, or a fraction binary64 reads as an integer) is refused invalid_authorization_details with no request_uri, in the form and in a Request Object, and at child creation with no child created; 1 is accepted",
+    "local": "an entry that permits no child carries no children"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses children.max_children and max_child_depth below 1, as Child Delegation defines each a positive integer, in the form and in a Request Object, and accepts 1 (@spec child-delegation#fanout, #2096)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object, as is a requested_derivation_limit below 1, with invalid_request; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "the presented token's authority bounds a Child Mission (@spec child-delegation#attenuation, #825, D353) > a child proposal whose delegation carries max_children 0 is refused invalid_authorization_details, creating nothing; 1 is admitted (@spec child-delegation#fanout, #2096)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "The entry schema admitted 0 until the #2096 review; it publishes minimum 1 and maximum 2^53 - 1. Proved by restoring the floor of 0 (the zero is accepted 201 at PAR and creates a child, 200), and for this member alone by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201). Disclosed, not witnessed: Token Exchange narrowing does not read the entry schema, so a client may ask to narrow an entry to max_children 0; no test asserts such a token is issued, and whether Token Exchange refuses it is open (D1403). A presented token whose entry carries 0 refuses every child at the kernel (child-delegation.test.ts)."
+  },
+  {
+   "id": "child-delegation.fanout.max-child-depth-positive-integer",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "fanout",
+   "text": "A positive integer, default 1. The maximum child-generation depth at which this entry may be included.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "par",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a submitted entry whose delegation.children.max_child_depth is not a positive integer (0, -0, 0.0, -1, beyond 2^53 - 1, or a fraction binary64 reads as an integer) is refused invalid_authorization_details with no request_uri, in the form and in a Request Object; 1 is accepted"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses children.max_children and max_child_depth below 1, as Child Delegation defines each a positive integer, in the form and in a Request Object, and accepts 1 (@spec child-delegation#fanout, #2096)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object, as is a requested_derivation_limit below 1, with invalid_request; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-schema.test.ts",
+     "name": "validateMissionResourceAccessSchema — allowed_child_actors validation > rejects a non-object delegation.children and a bad max_child_depth",
+     "level": "unit",
+     "surface": "par"
+    }
+   ],
+   "notes": "Stated by the member definition; the floor of 1 predates #2096, which adds the safe-integer and written-integer checks and the published maximum. Proved for this member alone by lowering the floor to 0 (0 accepted 201), by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201)."
   },
   {
    "id": "child-delegation.child-actor-eligibility.policy-creates-no-grant",
@@ -125182,7 +125299,7 @@
      "surface": "par"
     }
    ],
-   "notes": "An envelope holding an unpaired surrogate or a noncharacter, or carried in bytes that are not UTF-8, is refused invalid_request in the form and Request Object carriages rather than adapted (#2095). Duplicate member names are refused by the earlier citations. A number beyond the binary64 range, 1e400 or -1e400, is refused invalid_request at Intent step 1 in both carriages, never adapted: at any depth of an evidence entry, of a registered type that admits any content and of a type no server supports, and in an Intent integer member. In a Request Object it is refused by place, before the claims are re-serialized, before a number in an entry whatever the text order, and only once the signature verifies (#2096). Finite numbers are accepted, including ones binary64 rounds on parse (9007199254740993, 3.141592653589793238462643383279, 1e-400): the construction is over the parsed data (the #2096 direction, D1402). Proved by adapting the number to null in the form carriage, by dropping the Request Object check (each accepted 201), by refusing it before the signature, as invalid_request_object, or after the entry's number, and by not descending into arrays."
+   "notes": "An envelope holding an unpaired surrogate or a noncharacter, or carried in bytes that are not UTF-8, is refused invalid_request in the form and Request Object carriages rather than adapted (#2095). Duplicate member names are refused by the earlier citations. A number beyond the binary64 range, 1e400 or -1e400, is refused invalid_request at Intent step 1 in both carriages, never adapted: at any depth of an evidence entry, of a registered type that admits any content and of a type no server supports, and in an Intent integer member. In a Request Object it is refused by place, before the claims are re-serialized, before a number in an entry whatever the text order, and only once the signature verifies (#2096). Finite numbers are accepted, including ones binary64 rounds on parse (9007199254740993, 3.141592653589793238462643383279, 1e-400, 1.0000000000000001): the construction is over the parsed data (the #2096 direction, D1402). An exact authorization limit is the exception, held to its member's own check: requested_derivation_limit, delegation.max_depth, and children.max_children and max_child_depth are each a safe integer written as an integer (#2096 review). Proved by adapting the number to null in the form carriage, by dropping the Request Object check (each accepted 201), by refusing it before the signature, as invalid_request_object, or after the entry's number, and by not descending into arrays."
   },
   {
    "id": "intent.confirming.client-recomputes",
@@ -127733,7 +127850,7 @@
      "surface": "par"
     }
    ],
-   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The anchors of the layers that use the construction are computed over input the intake checks or over values the server builds: every Mission creation on the Mission Record configuration passes the Submission envelope and authorization_details checks, and a Mission request without an Intent is refused there. Strings and member names are checked in both carriages. A number beyond the binary64 range, 1e400 or -1e400, at any depth, is refused in both carriages before anything is committed, never adapted: invalid_request in the Submission envelope, including evidence of a registered type that admits any content, and invalid_authorization_details in authorization_details, including an entry of a deployment-defined type that admits any value (#2096). Finite numbers are accepted, including ones binary64 rounds on parse (9007199254740993, 3.141592653589793238462643383279, 1e-400): the construction is over the parsed data (the #2096 direction, D1402). Proved by adapting the number to null in the form carriage and by dropping the Request Object check, each accepted 201."
+   "notes": "Migrated from OAuth 2.0 Mission Anchors, which the consolidation folded into Commitments; the id is kept (#2095). The anchors of the layers that use the construction are computed over input the intake checks or over values the server builds: every Mission creation on the Mission Record configuration passes the Submission envelope and authorization_details checks, and a Mission request without an Intent is refused there. Strings and member names are checked in both carriages. A number beyond the binary64 range, 1e400 or -1e400, at any depth, is refused in both carriages before anything is committed, never adapted: invalid_request in the Submission envelope, including evidence of a registered type that admits any content, and invalid_authorization_details in authorization_details, including an entry of a deployment-defined type that admits any value (#2096). Finite numbers are accepted, including ones binary64 rounds on parse (9007199254740993, 3.141592653589793238462643383279, 1e-400, 1.0000000000000001): the construction is over the parsed data (the #2096 direction, D1402). An exact authorization limit is the exception, held to its member's own check: requested_derivation_limit, delegation.max_depth, and children.max_children and max_child_depth are each a safe integer written as an integer (#2096 review). Proved by adapting the number to null in the form carriage and by dropping the Request Object check, each accepted 201."
   },
   {
    "id": "commitments.algorithm.reject-non-ijson-verifier",
@@ -127970,7 +128087,7 @@
      "surface": "par"
     }
    ],
-   "notes": "At PAR on the Mission Record configuration a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. In a signed Request Object, per the owner's round 10 table: a duplicate inside an authorization_details entry is refused invalid_authorization_details; a repeated claim, or a duplicate inside another claim, invalid_request_object; a duplicate inside the mission_intent claim invalid_request at Intent step 1; by place, whatever the text order (Request Object, then envelope, then entry), and only after the signature verifies, so a failing signature keeps invalid_request_object. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion); authorization_details at the token endpoint narrows a token without being recorded (my classification). Proved by dropping the I-JSON check, adapting duplicates, refusing them invalid_request, classifying by text order, checking before the signature, and dropping the duplicate's path. The consolidation moved this sentence, unchanged, from The Commitment Construction to The Authority Commitment: it binds the Mission Commitments layer, not a specification that uses the construction alone (#2095). A number beyond the binary64 range, 1e400 or -1e400, at any depth of an entry, is refused invalid_authorization_details in both carriages: in a mission_resource_access integer member, and in an entry of a deployment-defined type that admits any value there, whose finite and rounded controls are accepted. In a Request Object it is refused by place, after a number in the envelope whatever the text order, and only once the signature verifies (#2096). Finite numbers are accepted, including ones binary64 rounds on parse (9007199254740993, 3.141592653589793238462643383279, 1e-400): the construction is over the parsed data (the #2096 direction, D1402). Proved by adapting the number to null in the form carriage, by dropping the Request Object check (each accepted 201), by refusing it before the signature, and by refusing it before the envelope's number."
+   "notes": "At PAR on the Mission Record configuration a proposal with a duplicate member name, at the top level of an entry or nested, or holding an unpaired surrogate or a noncharacter in a string value its type would otherwise accept, is refused invalid_authorization_details and no request is created; each is accepted written without the fault. In a signed Request Object, per the owner's round 10 table: a duplicate inside an authorization_details entry is refused invalid_authorization_details; a repeated claim, or a duplicate inside another claim, invalid_request_object; a duplicate inside the mission_intent claim invalid_request at Intent step 1; by place, whatever the text order (Request Object, then envelope, then entry), and only after the signature verifies, so a failing signature keeps invalid_request_object. Every creation intake reads its proposal through the same validator (PAR, device authorization, Deferred Mission Approval, template dispatch and Expansion); authorization_details at the token endpoint narrows a token without being recorded (my classification). Proved by dropping the I-JSON check, adapting duplicates, refusing them invalid_request, classifying by text order, checking before the signature, and dropping the duplicate's path. The consolidation moved this sentence, unchanged, from The Commitment Construction to The Authority Commitment: it binds the Mission Commitments layer, not a specification that uses the construction alone (#2095). A number beyond the binary64 range, 1e400 or -1e400, at any depth of an entry, is refused invalid_authorization_details in both carriages: in a mission_resource_access integer member, and in an entry of a deployment-defined type that admits any value there, whose finite and rounded controls are accepted. In a Request Object it is refused by place, after a number in the envelope whatever the text order, and only once the signature verifies (#2096). Finite numbers are accepted, including ones binary64 rounds on parse (9007199254740993, 3.141592653589793238462643383279, 1e-400, 1.0000000000000001): the construction is over the parsed data (the #2096 direction, D1402). An exact authorization limit is the exception, held to its member's own check: requested_derivation_limit, delegation.max_depth, and children.max_children and max_child_depth are each a safe integer written as an integer (#2096 review). Proved by adapting the number to null in the form carriage, by dropping the Request Object check (each accepted 201), by refusing it before the signature, and by refusing it before the envelope's number."
   },
   {
    "id": "commitments.authority-commitment.hash-matches",
