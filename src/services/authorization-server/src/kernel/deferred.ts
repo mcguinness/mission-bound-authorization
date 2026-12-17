@@ -1092,7 +1092,8 @@ export class ExpansionDeferralStore {
    * code. It names every outstanding containment restriction of the chain with
    * its event class and every discharged entry with its condition, and, where
    * the chain carries a ceiling, the re-consent offer and the chain's record
-   * since the latest ceiling consent.
+   * since the latest ceiling consent. Throws an IntentError for an offer that
+   * fails validation ({@link consentedCeilingEntries}), retaining nothing.
    */
   disclosure(deferralCode: string): ExpansionDisclosure | undefined {
     const row = this.db
@@ -1169,6 +1170,11 @@ export class ExpansionDeferralStore {
       const recorded = JSON.parse(row.intent_json) as { i: MissionIntent };
       // @spec resource-access#resource-contract (#249, D875): assembled before it renders.
       const offer = assembledCeilingOffer(this.ceilingOffer?.({ clientId: row.client_id, intent: recorded.i }), this.kernel.resourceContracts());
+      // @spec progressive#ceiling-reconsent (#2096): validated as the initial
+      // offer is, before it is retained or rendered, so a number beyond the
+      // binary64 range is refused rather than retained as null and matched by
+      // a re-consent that echoes it. Throws an IntentError.
+      if (offer) consentedCeilingEntries(offer);
       // @spec progressive#ceiling-reconsent (#1480 review): retained as
       // rendered; an approval re-consents only this. A rendering with no offer
       // withdraws an earlier one.
@@ -1205,7 +1211,7 @@ export class ExpansionDeferralStore {
    * the successor's authority derived as the approval derives it, the request
    * it came from, the client, the Subject (the predecessor's), and the consent
    * disclosure, built once (which retains the re-consent offer it renders).
-   * Throws what derivation throws (an IntentError).
+   * Throws what derivation and the offer's validation throw (an IntentError).
    */
   pendingReview(deferralCode: string): DeferralReview | undefined {
     const pending = this.pendingRequest(deferralCode);

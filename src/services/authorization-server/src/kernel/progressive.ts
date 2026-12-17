@@ -63,7 +63,7 @@ import {
   parseRetainedChildMaxima,
   type RetainedChildMaximum,
 } from "./standing-consent-limit.js";
-import { IntentError, validateAuthorityProposal } from "./intent.js";
+import { IntentError, refuseProposalNotIJson, validateAuthorityProposal } from "./intent.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable, inheritResourceContract } from "./resource-contract.js";
@@ -191,8 +191,11 @@ export interface MissionCeiling {
 /**
  * @spec progressive#progressive-authorization: the consented ceiling's
  * entries, each with an Authority Set entry's shape. A malformed ceiling is
- * refused `invalid_request`. The approval decision reads them before any
- * write, to hold the ceiling to the approval-authentication floor
+ * refused `invalid_request`, and an entry that fails validation as a
+ * proposal's does, `invalid_authorization_details` for one that is not I-JSON.
+ * Both the offered and the consented ceiling are read here, before either is
+ * rendered, retained or committed. The approval decision reads them before
+ * any write, to hold the ceiling to the approval-authentication floor
  * (mission#approval-authentication, #1255).
  */
 export function consentedCeilingEntries(consent: CeilingConsent): AuthorityEntry[] {
@@ -209,6 +212,10 @@ export function consentedCeilingEntries(consent: CeilingConsent): AuthorityEntry
     }
     resources.push(resource);
   }
+  // @spec commitments#authority-commitment (#2096): the entries are refused as
+  // a proposal's text is, before the re-serialization below could write a
+  // number beyond the binary64 range as null and commit that instead.
+  refuseProposalNotIJson(entries as JsonValue);
   return validateAuthorityProposal(JSON.stringify(entries), resources);
 }
 

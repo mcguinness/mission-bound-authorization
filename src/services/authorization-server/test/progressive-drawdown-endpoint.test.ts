@@ -62,6 +62,7 @@ import {
   assembledCeilingOffer,
   ceilingAuthorityLeftUndrawn,
   consentCeiling,
+  consentedCeilingEntries,
   drawdownRulesOf,
   type ProgressiveDrawdownOptions,
   progressiveFromProfile,
@@ -212,6 +213,11 @@ const DISCHARGE_AUTHORITY: DischargeAuthorityPolicy = {
 const FULL_CEILING = DERIVATION_POLICY.ceiling.filter((e) => e.resource === RESOURCE) as unknown as AuthorityEntry[];
 /** Only the read entry of that ceiling. */
 const READ_CEILING = FULL_CEILING.slice(0, 1);
+/** FULL_CEILING with `n` in its first entry's capability_sources, as a member and nested in arrays and objects (#2096). */
+const holdingNumber = (n: number): AuthorityEntry[] =>
+  FULL_CEILING.map((e, i) =>
+    i === 0 ? ({ ...e, capability_sources: [{ weight: n }, { a: [{ b: [0, n] }] }] } as unknown as AuthorityEntry) : e,
+  );
 /** The derivation policy's entry on the SaaS resource, which the RAS is authoritative for. */
 const SAAS_ENTRY = DERIVATION_POLICY.ceiling.find((e) =>
   e.actions.includes("ledger:vendor.read"),
@@ -348,6 +354,8 @@ type IssueOptions = {
   parExtra?: Record<string, string>;
   /** The ceiling the decision posts, where it differs from the offer: the page's rendering of it. */
   decided?: CeilingDecision;
+  /** The decision's JSON text as posted, from the text the case would post (#2096). */
+  decisionText?: (text: string) => string;
 };
 
 /** PAR, the Approver's decision on the page rendered to them, and the redirect to the client: its code, or its error. */
@@ -398,7 +406,9 @@ async function authorize(
     method: "POST",
     redirect: "manual",
     headers: { ...decideHeaders, "content-type": "application/json" },
-    body: JSON.stringify({ decision: "approve", render_revision, ...((opts.decided ?? renderedOfferOf(issuer, ceiling)) ?? {}) }),
+    body: (opts.decisionText ?? ((text: string) => text))(
+      JSON.stringify({ decision: "approve", render_revision, ...((opts.decided ?? renderedOfferOf(issuer, ceiling)) ?? {}) }),
+    ),
   });
   storeCookies(res, jar);
   location = res.headers.get("location") as string;
@@ -902,6 +912,54 @@ describe("ceiling consent (@spec progressive#progressive-authorization)", () => 
         consentCeiling(ISSUER, POLICIES, { authority_ceiling: FULL_CEILING, drawdown_policy: drawdownPolicy as never }, at),
       ).toThrowError(IntentError);
     }
+  });
+
+  it("refuses an offered or consented ceiling holding a number beyond the binary64 range with invalid_authorization_details, as a proposal's text is refused, committing nothing; finite numbers, rounded on parse or not, are committed as parsed (@spec progressive#progressive-authorization, commitments#authority-commitment, #2096)", () => {
+    const at = "2026-12-01T00:00:00.000Z"; // date-literal: controlled-clock
+    for (const n of [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const refusal = (consent: CeilingDecision) => {
+        try {
+          return consentCeiling(ISSUER, POLICIES, consent, at);
+        } catch (e) {
+          return e;
+        }
+      };
+      for (const consent of [{ authority_ceiling: holdingNumber(n) }, { ...ceilingOf(), authority_ceiling: holdingNumber(n) }]) {
+        const refused = refusal(consent);
+        expect(refused, String(n)).toBeInstanceOf(IntentError);
+        expect((refused as IntentError).code).toBe("invalid_authorization_details");
+        expect((refused as IntentError).message).toBe("authorization_details is not I-JSON: a number is beyond the binary64 range");
+        // The offered ceiling is read by the same check before the page renders it.
+        expect(() => consentedCeilingEntries(consent)).toThrowError(refused as IntentError);
+      }
+    }
+    // 2^53 + 1 is written 9007199254740992 once parsed, and 1.0000000000000001 is 1.
+    for (const n of [1.5, -2, 9007199254740992, 1]) {
+      const committed = consentCeiling(ISSUER, POLICIES, { authority_ceiling: holdingNumber(n) }, at);
+      expect((committed.authority_ceiling[0] as unknown as { capability_sources: unknown }).capability_sources).toEqual([
+        { weight: n },
+        { a: [{ b: [0, n] }] },
+      ]);
+    }
+  });
+
+  it("a deployment offer holding a number beyond the binary64 range is refused 400 invalid_authorization_details before the approval page renders it, so no approval consents its re-serialization (#2096)", async () => {
+    await expect(authorize(READ, { ...ceilingOf(), authority_ceiling: holdingNumber(Number.POSITIVE_INFINITY) })).rejects.toThrow(
+      /no approval rendering for .*: 400 .*"error":"invalid_authorization_details".*beyond the binary64 range/,
+    );
+  });
+
+  it("a decision consenting the rendered ceiling with a number beyond the binary64 range in place of one it rendered is refused invalid_authorization_details, creating no Mission (#2096)", async () => {
+    const before = as.kernel.allMissions().length;
+    const { redirect } = await authorize(READ, { ...ceilingOf(), authority_ceiling: holdingNumber(7) }, {
+      decisionText: (text) => {
+        expect(text).toContain('"weight":7');
+        return text.replace('"weight":7', '"weight":1e400');
+      },
+    });
+    expect(redirect.searchParams.get("error"), redirect.toString()).toBe("invalid_authorization_details");
+    expect(redirect.searchParams.get("code")).toBeNull();
+    expect(as.kernel.allMissions().length).toBe(before);
   });
 
   // @spec progressive#progressive-authorization (D572): client input alone
@@ -2485,6 +2543,33 @@ describe("the deferred expansion's consent disclosure (@spec progressive#fresh-a
       await openFreshApproval(next.mission_id, next.access_token, [...READ_LIST, "payments:payment.schedule"]),
     );
     expect(later?.restrictions.discharged).toEqual([expect.objectContaining({ entry, condition: CLOSE })]);
+  });
+
+  it("a re-consent offer holding a number beyond the binary64 range is refused invalid_authorization_details before the disclosure renders or retains it, so a re-consent echoing its re-serialization is refused (@spec progressive#ceiling-reconsent, #2096)", async () => {
+    const root = await issueMission(READ, ceilingOf());
+    const code = await openFreshApproval(root.missionId, root.accessToken, [...READ, VENDOR]);
+    const offer = { ...ceilingOf("drawdown-wide"), authority_ceiling: holdingNumber(Number.POSITIVE_INFINITY) };
+    currentOffer = offer;
+    let refused: unknown;
+    try {
+      as.expansionDeferrals.disclosure(code);
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(IntentError);
+    expect((refused as IntentError).code).toBe("invalid_authorization_details");
+    // What a disclosure that re-serialized the offer would have retained: the infinity written as null.
+    const echoed = JSON.parse(JSON.stringify(renderedOfferOf(ISSUER, offer))) as CeilingDecision;
+    expect(JSON.stringify(echoed)).toContain('"weight":null');
+    expect(() =>
+      as.expansionDeferrals.approve(code, {
+        approver: ALICE,
+        authentication: FIXTURE_BROWSER_LOGIN,
+        approvalEventId: `apev-${crypto.randomUUID()}`,
+        approvedUntil: FAR_EXP,
+        ceiling: echoed,
+      }),
+    ).toThrowError("the approval re-consents a ceiling its disclosure did not render");
   });
 
   it("a fresh approval's disclosure renders the re-consent offer as at the initial approval, and a re-consent consents only that offer", async () => {

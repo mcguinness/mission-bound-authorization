@@ -1217,10 +1217,7 @@ export function validateAuthorityProposal(
   }
   // @spec commitments#authority-commitment (#2095): and one that is not I-JSON, so
   // what the authorization server records can be committed.
-  const notIJson = iJsonViolation(parsed);
-  if (notIJson) {
-    throw new IntentError("invalid_authorization_details", `authorization_details is not I-JSON: ${notIJson}`);
-  }
+  refuseProposalNotIJson(parsed);
   if (!Array.isArray(parsed) || parsed.length > MAX_ARRAY_LEN) {
     throw new IntentError("invalid_request", "authorization_details must be a JSON array");
   }
@@ -1228,6 +1225,21 @@ export function validateAuthorityProposal(
     validateProposedEntry(entry, targetResources, deploymentTypes, roundedUnder(rounded, [i]));
   }
   return parsed as unknown as AuthorityEntry[];
+}
+
+/**
+ * @spec commitments#authority-commitment (#2095, #2096): refuses a proposal
+ * that is not I-JSON ({@link iJsonViolation}) with
+ * `invalid_authorization_details`, the refusal {@link validateAuthorityProposal}
+ * gives its text. A caller holding entries already parsed, such as a consented
+ * Progressive ceiling, calls it before re-serializing them, which would write
+ * a number beyond the binary64 range as null.
+ */
+export function refuseProposalNotIJson(value: JsonValue): void {
+  const notIJson = iJsonViolation(value);
+  if (notIJson) {
+    throw new IntentError("invalid_authorization_details", `authorization_details is not I-JSON: ${notIJson}`);
+  }
 }
 
 /**
