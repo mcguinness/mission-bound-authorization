@@ -737,6 +737,24 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     }
   });
 
+  it("refuses children.max_children and max_child_depth below 1, as Child Delegation defines each a positive integer, in the form and in a Request Object, and accepts 1 (@spec child-delegation#fanout, #2096)", async () => {
+    const object = (p: string) => objectPayload(`"mission_intent":${JSON.stringify(ENVELOPE)}`, proposalClaim(p));
+    for (const member of ["max_children", "max_child_depth"]) {
+      const proposal = (n: string) => `${entry},"delegation":{"max_depth":1,"children":{"${member}":${n}}}`;
+      for (const n of ["0", "-0", "0.0", "-1"]) {
+        for (const [carriage, res] of [
+          ["form", await pushRaw(`[{${proposal(n)}}]`)],
+          ["Request Object", await pushObjectText(await object(proposal(n)))],
+        ] as const) {
+          expectRefused(res, "invalid_authorization_details", `${carriage}: ${member} ${n}`);
+          expect(res.body.error_description, `${carriage}: ${member} ${n}`).toContain(`${member} must be a positive integer`);
+        }
+      }
+      expectAccepted(await pushRaw(`[{${proposal("1")}}]`), `control: form, ${member} 1`);
+      expectAccepted(await pushObjectText(await object(proposal("1"))), `control: Request Object, ${member} 1`);
+    }
+  });
+
   /** Raw JSON text holding the number `n`: as a member, in an array, in an object in an array in an object, and in an array in an array. */
   const holding = (n: string): [where: string, text: string][] => [
     ["a member", n],

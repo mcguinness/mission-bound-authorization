@@ -215,7 +215,7 @@ export const MISSION_RESOURCE_ACCESS_SCHEMA: Record<string, JsonValue> = {
           type: "object",
           description: "@spec child-delegation#fanout — per-entry child-creation controls",
           properties: {
-            max_children: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+            max_children: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
             max_child_depth: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
             allowed_child_actors: { type: "array", items: DELEGATE_MATCHER_SCHEMA },
             child_creation_policy: {
@@ -561,11 +561,15 @@ export function validateMissionResourceAccessSchema(
         return "delegation.children must be an object";
       }
       const ch = d.children as Record<string, unknown>;
+      // @spec child-delegation#fanout (#2096): a positive integer. An entry
+      // that permits no child carries no `children`; a zero reaches the
+      // fan-out checks only from a token narrowed at Token Exchange, which
+      // does not read this schema, and they refuse every child under it.
       if (
         ch.max_children !== undefined &&
-        (!isExactLimit(ch.max_children, "/delegation/children/max_children", roundedIntegers) || ch.max_children < 0)
+        (!isExactLimit(ch.max_children, "/delegation/children/max_children", roundedIntegers) || ch.max_children < 1)
       ) {
-        return "delegation.children.max_children must be a non-negative integer";
+        return "delegation.children.max_children must be a positive integer";
       }
       if (
         ch.max_child_depth !== undefined &&

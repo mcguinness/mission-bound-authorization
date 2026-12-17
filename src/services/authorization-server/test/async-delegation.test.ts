@@ -691,14 +691,22 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
     return { token, proposal };
   }
 
+  // A submitted max_children is a positive integer (#2096), so the count control
+  // is witnessed at capacity: `drawn` children already draw on the entry,
+  // created under the broad token, which the parent's own control admits.
   it.each([
-    ["allowed_child_actors: []", (c: Record<string, unknown>) => { c.allowed_child_actors = []; }, "child_actor_not_allowed"],
-    ["max_children: 0", (c: Record<string, unknown>) => { c.max_children = 0; }, "fanout_exceeded"],
+    ["allowed_child_actors: []", (c: Record<string, unknown>) => { c.allowed_child_actors = []; }, "child_actor_not_allowed", 0],
+    ["max_children: 1, with one child drawn", (c: Record<string, unknown>) => { c.max_children = 1; }, "fanout_exceeded", 1],
   ] as const)(
     "the presented token's children control %s refuses this creation, though the parent permits it",
-    async (_label, restrict, reason) => {
+    async (_label, restrict, reason, drawn) => {
       const { missionId, baseAccessToken } = await issueBaseMission();
       const { token, proposal } = await restricted(baseAccessToken, missionId, restrict);
+      const broad = await narrowed(baseAccessToken);
+      for (let i = 0; i < drawn; i += 1) {
+        const prior = await createChild(broad, missionId, { authorizationDetails: proposal });
+        expect(prior.status, JSON.stringify(await prior.clone().json())).toBe(200);
+      }
       const before = as.kernel.findChildren(missionId).length;
       const res = await createChild(token, missionId, { authorizationDetails: proposal });
       const body = (await res.json()) as { error?: string; mission_denial_reason?: string };
@@ -741,13 +749,19 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
   }
 
   it.each([
-    ["actor", (c: Record<string, unknown>) => { c.allowed_child_actors = []; }, "child_actor_not_allowed"],
-    ["count", (c: Record<string, unknown>) => { c.max_children = 0; }, "fanout_exceeded"],
+    ["actor", (c: Record<string, unknown>) => { c.allowed_child_actors = []; }, "child_actor_not_allowed", 0],
+    ["count", (c: Record<string, unknown>) => { c.max_children = 1; }, "fanout_exceeded", 1],
   ] as const)(
     "a child entry is attributed to the first matching token entry at creation (%s; #1192 re-review)",
-    async (_label, restrict, reason) => {
+    async (_label, restrict, reason, drawn) => {
       const { missionId, baseAccessToken } = await issueBaseMission();
       const { permissiveFirst, restrictiveFirst, proposal } = await overlapping(baseAccessToken, missionId, restrict);
+      // The count control at capacity (#2096): one child already draws on the entry.
+      const broad = await narrowed(baseAccessToken);
+      for (let i = 0; i < drawn; i += 1) {
+        const prior = await createChild(broad, missionId, { authorizationDetails: proposal });
+        expect(prior.status, JSON.stringify(await prior.clone().json())).toBe(200);
+      }
       const refused = await createChild(restrictiveFirst, missionId, { authorizationDetails: proposal });
       const refusedBody = (await refused.json()) as { mission_denial_reason?: string };
       expect(refused.status, JSON.stringify(refusedBody)).toBe(400);
@@ -758,14 +772,19 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
   );
 
   it.each([
-    ["actor", (c: Record<string, unknown>) => { c.allowed_child_actors = []; }, "child_actor_not_allowed"],
-    ["count", (c: Record<string, unknown>) => { c.max_children = 0; }, "fanout_exceeded"],
+    ["actor", (c: Record<string, unknown>) => { c.allowed_child_actors = []; }, "child_actor_not_allowed", 0],
+    ["count", (c: Record<string, unknown>) => { c.max_children = 1; }, "fanout_exceeded", 1],
   ] as const)(
     "a child entry is attributed to the first matching token entry on recovery (%s; #1192 re-review)",
-    async (_label, restrict, reason) => {
+    async (_label, restrict, reason, drawn) => {
       const { missionId, baseAccessToken } = await issueBaseMission();
       const { permissiveFirst, restrictiveFirst, proposal } = await overlapping(baseAccessToken, missionId, restrict);
       const broad = await narrowed(baseAccessToken);
+      // The count control past capacity (#2096): another child draws on the entry beside the recorded one.
+      for (let i = 0; i < drawn; i += 1) {
+        const prior = await createChild(broad, missionId, { authorizationDetails: proposal });
+        expect(prior.status, JSON.stringify(await prior.clone().json())).toBe(200);
+      }
       const creationRequestId = crypto.randomUUID();
       const created = await createChild(broad, missionId, { authorizationDetails: proposal, creationRequestId });
       const createdBody = (await created.json()) as { mission_id?: string };
@@ -782,6 +801,27 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
       expect(typeof recoveredBody.access_token).toBe("string");
     },
   );
+
+  it("a child proposal whose delegation carries max_children 0 is refused invalid_authorization_details, creating nothing; 1 is admitted (@spec child-delegation#fanout, #2096)", async () => {
+    const { missionId, baseAccessToken } = await issueBaseMission();
+    const broad = await narrowed(baseAccessToken);
+    const entry = as.kernel.get(missionId)?.authority_set.find((e) => e.actions.includes("payments:invoice.read"));
+    const withMaxChildren = (maxChildren: number) =>
+      confinedAuthority().map((e) => {
+        const delegation = structuredClone(entry?.delegation) as Record<string, unknown>;
+        (delegation.children as Record<string, unknown>).max_children = maxChildren;
+        return { ...e, delegation };
+      });
+    const before = as.kernel.findChildren(missionId).length;
+    const refused = await createChild(broad, missionId, { authorizationDetails: withMaxChildren(0) });
+    const body = (await refused.json()) as { error?: string; error_description?: string };
+    expect(refused.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_authorization_details");
+    expect(body.error_description).toContain("max_children must be a positive integer");
+    expect(as.kernel.findChildren(missionId)).toHaveLength(before);
+    const admitted = await createChild(broad, missionId, { authorizationDetails: withMaxChildren(1) });
+    expect(admitted.status, JSON.stringify(await admitted.clone().json())).toBe(200);
+  });
 
   it("the presented token's max_children bounds the parent's count; the broad token still creates", async () => {
     const { missionId, baseAccessToken } = await issueBaseMission();
@@ -813,19 +853,20 @@ describe("the presented token's authority bounds a Child Mission (@spec child-de
     expect(refusedABody.mission_denial_reason).toBe("child_actor_not_allowed");
     expect(refusedABody.access_token).toBeUndefined();
 
-    // Fan-out: the recorded child counts once. max_children 0 refuses its recovery; max_children 2 admits it.
-    const none = await restricted(baseAccessToken, missionId, (c) => { c.max_children = 0; });
+    // Fan-out: the recorded child counts once. With two children drawn on the entry, max_children 1 refuses
+    // its recovery; max_children 2 admits it. (A submitted max_children is a positive integer, #2096.)
+    const one = await restricted(baseAccessToken, missionId, (c) => { c.max_children = 1; });
     const cridC = crypto.randomUUID();
-    const createdC = await createChild(broad, missionId, { authorizationDetails: none.proposal, creationRequestId: cridC });
+    const createdC = await createChild(broad, missionId, { authorizationDetails: one.proposal, creationRequestId: cridC });
     const createdCBody = (await createdC.json()) as { mission_id?: string };
     expect(createdC.status, JSON.stringify(createdCBody)).toBe(200);
-    const refusedC = await createChild(none.token, missionId, { authorizationDetails: none.proposal, creationRequestId: cridC });
+    const refusedC = await createChild(one.token, missionId, { authorizationDetails: one.proposal, creationRequestId: cridC });
     const refusedCBody = (await refusedC.json()) as { mission_denial_reason?: string };
     expect(refusedC.status, JSON.stringify(refusedCBody)).toBe(400);
     expect(refusedCBody.mission_denial_reason).toBe("fanout_exceeded");
     // Two non-terminal children are now drawn on the entry: a token whose max_children admits them recovers.
     const room = await restricted(baseAccessToken, missionId, (c) => { c.max_children = 2; });
-    const recovered = await createChild(room.token, missionId, { authorizationDetails: none.proposal, creationRequestId: cridC });
+    const recovered = await createChild(room.token, missionId, { authorizationDetails: one.proposal, creationRequestId: cridC });
     const recoveredBody = (await recovered.json()) as { mission_id?: string };
     expect(recovered.status, JSON.stringify(recoveredBody)).toBe(200);
     expect(recoveredBody.mission_id).toBe(createdCBody.mission_id);
