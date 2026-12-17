@@ -415,11 +415,16 @@ const objectOrUndefined = (v: unknown): Record<string, unknown> | undefined =>
  * entry schema reads it, for a route that does not apply the whole schema
  * (Token Exchange narrowing). A member absent, or a `delegation` or
  * `children` that is not an object, is left to that route's own rules.
+ * @spec mission#other-types (#2096, D1405): the limits are this type's, so an
+ * entry of any other type, a deployment-defined one included, is left to its
+ * own type's definition, as {@link refusedMemberInRequest} and
+ * {@link malformedMatcherInRequest} leave it.
  */
 export function delegationLimitViolation(
   entry: unknown,
   roundedIntegers: ReadonlySet<string> = NO_ROUNDED_INTEGERS,
 ): string | undefined {
+  if (objectOrUndefined(entry)?.type !== MISSION_RESOURCE_ACCESS_TYPE) return undefined;
   const d = objectOrUndefined(objectOrUndefined(entry)?.delegation);
   if (d === undefined) return undefined;
   if (d.max_depth !== undefined) {
