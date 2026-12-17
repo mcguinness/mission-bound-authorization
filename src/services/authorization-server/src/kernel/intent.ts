@@ -29,6 +29,7 @@ import {
   jsonPointer,
   type JsonValue,
   MISSION_INTENT_EVIDENCE_TYP,
+  parseJsonLocatingDuplicates,
   parseStrictJson,
   type RoundedInteger,
 } from "@mission/core";
@@ -1251,6 +1252,25 @@ function roundedUnder(rounded: readonly RoundedInteger[], prefix: readonly JsonP
   return new Set(
     rounded.filter((r) => prefix.every((s, i) => r.at[i] === s)).map((r) => jsonPointer(r.at.slice(prefix.length))),
   );
+}
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): for a route that reads a client's `authorization_details` text
+ * through `JSON.parse`, the JSON Pointers, per entry, of the numbers that
+ * binary64 read as integers though their text is not one, so an exact
+ * limit's check sees what the client wrote. Text that is not a JSON array
+ * yields none: the route's own parse refuses it.
+ */
+export function roundedIntegersByEntry(text: string): ReadonlySet<string>[] {
+  let parsed: ReturnType<typeof parseJsonLocatingDuplicates>;
+  try {
+    parsed = parseJsonLocatingDuplicates(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed.value)) return [];
+  return parsed.value.map((_, i) => roundedUnder(parsed.roundedIntegers, [i]));
 }
 
 function validateProposedEntry(

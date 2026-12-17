@@ -1885,3 +1885,101 @@ describe("successor remediation (@spec expansion#verification-order step 4, #134
     expect(revokeSuccessorsExpandedByAnotherClient(as.kernel, as.expansionDeferrals).revoked).toEqual([]);
   });
 });
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): a delegation limit a client requests at the token endpoint is read
+ * as at creation, from the client's text: `max_depth` a non-negative integer,
+ * `children.max_children` and `max_child_depth` positive integers, each a safe
+ * integer written as an integer.
+ */
+describe("a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096)", () => {
+  type Limit = "max_depth" | "max_children" | "max_child_depth";
+  const REFUSAL: Record<Limit, string> = {
+    max_depth: "delegation.max_depth must be a non-negative integer",
+    max_children: "delegation.children.max_children must be a positive integer",
+    max_child_depth: "delegation.children.max_child_depth must be a positive integer",
+  };
+  /** Fractions binary64 reads as the integer 1. */
+  const ROUNDED = ["1.0000000000000001", "0.99999999999999999"];
+  const REFUSED: Record<Limit, string[]> = {
+    max_depth: ["-1", "1.5", "9007199254740992", ...ROUNDED],
+    max_children: ["0", "-0", "0.0", "-1", "1.5", "9007199254740992", ...ROUNDED],
+    max_child_depth: ["0", "-1", "1.5", "9007199254740992", ...ROUNDED],
+  };
+  const ADMITTED: Record<Limit, Array<[string, number]>> = {
+    max_depth: [["0", 0], ["1.0", 1], ["1e0", 1]],
+    max_children: [["1", 1], ["1.0", 1], ["1e0", 1]],
+    max_child_depth: [["1", 1], ["1.0", 1], ["10E-1", 1]],
+  };
+  const LIMITS = Object.keys(REFUSAL) as Limit[];
+
+  /** A Mission, and the invoice read under its entry's delegation right with `member` written as `text`. */
+  async function limitRequest(): Promise<{
+    missionId: string;
+    baseAccessToken: string;
+    missionRefreshToken: string;
+    textWith: (member: Limit, text: string) => string;
+  }> {
+    const m = await issueBaseMission();
+    const entry = as.kernel.get(m.missionId)?.authority_set.find((e) => e.actions.includes("payments:invoice.read"));
+    const delegation = entry?.delegation as Record<string, unknown>;
+    expect((delegation.children as Record<string, unknown>).max_children, "the entry permits children").toBeDefined();
+    const textWith = (member: Limit, text: string): string => {
+      const d = structuredClone(delegation);
+      (member === "max_depth" ? d : (d.children as Record<string, unknown>))[member] = 7777777;
+      const out = JSON.stringify(pinnedRequest(confinedAuthority().map((e) => ({ ...e, delegation: d }))));
+      expect(out.split("7777777")).toHaveLength(2);
+      return out.replace("7777777", text);
+    };
+    return { ...m, textWith };
+  }
+  const derivations = (missionId: string) => (as.kernel.get(missionId) as { derivation_count?: number }).derivation_count ?? 0;
+  const issuedLimit = (accessToken: string, member: Limit): unknown => {
+    const d = (decodeJwt(accessToken).authorization_details as Array<{ delegation: Record<string, unknown> }>)[0]?.delegation;
+    return (member === "max_depth" ? d : (d?.children as Record<string, unknown>))?.[member];
+  };
+
+  it("the narrowing exchange refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it, issuing and counting nothing; 1.0, 1e0 and 10E-1 are issued as 1, max_depth 0 and max_children 1 as written (D1404)", async () => {
+    const { missionId, baseAccessToken, textWith } = await limitRequest();
+    for (const member of LIMITS) {
+      for (const text of REFUSED[member]) {
+        const label = `${member} ${text}`;
+        const before = derivations(missionId);
+        const res = await narrowRequest(baseAccessToken, { extraParams: { authorization_details: textWith(member, text) } });
+        const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string; mission_error?: string };
+        expect(res.status, `${label} ${JSON.stringify(body)}`).toBe(400);
+        expect(body.error, label).toBe("invalid_authorization_details");
+        expect(body.error_description, label).toBe(REFUSAL[member]);
+        expect(body.access_token, label).toBeUndefined();
+        expect(body.mission_error, label).toBeUndefined();
+        expect(derivations(missionId), label).toBe(before);
+      }
+      for (const [text, value] of ADMITTED[member]) {
+        const res = await narrowRequest(baseAccessToken, { extraParams: { authorization_details: textWith(member, text) } });
+        const body = (await res.json()) as { access_token?: string };
+        expect(res.status, `${member} ${text} ${JSON.stringify(body)}`).toBe(200);
+        expect(issuedLimit(body.access_token as string, member), `${member} ${text}`).toBe(value);
+      }
+    }
+  });
+
+  it("an ended Mission answers mission_error before a requested delegation limit is read: at the narrowing exchange with invalid_request, at a refresh with invalid_grant (@spec mission-base#exchange, mission-base#gating, D1404)", async () => {
+    const { missionId, baseAccessToken, missionRefreshToken, textWith } = await limitRequest();
+    as.kernel.transition(missionId, "revoke");
+    for (const [member, text] of [["max_children", "0"], ["max_depth", "1.0000000000000001"]] as const) {
+      const te = await narrowRequest(baseAccessToken, { extraParams: { authorization_details: textWith(member, text) } });
+      const teBody = (await te.json()) as { error?: string; mission_error?: string; access_token?: string };
+      expect(te.status, `exchange ${member} ${text} ${JSON.stringify(teBody)}`).toBe(400);
+      expect(teBody.error).toBe("invalid_request");
+      expect(teBody.mission_error).toBe("revoked");
+      expect(teBody.access_token).toBeUndefined();
+      const rf = await codeTokenRequest({ grant_type: "refresh_token", refresh_token: missionRefreshToken, authorization_details: textWith(member, text) });
+      const rfBody = (await rf.json()) as { error?: string; mission_error?: string; access_token?: string };
+      expect(rf.status, `refresh ${member} ${text} ${JSON.stringify(rfBody)}`).toBe(400);
+      expect(rfBody.error).toBe("invalid_grant");
+      expect(rfBody.mission_error).toBe("revoked");
+      expect(rfBody.access_token).toBeUndefined();
+    }
+  });
+});

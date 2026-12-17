@@ -379,6 +379,64 @@ export function isExactLimit(value: unknown, at: string, roundedIntegers: Readon
 }
 
 /**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096):
+ * the delegation limits an entry carries, each an exact limit at its floor.
+ * One reader for every route that takes them from a client.
+ */
+const DELEGATION_LIMITS = {
+  max_depth: { at: "/delegation/max_depth", floor: 0, refusal: "delegation.max_depth must be a non-negative integer" },
+  max_children: {
+    at: "/delegation/children/max_children",
+    floor: 1,
+    refusal: "delegation.children.max_children must be a positive integer",
+  },
+  max_child_depth: {
+    at: "/delegation/children/max_child_depth",
+    floor: 1,
+    refusal: "delegation.children.max_child_depth must be a positive integer",
+  },
+} as const;
+
+function limitRefusal(
+  member: keyof typeof DELEGATION_LIMITS,
+  value: unknown,
+  roundedIntegers: ReadonlySet<string>,
+): string | undefined {
+  const limit = DELEGATION_LIMITS[member];
+  return isExactLimit(value, limit.at, roundedIntegers) && value >= limit.floor ? undefined : limit.refusal;
+}
+
+const objectOrUndefined = (v: unknown): Record<string, unknown> | undefined =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): the refusal of a requested entry's delegation limit, read as the
+ * entry schema reads it, for a route that does not apply the whole schema
+ * (Token Exchange narrowing). A member absent, or a `delegation` or
+ * `children` that is not an object, is left to that route's own rules.
+ */
+export function delegationLimitViolation(
+  entry: unknown,
+  roundedIntegers: ReadonlySet<string> = NO_ROUNDED_INTEGERS,
+): string | undefined {
+  const d = objectOrUndefined(objectOrUndefined(entry)?.delegation);
+  if (d === undefined) return undefined;
+  if (d.max_depth !== undefined) {
+    const refused = limitRefusal("max_depth", d.max_depth, roundedIntegers);
+    if (refused) return refused;
+  }
+  const ch = objectOrUndefined(d.children);
+  if (ch === undefined) return undefined;
+  for (const member of ["max_children", "max_child_depth"] as const) {
+    if (ch[member] === undefined) continue;
+    const refused = limitRefusal(member, ch[member], roundedIntegers);
+    if (refused) return refused;
+  }
+  return undefined;
+}
+
+/**
  * Schema-conformance check for one `mission_resource_access` object
  * (draft-zehavi §5: the published schema "MUST validate exactly one
  * authorization details object"). Hand-rolled (no JSON Schema engine is a
@@ -544,9 +602,8 @@ export function validateMissionResourceAccessSchema(
       return "delegation must be an object";
     }
     const d = e.delegation as Record<string, unknown>;
-    if (!isExactLimit(d.max_depth, "/delegation/max_depth", roundedIntegers) || d.max_depth < 0) {
-      return "delegation.max_depth must be a non-negative integer";
-    }
+    const depthRefused = limitRefusal("max_depth", d.max_depth, roundedIntegers);
+    if (depthRefused) return depthRefused;
     // @spec resource-access#matching-allowed-delegates (#1373): the shared
     // matcher rule, applied before derivation can rebuild a matcher without a
     // member it does not recognize.
@@ -561,22 +618,15 @@ export function validateMissionResourceAccessSchema(
         return "delegation.children must be an object";
       }
       const ch = d.children as Record<string, unknown>;
-      // @spec child-delegation#fanout (#2096): a positive integer. An entry
-      // that permits no child carries no `children`; a zero reaches the
-      // fan-out checks only from a token narrowed at Token Exchange, which
-      // does not read this schema, and they refuse every child under it.
-      if (
-        ch.max_children !== undefined &&
-        (!isExactLimit(ch.max_children, "/delegation/children/max_children", roundedIntegers) || ch.max_children < 1)
-      ) {
-        return "delegation.children.max_children must be a positive integer";
-      }
-      if (
-        ch.max_child_depth !== undefined &&
-        (!isExactLimit(ch.max_child_depth, "/delegation/children/max_child_depth", roundedIntegers) ||
-          ch.max_child_depth < 1)
-      ) {
-        return "delegation.children.max_child_depth must be a positive integer";
+      // @spec child-delegation#fanout (#2096): each a positive integer. An
+      // entry that permits no child carries no `children`. A Token Exchange
+      // request is read by the same limits (delegationLimitViolation); the
+      // fan-out checks still refuse every child under a zero an entry
+      // carries.
+      for (const member of ["max_children", "max_child_depth"] as const) {
+        if (ch[member] === undefined) continue;
+        const refused = limitRefusal(member, ch[member], roundedIntegers);
+        if (refused) return refused;
       }
       if (ch.child_creation_policy !== undefined && !isActivationPolicyRef(ch.child_creation_policy)) {
         return "delegation.children.child_creation_policy must be an activation policy reference (id, version, digest)";
