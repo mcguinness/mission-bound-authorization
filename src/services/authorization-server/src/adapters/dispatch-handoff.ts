@@ -303,12 +303,20 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   const requestedRaw = params.authorization_details;
   if (requestedRaw !== undefined) {
     let parsed: unknown = requestedRaw;
+    // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+    // D1404): per requested entry, the numbers the client wrote as fractions
+    // that binary64 read as integers; text the strict reader cannot read is
+    // refused as text that does not parse.
+    let rounded: ReadonlySet<string>[] = [];
     if (typeof requestedRaw === "string") {
       try {
         parsed = JSON.parse(requestedRaw);
       } catch {
         throw new errors.InvalidRequest("authorization_details must be a JSON array");
       }
+      const strict = roundedIntegersByEntry(requestedRaw);
+      if (!strict) throw new errors.InvalidRequest("authorization_details must be a JSON array");
+      rounded = strict;
     }
     if (!Array.isArray(parsed)) throw new errors.InvalidRequest("authorization_details must be a JSON array");
     // @spec resource-access#entry-validation (#1278, D457): the projection
@@ -331,7 +339,6 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
     // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
     // D1404): a requested delegation limit is read as at creation, from the
     // client's text.
-    const rounded = typeof requestedRaw === "string" ? roundedIntegersByEntry(requestedRaw) : [];
     for (const [i, entry] of parsed.entries()) {
       const refused = delegationLimitViolation(entry, rounded[i]);
       if (refused) {

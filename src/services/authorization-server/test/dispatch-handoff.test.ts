@@ -88,6 +88,8 @@ import {
   SourceUnavailableError,
 } from "../src/index.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { nestedPastStrictReader, withRawBrackets } from "./nested-json.helper.js";
+import { roundedIntegersByEntry } from "../src/kernel/intent.js";
 
 const PORT = 14583;
 const ISSUER = `http://localhost:${PORT}`;
@@ -1388,6 +1390,15 @@ describe("Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-h
       expect(body.error_description, text).toBe("delegation.max_depth must be a non-negative integer");
       expect(body.access_token, text).toBeUndefined();
     }
+    // Text the strict reader cannot read is refused as text that does not parse.
+    const nested = nestedPastStrictReader(textWith("1.0000000000000001"));
+    expect(roundedIntegersByEntry(nested), "the strict reader cannot read it").toBeUndefined();
+    const deep = await withRawBrackets(() => handoff(instance.token, { authorization_details: nested }));
+    const deepBody = (await deep.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(deep.status, JSON.stringify(deepBody)).toBe(400);
+    expect(deepBody.error).toBe("invalid_request");
+    expect(deepBody.error_description).toBe("authorization_details must be a JSON array");
+    expect(deepBody.access_token).toBeUndefined();
     const own = delegation.max_depth as number;
     const ok = await handoff(instance.token, { authorization_details: textWith(`${own}.0`) });
     const okb = (await ok.json()) as { access_token?: string };

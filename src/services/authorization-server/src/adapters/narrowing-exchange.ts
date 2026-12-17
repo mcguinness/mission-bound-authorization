@@ -126,6 +126,15 @@ function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | unde
         txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
         return undefined;
       }
+      // @spec resource-access#entry-validation (#2096, D1404): the limits are
+      // read from the client's text, so text the strict reader cannot read is
+      // refused as text that does not parse.
+      const rounded = roundedIntegersByEntry(requestedRaw);
+      if (!rounded) {
+        txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
+        return undefined;
+      }
+      roundedByEntry = rounded;
     }
     if (!Array.isArray(parsed)) {
       txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
@@ -146,7 +155,6 @@ function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | unde
       return undefined;
     }
     requested = parsed as AuthorityEntry[];
-    if (typeof requestedRaw === "string") roundedByEntry = roundedIntegersByEntry(requestedRaw);
   }
   return { subjectToken, requested, roundedByEntry, named: (resource ?? audience) as string | undefined };
 }

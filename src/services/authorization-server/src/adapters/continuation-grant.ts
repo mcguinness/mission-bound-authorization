@@ -724,12 +724,16 @@ export async function handleTokenExchangeGrant(
   if (params.authorization_details !== undefined) {
     let parsed: unknown = params.authorization_details;
     if (typeof parsed === "string") {
-      roundedByEntry = roundedIntegersByEntry(parsed);
+      const text = parsed;
       try {
-        parsed = JSON.parse(parsed);
+        parsed = JSON.parse(text);
       } catch {
         throw new errors.InvalidRequest("authorization_details must be a JSON array");
       }
+      // Text the strict reader cannot read is refused as text that does not parse.
+      const rounded = roundedIntegersByEntry(text);
+      if (!rounded) throw new errors.InvalidRequest("authorization_details must be a JSON array");
+      roundedByEntry = rounded;
     }
     if (!Array.isArray(parsed) || !parsed.every((d) => typeof d === "object" && d !== null && !Array.isArray(d))) {
       throw new errors.InvalidRequest("authorization_details must be a JSON array of objects");

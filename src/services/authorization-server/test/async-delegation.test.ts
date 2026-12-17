@@ -40,6 +40,8 @@ import {
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { GateError } from "../src/kernel/kernel.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { nestedPastStrictReader, withRawBrackets } from "./nested-json.helper.js";
+import { roundedIntegersByEntry } from "../src/kernel/intent.js";
 
 const PORT = 14480;
 const ISSUER = `http://localhost:${PORT}`;
@@ -1974,12 +1976,12 @@ describe("a delegation limit requested at the token endpoint is read as at creat
     }
   });
 
-  it("a refresh's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 and 1e0 are issued as 1 (D1404)", async () => {
+  it("a refresh's subset request refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it and no token; 1.0 and 1e0 are issued as 1 (D1404)", async () => {
     const { missionRefreshToken, textWith } = await limitRequest();
     const refresh = (text: string) =>
       codeTokenRequest({ grant_type: "refresh_token", refresh_token: missionRefreshToken, authorization_details: text });
     for (const member of LIMITS) {
-      for (const text of ROUNDED) {
+      for (const text of REFUSED[member]) {
         const label = `${member} ${text}`;
         const res = await refresh(textWith(member, text));
         const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
@@ -1995,6 +1997,29 @@ describe("a delegation limit requested at the token endpoint is read as at creat
         expect(issuedLimit(body.access_token as string, member), `${member} ${text}`).toBe(1);
       }
     }
+  });
+
+  it("text the strict reader cannot read, an entry nested past its stack, is refused as text that does not parse: invalid_request at the narrowing exchange and at a refresh's subset request, issuing and counting nothing (D1404)", async () => {
+    const { missionId, baseAccessToken, missionRefreshToken, textWith } = await limitRequest();
+    const text = nestedPastStrictReader(textWith("max_depth", ROUNDED[0]));
+    expect(() => JSON.parse(text), "JSON.parse reads it").not.toThrow();
+    expect(roundedIntegersByEntry(text), "the strict reader does not").toBeUndefined();
+    const before = derivations(missionId);
+    const ex = await withRawBrackets(() => narrowRequest(baseAccessToken, { extraParams: { authorization_details: text } }));
+    const exBody = (await ex.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(ex.status, JSON.stringify(exBody)).toBe(400);
+    expect(exBody.error).toBe("invalid_request");
+    expect(exBody.error_description).toBe("authorization_details must be a JSON array");
+    expect(exBody.access_token).toBeUndefined();
+    expect(derivations(missionId)).toBe(before);
+    const rf = await withRawBrackets(() =>
+      codeTokenRequest({ grant_type: "refresh_token", refresh_token: missionRefreshToken, authorization_details: text }),
+    );
+    const rfBody = (await rf.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(rf.status, JSON.stringify(rfBody)).toBe(400);
+    expect(rfBody.error, JSON.stringify(rfBody)).toBe("invalid_request");
+    expect(rfBody.error_description).toBe("could not parse the authorization_details parameter JSON");
+    expect(rfBody.access_token).toBeUndefined();
   });
 
   it("an authorization code's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 is issued as 1 (D1404)", async () => {

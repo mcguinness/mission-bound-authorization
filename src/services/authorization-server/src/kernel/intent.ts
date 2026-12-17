@@ -1262,14 +1262,17 @@ function roundedUnder(rounded: readonly RoundedInteger[], prefix: readonly JsonP
  * through `JSON.parse`, the JSON Pointers, per entry, of the numbers that
  * binary64 read as integers though their text is not one, so an exact
  * limit's check sees what the client wrote. Text that is not a JSON array
- * yields none: the route's own parse refuses it.
+ * yields none: the route's own parse refuses it. Text this reader cannot read
+ * though JSON.parse can (nesting past its stack) yields `undefined`, which the
+ * route refuses as text that does not parse, so no limit is read from
+ * JSON.parse's values alone.
  */
-export function roundedIntegersByEntry(text: string): ReadonlySet<string>[] {
+export function roundedIntegersByEntry(text: string): ReadonlySet<string>[] | undefined {
   let parsed: ReturnType<typeof parseJsonLocatingDuplicates>;
   try {
     parsed = parseJsonLocatingDuplicates(text);
   } catch {
-    return [];
+    return undefined;
   }
   if (!Array.isArray(parsed.value)) return [];
   return parsed.value.map((_, i) => roundedUnder(parsed.roundedIntegers, [i]));
@@ -1280,9 +1283,12 @@ export function roundedIntegersByEntry(text: string): ReadonlySet<string>[] {
  * D1404): the refusal of a `mission_resource_access` entry's delegation limit
  * in a client's `authorization_details` text, for a check that holds only the
  * values JSON.parse left. Text that does not parse as an array is the
- * caller's to refuse.
+ * caller's to refuse; text that only the strict reader cannot read is refused
+ * here as `invalid_request`.
  */
-export function roundedLimitRefusal(text: unknown): string | undefined {
+export function roundedLimitRefusal(
+  text: unknown,
+): { error: "invalid_request" | "invalid_authorization_details"; description: string } | undefined {
   if (typeof text !== "string") return undefined;
   let entries: unknown;
   try {
@@ -1292,10 +1298,13 @@ export function roundedLimitRefusal(text: unknown): string | undefined {
   }
   if (!Array.isArray(entries)) return undefined;
   const rounded = roundedIntegersByEntry(text);
+  if (!rounded) {
+    return { error: "invalid_request", description: "could not parse the authorization_details parameter JSON" };
+  }
   for (const [i, entry] of entries.entries()) {
     if ((entry as { type?: unknown } | null)?.type !== MISSION_RESOURCE_ACCESS_TYPE) continue;
     const refused = delegationLimitViolation(entry, rounded[i]);
-    if (refused) return refused;
+    if (refused) return { error: "invalid_authorization_details", description: refused };
   }
   return undefined;
 }

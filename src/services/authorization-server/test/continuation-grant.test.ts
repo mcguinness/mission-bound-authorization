@@ -64,6 +64,8 @@ import {
 import { confirmRing } from "./ring-confirm.helper.js";
 import { liveCapabilities, UNDECLARED_VARIANTS, withCapability } from "./transformation-capabilities.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { nestedPastStrictReader, withRawBrackets } from "./nested-json.helper.js";
+import { roundedIntegersByEntry } from "../src/kernel/intent.js";
 
 /**
  * The controlled clock every component here reads, installed before any
@@ -1347,6 +1349,16 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
         expect(body.access_token, `${member} ${text}`).toBeUndefined();
       }
     }
+    // Text the strict reader cannot read is refused as text that does not parse.
+    const nested = nestedPastStrictReader(textWith("max_depth", "1.0000000000000001"));
+    expect(roundedIntegersByEntry(nested), "the strict reader cannot read it").toBeUndefined();
+    const subjectToken = await mintICA(handle);
+    const deep = await withRawBrackets(() => tokenExchange({ subjectToken, extra: { authorization_details: nested } }));
+    const deepBody = (await deep.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(deep.status, JSON.stringify(deepBody)).toBe(400);
+    expect(deepBody.error).toBe("invalid_request");
+    expect(deepBody.error_description).toBe("authorization_details must be a JSON array");
+    expect(deepBody.access_token).toBeUndefined();
     expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
     expect(as.kernel.get(missionId)?.derivation_count).toBe(0);
     for (const member of Object.keys(REFUSAL) as Array<keyof typeof REFUSAL>) {

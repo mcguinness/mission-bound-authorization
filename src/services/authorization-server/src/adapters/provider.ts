@@ -2996,7 +2996,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
               // request on the authorization_code and refresh_token grants.
               const rounded = roundedLimitRefusal((ctx as { oidc: { params: Record<string, unknown> } }).oidc.params.authorization_details);
               if (rounded) {
-                throw new InvalidAuthorizationDetails(rounded);
+                throw rounded.error === "invalid_request"
+                  ? new errors.InvalidRequest(rounded.description)
+                  : new InvalidAuthorizationDetails(rounded.description);
               }
             },
           },
