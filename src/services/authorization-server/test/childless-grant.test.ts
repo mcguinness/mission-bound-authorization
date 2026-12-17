@@ -288,7 +288,7 @@ describe("a second derivation never restores a grant its already-derived proposa
   });
 });
 
-const PORT = 14990;
+const PORT = 14002;
 const ISSUER = `http://localhost:${PORT}`;
 const REDIRECT_URI = "http://localhost:9999/cb";
 const CLIENT = "childless-agent";
