@@ -1314,6 +1314,52 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(ok.status, JSON.stringify(await ok.clone().json())).toBe(200);
   });
 
+  // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+  // D1404): a requested delegation limit is read from the client's text, as
+  // at creation.
+  it("(h2d) a requested delegation limit written as a fraction binary64 reads as an integer -> invalid_authorization_details naming the member, with no hop and no derivation; written 1.0 or 1e0 it is issued as 1", async () => {
+    const { missionId, handle } = newLineage("apev-h2d", {}, MISSION_EXP, {}, [], {
+      max_depth: 2,
+      children: { max_children: 2, max_child_depth: 2 },
+    });
+    const approved = as.kernel.get(missionId)?.authority_set[0]?.delegation as Record<string, unknown> | undefined;
+    expect((approved?.children as Record<string, unknown> | undefined)?.max_children, "the approved entry permits children").toBeDefined();
+    const REFUSAL = {
+      max_depth: "delegation.max_depth must be a non-negative integer",
+      max_children: "delegation.children.max_children must be a positive integer",
+      max_child_depth: "delegation.children.max_child_depth must be a positive integer",
+    } as const;
+    const textWith = (member: keyof typeof REFUSAL, text: string): string => {
+      const d = structuredClone(approved) as Record<string, unknown>;
+      (member === "max_depth" ? d : (d.children as Record<string, unknown>))[member] = 7777777;
+      const out = JSON.stringify([pinnedToCurrentContract({ ...READ_ENTRY, delegation: d })]);
+      expect(out.split("7777777")).toHaveLength(2);
+      return out.replace("7777777", text);
+    };
+    const hops = as.continuationStore.handlesForMission(missionId).length;
+    for (const member of Object.keys(REFUSAL) as Array<keyof typeof REFUSAL>) {
+      for (const text of ["1.0000000000000001", "0.99999999999999999"]) {
+        const res = await tokenExchange({ subjectToken: await mintICA(handle), extra: { authorization_details: textWith(member, text) } });
+        const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
+        expect(res.status, `${member} ${text} ${JSON.stringify(body)}`).toBe(400);
+        expect(body.error, `${member} ${text}`).toBe("invalid_authorization_details");
+        expect(body.error_description, `${member} ${text}`).toBe(REFUSAL[member]);
+        expect(body.access_token, `${member} ${text}`).toBeUndefined();
+      }
+    }
+    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(0);
+    for (const member of Object.keys(REFUSAL) as Array<keyof typeof REFUSAL>) {
+      for (const text of ["1.0", "1e0"]) {
+        const res = await tokenExchange({ subjectToken: await mintICA(handle), extra: { authorization_details: textWith(member, text) } });
+        const body = (await res.json()) as { access_token?: string };
+        expect(res.status, `${member} ${text} ${JSON.stringify(body)}`).toBe(200);
+        const issued = (decodeJwt(body.access_token as string).authorization_details as Array<{ delegation: Record<string, unknown> }>)[0]?.delegation;
+        expect((member === "max_depth" ? issued : (issued?.children as Record<string, unknown>))?.[member], `${member} ${text}`).toBe(1);
+      }
+    }
+  });
+
   it("(h3) malformed or repeated authorization_details -> invalid_request (ICA -02 5.5.3 rule 1)", async () => {
     const { handle } = newLineage("apev-h3");
     for (const value of ["not json", '{"type":"mission_resource_access"}', '["read"]']) {

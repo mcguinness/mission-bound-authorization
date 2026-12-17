@@ -36,7 +36,9 @@ import {
 import { type AmountBindingCandidate, amountBearingBindingError } from "@mission/demo-data";
 import {
   type DeploymentDefinedTypes,
+  delegationLimitViolation,
   isExactLimit,
+  MISSION_RESOURCE_ACCESS_TYPE,
   SUPPORTED_AUTHORIZATION_DETAILS_TYPES,
   validateMissionResourceAccessSchema,
 } from "./authorization-details-metadata.js";
@@ -1271,6 +1273,31 @@ export function roundedIntegersByEntry(text: string): ReadonlySet<string>[] {
   }
   if (!Array.isArray(parsed.value)) return [];
   return parsed.value.map((_, i) => roundedUnder(parsed.roundedIntegers, [i]));
+}
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): the refusal of a `mission_resource_access` entry's delegation limit
+ * in a client's `authorization_details` text, for a check that holds only the
+ * values JSON.parse left. Text that does not parse as an array is the
+ * caller's to refuse.
+ */
+export function roundedLimitRefusal(text: unknown): string | undefined {
+  if (typeof text !== "string") return undefined;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(entries)) return undefined;
+  const rounded = roundedIntegersByEntry(text);
+  for (const [i, entry] of entries.entries()) {
+    if ((entry as { type?: unknown } | null)?.type !== MISSION_RESOURCE_ACCESS_TYPE) continue;
+    const refused = delegationLimitViolation(entry, rounded[i]);
+    if (refused) return refused;
+  }
+  return undefined;
 }
 
 function validateProposedEntry(

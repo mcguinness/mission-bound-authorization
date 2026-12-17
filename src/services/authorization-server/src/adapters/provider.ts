@@ -842,7 +842,7 @@ import {
   SourceUnavailableError,
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
-import { ExpiryPassedError, IntentError } from "../kernel/intent.js";
+import { ExpiryPassedError, IntentError, roundedLimitRefusal } from "../kernel/intent.js";
 import { actionClassesAt, evaluateApprovalFloor } from "../kernel/approval-floor.js";
 import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
@@ -2987,6 +2987,16 @@ export function buildProvider(opts: AdapterOptions): Provider {
               const schemaError = validateMissionResourceAccessSchema(detail);
               if (schemaError) {
                 throw new InvalidAuthorizationDetails(schemaError);
+              }
+              // @spec resource-access#entry-validation, child-delegation#fanout
+              // (#2096, D1404): the hook reads each value as JSON.parse left it,
+              // so a delegation limit the client wrote as a fraction binary64
+              // reads as an integer (1.0000000000000001) is refused from the
+              // request's text: at PAR, and at the token endpoint's subset
+              // request on the authorization_code and refresh_token grants.
+              const rounded = roundedLimitRefusal((ctx as { oidc: { params: Record<string, unknown> } }).oidc.params.authorization_details);
+              if (rounded) {
+                throw new InvalidAuthorizationDetails(rounded);
               }
             },
           },

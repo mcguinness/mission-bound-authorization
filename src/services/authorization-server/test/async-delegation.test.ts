@@ -221,6 +221,32 @@ async function issueBaseMission(
   /** The code exchange response's `authorization_details`. */
   issuedDetails: unknown;
 }> {
+  const { code, verifier } = await approvedCode(expiresAt, authority, targets);
+
+  const tok = await codeTokenRequest({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier,
+    resource: RESOURCE,
+  });
+  const body = (await tok.json()) as { access_token: string; refresh_token: string; authorization_details?: unknown };
+  expect(tok.status, JSON.stringify(body)).toBe(200);
+  const claims = decodeJwt(body.access_token) as { mission: { id: string } };
+  return {
+    missionId: claims.mission.id,
+    baseAccessToken: body.access_token,
+    missionRefreshToken: body.refresh_token,
+    issuedDetails: body.authorization_details,
+  };
+}
+
+/** PAR -> approval: the authorization code of an ACTIVE Mission, and its PKCE verifier. */
+async function approvedCode(
+  expiresAt: string = FAR_EXP,
+  authority: unknown = fullAuthority(),
+  targets: string[] = [RESOURCE],
+): Promise<{ code: string; verifier: string }> {
   const jar = new Map<string, string>();
   const verifier = "async-delegation-verifier-0123456789-0123456789-0123";
   const challenge = Buffer.from(
@@ -276,23 +302,7 @@ async function issueBaseMission(
     location = res.headers.get("location") as string;
   }
   const code = new URL(location).searchParams.get("code") as string;
-
-  const tok = await codeTokenRequest({
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: REDIRECT_URI,
-    code_verifier: verifier,
-    resource: RESOURCE,
-  });
-  const body = (await tok.json()) as { access_token: string; refresh_token: string; authorization_details?: unknown };
-  expect(tok.status, JSON.stringify(body)).toBe(200);
-  const claims = decodeJwt(body.access_token) as { mission: { id: string } };
-  return {
-    missionId: claims.mission.id,
-    baseAccessToken: body.access_token,
-    missionRefreshToken: body.refresh_token,
-    issuedDetails: body.authorization_details,
-  };
+  return { code, verifier };
 }
 
 /**
@@ -1962,6 +1972,60 @@ describe("a delegation limit requested at the token endpoint is read as at creat
         expect(issuedLimit(body.access_token as string, member), `${member} ${text}`).toBe(value);
       }
     }
+  });
+
+  it("a refresh's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 and 1e0 are issued as 1 (D1404)", async () => {
+    const { missionRefreshToken, textWith } = await limitRequest();
+    const refresh = (text: string) =>
+      codeTokenRequest({ grant_type: "refresh_token", refresh_token: missionRefreshToken, authorization_details: text });
+    for (const member of LIMITS) {
+      for (const text of ROUNDED) {
+        const label = `${member} ${text}`;
+        const res = await refresh(textWith(member, text));
+        const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
+        expect(res.status, `${label} ${JSON.stringify(body)}`).toBe(400);
+        expect(body.error, label).toBe("invalid_authorization_details");
+        expect(body.error_description, label).toBe(REFUSAL[member]);
+        expect(body.access_token, label).toBeUndefined();
+      }
+      for (const text of ["1.0", "1e0"]) {
+        const res = await refresh(textWith(member, text));
+        const body = (await res.json()) as { access_token?: string };
+        expect(res.status, `${member} ${text} ${JSON.stringify(body)}`).toBe(200);
+        expect(issuedLimit(body.access_token as string, member), `${member} ${text}`).toBe(1);
+      }
+    }
+  });
+
+  it("an authorization code's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 is issued as 1 (D1404)", async () => {
+    // The same policy derives the same delegation for each approval, so one Mission's entry phrases every request.
+    const { textWith } = await limitRequest();
+    const redeem = async (text: string): Promise<Response> => {
+      const { code, verifier } = await approvedCode();
+      return codeTokenRequest({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: verifier,
+        resource: RESOURCE,
+        authorization_details: text,
+      });
+    };
+    for (const member of LIMITS) {
+      for (const text of ROUNDED) {
+        const label = `${member} ${text}`;
+        const res = await redeem(textWith(member, text));
+        const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
+        expect(res.status, `${label} ${JSON.stringify(body)}`).toBe(400);
+        expect(body.error, label).toBe("invalid_authorization_details");
+        expect(body.error_description, label).toBe(REFUSAL[member]);
+        expect(body.access_token, label).toBeUndefined();
+      }
+    }
+    const ok = await redeem(textWith("max_children", "1.0"));
+    const okBody = (await ok.json()) as { access_token?: string };
+    expect(ok.status, JSON.stringify(okBody)).toBe(200);
+    expect(issuedLimit(okBody.access_token as string, "max_children")).toBe(1);
   });
 
   it("an ended Mission answers mission_error before a requested delegation limit is read: at the narrowing exchange with invalid_request, at a refresh with invalid_grant (@spec mission-base#exchange, mission-base#gating, D1404)", async () => {

@@ -17,8 +17,13 @@ import { createLocalJWKSet, type CryptoKey, type JSONWebKeySet, jwtVerify, SignJ
 import { errors, type KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
 import { carriedUnder, isSubsetSetUnderIgnoringCapabilitySources } from "@mission/core";
-import { malformedMatcherInRequest, refusedMemberInRequest } from "../kernel/authorization-details-metadata.js";
+import {
+  delegationLimitViolation,
+  malformedMatcherInRequest,
+  refusedMemberInRequest,
+} from "../kernel/authorization-details-metadata.js";
 import { issuedWhole, projectThroughEffectiveUnder, SourceUnavailableError } from "../kernel/derive.js";
+import { roundedIntegersByEntry } from "../kernel/intent.js";
 import type { AuthorityEntry, MissionRecord } from "../kernel/types.js";
 import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "./child-grant.js";
@@ -322,6 +327,17 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
     if (malformedMatcher) {
       txError(ctx, 400, "invalid_authorization_details", malformedMatcher);
       return;
+    }
+    // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+    // D1404): a requested delegation limit is read as at creation, from the
+    // client's text.
+    const rounded = typeof requestedRaw === "string" ? roundedIntegersByEntry(requestedRaw) : [];
+    for (const [i, entry] of parsed.entries()) {
+      const refused = delegationLimitViolation(entry, rounded[i]);
+      if (refused) {
+        txError(ctx, 400, "invalid_authorization_details", refused);
+        return;
+      }
     }
     requested = parsed as AuthorityEntry[];
   }
