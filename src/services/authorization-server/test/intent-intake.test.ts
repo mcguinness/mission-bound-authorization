@@ -647,6 +647,20 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     expectRefused(await pushRaw(`[{${entry},"type":"mission_resource_access"}]`, envelope), "invalid_request", "envelope duplicate");
   });
 
+  it("refuses a number beyond the binary64 range in an integer member the Intent or a built-in type defines, in the form and in a Request Object, and accepts the member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)", async () => {
+    // 1e400 parses to a non-finite value. Every number the Intent and the built-in types define is an integer,
+    // and the integer check refuses it in both carriages before anything is committed.
+    const intentWith = (limit: string) => `{"intent":${JSON.stringify(INTENT).slice(0, -1)},"requested_derivation_limit":${limit}}}`;
+    const depth = (n: string) => `${entry},"delegation":{"max_depth":${n}}`;
+    expectAccepted(await pushRaw(`[{${depth("1")}}]`, intentWith("1")), "control: form");
+    expectRefused(await pushRaw(`[{${depth("1e400")}}]`), "invalid_authorization_details", "form: max_depth");
+    expectRefused(await pushRaw(`[{${entry}}]`, intentWith("1e400")), "invalid_request", "form: requested_derivation_limit");
+    const object = (intent: string, proposal: string) => objectPayload(`"mission_intent":${intent}`, proposalClaim(proposal));
+    expectAccepted(await pushObjectText(await object(intentWith("1"), depth("1"))), "control: Request Object");
+    expectRefused(await pushObjectText(await object(JSON.stringify(ENVELOPE), depth("1e400"))), "invalid_authorization_details", "Request Object: max_depth");
+    expectRefused(await pushObjectText(await object(intentWith("1e400"), entry)), "invalid_request", "Request Object: requested_derivation_limit");
+  });
+
   /** The text of a Request Object payload for the client: its claims, then each member written as given, in order. */
   const objectPayload = async (...members: string[]): Promise<string> => {
     const claims = await requestObjectClaims({ iss: CLIENT, aud: ISSUER, exp: Math.floor(Date.now() / 1000) + 60 });

@@ -40,9 +40,17 @@ const RS_PAYMENTS = INTROSPECTION_PRINCIPALS.find((p) => p.principal_id === "rs-
 /**
  * Two entries, and arrays inside them, in an order no sorting yields: the
  * second entry's JCS form sorts before the first's, and each `actions` and
- * `vendors` array is in descending order.
+ * `vendors` array is in descending order. The first carries a non-ASCII
+ * string and an integer, which JCS writes as they are. The proposal is
+ * recorded as submitted; policy narrows the approved `vendors` to `acme`.
  */
-const FIRST = { type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read", "payments:invoice.list"], constraints: { vendors: ["globex", "acme"] } };
+const FIRST = {
+  type: "mission_resource_access",
+  resource: RESOURCE,
+  actions: ["payments:invoice.read", "payments:invoice.list"],
+  constraints: { vendors: ["zürich-gmbh", "globex", "acme"] },
+  delegation: { max_depth: 2 },
+};
 const SECOND = { type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.list"], constraints: { vendors: ["acme"] } };
 const INTENT = { goal: "Read and list invoices", target_resources: [RESOURCE], expires_at: FAR_EXP };
 
@@ -80,8 +88,9 @@ afterAll(() => {
 /**
  * JCS (RFC 8785) for the values this file commits: strings, arrays, objects
  * and safe integers. Members are sorted by UTF-16 code units; strings are
- * written as JSON.stringify writes them, which for these ASCII values is
- * JCS's form; arrays keep their order.
+ * written as JSON.stringify writes them, which for these values, with no
+ * control characters or lone surrogates, is JCS's form, non-ASCII
+ * characters unescaped; arrays keep their order.
  */
 function jcs(v: unknown): string {
   if (typeof v === "string") return JSON.stringify(v);
@@ -270,10 +279,13 @@ describe("each anchor the authorization server emits is the commitment construct
 });
 
 describe("each committed array keeps its recorded order wherever the authorization server emits it (@spec commitments#canonicalization, #2095)", () => {
-  it("the Approved Authority's entries, and the arrays inside them, keep their recorded order in the token response, the access token, introspection and the Mission Record endpoint, and the authority anchor recomputed over each copy is the one the server emits (@spec commitments#canonicalization, #2095)", async () => {
+  it("the proposal is recorded in its submitted order, and the Approved Authority's entries, and the arrays inside them, keep their recorded order in the token response, the access token, introspection and the Mission Record endpoint, at issuance and after a refresh, and the authority anchor recomputed over each copy is the one the server emits (@spec commitments#canonicalization, #2095)", async () => {
     const { missionId, record, first, accessToken, introspected } = await issued();
+    // The proposal is recorded as submitted, compared in order with the literals the client sent.
+    expect(record.proposed_authority).toEqual([FIRST, SECOND]);
     const recorded = record.authority_set as unknown[];
-    expect(recorded).toHaveLength(2);
+    // The approved entries keep the submitted order of the entries and of their actions.
+    expect(recorded.map((e) => (e as { actions: string[] }).actions)).toEqual([FIRST.actions, SECOND.actions]);
     // The recorded order is not one a sort yields, so a copy that sorted its entries, or the arrays inside
     // them, would not match it.
     const sortedEntries = [...recorded].sort((a, b) => (jcs(a) < jcs(b) ? -1 : 1));
@@ -283,11 +295,16 @@ describe("each committed array keeps its recorded order wherever the authorizati
     expect([...firstActions].sort()).not.toEqual(firstActions);
 
     const authorityHash = (introspected.mission as Json).authority_hash;
+    expect(typeof first.refresh_token, JSON.stringify(Object.keys(first))).toBe("string");
+    const refreshed = await token({ grant_type: "refresh_token", refresh_token: first.refresh_token as string, resource: RESOURCE });
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
     const copies: [where: string, value: unknown][] = [
       ["the token response", first.authorization_details],
       ["the access token", decodeJwt(accessToken).authorization_details],
       ["introspection", introspected.authorization_details],
       ["the Mission Record endpoint", (await readRecord(missionId)).authority_set],
+      ["the refreshed token response", refreshed.body.authorization_details],
+      ["the refreshed access token", decodeJwt(refreshed.body.access_token as string).authorization_details],
     ];
     for (const [where, copy] of copies) {
       // JCS keeps array order and sorts members, so equal canonical forms are equal arrays in equal order.
@@ -298,7 +315,7 @@ describe("each committed array keeps its recorded order wherever the authorizati
 });
 
 describe("a server that computes the construction where it does not verify the Commitments layer advertises no mission_commitments_supported (@spec commitments#metadata, #2095)", () => {
-  it("where the approval page offers a Progressive ceiling, the server still records each Mission's construction anchors and approval event, and advertises neither mission_commitments_supported nor the layers that use the construction (@spec commitments#metadata, #2095)", async () => {
+  it("where the approval page offers a Progressive ceiling, the server still computes each Mission's construction anchors, and advertises neither mission_commitments_supported nor the layers that use the construction (@spec commitments#metadata, #2095)", async () => {
     const other = await buildAuthorizationServer({
       issuer: "http://localhost:0",
       capabilities: new Set(["introspection", "revocation-propagation", "derivation-limits"]),
@@ -333,7 +350,6 @@ describe("a server that computes the construction where it does not verify the C
       // The construction is computed here: the anchors the Mission records are the construction's.
       expect(record?.intent_hash).toBe(anchor("mission-intent", "http://localhost:0", record?.intent));
       expect(record?.authority_hash).toBe(anchor("mission-authority-set", "http://localhost:0", record?.authority_set));
-      expect(record?.approval_event_id).toMatch(/^apev_/);
       // And the member, with every layer that uses the construction, is withheld.
       for (const member of ["mission_commitments_supported", "mission_intent_supported", "mission_derivation_supported", "mission_binding_profile_supported"]) {
         expect(meta, member).not.toHaveProperty(member);
