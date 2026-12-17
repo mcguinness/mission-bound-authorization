@@ -298,11 +298,12 @@ describe("each committed array keeps its recorded order wherever the authorizati
     expect(typeof first.refresh_token, JSON.stringify(Object.keys(first))).toBe("string");
     const refreshed = await token({ grant_type: "refresh_token", refresh_token: first.refresh_token as string, resource: RESOURCE });
     expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    const missionRecord = await readRecord(missionId);
     const copies: [where: string, value: unknown][] = [
       ["the token response", first.authorization_details],
       ["the access token", decodeJwt(accessToken).authorization_details],
       ["introspection", introspected.authorization_details],
-      ["the Mission Record endpoint", (await readRecord(missionId)).authority_set],
+      ["the Mission Record endpoint", missionRecord.authority_set],
       ["the refreshed token response", refreshed.body.authorization_details],
       ["the refreshed access token", decodeJwt(refreshed.body.access_token as string).authorization_details],
     ];
@@ -310,6 +311,21 @@ describe("each committed array keeps its recorded order wherever the authorizati
       // JCS keeps array order and sorts members, so equal canonical forms are equal arrays in equal order.
       expect(jcs(copy), where).toBe(jcs(recorded));
       expect(anchor("mission-authority-set", ISSUER, copy), where).toBe(authorityHash);
+    }
+    // The Intent and the proposal are emitted here only as their anchors.
+    const accessClaims = decodeJwt(accessToken);
+    const surfaces: [where: string, value: unknown][] = [
+      ["the token response", first],
+      ["the access token", accessClaims],
+      ["the access token's mission claim", accessClaims.mission],
+      ["introspection", introspected],
+      ["introspection's mission member", introspected.mission],
+      ["the Mission Record endpoint", missionRecord],
+      ["the refreshed token response", refreshed.body],
+    ];
+    for (const [where, emitted] of surfaces) {
+      expect(emitted, where).toEqual(expect.any(Object));
+      for (const member of ["intent", "mission_intent", "proposed_authority"]) expect(emitted, `${where}: ${member}`).not.toHaveProperty(member);
     }
   });
 });

@@ -647,18 +647,32 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     expectRefused(await pushRaw(`[{${entry},"type":"mission_resource_access"}]`, envelope), "invalid_request", "envelope duplicate");
   });
 
-  it("refuses a number beyond the binary64 range in an integer member the Intent or a built-in type defines, in the form and in a Request Object, and accepts the member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)", async () => {
-    // 1e400 parses to a non-finite value. Every number the Intent and the built-in types define is an integer,
-    // and the integer check refuses it in both carriages before anything is committed.
+  it("refuses a number beyond the binary64 range in an integer member the Intent or mission_resource_access defines, and in an evidence entry of a type no server supports, in the form and in a Request Object, and accepts each integer member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)", async () => {
+    // 1e400 parses to a non-finite value. Every number the Intent and mission_resource_access define is an
+    // integer, and the integer check refuses it in both carriages before anything is committed; an evidence
+    // entry of a type no server supports is refused before its content is read.
     const intentWith = (limit: string) => `{"intent":${JSON.stringify(INTENT).slice(0, -1)},"requested_derivation_limit":${limit}}}`;
-    const depth = (n: string) => `${entry},"delegation":{"max_depth":${n}}`;
-    expectAccepted(await pushRaw(`[{${depth("1")}}]`, intentWith("1")), "control: form");
-    expectRefused(await pushRaw(`[{${depth("1e400")}}]`), "invalid_authorization_details", "form: max_depth");
-    expectRefused(await pushRaw(`[{${entry}}]`, intentWith("1e400")), "invalid_request", "form: requested_derivation_limit");
+    const unsupportedEvidence = `{"intent":${JSON.stringify(INTENT)},"evidence":[{"type":${JSON.stringify(UNSUPPORTED_EVIDENCE)},"n":1e400}]}`;
+    const delegation = (n: string) => [
+      ["max_depth", `${entry},"delegation":{"max_depth":${n}}`],
+      ["max_children", `${entry},"delegation":{"max_depth":1,"children":{"max_children":${n}}}`],
+      ["max_child_depth", `${entry},"delegation":{"max_depth":1,"children":{"max_child_depth":${n}}}`],
+    ] as const;
     const object = (intent: string, proposal: string) => objectPayload(`"mission_intent":${intent}`, proposalClaim(proposal));
-    expectAccepted(await pushObjectText(await object(intentWith("1"), depth("1"))), "control: Request Object");
-    expectRefused(await pushObjectText(await object(JSON.stringify(ENVELOPE), depth("1e400"))), "invalid_authorization_details", "Request Object: max_depth");
+    expectAccepted(await pushRaw(`[{${entry}}]`, intentWith("1")), "control: form, requested_derivation_limit");
+    expectAccepted(await pushObjectText(await object(intentWith("1"), entry)), "control: Request Object, requested_derivation_limit");
+    for (const [member, proposal] of delegation("1")) {
+      expectAccepted(await pushRaw(`[{${proposal}}]`), `control: form, ${member}`);
+      expectAccepted(await pushObjectText(await object(JSON.stringify(ENVELOPE), proposal)), `control: Request Object, ${member}`);
+    }
+    expectRefused(await pushRaw(`[{${entry}}]`, intentWith("1e400")), "invalid_request", "form: requested_derivation_limit");
     expectRefused(await pushObjectText(await object(intentWith("1e400"), entry)), "invalid_request", "Request Object: requested_derivation_limit");
+    for (const [member, proposal] of delegation("1e400")) {
+      expectRefused(await pushRaw(`[{${proposal}}]`), "invalid_authorization_details", `form: ${member}`);
+      expectRefused(await pushObjectText(await object(JSON.stringify(ENVELOPE), proposal)), "invalid_authorization_details", `Request Object: ${member}`);
+    }
+    expectRefused(await pushRaw(`[{${entry}}]`, unsupportedEvidence), "invalid_mission_intent_evidence", "form: unsupported evidence");
+    expectRefused(await pushObjectText(await object(unsupportedEvidence, entry)), "invalid_mission_intent_evidence", "Request Object: unsupported evidence");
   });
 
   /** The text of a Request Object payload for the client: its claims, then each member written as given, in order. */
