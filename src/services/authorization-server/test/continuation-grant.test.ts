@@ -1372,6 +1372,41 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     }
   });
 
+  // @spec child-delegation#fanout (#2096, D1404): a zero the approved entry
+  // carries is the Mission's own restriction, kept and issued; only a request
+  // stating it is read as a client's zero.
+  it("(h2e) a zero the Mission's approved entry carries is kept: with nothing requested the grant issues it, a request restating it is refused as a client's zero with no hop, and one leaving delegation out is issued", async () => {
+    // The kernel's approval here takes the proposal as given, and derivation
+    // keeps the lesser of it and the ceiling, as it keeps a configured zero.
+    const { missionId, handle } = newLineage("apev-h2e", {}, MISSION_EXP, {}, [], {
+      max_depth: 2,
+      children: { max_children: 0, max_child_depth: 2 },
+    });
+    const approved = as.kernel.get(missionId)?.authority_set[0]?.delegation as Record<string, unknown>;
+    expect((approved.children as Record<string, unknown>).max_children, "derivation keeps the zero").toBe(0);
+    const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+    const body = (await res.json()) as { access_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    const issued = (decodeJwt(body.access_token as string).authorization_details as Array<{ delegation: { children?: Record<string, unknown> } }>)[0]?.delegation;
+    expect(issued?.children?.max_children).toBe(0);
+    const hops = as.continuationStore.handlesForMission(missionId).length;
+    const restated = await tokenExchange({
+      subjectToken: await mintICA(handle),
+      extra: { authorization_details: JSON.stringify([pinnedToCurrentContract({ ...READ_ENTRY, delegation: approved })]) },
+    });
+    const restatedBody = (await restated.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(restated.status, JSON.stringify(restatedBody)).toBe(400);
+    expect(restatedBody.error).toBe("invalid_authorization_details");
+    expect(restatedBody.error_description).toBe("delegation.children.max_children must be a positive integer");
+    expect(restatedBody.access_token).toBeUndefined();
+    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
+    const without = await tokenExchange({
+      subjectToken: await mintICA(handle),
+      extra: { authorization_details: JSON.stringify([pinnedToCurrentContract({ ...READ_ENTRY })]) },
+    });
+    expect(without.status, JSON.stringify(await without.clone().json())).toBe(200);
+  });
+
   it("(h3) malformed or repeated authorization_details -> invalid_request (ICA -02 5.5.3 rule 1)", async () => {
     const { handle } = newLineage("apev-h3");
     for (const value of ["not json", '{"type":"mission_resource_access"}', '["read"]']) {

@@ -2022,6 +2022,56 @@ describe("a delegation limit requested at the token endpoint is read as at creat
     expect(rfBody.access_token).toBeUndefined();
   });
 
+  it("a zero the Mission's own entry carries is kept: with nothing requested the narrowing exchange and a refresh issue it, and a request restating it is refused as a client's zero, issuing nothing (D1404)", async () => {
+    // The ceiling loader admits a configured max_children of 0 and derivation
+    // keeps the lesser value. This harness's policy carries 5, so the witness
+    // writes the derived entry into the stored record and restores it after.
+    const { missionId, baseAccessToken, missionRefreshToken } = await limitRequest();
+    const row = as.kernel.db.prepare("SELECT authority_set_json FROM missions WHERE id = ?").get(missionId) as { authority_set_json: string };
+    const entries = JSON.parse(row.authority_set_json) as Array<{ actions: string[]; delegation?: { children?: Record<string, unknown> } }>;
+    expect(entries.every((e) => e.delegation?.children?.max_children !== undefined), "every entry permits children").toBe(true);
+    for (const e of entries) (e.delegation?.children as Record<string, unknown>).max_children = 0;
+    const issuedChildren = (accessToken: string): unknown[] =>
+      (decodeJwt(accessToken).authorization_details as Array<{ delegation?: { children?: { max_children?: unknown } } }>).map(
+        (e) => e.delegation?.children?.max_children,
+      );
+    const restated = JSON.stringify(pinnedRequest(entries.filter((e) => e.actions.includes("payments:invoice.read"))));
+    as.kernel.db.prepare("UPDATE missions SET authority_set_json = ? WHERE id = ?").run(JSON.stringify(entries), missionId);
+    try {
+      const before = derivations(missionId);
+      const ex = await narrowRequest(baseAccessToken);
+      const exBody = (await ex.json()) as { access_token?: string };
+      expect(ex.status, JSON.stringify(exBody)).toBe(200);
+      expect(new Set(issuedChildren(exBody.access_token as string))).toEqual(new Set([0]));
+      expect(derivations(missionId)).toBe(before + 1);
+      const rf = await codeTokenRequest({ grant_type: "refresh_token", refresh_token: missionRefreshToken });
+      const rfBody = (await rf.json()) as { access_token?: string; refresh_token?: string };
+      expect(rf.status, JSON.stringify(rfBody)).toBe(200);
+      expect(new Set(issuedChildren(rfBody.access_token as string))).toEqual(new Set([0]));
+      const issuedCount = derivations(missionId);
+      const ex2 = await narrowRequest(baseAccessToken, { extraParams: { authorization_details: restated } });
+      const ex2Body = (await ex2.json()) as { error?: string; error_description?: string; access_token?: string };
+      expect(ex2.status, JSON.stringify(ex2Body)).toBe(400);
+      expect(ex2Body.error).toBe("invalid_authorization_details");
+      expect(ex2Body.error_description).toBe(REFUSAL.max_children);
+      expect(ex2Body.access_token).toBeUndefined();
+      expect(derivations(missionId)).toBe(issuedCount);
+      const rf2 = await codeTokenRequest({
+        grant_type: "refresh_token",
+        refresh_token: rfBody.refresh_token ?? missionRefreshToken,
+        authorization_details: restated,
+      });
+      const rf2Body = (await rf2.json()) as { error?: string; error_description?: string; access_token?: string };
+      expect(rf2.status, JSON.stringify(rf2Body)).toBe(400);
+      expect(rf2Body.error).toBe("invalid_authorization_details");
+      expect(rf2Body.error_description).toBe(REFUSAL.max_children);
+      expect(rf2Body.access_token).toBeUndefined();
+      expect(derivations(missionId)).toBe(issuedCount);
+    } finally {
+      as.kernel.db.prepare("UPDATE missions SET authority_set_json = ? WHERE id = ?").run(row.authority_set_json, missionId);
+    }
+  });
+
   it("an authorization code's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 is issued as 1 (D1404)", async () => {
     // The same policy derives the same delegation for each approval, so one Mission's entry phrases every request.
     const { textWith } = await limitRequest();
