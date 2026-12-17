@@ -150,11 +150,15 @@ function isWellFormedBcp47(tag: string): boolean {
 }
 
 /**
- * @spec intent#intent-hash, intent#processing (step 1): why a parsed
- * Submission envelope is not I-JSON (RFC 7493 Section 2.1), or undefined. A
- * member name or string value that holds an unpaired surrogate or a Unicode
- * noncharacter is refused, never adapted. Number values are not checked: the
- * number rules of RFC 7493 Section 2.2 are SHOULD NOT.
+ * @spec intent#intent-hash, intent#processing (step 1), commitments#algorithm
+ * (#2096): why a parsed Submission envelope or proposal is not I-JSON (RFC
+ * 7493 Section 2.1), or undefined. A member name or string value that holds
+ * an unpaired surrogate or a Unicode noncharacter is refused, never adapted,
+ * and so is a number beyond the binary64 range, such as 1e400, which parses
+ * to an infinity that canonicalization cannot serialize (RFC 8785 Section
+ * 3.2.2.3) and re-serialization would turn into null. A finite number with
+ * more precision than binary64 is rounded on parse and accepted, subject to
+ * its member's own check: the construction is over the parsed data.
  */
 function iJsonViolation(value: JsonValue): string | undefined {
   const pending: JsonValue[] = [value];
@@ -163,6 +167,8 @@ function iJsonViolation(value: JsonValue): string | undefined {
     if (typeof v === "string") {
       const fault = textFault(v);
       if (fault) return `a string value ${fault}`;
+    } else if (typeof v === "number") {
+      if (!Number.isFinite(v)) return "a number is beyond the binary64 range";
     } else if (Array.isArray(v)) {
       for (const item of v) pending.push(item);
     } else if (v !== null && typeof v === "object") {

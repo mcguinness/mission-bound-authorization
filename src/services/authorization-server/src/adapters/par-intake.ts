@@ -230,7 +230,10 @@ export function takeParIntake(req: IncomingMessage): ParIntake | undefined {
  * - A client-signed payload is re-parsed strictly: a payload that is not
  *   UTF-8 is refused `invalid_request`. A repeated member name is refused
  *   by where it is, whatever its place in the text
- *   ({@link refuseDuplicate}). The provider's own pushed request object
+ *   ({@link refuseDuplicate}). A number beyond the binary64 range in the
+ *   `mission_intent` or `authorization_details` claim is refused at the same
+ *   places, `invalid_request` or `invalid_authorization_details`, before the
+ *   claims are re-serialized. The provider's own pushed request object
  *   for a form push (`alg` none, built after the form passed this intake)
  *   carries the form's values and is not read.
  * - A `mission_intent` claim must be a JSON object, the Submission envelope
@@ -285,6 +288,16 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     };
     await refuse("request-object");
     await refuse("intent");
+    // @spec intent#intent-hash, intent#processing (step 1), commitments#algorithm
+    // (#2096): the claims are re-serialized below, which writes a number
+    // beyond the binary64 range as null, so such a number is refused here,
+    // by where it is, before anything adapts it. A string survives
+    // re-serialization as its escape and is checked by the validators.
+    const nonFinite = (claim: string) => nonFiniteNumberAt((payload as Record<string, JsonValue>)[claim], [claim]);
+    const inEnvelope = nonFinite("mission_intent");
+    if (inEnvelope !== undefined) {
+      return refuseSigned(new errors.InvalidRequest(`mission_intent is not I-JSON: ${beyondBinary64(inEnvelope)}`));
+    }
     let submission: string | undefined;
     try {
       submission = requestObjectSubmission(payload);
@@ -297,6 +310,10 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
       return refuseSigned(new errors.InvalidRequest("mission_expires_in must be a positive integer"));
     }
     await refuse("proposal");
+    const inProposal = nonFinite("authorization_details");
+    if (inProposal !== undefined) {
+      return refuseSigned(new InvalidAuthorizationDetails(`authorization_details is not I-JSON: ${beyondBinary64(inProposal)}`));
+    }
     requestObjects.set(ctx.req, { submission, ...(typeof lifetime === "number" ? { lifetime } : {}) });
   };
 }
@@ -350,13 +367,43 @@ async function refuseDuplicate(
   at: JsonPathSegment[],
 ): Promise<never> {
   await assertSignatureFirst(ctx, jws, header, client);
-  const pointer = at.map((s) => `/${String(s).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
-  const why = `Request Object payload: ${new DuplicateMemberError(String(at[at.length - 1])).message} at ${pointer}`;
+  const why = `Request Object payload: ${new DuplicateMemberError(String(at[at.length - 1])).message} at ${jsonPointer(at)}`;
   throw where === "proposal"
     ? new InvalidAuthorizationDetails(why)
     : where === "intent"
       ? new errors.InvalidRequest(why)
       : new errors.InvalidRequestObject(why);
+}
+
+/** The JSON Pointer (RFC 6901) for a path of member names and array indexes. */
+function jsonPointer(at: JsonPathSegment[]): string {
+  return at.map((s) => `/${String(s).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
+}
+
+/**
+ * The path to the first number in `value`, a claim of a Request Object
+ * payload at `at`, that is not finite, or undefined. A JSON number beyond the
+ * binary64 range, such as 1e400 or -1e400, parses to an infinity.
+ */
+function nonFiniteNumberAt(value: JsonValue | undefined, at: JsonPathSegment[]): JsonPathSegment[] | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? undefined : at;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      const found = nonFiniteNumberAt(value[i], [...at, i]);
+      if (found !== undefined) return found;
+    }
+  } else if (value !== null && typeof value === "object") {
+    for (const [name, member] of Object.entries(value)) {
+      const found = nonFiniteNumberAt(member, [...at, name]);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+/** Why a Request Object claim is not I-JSON: a number beyond the binary64 range, at its JSON Pointer. */
+function beyondBinary64(at: JsonPathSegment[]): string {
+  return `a number is beyond the binary64 range at ${jsonPointer(at)}`;
 }
 
 /**

@@ -75,6 +75,26 @@ const RECORDS: DeploymentDefinedType = {
   },
 };
 
+/**
+ * A deployment-defined type whose optional `parameters` member admits any JSON
+ * value, so a number anywhere in it is refused, if at all, by the generic
+ * I-JSON check alone: `type`, `resource`, `actions` (required, non-empty) and
+ * `parameters`.
+ */
+const PARAMETERS_TYPE = "urn:example:intent-intake:parameters";
+const PARAMETERS: DeploymentDefinedType = {
+  metadata: { schema: { type: "object" } },
+  validate(entry) {
+    const extra = Object.keys(entry).find((m) => !["type", "resource", "actions", "parameters"].includes(m));
+    if (extra !== undefined) return `${extra} is not a member of ${PARAMETERS_TYPE}`;
+    const actions = entry.actions;
+    if (!Array.isArray(actions) || actions.length === 0 || !actions.every((a) => typeof a === "string" && a.length > 0)) {
+      return "actions must be a non-empty array of non-empty strings";
+    }
+    return undefined;
+  },
+};
+
 const PKCE_VERIFIER = "intent-intake-verifier-0123456789-0123456789-0123456789";
 
 let as: BuiltAs;
@@ -115,14 +135,14 @@ beforeAll(async () => {
     },
     issuer: TYPES_ISSUER,
     capabilities: ISSUANCE_ONLY,
-    additionalAuthorizationDetailsTypes: { [RECORDS_TYPE]: RECORDS },
+    additionalAuthorizationDetailsTypes: { [RECORDS_TYPE]: RECORDS, [PARAMETERS_TYPE]: PARAMETERS },
     testClients: [
       {
         client_id: TYPES_CLIENT,
         grant_types: ["authorization_code"],
         response_types: ["code"],
         redirect_uris: [REDIRECT_URI],
-        authorization_details_types: ["mission_resource_access", RECORDS_TYPE],
+        authorization_details_types: ["mission_resource_access", RECORDS_TYPE, PARAMETERS_TYPE],
         token_endpoint_auth_method: "private_key_jwt",
         token_endpoint_auth_signing_alg: "ES256",
         jwks: { keys: [pub] },
@@ -647,12 +667,11 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     expectRefused(await pushRaw(`[{${entry},"type":"mission_resource_access"}]`, envelope), "invalid_request", "envelope duplicate");
   });
 
-  it("refuses a number beyond the binary64 range in an integer member the Intent or mission_resource_access defines, and in an evidence entry of a type no server supports, in the form and in a Request Object, and accepts each integer member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)", async () => {
+  it("refuses a number beyond the binary64 range in an integer member the Intent or mission_resource_access defines, in the form and in a Request Object, and accepts each integer member written as an integer (@spec intent#intent-hash, commitments#algorithm, #2095)", async () => {
     // 1e400 parses to a non-finite value. Every number the Intent and mission_resource_access define is an
-    // integer, and the integer check refuses it in both carriages before anything is committed; an evidence
-    // entry of a type no server supports is refused before its content is read.
+    // integer; the generic I-JSON check refuses this one in both carriages before the member's own check,
+    // with the error of the place it is in.
     const intentWith = (limit: string) => `{"intent":${JSON.stringify(INTENT).slice(0, -1)},"requested_derivation_limit":${limit}}}`;
-    const unsupportedEvidence = `{"intent":${JSON.stringify(INTENT)},"evidence":[{"type":${JSON.stringify(UNSUPPORTED_EVIDENCE)},"n":1e400}]}`;
     const delegation = (n: string) => [
       ["max_depth", `${entry},"delegation":{"max_depth":${n}}`],
       ["max_children", `${entry},"delegation":{"max_depth":1,"children":{"max_children":${n}}}`],
@@ -671,8 +690,122 @@ describe("authorization_details that is not I-JSON or has duplicate member names
       expectRefused(await pushRaw(`[{${proposal}}]`), "invalid_authorization_details", `form: ${member}`);
       expectRefused(await pushObjectText(await object(JSON.stringify(ENVELOPE), proposal)), "invalid_authorization_details", `Request Object: ${member}`);
     }
-    expectRefused(await pushRaw(`[{${entry}}]`, unsupportedEvidence), "invalid_mission_intent_evidence", "form: unsupported evidence");
-    expectRefused(await pushObjectText(await object(unsupportedEvidence, entry)), "invalid_mission_intent_evidence", "Request Object: unsupported evidence");
+  });
+
+  /** Raw JSON text holding the number `n`: as a member, in an array, in an object in an array in an object, and in an array in an array. */
+  const holding = (n: string): [where: string, text: string][] => [
+    ["a member", n],
+    ["an array", `[1,${n}]`],
+    ["an object in an array in an object", `{"a":[{"b":${n}}]}`],
+    ["an array in an array", `[[0],[${n}]]`],
+  ];
+  /** Where `holding` puts the number, as a JSON Pointer below the member that holds the text. */
+  const holdingAt: Record<string, string> = {
+    "a member": "",
+    "an array": "/1",
+    "an object in an array in an object": "/a/0/b",
+    "an array in an array": "/1/0",
+  };
+  /** Numbers beyond the binary64 range, which parse to an infinity. */
+  const BEYOND = ["1e400", "-1e400"];
+  /** Finite numbers, the last four rounded on parse (beyond 2^53, more digits than binary64 holds, below the smallest subnormal). */
+  const FINITE = ["1.5", "-2", "-1e300", "9007199254740993", "3.141592653589793238462643383279", "1e-400"];
+  /** The envelope text with one evidence entry of this type whose member `n` is this raw text. */
+  const evidenceEnvelope = (type: string, n: string) =>
+    `{"intent":${JSON.stringify(INTENT)},"evidence":[{"type":${JSON.stringify(type)},"n":${n}}]}`;
+  /** The push was refused for a number beyond the binary64 range, at this JSON Pointer when the description names one. */
+  const expectBeyond = (res: Pushed, error: string, label: string, at?: string): void => {
+    expectRefused(res, error, label);
+    expect(res.body.error_description, label).toContain("beyond the binary64 range");
+    if (at !== undefined) expect(res.body.error_description, label).toMatch(new RegExp(` at ${at.replace(/[/]/g, "\\/")}$`));
+  };
+
+  it("refuses a number beyond the binary64 range, positive or negative and at any depth, in an evidence entry of a registered type, which admits any content, and of a type no server supports, with invalid_request at Intent step 1 in the form and in a Request Object; with finite numbers each is accepted, or refused at the evidence step (@spec intent#intent-hash, intent#processing, commitments#algorithm, #2096)", async () => {
+    const object = (envelope: string) => objectPayload(`"mission_intent":${envelope}`, proposalClaim(entry));
+    for (const n of BEYOND) {
+      for (const [where, text] of holding(n)) {
+        for (const type of [PASSING_EVIDENCE, UNSUPPORTED_EVIDENCE]) {
+          const label = `${type}, ${n} in ${where}`;
+          const envelope = evidenceEnvelope(type, text);
+          expectBeyond(await pushRaw(`[{${entry}}]`, envelope), "invalid_request", `form: ${label}`);
+          expectBeyond(await pushObjectText(await object(envelope)), "invalid_request", `Request Object: ${label}`, `/mission_intent/evidence/0/n${holdingAt[where]}`);
+        }
+      }
+    }
+    // Controls: written with a finite number, the registered type's entry is accepted and the other's is refused
+    // at the evidence step, its content read only there.
+    const finite = [...holding("1.5"), ...FINITE.map((n): [string, string] => [`the member, ${n}`, n])];
+    for (const [where, text] of finite) {
+      expectAccepted(await pushRaw(`[{${entry}}]`, evidenceEnvelope(PASSING_EVIDENCE, text)), `form: registered, ${where}`);
+      expectAccepted(await pushObjectText(await object(evidenceEnvelope(PASSING_EVIDENCE, text))), `Request Object: registered, ${where}`);
+      expectRefused(await pushRaw(`[{${entry}}]`, evidenceEnvelope(UNSUPPORTED_EVIDENCE, text)), "invalid_mission_intent_evidence", `form: unsupported, ${where}`);
+      expectRefused(await pushObjectText(await object(evidenceEnvelope(UNSUPPORTED_EVIDENCE, text))), "invalid_mission_intent_evidence", `Request Object: unsupported, ${where}`);
+    }
+  });
+
+  it("refuses a number beyond the binary64 range, positive or negative and at any depth, in an entry of a deployment-defined type that admits any value there, with invalid_authorization_details in the form and in a Request Object, and accepts the entry with finite numbers (@spec commitments#authority-commitment, commitments#algorithm, #2096)", async () => {
+    const envelope = JSON.stringify(withIntent({ target_resources: [RESOURCE] }));
+    const parameters = (text: string) => `[{"type":${JSON.stringify(PARAMETERS_TYPE)},"resource":${JSON.stringify(RESOURCE)},"actions":["records:read"],"parameters":${text}}]`;
+    const form = async (proposal: string): Promise<Pushed> =>
+      postPar(
+        new URLSearchParams({
+          client_id: TYPES_CLIENT,
+          ...(await authorizationParams()),
+          mission_intent: envelope,
+          mission_expires_in: "600",
+          authorization_details: proposal,
+          client_assertion: await clientAssertion(TYPES_ISSUER, TYPES_CLIENT, typesKey),
+          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        }).toString(),
+        TYPES_ISSUER,
+      );
+    const signed = async (proposal: string): Promise<Pushed> => {
+      const claims = {
+        client_id: TYPES_CLIENT,
+        ...(await authorizationParams()),
+        mission_expires_in: 600,
+        iss: TYPES_CLIENT,
+        aud: TYPES_ISSUER,
+        exp: Math.floor(Date.now() / 1000) + 60,
+      };
+      const payload = `${JSON.stringify(claims).slice(0, -1)},"mission_intent":${envelope},"authorization_details":${proposal}}`;
+      const request = await new CompactSign(new TextEncoder().encode(payload))
+        .setProtectedHeader({ alg: "ES256", kid: `${TYPES_CLIENT}-auth` })
+        .sign(typesKey);
+      return postPar(
+        new URLSearchParams({
+          client_id: TYPES_CLIENT,
+          request,
+          client_assertion: await clientAssertion(TYPES_ISSUER, TYPES_CLIENT, typesKey),
+          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        }).toString(),
+        TYPES_ISSUER,
+      );
+    };
+    for (const n of BEYOND) {
+      for (const [where, text] of holding(n)) {
+        const label = `${n} in ${where}`;
+        expectBeyond(await form(parameters(text)), "invalid_authorization_details", `form: ${label}`);
+        expectBeyond(await signed(parameters(text)), "invalid_authorization_details", `Request Object: ${label}`, `/authorization_details/0/parameters${holdingAt[where]}`);
+      }
+    }
+    const finite = [...holding("1.5"), ...FINITE.map((n): [string, string] => [`the member, ${n}`, n])];
+    for (const [where, text] of finite) {
+      expectAccepted(await form(parameters(text)), `form: ${where}`);
+      expectAccepted(await signed(parameters(text)), `Request Object: ${where}`);
+    }
+  });
+
+  it("refuses a number beyond the binary64 range in the Submission envelope before one in an entry, with invalid_request, whatever their order in a Request Object's text (@spec intent#processing, commitments#authority-commitment, #2096)", async () => {
+    const envelope = evidenceEnvelope(PASSING_EVIDENCE, "1e400");
+    const beyondEntry = proposalClaim(`${entry},"delegation":{"max_depth":-1e400}`);
+    expectBeyond(await pushRaw(`[{${entry},"delegation":{"max_depth":-1e400}}]`, envelope), "invalid_request", "form");
+    for (const [label, members] of [
+      ["the envelope, then an entry", [`"mission_intent":${envelope}`, beyondEntry]],
+      ["an entry, then the envelope", [beyondEntry, `"mission_intent":${envelope}`]],
+    ] as const) {
+      expectBeyond(await pushObjectText(await objectPayload(...members)), "invalid_request", label, "/mission_intent/evidence/0/n");
+    }
   });
 
   /** The text of a Request Object payload for the client: its claims, then each member written as given, in order. */
@@ -765,6 +898,24 @@ describe("authorization_details that is not I-JSON or has duplicate member names
     ] as const) {
       // Control: signed with the client's key, the repeat refuses it.
       expectRefused(await pushObjectText(payload), wellSigned, `${label}, signed with the client's key`);
+      const res = await pushObjectText(payload, other);
+      expectRefused(res, "invalid_request_object", label);
+      expect(res.body.error_description, label).toBe("could not validate Request Object");
+    }
+  });
+
+  it("refuses a Request Object whose signature fails with invalid_request_object, its signature error, when it also holds a number beyond the binary64 range in the envelope or in an entry (#2096)", async () => {
+    const other = (await generateKeyPair("ES256")).privateKey;
+    for (const [label, payload, wellSigned] of [
+      [
+        "the envelope",
+        await objectPayload(`"mission_intent":${evidenceEnvelope(PASSING_EVIDENCE, "1e400")}`, proposalClaim(entry)),
+        "invalid_request",
+      ],
+      ["an entry", await objectPayload(intentClaim, proposalClaim(`${entry},"delegation":{"max_depth":-1e400}`)), "invalid_authorization_details"],
+    ] as const) {
+      // Control: signed with the client's key, the number refuses it.
+      expectBeyond(await pushObjectText(payload), wellSigned, `${label}, signed with the client's key`);
       const res = await pushObjectText(payload, other);
       expectRefused(res, "invalid_request_object", label);
       expect(res.body.error_description, label).toBe("could not validate Request Object");
