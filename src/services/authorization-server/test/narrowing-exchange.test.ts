@@ -450,6 +450,38 @@ describe("the narrowing exchange checks in the base's order (@spec mission-base#
     expect(past.body.mission_error).toBe("expired");
   });
 
+  it("the subset rule's member and matcher refusals wait for issuance gating and the token's own validity: under an ended Mission a request carrying locations, an unsupported member or a malformed matcher gets mission_error, and with an expired token under an active Mission it is refused invalid_request with no Mission member (#2096, D1405)", async () => {
+    const expire = (jwt: string) =>
+      resignWith(jwt, asTokenKey, (c) => {
+        c.exp = (c.iat as number) - 1;
+      });
+    const faults: ReadonlyArray<readonly [string, (e: Body) => Body]> = [
+      ["locations", (e) => ({ ...e, locations: [RESOURCE] })],
+      ["an unsupported member", (e) => ({ ...e, invoice_ids: ["INV-7"] })],
+      ["a malformed matcher", (e) => ({ ...e, delegation: delegationWithMatcher(MATCHER_REPRODUCTION, (MATCHER_LIST_CASES[0] as (typeof MATCHER_LIST_CASES)[number])[0]) })],
+    ];
+    for (const [label, fault] of faults) {
+      const ended = await baseMission(main);
+      const endedRequest = entriesWith(ended.accessToken, "payments:invoice.read").map(fault);
+      main.as.kernel.transition(ended.missionId, "revoke");
+      const revoked = await narrow(main, ended.accessToken, { details: endedRequest });
+      expect(revoked.status, `${label} ${JSON.stringify(revoked.body)}`).toBe(400);
+      expect(revoked.body.error, label).toBe("invalid_request");
+      expect(revoked.body.mission_error, label).toBe("revoked");
+      expect(revoked.body, label).not.toHaveProperty("access_token");
+
+      const live = await baseMission(main);
+      const liveRequest = entriesWith(live.accessToken, "payments:invoice.read").map(fault);
+      const before = derivations(main, live.missionId);
+      const expired = await narrow(main, await expire(live.accessToken), { details: liveRequest });
+      expectBareRefusal(expired, 400, "invalid_request", `${label}, expired token, active Mission`);
+      // Control: with the token valid, the same request reaches the subset rule's step and is refused there.
+      const refused = await narrow(main, live.accessToken, { details: liveRequest });
+      expectBareRefusal(refused, 400, "invalid_authorization_details", `${label}, valid token`);
+      expect(derivations(main, live.missionId)).toBe(before);
+    }
+  });
+
   it("a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G); a presented token with under one second left, under a live Mission, is refused with no Mission member", async () => {
     // A Mission expires_at at a whole second plus 500 ms, 30 s out.
     const expiryMs = (Math.floor(Date.now() / 1000) + 30) * 1000 + 500;

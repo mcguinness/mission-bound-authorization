@@ -140,20 +140,6 @@ function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | unde
       txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
       return undefined;
     }
-    // @spec resource-access#entry-validation (#1278, D457), resource-access#matching-allowed-delegates
-    // (#1373): the projection rebuilds each requested entry without
-    // `locations` and each delegate matcher from `sub` and `sub_profile`, so an
-    // entry carrying either is refused here, before anything is read.
-    const refusedMember = refusedMemberInRequest(parsed);
-    if (refusedMember) {
-      txError(ctx, 400, "invalid_authorization_details", refusedMember);
-      return undefined;
-    }
-    const malformedMatcher = malformedMatcherInRequest(parsed);
-    if (malformedMatcher) {
-      txError(ctx, 400, "invalid_authorization_details", malformedMatcher);
-      return undefined;
-    }
     requested = parsed as AuthorityEntry[];
   }
   return { subjectToken, requested, roundedByEntry, named: (resource ?? audience) as string | undefined };
@@ -290,6 +276,23 @@ export async function handleNarrowingExchange(
   const outsideIntent = target === undefined ? undefined : intentAudienceRefusal(active, [target]);
   if (outsideIntent !== undefined) {
     txError(ctx, 400, "invalid_target", outsideIntent);
+    return;
+  }
+  // @spec resource-access#entry-validation (#1278, D457), resource-access#matching-allowed-delegates
+  // (#1373): the projection rebuilds each requested entry without
+  // `locations` and each delegate matcher from `sub` and `sub_profile`, so an
+  // entry carrying either, or another member this type refuses, is refused
+  // before the subset rule reads it. @spec mission-base#exchange (#2096,
+  // D1405): part of the subset rule's step, so an ended Mission, and the
+  // subject token's own validity, answer first.
+  const refusedMember = refusedMemberInRequest(request.requested ?? []);
+  if (refusedMember) {
+    txError(ctx, 400, "invalid_authorization_details", refusedMember);
+    return;
+  }
+  const malformedMatcher = malformedMatcherInRequest(request.requested ?? []);
+  if (malformedMatcher) {
+    txError(ctx, 400, "invalid_authorization_details", malformedMatcher);
     return;
   }
   // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
