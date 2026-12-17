@@ -1261,21 +1261,32 @@ function roundedUnder(rounded: readonly RoundedInteger[], prefix: readonly JsonP
  * D1404): for a route that reads a client's `authorization_details` text
  * through `JSON.parse`, the JSON Pointers, per entry, of the numbers that
  * binary64 read as integers though their text is not one, so an exact
- * limit's check sees what the client wrote. Text that is not a JSON array
+ * limit's check sees what the client wrote. `at` names where the entries sit
+ * when they are a member of a larger object. Text with no JSON array there
  * yields none: the route's own parse refuses it. Text this reader cannot read
  * though JSON.parse can (nesting past its stack) yields `undefined`, which the
  * route refuses as text that does not parse, so no limit is read from
  * JSON.parse's values alone.
  */
-export function roundedIntegersByEntry(text: string): ReadonlySet<string>[] | undefined {
+export function roundedIntegersByEntry(
+  text: string,
+  at: readonly JsonPathSegment[] = [],
+): ReadonlySet<string>[] | undefined {
   let parsed: ReturnType<typeof parseJsonLocatingDuplicates>;
   try {
     parsed = parseJsonLocatingDuplicates(text);
   } catch {
     return undefined;
   }
-  if (!Array.isArray(parsed.value)) return [];
-  return parsed.value.map((_, i) => roundedUnder(parsed.roundedIntegers, [i]));
+  let entries: JsonValue | undefined = parsed.value;
+  for (const segment of at) {
+    entries =
+      entries !== null && typeof entries === "object"
+        ? (entries as Record<string | number, JsonValue | undefined>)[segment]
+        : undefined;
+  }
+  if (!Array.isArray(entries)) return [];
+  return entries.map((_, i) => roundedUnder(parsed.roundedIntegers, [...at, i]));
 }
 
 /**
