@@ -325,8 +325,17 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     } catch (e) {
       return refuseSigned(e as Error);
     }
+    // @spec mission-base#requesting (#2096, D1404): a positive integer as
+    // the client wrote it, so a fraction binary64 reads as an integer
+    // (3600.0000000000001) is refused as the form refuses it.
     const lifetime = (payload as Record<string, unknown>).mission_expires_in;
-    if (lifetime !== undefined && (typeof lifetime !== "number" || !Number.isSafeInteger(lifetime) || lifetime <= 0)) {
+    if (
+      lifetime !== undefined &&
+      (typeof lifetime !== "number" ||
+        !Number.isSafeInteger(lifetime) ||
+        lifetime <= 0 ||
+        texts.has("/mission_expires_in"))
+    ) {
       return refuseSigned(new errors.InvalidRequest("mission_expires_in must be a positive integer"));
     }
     await refuse("proposal");

@@ -1016,4 +1016,16 @@ describe("authorization_details that is not I-JSON or has duplicate member names
       expect(res.body.error_description, label).toBe("could not validate Request Object");
     }
   });
+
+  it("refuses a Request Object whose mission_expires_in is written as a fraction binary64 reads as an integer, with invalid_request, as the form refuses it; 600.0, 6e2 and 6.0E2 are accepted (@spec mission-base#requesting, #2096, D1404)", async () => {
+    const payload = await objectPayload(intentClaim, proposalClaim(entry));
+    expect(payload.split('"mission_expires_in":600')).toHaveLength(2);
+    const lifetime = (text: string) => payload.replace('"mission_expires_in":600', `"mission_expires_in":${text}`);
+    for (const text of ["600.00000000000001", "599.99999999999999"]) {
+      const res = await pushObjectText(lifetime(text));
+      expectRefused(res, "invalid_request", text);
+      expect(res.body.error_description, text).toBe("mission_expires_in must be a positive integer");
+    }
+    for (const text of ["600.0", "6e2", "6.0E2"]) expectAccepted(await pushObjectText(lifetime(text)), text);
+  });
 });
