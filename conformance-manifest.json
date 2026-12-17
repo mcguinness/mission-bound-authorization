@@ -81467,9 +81467,57 @@
      "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses requested_derivation_limit and the three delegation limits unless each is a safe integer written as an integer: beyond 2^53 - 1, or a fraction binary64 rounds to an integer, refused in the form and in a Request Object, as is a requested_derivation_limit below 1, with invalid_request; 1.0, 1e0 and 2^53 - 1 accepted (@spec derivation-limits#requested-limit, resource-access#entry-validation, child-delegation#fanout, #2096)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > the narrowing exchange refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it, issuing and counting nothing; 1.0, 1e0 and 10E-1 are issued as 1, max_depth 0 and max_children 1 as written (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > a refresh's subset request refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it and no token; 1.0 and 1e0 are issued as 1 (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > an authorization code's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 is issued as 1 (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "Dispatch Handoff: exchange refusals (@spec mission-template#dispatch-handoff steps 1-5) > a requested max_depth that is not a safe integer written as an integer at its floor is refused invalid_authorization_details naming it, issuing no handoff grant; the instance's own max_depth written with a fraction part of zero is issued as that integer",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (h2d) a requested delegation limit written as a fraction binary64 reads as an integer -> invalid_authorization_details naming the member, with no hop and no derivation; written 1.0 or 1e0 it is issued as 1",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > text the strict reader cannot read, an entry nested past its stack, is refused as text that does not parse: invalid_request at the narrowing exchange and at a refresh's subset request, issuing and counting nothing (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dtr-endpoint.test.ts",
+     "name": "a delegation limit requested on the deferral initiation is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096, D1404) > refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it (2^53 by the subset check), opening no deferral; 1.0 and 1e0 open one",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dtr-endpoint.test.ts",
+     "name": "a delegation limit requested on the deferral initiation is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096, D1404) > text the strict reader cannot read, an entry nested past its stack, is refused invalid_request as text that does not parse, opening no deferral",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1376 states the rule the reference already enforced. Proved by mutation, each alone: dropping the < 0 test admits -1; dropping the integer test admits 1.5; refusing values below 1 fails the 0 positive control. Cases ev-depth-01 to ev-depth-03 run (entry-validation). #2096 review: a value the server cannot read exactly is refused too, in the form and in a Request Object: beyond 2^53 - 1 (9007199254740995 would read as 9007199254740996), or a fraction binary64 reads as an integer (1.0000000000000001, 0.4 and 1e-400 read as 1, 0 and 0), which the strict parser records by its text; 1.0, 1e0 and 2^53 - 1 are accepted. The published schema states the maximum. Proved for this member alone by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201); also by passing no text to the entry check (accepted 201 in the form) and by validating a Request Object's proposal as the provider re-serialized it (accepted 201)."
+   "notes": "#1376 states the rule the reference already enforced. Proved by mutation, each alone: dropping the < 0 test admits -1; dropping the integer test admits 1.5; refusing values below 1 fails the 0 positive control. Cases ev-depth-01 to ev-depth-03 run (entry-validation). #2096 review: a value the server cannot read exactly is refused too, in the form and in a Request Object: beyond 2^53 - 1 (9007199254740995 would read as 9007199254740996), or a fraction binary64 reads as an integer (1.0000000000000001, 0.4 and 1e-400 read as 1, 0 and 0), which the strict parser records by its text; 1.0, 1e0 and 2^53 - 1 are accepted. The published schema states the maximum. Proved for this member alone by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201); also by passing no text to the entry check (accepted 201 in the form) and by validating a Request Object's proposal as the provider re-serialized it (accepted 201). D1404: the same reading applies wherever a client supplies the member after creation, at Token Exchange narrowing, at the token endpoint's subset request on the authorization_code and refresh_token grants, at the Dispatch Handoff, at the continuation grant and at the deferral initiation, each refusing with invalid_authorization_details and issuing nothing (every refused value witnessed at Token Exchange, a refresh and the deferral initiation, which refuses 2^53 by its subset check and opens no deferral; -1, 1.5, 2^53 and the rounded fractions at the handoff; the rounded fractions at the other routes); 0, 1.0 and 1e0 are issued as written or as 1. Text the strict reader cannot read (nesting past its stack) is refused invalid_request at each route as text that does not parse, never read from JSON.parse's values alone (async-delegation.test.ts, dispatch-handoff.test.ts, continuation-grant.test.ts): with that fallback, a max_depth written 1.0000000000000001 beside a capability source nested past that stack was issued as 1 (200) at Token Exchange, a refresh, the handoff and the continuation grant, and the deferral initiation opened a deferral for it. Each witness first asserts the strict reader cannot read its text. Token Exchange had issued -1, 1.5, and 1.0000000000000001 as 1, and the Dispatch Handoff -1. Proved by dropping each route's check or its reading of the text: Token Exchange issues -1 and 1.0000000000000001 (200), a refresh and an authorization code each issue 1.0000000000000001 (200), the handoff hands off -1 and 1.0000000000000001 (200), the continuation grant issues 1.0000000000000001 (200), the deferral initiation opens a deferral for -1 and 1.0000000000000001 (it had opened one for -1, 1.5 and the rounded fractions). Reading the deferral initiation's limits ahead of the store's state check answers a suspended Mission invalid_authorization_details rather than invalid_grant."
   },
   {
    "id": "resource-access.entry-validation.matcher-members",
@@ -90313,8 +90361,8 @@
    "surface": "par",
    "assertion": "refusal",
    "observation": {
-    "normative": "a submitted entry whose delegation.children.max_children is not a positive integer (0, -0, 0.0, -1, beyond 2^53 - 1, or a fraction binary64 reads as an integer) is refused invalid_authorization_details with no request_uri, in the form and in a Request Object, and at child creation with no child created; 1 is accepted",
-    "local": "an entry that permits no child carries no children"
+    "normative": "a submitted entry whose delegation.children.max_children is not a positive integer (0, -0, 0.0, -1, beyond 2^53 - 1, or a fraction binary64 reads as an integer) is refused invalid_authorization_details with no request_uri, in the form and in a Request Object, and at child creation with no child created; 1 is accepted; a narrowing request at Token Exchange whose max_children is not a positive integer written as an integer is refused invalid_authorization_details, issuing and counting nothing; a subset request on the refresh_token grant is refused the same way, issuing nothing, and one on the authorization_code grant is refused, issuing nothing, for a value written as a fraction that binary64 reads as an integer; a deferral initiation whose max_children is not a positive integer written as an integer is refused invalid_authorization_details, opening no deferral",
+    "local": "an entry that permits no child carries no children; a zero the Mission's own entry carries is issued unchanged when a token request names no authorization_details, at Token Exchange, a refresh and the continuation grant, and a request restating it is refused invalid_authorization_details as a client's zero"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -90336,9 +90384,45 @@
      "name": "the presented token's authority bounds a Child Mission (@spec child-delegation#attenuation, #825, D353) > a child proposal whose delegation carries max_children 0 is refused invalid_authorization_details, creating nothing; 1 is admitted (@spec child-delegation#fanout, #2096)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > the narrowing exchange refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it, issuing and counting nothing; 1.0, 1e0 and 10E-1 are issued as 1, max_depth 0 and max_children 1 as written (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > a refresh's subset request refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it and no token; 1.0 and 1e0 are issued as 1 (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > an authorization code's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 is issued as 1 (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > a zero the Mission's own entry carries is kept: with nothing requested the narrowing exchange and a refresh issue it, and a request restating it is refused as a client's zero, issuing nothing (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > (h2e) a zero the Mission's approved entry carries is kept: with nothing requested the grant issues it, a request restating it is refused as a client's zero with no hop, and one leaving delegation out is issued",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dtr-endpoint.test.ts",
+     "name": "a delegation limit requested on the deferral initiation is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096, D1404) > refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it (2^53 by the subset check), opening no deferral; 1.0 and 1e0 open one",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The entry schema admitted 0 until the #2096 review; it publishes minimum 1 and maximum 2^53 - 1. Proved by restoring the floor of 0 (the zero is accepted 201 at PAR and creates a child, 200), and for this member alone by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201). Disclosed, not witnessed: Token Exchange narrowing does not read the entry schema, so a client may ask to narrow an entry to max_children 0; no test asserts such a token is issued, and whether Token Exchange refuses it is open (D1403). A presented token whose entry carries 0 refuses every child at the kernel (child-delegation.test.ts)."
+   "notes": "The entry schema admitted 0 until the #2096 review; it publishes minimum 1 and maximum 2^53 - 1. Proved by restoring the floor of 0 (the zero is accepted 201 at PAR and creates a child, 200), and for this member alone by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201). Token Exchange narrowing reads the same member (D1404): it had issued a client's 0, -1 and 1.5, and now refuses each, with 1, 1.0 and 1e0 issued as 1; a refresh's subset request refuses the same values and an authorization code's the rounded fractions. Proved by dropping the Token Exchange check (max_depth -1 is issued first, 200) and by restoring the floor of 0 in the shared reader (Token Exchange issues max_children 0, 200). A zero an entry carries, from configuration the derivation reads, still refuses every child at the kernel (child-delegation.test.ts). The ceiling loader admits a configured max_children 0 and derivation keeps it: with nothing requested, Token Exchange (counted once), a refresh and the continuation grant issue it unchanged, and a request restating it is refused as a client's zero; at the continuation grant a request leaving delegation out is issued. The Token Exchange and refresh witness writes the derived entry into the stored record (the harness policy carries 5); the continuation witness has the kernel derive it. Proved by reading the Mission's own entries through the client's floor at each route: the no-request exchange, refresh and continuation are each refused (400). The deferral initiation, which had opened a deferral for a client's 0, -1, 1.5 and the rounded fractions, refuses the same values once the Mission is active and the request within it (2^53 by its subset check)."
   },
   {
    "id": "child-delegation.fanout.max-child-depth-positive-integer",
@@ -90354,7 +90438,7 @@
    "surface": "par",
    "assertion": "refusal",
    "observation": {
-    "normative": "a submitted entry whose delegation.children.max_child_depth is not a positive integer (0, -0, 0.0, -1, beyond 2^53 - 1, or a fraction binary64 reads as an integer) is refused invalid_authorization_details with no request_uri, in the form and in a Request Object; 1 is accepted"
+    "normative": "a submitted entry whose delegation.children.max_child_depth is not a positive integer (0, -0, 0.0, -1, beyond 2^53 - 1, or a fraction binary64 reads as an integer) is refused invalid_authorization_details with no request_uri, in the form and in a Request Object; 1 is accepted; a narrowing request at Token Exchange whose max_child_depth is not a positive integer written as an integer is refused invalid_authorization_details, issuing and counting nothing; a subset request on the refresh_token grant is refused the same way, issuing nothing, and one on the authorization_code grant is refused, issuing nothing, for a value written as a fraction that binary64 reads as an integer; a deferral initiation whose max_child_depth is not a positive integer written as an integer is refused invalid_authorization_details, opening no deferral"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -90376,9 +90460,33 @@
      "name": "validateMissionResourceAccessSchema — allowed_child_actors validation > rejects a non-object delegation.children and a bad max_child_depth",
      "level": "unit",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > the narrowing exchange refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it, issuing and counting nothing; 1.0, 1e0 and 10E-1 are issued as 1, max_depth 0 and max_children 1 as written (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > a refresh's subset request refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it and no token; 1.0 and 1e0 are issued as 1 (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > an authorization code's subset request refuses a delegation limit written as a fraction binary64 reads as an integer, with invalid_authorization_details naming it and no token; 1.0 is issued as 1 (D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dtr-endpoint.test.ts",
+     "name": "a delegation limit requested on the deferral initiation is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096, D1404) > refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it (2^53 by the subset check), opening no deferral; 1.0 and 1e0 open one",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stated by the member definition; the floor of 1 predates #2096, which adds the safe-integer and written-integer checks and the published maximum. Proved for this member alone by lowering the floor to 0 (0 accepted 201), by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201)."
+   "notes": "Stated by the member definition; the floor of 1 predates #2096, which adds the safe-integer and written-integer checks and the published maximum. Proved for this member alone by lowering the floor to 0 (0 accepted 201), by reading Number.isInteger (9007199254740992 accepted 201) and by ignoring its recorded text (1.0000000000000001 accepted 201). D1404: Token Exchange narrowing had issued 0, -1 and 1.5 and now refuses each; 1, 1.0 and 10E-1 are issued as 1. A refresh's subset request refuses the same values and an authorization code's the rounded fractions. Proved by setting the shared reader's floor to 0 (Token Exchange issues max_child_depth 0, 200). The deferral initiation, which had opened a deferral for a client's 0, -1, 1.5 and the rounded fractions, refuses the same values once the Mission is active and the request within it (2^53 by its subset check)."
   },
   {
    "id": "child-delegation.child-actor-eligibility.policy-creates-no-grant",
@@ -119699,9 +119807,15 @@
      "name": "Mission requests and the Mission Record endpoint > requires a positive lifetime inside the signed request or in the form and applies the approval ceiling",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/intent-intake.test.ts",
+     "name": "authorization_details that is not I-JSON or has duplicate member names is refused invalid_authorization_details (@spec commitments#authority-commitment, #2095) > refuses a Request Object whose mission_expires_in is written as a fraction binary64 reads as an integer, with invalid_request, as the form refuses it; 600.0, 6e2 and 6.0E2 are accepted (@spec mission-base#requesting, #2096, D1404)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "PAR refuses invalid form and signed lifetimes, a split request and missing inputs. The independent AS requires authorization details without a derivation layer."
+   "notes": "PAR refuses invalid form and signed lifetimes, a split request and missing inputs. The independent AS requires authorization details without a derivation layer. D1404: a Request Object's mission_expires_in written as a fraction binary64 reads as an integer (600.00000000000001, 599.99999999999999) is refused invalid_request, as the form refuses it; 600.0, 6e2 and 6.0E2 are accepted. Proved by dropping the text check (accepted 201). The form keeps its digit-string rule, so it refuses 600.0."
   },
   {
    "id": "base.requesting.par",
@@ -121749,9 +121863,15 @@
      "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > delegated exchange: a designation whose source grant no longer exists is refused for it under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/async-delegation.test.ts",
+     "name": "a delegation limit requested at the token endpoint is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096) > an ended Mission answers mission_error before a requested delegation limit is read: at the narrowing exchange with invalid_request, at a refresh with invalid_grant (@spec mission-base#exchange, mission-base#gating, D1404)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal). D1404: step 4 before step 6's limit reading: under a revoked Mission a narrowing request with max_children 0, or max_depth 1.0000000000000001, answers mission_error revoked with invalid_request, as a refresh answers it with invalid_grant. Proved by moving the Token Exchange limit check into the request parse, ahead of the gate (invalid_authorization_details instead)."
   },
   {
    "id": "base.exchange.issued-token-bounds",
