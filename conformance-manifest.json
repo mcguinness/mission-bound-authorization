@@ -91848,9 +91848,15 @@
      "name": "a child creation's recovery re-mints a none Child Mission's grant only while its child actor has redeemed none (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413) > once the original grants expired, a recovery re-mints the grant of a none child whose actor redeemed none, and the re-minted grant redeems; a recovery of a none child whose actor redeemed is refused invalid_grant and mints nothing; a refresh child's recovery re-mints after its redemption (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a carryover replacement's retrieval mints a none replacement's child grant only while its child actor has redeemed none (@spec child-delegation#carryover-commit, child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413) > a none replacement's retrieval mints a fresh child grant each time before its child actor redeems one, and once it has, is refused invalid_grant with no grant; a refresh replacement's retrieval keeps minting one after its redemption (@spec child-delegation#carryover-commit, mission-base#lineage, #2095, D1413)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 round 3 companion consistency (D1413). Witnessed on the main authorization server (Stage 2 round 3, D1413)."
+   "notes": "Stage 2 round 3 companion consistency (D1413). Witnessed on the main authorization server (Stage 2 round 3, D1413). The carryover retrieval path is guarded and witnessed too (round 3 review S2)."
   },
   {
    "id": "child-delegation.grant-type.decides-renewal-form",
