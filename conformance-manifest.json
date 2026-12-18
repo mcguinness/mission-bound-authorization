@@ -62469,9 +62469,16 @@
     "normative": "A grant request for a `none` Mission from any party other than its authenticated recorded client gets `not_found`, as for an unknown Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 2 (D1411)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 2 (D1411). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "issuance-grant.token-issuance.key-bound",
@@ -63342,9 +63349,16 @@
     "normative": "A grant request for a `none` Mission from its authenticated recorded client is refused `invalid_request` (400) and mints and counts nothing."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 2 (D1411)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 2 (D1411). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "txn-authorization.token.txn-scoped-mint-gate",
@@ -119828,9 +119842,16 @@
     "normative": "An active introspection response for an opaque Mission-bound access token carries an `exp` member no later than the Mission's `expires_at`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1406 correction, applied in Stage 2 (D1409). Stage 2 (D1409) cold-read fixes."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "an opaque token's active introspection response carries an exp no later than the Mission's expires_at (@spec mission-base#mission-claim, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "introspection"
+    }
+   ],
+   "notes": "D1406 correction, applied in Stage 2 (D1409). Stage 2 (D1409) cold-read fixes. Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.subset.immediate-source",
@@ -121020,7 +121041,7 @@
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -121161,7 +121182,7 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -121255,9 +121276,15 @@
      "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > under none, a narrowing exchange of the Mission's access token succeeds with no refresh token and an expiry no later than the subject token's (@spec mission-base#lineage, #2095, D1409)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "a none Mission still gets a carrying token by exchange that expires no later than its subject token (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lineage.none-no-direct-grant",
@@ -121277,9 +121304,16 @@
     "normative": "Under the `none` form, the Mission's issuer issues no direct grant from its record."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 2 (D1411). A carrying token stays allowed: Token Exchange issues it from a Mission token, and it expires no later than that token."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 2 (D1411). A carrying token stays allowed: Token Exchange issues it from a Mission token, and it expires no later than that token. Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lineage.code-path-form",
@@ -121306,7 +121340,7 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -121347,13 +121381,13 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409)",
+     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "ending one of a principal's two Missions leaves the other renewable (@spec mission-base#lineage, #2095, D1409)",
+     "name": "ending one of a principal's two Missions leaves the other renewable (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -121382,7 +121416,7 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409)",
+     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -123256,30 +123290,36 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a replayed renewal assertion is refused and two concurrent presentations yield one token (@spec mission-base#gating, #2095, D1409)",
+     "name": "a replayed renewal assertion is refused and two concurrent presentations yield one token (@spec mission-base#gating, #2095, D1409, D1411)",
      "level": "concurrency",
      "surface": "token-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409)",
+     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a renewal after termination or withdrawal gets invalid_grant with mission_error (@spec mission-base#gating, #2095, D1409)",
+     "name": "a renewal after termination or withdrawal gets invalid_grant with mission_error (@spec mission-base#gating, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "an expired assertion gets no mission_error while a valid one under the same ended Mission does (@spec mission-base#gating, #2095, D1409)",
+     "name": "an expired assertion gets no mission_error while a valid one under the same ended Mission does (@spec mission-base#gating, #2095, D1409, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a holder-bound assertion needs a DPoP proof for its key before any Mission diagnostic (@spec mission-base#gating, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.gating.renewal-grant-refused-last",
@@ -123299,22 +123339,28 @@
     "normative": "A valid renewal grant under an ended Mission gets `invalid_grant` with `mission_error`; a valid grant under an active Mission that is refused for a continuing condition gets `mission_refused`, never before the grant is validated and never in place of `mission_error`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a renewal after termination or withdrawal gets invalid_grant with mission_error (@spec mission-base#gating, #2095, D1409)",
+     "name": "a renewal after termination or withdrawal gets invalid_grant with mission_error (@spec mission-base#gating, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "an expired assertion gets no mission_error while a valid one under the same ended Mission does (@spec mission-base#gating, #2095, D1409)",
+     "name": "an expired assertion gets no mission_error while a valid one under the same ended Mission does (@spec mission-base#gating, #2095, D1409, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal under a suspended Mission gets mission_refused, consumes nothing and succeeds once the suspension clears (@spec mission-base#gating, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409). Witnessed on the independent fixture: `mission_error` after termination, withdrawal and expiry. Not witnessed: `mission_refused` at a renewal grant (the fixture refuses no renewal under an active Mission for a continuing condition)."
+   "notes": "Stage 2 (D1409). Witnessed on the independent fixture: `mission_error` after termination, withdrawal and expiry. Witnessed on the independent fixture (Stage 2 round 2, D1411). `mission_refused` under a suspension, after full validation and after the ended check."
   },
   {
    "id": "base.gating.refused-grant-kept",
@@ -123346,9 +123392,15 @@
      "name": "the child's lineage over time: rotation and reuse (@spec child-delegation#grant-type, mission-base#gating, mission-base#lifecycle, #2095, D1379) > a refresh that would rotate the child's refresh token while the parent's suspension holds the child suspended is refused mission_refused suspended and keeps that refresh token, which refreshes once the parent resumes; once the parent ends, the refresh is refused with the cascade's parent_terminated (N-Q7)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal under a suspended Mission gets mission_refused, consumes nothing and succeeds once the suspension clears (@spec mission-base#gating, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition. Reference AS, at refresh of a Child Mission's lineage (#2095): a refresh refused mission_refused, for a Mission-wide condition (derivations_exhausted, N-Q10) and for a registered state (suspended, projected from the parent's suspension, N-Q7), carries no refresh token, and the same refresh token then refreshes and rotates once the condition clears: not consumed, rotated or revoked. Mutants killed: the refused refresh consumes the presented refresh token (outside the rotation staging), destroys it, or revokes its grant. Further candidate witnesses, not cited here: refresh-precheck.test.ts (a root lineage) and device-redemption.test.ts (a device code kept by a refusal)."
+   "notes": "Applies only where a specification registers a state or defines a Mission-wide condition. Reference AS, at refresh of a Child Mission's lineage (#2095): a refresh refused mission_refused, for a Mission-wide condition (derivations_exhausted, N-Q10) and for a registered state (suspended, projected from the parent's suspension, N-Q7), carries no refresh token, and the same refresh token then refreshes and rotates once the condition clears: not consumed, rotated or revoked. Mutants killed: the refused refresh consumes the presented refresh token (outside the rotation staging), destroys it, or revokes its grant. Further candidate witnesses, not cited here: refresh-precheck.test.ts (a root lineage) and device-redemption.test.ts (a device code kept by a refusal). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.gating.refresh-atomic-state-entry",
@@ -123923,25 +123975,25 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "ending one of a principal's two Missions leaves the other renewable (@spec mission-base#lineage, #2095, D1409)",
+     "name": "ending one of a principal's two Missions leaves the other renewable (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a client without the ending authorization gets 404 and the Mission stays active (@spec mission-base#lifecycle, #2095, D1409)",
+     "name": "another client gets 404 and the Mission stays active, even with a token for the Mission's resource owner (@spec mission-base#lifecycle, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "with shared client credentials only a token for the resource owner ends the Mission (@spec mission-base#lifecycle, #2095, D1409)",
+     "name": "two resource owners sharing one confidential client each end only their own Mission, and the client's own credentials end neither without the client-wide policy and both with it (@spec mission-base#lifecycle, #management, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -123962,9 +124014,15 @@
      "name": "a renewal form fixed at creation, across a change of the client's registration (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409) > a client's ending authorization ends only the Mission it was recorded for: the same client's Mission with none recorded gets the uniform 404 and stays active (@spec mission-base#lifecycle, #2095, D1409)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a rotated client secret still ends the client's Missions and the old secret authenticates nothing (@spec mission-base#lifecycle, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lifecycle.no-form-without-ending",
@@ -123987,16 +124045,28 @@
     "normative": "A client that cannot already exercise an ending authorization at the Mission Record endpoint, by a mechanism authorized for it before the Mission is created, never receives a Mission without a refresh token, and creating a Mission adds no grant type or scope to any client."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
      "name": "a client that cannot exercise an ending authorization gets no none Mission (@spec mission-base#lifecycle, #2095, D1409) > a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1409)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a client that cannot already end a Mission at the endpoint gets refresh, or no Mission without refresh tokens, and creating a Mission authorizes no mechanism (@spec mission-base#lifecycle, #lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "withdrawing mission:end from a registration keeps each Mission's form and is not undone by a Mission that needs it (@spec mission-base#lifecycle, #lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed on the main authorization server (Stage 2 C5, D1409). Stage 2 round 2 (D1411). Witnesses to be re-mapped after the round 2 reference changes."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed on the main authorization server (Stage 2 C5, D1409). Stage 2 round 2 (D1411). Witnesses to be re-mapped after the round 2 reference changes. Witnessed on the independent fixture (Stage 2 round 2, D1411). Main-server witnesses follow its round 2 changes."
   },
   {
    "id": "base.lifecycle.ending-authorization-separates-users",
@@ -124023,12 +124093,18 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "with shared client credentials only a token for the resource owner ends the Mission (@spec mission-base#lifecycle, #2095, D1409)",
+     "name": "two resource owners sharing one confidential client each end only their own Mission, and the client's own credentials end neither without the client-wide policy and both with it (@spec mission-base#lifecycle, #management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "the client-wide policy is recorded at creation: adding it later does not widen an ending authorization and removing it does not narrow one (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`. Stage 2 round 2 (D1411). Resource-owner-bound is now the default; client-wide is the explicit exception."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`. Stage 2 round 2 (D1411). Resource-owner-bound is now the default; client-wide is the explicit exception. Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lifecycle.confidential-not-client-wide",
@@ -124051,9 +124127,16 @@
     "normative": "A confidential client with no explicit client-wide policy holds a resource-owner-bound ending authorization: its own client-authenticated or client-credentials token does not end the Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 2 (D1411)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "two resource owners sharing one confidential client each end only their own Mission, and the client's own credentials end neither without the client-wide policy and both with it (@spec mission-base#lifecycle, #management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 2 (D1411). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
