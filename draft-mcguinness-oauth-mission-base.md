@@ -1026,13 +1026,27 @@ Mission by revoking any refresh token of its lineage, and the
 authorization server MUST accept a lineage's refresh token for
 revocation at a {{RFC7009}} endpoint it advertises as
 `revocation_endpoint` ({{RFC8414}}). The
-Mission Record endpoint serves a separate case: an authorized party
-acting on a Mission by its identifier. Rotation, which replaces a
+Mission Record endpoint serves an authorized party acting on a Mission
+by its identifier, including the client of a Mission without a
+refresh token (below). Rotation, which replaces a
 refresh token with another of the same lineage, is not revocation.
 Revoking an access token alone does not end the Mission; where the
 authorization server also revokes the refresh token, as
 {{Section 2.1 of RFC7009}} permits, the lineage is revoked and the
 Mission ends.
+
+A Mission whose renewal form is not `refresh` ({{lineage}}) gives its
+client no refresh token to revoke. When the authorization server
+creates such a Mission, it MUST record an explicit grant to the
+Mission's client of the ending of that Mission, which the client
+exercises at the Mission Record endpoint ({{management}}). It MUST NOT
+give a Mission that form unless the client can exercise that grant.
+Where users other than the Mission's resource owner can obtain the
+client's credentials, the grant holds only for an access token issued
+to the client for that resource owner, so that one user cannot end
+another's Mission. Authentication establishes who calls; the recorded
+grant, never the client's identity alone, establishes which Mission
+the caller may end.
 
 Separating the ending from its reason lets other specifications
 extend the lifecycle without changing this document:
@@ -1170,7 +1184,8 @@ operation on a Mission unless:
   acting for itself, with no resource owner, for example through the
   client credentials grant ({{Section 4.4 of RFC6749}}), and the
   authorization server has explicitly granted that client the
-  operation on its own Missions, for example in its registration.
+  operation on its own Missions, for example in its registration, or
+  on that Mission ({{lifecycle}}).
   Being the Mission's client is not by itself such a grant.
 - **Delegated.** For any other access token, including one issued to
   the Mission's client on behalf of a user, its policy authorizes the
