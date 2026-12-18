@@ -2564,9 +2564,10 @@ authorization request. It neither prohibits ordinary consent nor
 changes how a derivation resolves an existing binding.
 
 The code itself is not part of the lineage; only a successful
-redemption issues the lineage's first refresh token. That token
-inherits the code's binding atomically with its issuance, extending
-the same Mission grant binding rather than starting a second one.
+redemption starts the lineage, and under `refresh` issues its first
+refresh token. That token inherits the code's binding atomically with
+its issuance, extending the same Mission grant binding rather than
+starting a second one.
 
 At each subsequent derivation the AS resolves the Mission from the
 grant the client presents:
@@ -4511,8 +4512,9 @@ already issued; an earlier execution cutoff depends on the
 deployment's enforcement mechanism.
 
 Revoking an access token alone leaves the Mission intact. Revoking
-its refresh lineage under {{RFC7009}} ends it. Rotation preserves
-the lineage. The base specifies how a client can end its Mission.
+a `refresh` Mission's refresh lineage under {{RFC7009}} ends it.
+Rotation preserves the lineage. The base specifies how a client can
+end its Mission.
 
 Token validity and Mission validity are distinct: a consumer that
 enforces from the token alone can honor an issued access token until
@@ -6549,7 +6551,8 @@ resolve before interoperating.
   authority the Mission Intent carries, a cumulative consumption bound,
   as well as the derived Authority Set (#2032).
 - Grant lineage and dependencies: a grant lineage is the Mission's
-  refresh tokens to its client, and only a creation path starts one,
+  refresh tokens or renewal authorization for its client, and only
+  a creation path starts one,
   at its first token response to the Mission's client; a Token
   Exchange under the same Mission issues no refresh token, so
   the instance-context rule for an exchange that issues one is
