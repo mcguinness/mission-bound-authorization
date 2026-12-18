@@ -386,6 +386,14 @@ const STATUS_INDEX_MAX_ATTEMPTS = 16;
  */
 const DEFAULT_STATUS_FRESHNESS_SECONDS = 60;
 
+/**
+ * @spec mission-base#lineage (#2095, D1411): how long a claim on a `none`
+ * Mission's first response may stay unrecorded before another presentation
+ * takes it over ({@link MissionKernel.claimFirstDelivery}): longer than any
+ * mint takes.
+ */
+export const FIRST_DELIVERY_CLAIM_STALE_S = 60;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kernel_issuer (
   k INTEGER PRIMARY KEY CHECK (k = 1),
@@ -444,6 +452,7 @@ CREATE TABLE IF NOT EXISTS missions (
 CREATE TABLE IF NOT EXISTS none_first_deliveries (
   mission_id TEXT PRIMARY KEY,
   claim TEXT NOT NULL,
+  claimed_at INTEGER NOT NULL,
   response_json TEXT,
   jkt TEXT,
   exp INTEGER
@@ -5434,7 +5443,10 @@ export class MissionKernel {
    * racing, exactly one claims and mints; every other one learns that the
    * first response is being minted, or receives the delivered one to replay.
    * A claim whose minting fails is released ({@link releaseFirstDelivery}),
-   * so a refused first presentation strands nothing.
+   * so a refused first presentation strands nothing. A claim that recorded
+   * nothing for {@link FIRST_DELIVERY_CLAIM_STALE_S} seconds, left by a
+   * process that stopped while minting, is taken over: the response it may
+   * have minted was never delivered.
    */
   claimFirstDelivery(
     missionId: string,
@@ -5443,10 +5455,17 @@ export class MissionKernel {
     | { kind: "in-progress" }
     | { kind: "delivered"; response: Record<string, unknown>; jkt: string; exp: number } {
     const claim = randomBytes(16).toString("base64url");
+    const nowS = Math.floor(this.now().getTime() / 1000);
     const inserted = this.db
-      .prepare("INSERT INTO none_first_deliveries (mission_id, claim) VALUES (?, ?) ON CONFLICT (mission_id) DO NOTHING")
-      .run(missionId, claim).changes;
+      .prepare("INSERT INTO none_first_deliveries (mission_id, claim, claimed_at) VALUES (?, ?, ?) ON CONFLICT (mission_id) DO NOTHING")
+      .run(missionId, claim, nowS).changes;
     if (inserted === 1) return { kind: "claimed", claim };
+    const takenOver = this.db
+      .prepare(
+        "UPDATE none_first_deliveries SET claim = ?, claimed_at = ? WHERE mission_id = ? AND response_json IS NULL AND claimed_at <= ?",
+      )
+      .run(claim, nowS, missionId, nowS - FIRST_DELIVERY_CLAIM_STALE_S).changes;
+    if (takenOver === 1) return { kind: "claimed", claim };
     const row = this.db
       .prepare("SELECT response_json, jkt, exp FROM none_first_deliveries WHERE mission_id = ?")
       .get(missionId) as { response_json: string | null; jkt: string | null; exp: number | null } | undefined;

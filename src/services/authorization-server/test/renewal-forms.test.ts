@@ -20,6 +20,7 @@ import { type CryptoKey, generateKeyPair } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
 import { renewalFor } from "../src/adapters/renewal-form.js";
 import { MissionKernel, validateMissionIntent } from "../src/index.js";
+import { FIRST_DELIVERY_CLAIM_STALE_S } from "../src/kernel/kernel.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 import { renewalSetup, SwitchableRenewal } from "./renewal-forms.helper.js";
@@ -99,5 +100,52 @@ describe("a repeated approval event (@spec mission-base#creation-paths, #2095, D
     expect(again.id).toBe(first.id);
     expect(kernel.allMissions()).toHaveLength(1);
     expect(kernel.renewalOf(first.id)).toEqual({ form: "none", ending: { client_id: "ap-agent", breadth: "client-wide" } });
+  });
+});
+
+describe("the first response of a none Mission, claimed in the kernel (@spec mission-base#lineage, #2095, D1411)", () => {
+  it("one claim mints: a second sees it in progress, then the recorded response; a released claim can be claimed again, and a claim left unrecorded past the stale bound is taken over, its holder no longer able to record (@spec mission-base#lineage, #2095, D1411)", () => {
+    let clockMs = Date.parse("2026-07-01T00:00:00Z"); // date-literal: fixed kernel clock
+    const kernel = new MissionKernel({
+      issuer: ISS,
+      policy: DERIVATION_POLICY as never,
+      authoritySourceCatalog: testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, ["ap-agent"], ["bob"]),
+      statusKey: key,
+      statusKid: "as-status",
+      now: () => new Date(clockMs),
+      renewal: new SwitchableRenewal({ "ap-agent": "none" }).resolve,
+    });
+    const approve = (event: string) =>
+      kernel.approve({
+        intent: validateMissionIntent(JSON.stringify({ goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: FIXTURE_EXPIRES_AT })),
+        proposedAuthority: [
+          { type: "mission_resource_access" as const, resource: RESOURCE, actions: ["payments:invoice.read"], constraints: { vendors: ["acme"] } },
+        ],
+        subject: { iss: ISS, sub: "alice" },
+        approver: { iss: ISS, sub: "bob" },
+        clientId: "ap-agent",
+        approvalEventId: event,
+      });
+    const a = approve("apev-first-delivery-a");
+    const first = kernel.claimFirstDelivery(a.id);
+    expect(first.kind).toBe("claimed");
+    expect(kernel.claimFirstDelivery(a.id)).toEqual({ kind: "in-progress" });
+    const response = { access_token: "token-a", authorization_details: [] };
+    kernel.recordFirstDelivery(a.id, (first as { claim: string }).claim, { response, jkt: "jkt-a", exp: 1_900_000_000 });
+    expect(kernel.claimFirstDelivery(a.id)).toEqual({ kind: "delivered", response, jkt: "jkt-a", exp: 1_900_000_000 });
+
+    const b = approve("apev-first-delivery-b");
+    const released = kernel.claimFirstDelivery(b.id) as { claim: string };
+    kernel.releaseFirstDelivery(b.id, released.claim);
+    const again = kernel.claimFirstDelivery(b.id);
+    expect(again.kind).toBe("claimed");
+    clockMs += (FIRST_DELIVERY_CLAIM_STALE_S - 1) * 1000;
+    expect(kernel.claimFirstDelivery(b.id)).toEqual({ kind: "in-progress" });
+    clockMs += 1000;
+    const takenOver = kernel.claimFirstDelivery(b.id);
+    expect(takenOver.kind).toBe("claimed");
+    expect(() =>
+      kernel.recordFirstDelivery(b.id, (again as { claim: string }).claim, { response, jkt: "jkt-b", exp: 1_900_000_000 }),
+    ).toThrow(/claim is not held/);
   });
 });
