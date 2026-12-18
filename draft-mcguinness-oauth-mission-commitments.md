@@ -114,8 +114,9 @@ adds requirements to its base and relaxes none. The construction, the
 and `approval_event_id` are intended to match those of Mission-Bound
 Authorization for OAuth 2.0
 {{I-D.draft-mcguinness-oauth-mission}} and to produce the same bytes for
-the same inputs; this document's definitions govern. A Mission created
-under this document is not a Mission of that document.
+the same inputs; this document's definitions govern. That document
+builds on these definitions, and a Mission created under this document
+alone does not conform to it.
 
 ## Conventions and Terminology {#terminology}
 
