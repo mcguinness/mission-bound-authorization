@@ -83,8 +83,8 @@
     "content_sha256": "f57d94f28584b3e97ab1bae130e82ad12622e879dbef57239ebcb5f2be4098fa"
    },
    "draft-mcguinness-oauth-mission-issuance-grant.md": {
-    "revision": "94a9d0c76bdfff9ee3a2ac08a622aad66b4c1afc",
-    "content_sha256": "3cabcebdebd8a545f07c855617c41f4b7862574ed3fa7307410015d21242f7a8"
+    "revision": "8afecf23a695a9b2edf41f82a1658e8f4646f09e",
+    "content_sha256": "3fbc8b5578f8668b213c20afa1523af099539afc4aaabf7b9c3f4084809bfefb"
    },
    "draft-mcguinness-oauth-mission-progressive.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -167,20 +167,20 @@
     "content_sha256": "6090fda760faa27f6afb47a5078b6ae295427d0f701b68ac622b732f38e8004e"
    },
    "draft-mcguinness-oauth-mission-approval-ceremony.md": {
-    "revision": "b12720c8512c953f0bd20e8b52babdd37b85422e",
-    "content_sha256": "5854af50ba47493515f0a90e4104c6bff1ed6f3740ecfabc1e2acf7b345f78ff"
+    "revision": "60629b02157b9366a13d51034b376260f0a8e907",
+    "content_sha256": "8fa58ddaeba1cdace35b5ec5f3443a3581eec959614875d7c2c4bf86b9741a30"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "65b4c8bb638def51927531a9c16ff91c8ca159b9",
-    "content_sha256": "db1c9cf3e92475c220cd58cf537a7b20d4b39b378ce641512ade25adfd46968b"
+    "revision": "0e957bc2b16ed02e14c53ab705c4d033fd8f4b98",
+    "content_sha256": "54112e51b299373f8ec5084bed98ac1550ccc984146e1a8de3b4d0b5bd267674"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
     "content_sha256": "2630144e91576a3726310908d04fe3f848cec7b6b473600ca8651bdd6fd95553"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
-    "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
-    "content_sha256": "b97d8b53f8ba7ac88a1aedaf70eb4cc157285226a82da0698e18b9d8ce61612b"
+    "revision": "60629b02157b9366a13d51034b376260f0a8e907",
+    "content_sha256": "b4e8ed76802f8c2e26fbef312c1b3c2dc71ea4025d193021aa132507610bc034"
    },
    "draft-mcguinness-oauth-mission-derivation.md": {
     "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
@@ -62452,6 +62452,28 @@
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q1); todo until that path exists."
   },
   {
+   "id": "issuance-grant.minting-errors.none-only-to-recorded-client",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "minting-errors",
+   "text": "`invalid_request` for a `none` Mission reach only the authenticated recorded client",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "base.renewal-none"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "A grant request for a `none` Mission from any party other than its authenticated recorded client gets `not_found`, as for an unknown Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 2 (D1411)."
+  },
+  {
    "id": "issuance-grant.token-issuance.key-bound",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "token-issuance",
@@ -63301,6 +63323,28 @@
    "coverage": "todo",
    "tests": [],
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with #963 decision D8; todo until that path exists."
+  },
+  {
+   "id": "issuance-grant.minting-rules.no-grant-for-none",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "minting-rules",
+   "text": "It mints none for a Mission whose renewal form is `none`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "base.renewal-none"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A grant request for a `none` Mission from its authenticated recorded client is refused `invalid_request` (400) and mints and counts nothing."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 2 (D1411)."
   },
   {
    "id": "txn-authorization.token.txn-scoped-mint-gate",
@@ -121216,10 +121260,10 @@
    "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409)."
   },
   {
-   "id": "base.lineage.none-no-fresh-period",
+   "id": "base.lineage.none-no-direct-grant",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lineage",
-   "text": "no credential issued from the Mission's record gives a fresh period",
+   "text": "no direct grant is issued from the Mission's record",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -121230,12 +121274,12 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Under the `none` form, a credential issued from the Mission's record (a carrying token or a direct grant) yields no token expiring later than the Mission token it derives from."
+    "normative": "Under the `none` form, the Mission's issuer issues no direct grant from its record."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409) cold-read fixes. A credential issued from the Mission's record is a direct grant (Other Issuers). Not witnessed: the main authorization server withholds the base wherever a client would receive `none`, and its direct grants are not checked against the form."
+   "notes": "Stage 2 round 2 (D1411). A carrying token stays allowed: Token Exchange issues it from a Mission token, and it expires no later than that token."
   },
   {
    "id": "base.lineage.code-path-form",
@@ -121409,6 +121453,91 @@
    "coverage": "todo",
    "tests": [],
    "notes": "#2095 (owner ruling D1380): the creation-path atomicity no longer names the grant that starts the lineage. Candidate witnesses, not yet mapped: each creation path's recovery tests. Applies only where a specification defines another creation path the authorization server offers (base.other-creation-paths); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none."
+  },
+  {
+   "id": "base.creation-paths.successor-own-renewal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "creation-paths",
+   "text": "A Mission that a path creates from another Mission, such as a successor that replaces it or a child, has its own lineage and ending authorization ({{lifecycle}}), and the path decides its renewal form ({{lineage}}) for that Mission's client.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "progressive.ceiling-drawdown",
+     "child-delegation.direct-approval",
+     "child-delegation.carryover",
+     "template.dispatch",
+     "approval-governance.governed-policy",
+     "mas.expansion-child-creation"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A successor, child, template instance or governed activation receives a renewal form decided for its own client at its creation, and its own ending authorization; neither is read from the Mission it was created from."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 2 (D1411)."
+  },
+  {
+   "id": "base.creation-paths.successor-keeps-constraints",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "creation-paths",
+   "text": "A successor keeps its predecessor's renewal constraints: it renews where its predecessor did not only under an authorization the path requires independently.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "progressive.ceiling-drawdown",
+     "child-delegation.direct-approval",
+     "child-delegation.carryover",
+     "template.dispatch",
+     "approval-governance.governed-policy",
+     "mas.expansion-child-creation"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A successor of a `none` Mission is never `refresh` without an authorization its creating path requires independently: it is `none` where its client is eligible, otherwise it is refused."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 2 (D1411)."
+  },
+  {
+   "id": "base.creation-paths.no-copied-renewal-authorization",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "creation-paths",
+   "text": "No Mission receives another's renewal authorization.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "all_of": [
+     "base.renewal-grant",
+     "expansion.adjudication"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A renewal grant that the renewal authorization of one Mission covers renews no successor or child of it unless that Mission's own renewal authorization covers the party."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 2 (D1411)."
   },
   {
    "id": "base.mission-claim.jwt-exp",
@@ -123841,7 +123970,7 @@
    "id": "base.lifecycle.no-form-without-ending",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lifecycle",
-   "text": "It MUST NOT give a Mission that form unless the client can exercise that authorization there.",
+   "text": "It MUST NOT give a Mission that form unless the client can already exercise that authorization there by a mechanism authorized for it; creating the Mission authorizes none.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -123855,7 +123984,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "A client that cannot exercise an ending authorization at the Mission Record endpoint never receives a Mission without a refresh token: its Mission is `refresh`, or none is created."
+    "normative": "A client that cannot already exercise an ending authorization at the Mission Record endpoint, by a mechanism authorized for it before the Mission is created, never receives a Mission without a refresh token, and creating a Mission adds no grant type or scope to any client."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -123867,13 +123996,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed on the main authorization server (Stage 2 C5, D1409)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed on the main authorization server (Stage 2 C5, D1409). Stage 2 round 2 (D1411). Witnesses to be re-mapped after the round 2 reference changes."
   },
   {
    "id": "base.lifecycle.ending-authorization-separates-users",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lifecycle",
-   "text": "Unless the authorization server establishes that only the client holds its credentials, the ending authorization holds only for an access token issued to the client for the Mission's resource owner",
+   "text": "The ending authorization holds only for an access token issued to the client for the Mission's resource owner, so that one user cannot end another's Mission, unless an explicit policy of the authorization server establishes that the client alone holds its credentials and may end the Missions of every resource owner it serves.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -123887,7 +124016,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "Where the authorization server has not established that only the client holds its credentials, only an endpoint token issued to the client for the Mission's resource owner ends the Mission; one for another user gets 404."
+    "normative": "Without an explicit client-wide policy, only an endpoint token issued to the client for the Mission's resource owner ends the Mission; the client's own token and a token for another user get 404. Under the policy, the client's own token ends it."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -123899,7 +124028,32 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`. Stage 2 round 2 (D1411). Resource-owner-bound is now the default; client-wide is the explicit exception."
+  },
+  {
+   "id": "base.lifecycle.confidential-not-client-wide",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "Confidential client authentication ({{Section 2.1 of RFC6749}}) does not establish that.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "base.renewal-none",
+     "base.renewal-grant"
+    ]
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A confidential client with no explicit client-wide policy holds a resource-owner-bound ending authorization: its own client-authenticated or client-credentials token does not end the Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 2 (D1411)."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
