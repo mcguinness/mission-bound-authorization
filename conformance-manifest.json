@@ -123153,6 +123153,41 @@
    "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
+   "id": "base.gating.renewal-grant-refused-last",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "It then refuses with `mission_error` a renewal under a Mission that has ended, and only then with `mission_refused`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "base.renewal-grant"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A valid renewal grant under an ended Mission gets `invalid_grant` with `mission_error`; a valid grant under an active Mission that is refused for a continuing condition gets `mission_refused`, never before the grant is validated and never in place of `mission_error`."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal after termination or withdrawal gets invalid_grant with mission_error (@spec mission-base#gating, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "an expired assertion gets no mission_error while a valid one under the same ended Mission does (@spec mission-base#gating, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409). Witnessed on the independent fixture: `mission_error` after termination, withdrawal and expiry. Not witnessed: `mission_refused` at a renewal grant (the fixture refuses no renewal under an active Mission for a continuing condition)."
+  },
+  {
    "id": "base.gating.refused-grant-kept",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
