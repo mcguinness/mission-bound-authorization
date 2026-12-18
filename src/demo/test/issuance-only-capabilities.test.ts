@@ -586,7 +586,10 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     ]) {
       expect(meta, member).not.toHaveProperty(member);
     }
-    expect(meta.mission_supported).toBe(true);
+    // @spec mission-base#metadata (#2095, D1415): every Mission here carries
+    // a Mission Intent, so the server does not accept a base-only request and
+    // does not advertise mission_supported; each layer declares itself below.
+    expect(meta).not.toHaveProperty("mission_supported");
     expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);
     // Each layer member declares the whole document, and stays unadvertised
     // while any of its authorization server requirements is unverified (#2095).
