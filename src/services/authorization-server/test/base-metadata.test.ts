@@ -159,7 +159,7 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
     }
   });
 
-  it("is withheld, with every layer member, where a registered client would receive the none renewal form, and advertised where that client is issued refresh tokens (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409)", async () => {
+  it("is withheld, with every layer member, where the Mission Record policy lets a client issued no refresh tokens end its own Missions, and advertised where that client is issued refresh tokens or the policy does not name it with mission:end (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1411)", async () => {
     const client = (grantTypes: string[]) => ({
       client_id: "none-eligible",
       client_secret: "none-eligible-secret-0123456789abcdef",
@@ -168,10 +168,23 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
       redirect_uris: ["https://none-eligible.example/cb"],
       token_endpoint_auth_method: "client_secret_basic",
     });
+    /** The Mission Record policy, naming the client with these scope values, or not at all. */
+    const policy = (scopes?: ("mission:read" | "mission:end")[]) => ({
+      missionRecords: {
+        clients: [{ id: "ap-agent", scopes: ["mission:read"] }, ...(scopes ? [{ id: "none-eligible", scopes }] : [])],
+        operators: [{ id: "stop", secret: crypto.randomUUID(), owners: ["ap-agent", "none-eligible"] }],
+      },
+    });
     for (const capabilities of [[], ISSUANCE_ONLY]) {
-      expectWithheld(await metadata([...capabilities], { testClients: [client(["authorization_code"])] }));
-      const refresh = await metadata([...capabilities], { testClients: [client(["authorization_code", "refresh_token"])] });
-      expect(refresh.mission_supported).toBe(true);
+      const none = { testClients: [client(["authorization_code"])], ...policy(["mission:read", "mission:end"]) };
+      expectWithheld(await metadata([...capabilities], none));
+      const refresh = { testClients: [client(["authorization_code", "refresh_token"])], ...policy(["mission:read", "mission:end"]) };
+      expect((await metadata([...capabilities], refresh)).mission_supported).toBe(true);
+      // Confidential client authentication alone, or a policy to read, gives no client the none form.
+      for (const scopes of [undefined, ["mission:read"] as ("mission:read" | "mission:end")[]]) {
+        const refused = { testClients: [client(["authorization_code"])], ...policy(scopes) };
+        expect((await metadata([...capabilities], refused)).mission_supported, String(scopes)).toBe(true);
+      }
     }
   });
 

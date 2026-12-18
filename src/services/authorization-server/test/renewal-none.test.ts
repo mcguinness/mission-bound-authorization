@@ -1,18 +1,24 @@
 /**
  * @spec mission-base#lineage, mission-base#token-response,
  * mission-base#lifecycle, mission-base#management, mission-base#mission-claim
- * (#2095, D1409): the `none` renewal form on the authorization code path,
- * over HTTP.
+ * (#2095, D1409, D1411): the `none` renewal form on the authorization code
+ * path, over HTTP.
  *
- * - A client the server issues no refresh tokens, that can exercise an
- *   ending authorization, gets a `none` Mission: no refresh token in any response,
- *   and a narrowing exchange that cannot outlast its subject token.
- * - The ending authorization recorded at creation lets the Mission's own client end
- *   that Mission at the Mission Record endpoint; another client gets the
- *   uniform 404, and the grant authorizes no read.
- * - A client that cannot exercise the grant gets no Mission.
- * - Neither the form nor the grant is on a read, in introspection or in
- *   metadata.
+ * - A client the server issues no refresh tokens, that the Mission Record
+ *   policy names with `mission:end`, gets a `none` Mission: no refresh token in
+ *   any response, and a narrowing exchange that cannot outlast its subject
+ *   token. That policy is this server's explicit grant that the client may end
+ *   the Missions of every resource owner it serves.
+ * - The client ends such a Mission at the Mission Record endpoint with the
+ *   endpoint token the policy gives it; another client gets the uniform 404,
+ *   and `mission:end` authorizes no read.
+ * - Without that policy a client issued no refresh tokens gets no Mission:
+ *   confidential client authentication alone, a policy to read only, a public
+ *   client, a client whose tokens are all DPoP-bound, and a server with no
+ *   Mission Record endpoint are each refused. Creating a Mission gives no
+ *   client a grant type or an endpoint token.
+ * - Neither the form nor the ending authorization is on a read, in
+ *   introspection or in metadata.
  * - An introspected Mission access token carries an `exp` no later than the
  *   Mission's `expires_at`.
  *
@@ -43,15 +49,19 @@ const OPERATOR = { id: "renewal-none-stop", secret: crypto.randomUUID() };
 /** The shipped introspection principal for the payments resource (config/introspection.json). */
 const INTROSPECTOR = `Basic ${Buffer.from("rs-payments:dev-introspection-rs-payments").toString("base64")}`;
 
-/** A confidential client with no refresh tokens: its Missions are `none`. */
+/** A confidential client with no refresh tokens that the policy lets end its own Missions: its Missions are `none`. */
 const AGENT = "renewal-none-agent";
 /** A second such client. */
 const OTHER = "renewal-none-other";
-/** A `none` client the record policy lets read its own Missions. */
+/** Such a client that the policy also lets read its own Missions. */
 const READER = "renewal-none-reader";
-/** A public client with no refresh tokens: it cannot exercise an ending authorization. */
+/** A confidential client with no refresh tokens that the policy does not name. */
+const UNNAMED = "renewal-none-unnamed";
+/** A confidential client with no refresh tokens that the policy lets read its Missions, not end them. */
+const READ_ONLY = "renewal-none-read-only";
+/** A public client with no refresh tokens: the policy names only confidential clients. */
 const PUBLIC = "renewal-none-public";
-/** A confidential client with no refresh tokens whose every token is DPoP-bound: the endpoint takes bearer tokens only. */
+/** A client the policy names with `mission:end` whose every token is DPoP-bound: the endpoint takes bearer tokens only. */
 const BOUND = "renewal-none-bound";
 /** The shipped agent: refresh tokens, so its Missions are `refresh`. */
 const SHIPPED = "ap-agent";
@@ -102,7 +112,7 @@ async function start(options: Record<string, unknown>): Promise<Harness> {
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) =>
-        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, PUBLIC, BOUND] } : e,
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, UNNAMED, READ_ONLY, PUBLIC, BOUND] } : e,
       ),
     },
     ...options,
@@ -117,6 +127,8 @@ beforeAll(async () => {
     await registration(AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE]),
     await registration(OTHER, ["authorization_code"]),
     await registration(READER, ["authorization_code"]),
+    await registration(UNNAMED, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE]),
+    await registration(READ_ONLY, ["authorization_code"]),
     await registration(BOUND, ["authorization_code"], { dpop_bound_access_tokens: true }),
     {
       client_id: PUBLIC,
@@ -132,8 +144,16 @@ beforeAll(async () => {
     // Token Exchange (the delegation capability serves the exchange grant),
     // introspection and the signed Mission Status read.
     capabilities: new Set(["delegation", "introspection", "status"]),
+    // The explicit client-wide policy: each client named with mission:end
+    // may end the Missions of every resource owner it serves.
     missionRecords: {
-      clients: [{ id: READER, scopes: ["mission:read"], audiences: [RESOURCE] }],
+      clients: [
+        { id: AGENT, scopes: ["mission:end"] },
+        { id: OTHER, scopes: ["mission:end"] },
+        { id: READER, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] },
+        { id: READ_ONLY, scopes: ["mission:read"] },
+        { id: BOUND, scopes: ["mission:end"] },
+      ],
       operators: [{ ...OPERATOR, owners: [AGENT, OTHER, READER] }],
     },
     testClients,
@@ -168,8 +188,8 @@ async function authentication(h: Harness, clientId: string): Promise<Record<stri
     : { client_assertion: await assertion(h, clientId), client_assertion_type: JWT_BEARER };
 }
 
-/** A pushed authorization request for a Mission as `clientId`, lasting `lifetime` seconds. */
-async function push(h: Harness, clientId: string, lifetime = 3600): Promise<{ status: number; body: Json }> {
+/** A pushed authorization request for a Mission as `clientId` for `owner`, lasting `lifetime` seconds. */
+async function push(h: Harness, clientId: string, lifetime = 3600, owner = "alice"): Promise<{ status: number; body: Json }> {
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
   const res = await fetch(`${h.issuer}/request`, {
     method: "POST",
@@ -181,7 +201,7 @@ async function push(h: Harness, clientId: string, lifetime = 3600): Promise<{ st
       resource: RESOURCE,
       code_challenge: challenge,
       code_challenge_method: "S256",
-      login_hint: "alice",
+      login_hint: owner,
       mission_expires_in: String(lifetime),
       mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
       authorization_details: JSON.stringify(READ),
@@ -191,9 +211,12 @@ async function push(h: Harness, clientId: string, lifetime = 3600): Promise<{ st
   return { status: res.status, body: (await res.json()) as Json };
 }
 
-/** PAR, Bob approving for Alice, and the code: the Mission and its authorization code. */
-async function approved(h: Harness, clientId: string, lifetime = 3600): Promise<{ missionId: string; code: string }> {
-  const pushed = await push(h, clientId, lifetime);
+/**
+ * PAR, Bob approving, and the code: the Mission and its authorization code.
+ * Bob approves for Alice, or for himself where `owner` is "bob".
+ */
+async function approved(h: Harness, clientId: string, lifetime = 3600, owner = "alice"): Promise<{ missionId: string; code: string }> {
+  const pushed = await push(h, clientId, lifetime, owner);
   expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
   const jar = new Map<string, string>();
   const keep = (res: Response) => {
@@ -209,7 +232,10 @@ async function approved(h: Harness, clientId: string, lifetime = 3600): Promise<
   });
   keep(res);
   const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
-  const headers = { ...floorApprovalHeaders(SESSIONS, uid, cookie()), "content-type": "application/json" };
+  const headers = {
+    ...floorApprovalHeaders(SESSIONS, uid, cookie(), owner === "bob" ? { subject: null } : { subject: owner }),
+    "content-type": "application/json",
+  };
   const render_revision = await renderedRevision(h.issuer, uid, headers);
   res = await fetch(`${h.issuer}/interaction/${uid}/decide`, {
     method: "POST",
@@ -300,7 +326,7 @@ function namesNoRenewal(value: unknown): void {
 }
 
 describe("the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409)", () => {
-  it("gives a Mission none where the server issues the client no refresh tokens: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)", async () => {
+  it("gives a Mission none where the server issues the client no refresh tokens and the policy lets it end its own Missions: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)", async () => {
     const none = await approved(main, AGENT);
     const first = await redeem(main, AGENT, none.code);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
@@ -337,8 +363,8 @@ describe("the renewal form on the authorization code path (@spec mission-base#li
   });
 });
 
-describe("the ending authorization at the Mission Record endpoint (@spec mission-base#lifecycle, mission-base#management, #2095, D1409)", () => {
-  it("the Mission's own client ends it by DELETE with a client credentials endpoint token, 204, and the Mission then issues nothing (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+describe("ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", () => {
+  it("the Mission's own client ends it by DELETE with the client credentials endpoint token the policy gives it, 204, and the Mission then issues nothing (@spec mission-base#lifecycle, #2095, D1411)", async () => {
     const none = await approved(main, AGENT);
     const first = await redeem(main, AGENT, none.code);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
@@ -354,10 +380,40 @@ describe("the ending authorization at the Mission Record endpoint (@spec mission
     expect(after.body).not.toHaveProperty("access_token");
   });
 
-  it("another client gets the uniform 404 for the Mission, as for an unknown identifier, and the Mission stays active; a client holding no ending authorization obtains no endpoint token (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+  it("two resource owners sharing one confidential client: without the policy neither gets a none Mission; under it each gets one, and the client ends each owner's Mission with one endpoint token of its own, issued for no resource owner (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
+    // Without the policy: confidential client authentication establishes no
+    // client-wide ending, and this server issues no endpoint token for a user.
+    for (const owner of ["alice", "bob"]) {
+      const before = main.as.kernel.allMissions().length;
+      const pushed = await push(main, UNNAMED, 3600, owner);
+      expect(pushed.status, `${owner}: ${JSON.stringify(pushed.body)}`).toBe(400);
+      expect(pushed.body.error, owner).toBe("unauthorized_client");
+      expect(main.as.kernel.allMissions()).toHaveLength(before);
+    }
+    expect(main.as.kernel.allMissions().filter((m) => m.client_id === UNNAMED)).toEqual([]);
+    // Under the policy: one Mission for Alice and one for Bob, both none.
+    const alice = await approved(main, AGENT, 3600, "alice");
+    const bob = await approved(main, AGENT, 3600, "bob");
+    expect(main.as.kernel.get(alice.missionId)?.subject.sub).toBe("alice");
+    expect(main.as.kernel.get(bob.missionId)?.subject.sub).toBe("bob");
+    for (const m of [alice, bob]) {
+      const first = await redeem(main, AGENT, m.code);
+      expect(first.status, JSON.stringify(first.body)).toBe(200);
+      expect(first.body).not.toHaveProperty("refresh_token");
+    }
+    const end = await endpointToken(main, AGENT, "mission:end");
+    expect(end.status, JSON.stringify(end.body)).toBe(200);
+    const ended = await record(main, alice.missionId, "DELETE", bearer(end.body));
+    expect(ended.status, await ended.clone().text()).toBe(204);
+    expect(main.as.kernel.get(alice.missionId)?.state).toBe("terminated");
+    expect(main.as.kernel.get(bob.missionId)?.state).toBe("active");
+    const endedToo = await record(main, bob.missionId, "DELETE", bearer(end.body));
+    expect(endedToo.status, await endedToo.clone().text()).toBe(204);
+    expect(main.as.kernel.get(bob.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+
+  it("another client the policy names gets the uniform 404 for the Mission, as for an unknown identifier, and the Mission stays active; a client the policy does not name obtains no endpoint token, whatever Missions it holds (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
     const mine = await approved(main, AGENT);
-    // The other client holds an ending authorization for a Mission of its own.
-    await approved(main, OTHER);
     const theirs = await endpointToken(main, OTHER, "mission:end");
     expect(theirs.status, JSON.stringify(theirs.body)).toBe(200);
     const refused = await record(main, mine.missionId, "DELETE", bearer(theirs.body));
@@ -366,14 +422,22 @@ describe("the ending authorization at the Mission Record endpoint (@spec mission
     expect(unknown.status).toBe(404);
     expect(await refused.text()).toBe(await unknown.text());
     expect(main.as.kernel.get(mine.missionId)?.state).toBe("active");
-    // A client whose Missions are `refresh` holds no ending authorization: client identity alone ends nothing.
+    // The shipped client holds a refresh Mission and no policy entry: creating
+    // a Mission added no client credentials grant to its registration and no
+    // scope value to give it.
+    await approved(main, SHIPPED);
     const shipped = await endpointToken(main, SHIPPED, "mission:end");
     expect(shipped.status, JSON.stringify(shipped.body)).toBe(400);
-    expect(shipped.body.error).toBe("invalid_target");
     expect(shipped.body).not.toHaveProperty("access_token");
+    const unnamed = await endpointToken(main, UNNAMED, "mission:end");
+    expect(unnamed.status, JSON.stringify(unnamed.body)).toBe(400);
+    expect(unnamed.body).not.toHaveProperty("access_token");
+    for (const body of [shipped.body, unnamed.body]) {
+      expect(body).toEqual({ error: "invalid_request", error_description: "requested grant type is not allowed for this client" });
+    }
   });
 
-  it("the ending authorization authorizes no read: the endpoint token carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1409)", async () => {
+  it("mission:end authorizes no read: the endpoint token of a client the policy lets end only carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1411)", async () => {
     const none = await approved(main, AGENT);
     const end = await endpointToken(main, AGENT, "mission:read mission:end");
     expect(end.status, JSON.stringify(end.body)).toBe(200);
@@ -413,9 +477,11 @@ describe("the ending authorization at the Mission Record endpoint (@spec mission
   });
 });
 
-describe("a client that cannot exercise an ending authorization gets no none Mission (@spec mission-base#lifecycle, #2095, D1409)", () => {
-  it("a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+describe("without the explicit policy, a client issued no refresh tokens gets no Mission (@spec mission-base#lifecycle, #2095, D1411)", () => {
+  it("a confidential client the policy does not name, one it lets read only, a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1411)", async () => {
     for (const [h, clientId] of [
+      [main, UNNAMED],
+      [main, READ_ONLY],
       [main, PUBLIC],
       [main, BOUND],
       [noEndpoint, AGENT],

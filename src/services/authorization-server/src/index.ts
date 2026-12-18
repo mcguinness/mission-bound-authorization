@@ -1087,10 +1087,10 @@ export interface BuiltAs {
   signingKeyMode: "ring" | "ephemeral";
   /**
    * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
-   * whether this assembly can give a Mission the `none` renewal form: the
-   * Mission Record endpoint is served and a client registered for a creating
-   * grant receives no refresh tokens but can exercise an ending authorization. The
-   * ledger capability `base.renewal-none` applies exactly where this is true.
+   * whether this assembly can give a Mission the `none` renewal form: a
+   * registered client receives no refresh tokens and the Mission Record
+   * policy lets it end its own Missions (D1411). The ledger capability
+   * `base.renewal-none` applies exactly where this is true.
    */
   renewalNoneReachable: boolean;
   agentClientJwk: Record<string, unknown>;
@@ -2538,7 +2538,7 @@ export async function buildAuthorizationServer(opts: {
     creationIdempotency,
     issuer: opts.issuer,
     signingKeyMode: "ring" in keySource ? "ring" : "ephemeral",
-    renewalNoneReachable: renewalNoneReachable(clientRegistrations, opts.missionRecords !== undefined),
+    renewalNoneReachable: renewalNoneReachable(clientRegistrations, opts.missionRecords),
     agentClientJwk: agent.privateJwk,
     cancelDeviceSession: (userCode: string, description?: string) => cancelDeviceSession(provider, userCode, description),
     childClientJwk: child.privateJwk,

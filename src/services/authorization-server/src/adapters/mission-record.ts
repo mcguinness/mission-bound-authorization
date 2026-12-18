@@ -56,21 +56,6 @@ function operator(value: string, policy: RecordPolicy) {
   }
 }
 
-/**
- * @spec mission-base#lifecycle (#2095, D1409): whether the ending authorization
- * recorded at Mission `id`'s creation covers a client-credentials endpoint
- * token of `caller`: the authorization names the caller, which is the Mission's own
- * client, and holds client-wide. A token for itself is issued for no resource
- * owner, so it never satisfies an authorization that holds only for one. Client
- * identity alone, and a Mission recorded without one, end nothing.
- */
-function endingAuthorizationCovers(kernel: MissionKernel, id: string, client: string, caller: string | undefined): boolean {
-  if (caller === undefined || caller !== client) return false;
-  const renewal = kernel.renewalOf(id);
-  return renewal !== undefined && renewal.form !== "refresh" &&
-    renewal.ending.client_id === caller && renewal.ending.resource_owner === undefined;
-}
-
 /** The media ranges a request accepts, without parameters; a range with
  * `q=0` is not acceptable (RFC 9110, Sections 12.4.2 and 12.5.1). */
 function acceptedRanges(header: string): string[] {
@@ -120,10 +105,15 @@ export async function serveRecord(
   const auth = ctx.get("authorization");
   let grant: RecordPolicy["clients"][number] | undefined;
   let op: RecordPolicy["operators"][number] | undefined;
-  // @spec mission-base#lifecycle, mission-base#management (#2095, D1409): a
-  // DELETE whose token no static grant covers is authorized only by the
-  // ending authorization recorded on that Mission for this client.
-  let ender: string | undefined;
+  // @spec mission-base#lifecycle, mission-base#management (#2095, D1409,
+  // D1411): how the policy composes with a Mission's recorded ending
+  // authorization. This server records one only for a client the policy
+  // names with `mission:end`, the explicit client-wide grant that makes it
+  // hold for every resource owner, and that grant already covers every
+  // Mission of the client. So the policy, read at each request, decides
+  // alone: a recorded ending authorization never authorizes beyond it, and
+  // once the policy is withdrawn it authorizes nothing, even under an
+  // endpoint token issued before.
   if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
   if (/^Basic /i.test(auth)) {
     if (read) return fail(401, "unauthorized", 'Bearer realm="missions"');
@@ -138,15 +128,12 @@ export async function serveRecord(
     const scope = read ? "mission:read" : "mission:end";
     if (!token.scopes.has(scope)) return fail(403, "insufficient_scope", `Bearer error="insufficient_scope", scope="${scope}"`);
     grant = policy.clients.find((c) => c.id === token.clientId && c.scopes.includes(scope));
-    if (!grant && !read && token.clientId) ender = token.clientId;
     if (signed && validNonce && token.clientId && rateLimited(token.clientId, nonce)) return;
-    if ((!grant && !ender) || (typeof audience === "string" && !grant?.audiences?.includes(audience))) return fail(404, "not_found");
+    if (!grant || (typeof audience === "string" && !grant.audiences?.includes(audience))) return fail(404, "not_found");
   }
   try {
     const record = kernel.observedRecord(id);
-    if (!record || !(op ? op.owners.includes(record.client_id) : grant ? grant.id === record.client_id : endingAuthorizationCovers(kernel, id, record.client_id, ender))) {
-      return fail(404, "not_found");
-    }
+    if (!record || !(op ? op.owners.includes(record.client_id) : grant?.id === record.client_id)) return fail(404, "not_found");
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
     if (!read) {
       if (record.state !== "terminated") kernel.transition(id, "revoke");

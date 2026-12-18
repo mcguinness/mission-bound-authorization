@@ -5,7 +5,7 @@
  */
 
 import { serveRecord, validateRecordPolicy } from "./mission-record.js";
-import { canExerciseEndingAuthorization, renewalFor, renewalNoneReachable } from "./renewal-form.js";
+import { renewalFor, renewalNoneReachable } from "./renewal-form.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
   type MissionStatusRateLimit,
@@ -1848,15 +1848,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     return Array.isArray(grantTypes)
       ? { ...c, grant_types: [...new Set([
           ...grantTypes.filter((g) => grantEnabled.get(String(g)) !== false),
-          // @spec mission-base#management, mission-base#lifecycle (#2095,
-          // D1409): an endpoint token by the client credentials grant, for a
-          // client the record policy names, and for one that can exercise an
-          // ending authorization recorded on its Missions, whatever its
-          // registration now says of refresh tokens.
-          ...(opts.missionRecords?.clients.some((entry) => entry.id === c.client_id) ||
-          canExerciseEndingAuthorization(c, opts.missionRecords !== undefined)
-            ? ["client_credentials"]
-            : []),
+          ...(opts.missionRecords?.clients.some((entry) => entry.id === c.client_id) ? ["client_credentials"] : []),
         ])] }
       : c;
   });
@@ -3072,16 +3064,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
           if (opts.missionRecords && resourceIndicator === `${opts.issuer}/missions`) {
             const id = ctx.oidc.client?.clientId;
             const grant = opts.missionRecords.clients.find((c) => c.id === id);
-            // @spec mission-base#lifecycle (#2095, D1409): a client holding an
-            // ending authorization recorded on one of its Missions may obtain
-            // `mission:end`, which authorizes only the DELETE that grant
-            // covers. It never obtains `mission:read` this way.
-            const ends = id !== undefined && kernel.holdsEndingAuthorization(id);
-            const scopes = [...new Set([...(grant?.scopes ?? []), ...(ends ? ["mission:end"] : [])])];
-            if (!scopes.length || oidc?.params?.grant_type !== "client_credentials") throw new errors.InvalidTarget();
+            // @spec mission-base#lifecycle, mission-base#management (#2095,
+            // D1411): only the record policy gives an endpoint token and its
+            // scope values. Creating a Mission gives neither, whatever its
+            // renewal form.
+            if (!grant || oidc?.params?.grant_type !== "client_credentials") throw new errors.InvalidTarget();
             // This local resource accepts opaque bearer tokens only.
             if (ctx.get("dpop")) throw new errors.InvalidRequest("record tokens use bearer authentication");
-            return { audience: resourceIndicator, scope: scopes.join(" "), accessTokenTTL: 300, accessTokenFormat: "opaque" } as ResourceServer;
+            return { audience: resourceIndicator, scope: grant.scopes.join(" "), accessTokenTTL: 300, accessTokenFormat: "opaque" } as ResourceServer;
           }
           if (opts.missionRecords && oidc?.params?.grant_type === "client_credentials" && !opts.testClientCredentials) {
             throw new errors.InvalidTarget();
@@ -3264,15 +3254,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
             ...(typeof pushedJti === "string" ? { accepted: { ref: `par:${pushedJti}` } } : {}),
           });
           // @spec mission-base#lineage, mission-base#lifecycle (#2095,
-          // D1409): a client this server issues no refresh tokens and that
-          // cannot exercise an ending authorization at the Mission Record endpoint
+          // D1409, D1411): a client this server issues no refresh tokens and
+          // that the Mission Record policy does not let end its own Missions
           // gets no Mission. The request is refused here, at PAR and at the
           // authorization endpoint, after every check of its content and
           // before any approval: `unauthorized_client`, since the client is
           // not authorized to obtain a Mission by this grant (RFC 6749
           // Sections 4.1.2.1 and 5.2).
           const registration = opts.clients.find((c) => c.client_id === clientId);
-          if (!renewalFor(registration, opts.missionRecords !== undefined)) {
+          if (!renewalFor(registration, opts.missionRecords)) {
             throw new errors.UnauthorizedClient(
               "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
             );
@@ -8165,12 +8155,14 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           opts.authorityDependencyDeclared !== true &&
           !opts.kernel.keptAcrossRestarts &&
           // @spec mission-base#lineage, mission-base#lifecycle (#2095,
-          // D1409): and no registered client receives the `none` form. The
-          // rows that form brings into play are not all verified on this
-          // server (the ending authorization's resource-owner limit is
-          // witnessed on the independent fixture only), so a configuration
-          // that can create a `none` Mission withholds the base.
-          !renewalNoneReachable(opts.clients, true) &&
+          // D1409, D1411): and no registered client receives the `none` form,
+          // decided from the same registrations and record policy as each
+          // creation. The rows that form brings into play are not all
+          // verified on this server (the ending authorization's
+          // resource-owner limit is witnessed on the independent fixture
+          // only), so a configuration that can create a `none` Mission
+          // withholds the base.
+          !renewalNoneReachable(opts.clients, opts.missionRecords) &&
           [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].every(
             (capability) => !enabled(capability) || MISSION_BASE_VERIFIED_CAPABILITIES.includes(capability),
           );
@@ -9498,7 +9490,7 @@ async function decide(
   // client that can be given no form gets no Mission.
   const renewal = renewalFor(
     opts.clients.find((c) => c.client_id === String(params.client_id)),
-    opts.missionRecords !== undefined,
+    opts.missionRecords,
   );
   if (!renewal && !committedEarlier) {
     await finish({

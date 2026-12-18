@@ -5400,17 +5400,6 @@ export class MissionKernel {
   }
 
   /**
-   * @spec mission-base#lifecycle (#2095, D1409): whether `clientId` holds a
-   * recorded ending authorization for any Mission, so it may obtain an endpoint
-   * token that can exercise one.
-   */
-  holdsEndingAuthorization(clientId: string): boolean {
-    return this.db
-      .prepare("SELECT 1 FROM missions WHERE client_id = ? AND ending_authorization_json IS NOT NULL LIMIT 1")
-      .get(clientId) !== undefined;
-  }
-
-  /**
    * @spec mission-base#approval (#2095): what decided the approval that
    * created Mission `missionId`, committed with it: the channel the decision
    * was made on and, for a headless decision, the approval service whose

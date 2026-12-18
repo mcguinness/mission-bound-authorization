@@ -1,23 +1,25 @@
 /**
- * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): a
- * Mission's renewal form is fixed when it is created and never changes, and
- * the ending authorization recorded for its client belongs to that Mission only.
+ * @spec mission-base#lineage, mission-base#lifecycle, mission-base#management
+ * (#2095, D1409, D1411): a Mission's renewal form is fixed when it is
+ * created, and a later change of the client's registration or of the Mission
+ * Record policy restores nothing.
  *
  * The authorization server is rebuilt on the same file-backed kernel and the
- * same provider memory, with two client registrations changed: X, issued no
- * refresh tokens before, is issued them after; Y the reverse. Each client's
- * Mission approved before the change redeems its code after it:
+ * same provider memory, with four clients changed between the two boots:
  *
- * - X's Mission was created `none`: its first token response carries no
- *   refresh token, and X still ends it with its recorded ending authorization.
- * - Y's Mission was created `refresh`: its first token response carries a
- *   refresh token, which ends it by revocation, and it holds no ending authorization.
- *   Y's registration no longer admits the refresh grant, so the token
- *   endpoint refuses a refresh with it.
- *
- * Missions created after the change take the new registrations, so each
- * client then holds Missions of both forms, and its ending authorization ends only
- * the Mission it was recorded for.
+ * - X, issued no refresh tokens and named by the policy with `mission:end`,
+ *   is issued refresh tokens after. Its Mission approved before redeems after
+ *   with no refresh token, renews by none, and X still ends it under the
+ *   policy. Its Mission approved after is `refresh`.
+ * - R, issued refresh tokens and not named, is issued none after. Its
+ *   Mission approved before redeems after with a refresh token, which ends it
+ *   by revocation, and R gets no new Mission.
+ * - W, issued no refresh tokens and named, is no longer named after: the
+ *   policy is withdrawn. Nothing is restored: an endpoint token W obtained
+ *   before ends nothing, W obtains no new one, still receives no refresh
+ *   token and gets no new Mission. An operator still ends W's Mission.
+ * - K, issued no refresh tokens and named, rotates its key. K authenticates
+ *   with the new key only and still ends its `none` Mission.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -48,47 +50,69 @@ const SESSIONS = new ApprovalSessionStore();
 /** No sweep runs on its own here. */
 const NO_SWEEP = { every: () => ({}), clear: () => {} };
 const X = "renewal-fixed-x";
-const Y = "renewal-fixed-y";
+const R = "renewal-fixed-r";
+const W = "renewal-fixed-w";
+const K = "renewal-fixed-k";
 const WITH_REFRESH = ["authorization_code", "refresh_token"];
 const WITHOUT_REFRESH = ["authorization_code"];
+const OPERATOR = { id: "renewal-fixed-stop", secret: crypto.randomUUID() };
 
 type Json = Record<string, unknown>;
+/** One client as a boot registers it: its grant types, its signing key's id, and whether the policy names it with mission:end. */
+type Setup = { grantTypes: string[]; kid: string; ends: boolean };
 
 const root = mkdtempSync(join(tmpdir(), "renewal-form-fixed-"));
 const file = join(root, "kernel.db");
 const memory = new Map<string, unknown>();
+/** Signing keys by kid, each kid `${clientId}-${n}`. */
 const keys = new Map<string, CryptoKey>();
 const publicJwks = new Map<string, Json>();
+/** The kid each client signs its assertions with now. */
+const signing = new Map<string, string>();
 let server: Server;
 let issuer = "";
 let as: BuiltAs | undefined;
 let handler: ((req: IncomingMessage, res: ServerResponse) => void) | undefined;
 
-/** Start the AS on the kernel file with these registrations for X and Y. */
-async function boot(x: string[], y: string[]): Promise<BuiltAs> {
-  const registration = (clientId: string, grantTypes: string[]) => ({
+async function newKey(kid: string): Promise<void> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  keys.set(kid, pair.privateKey as CryptoKey);
+  publicJwks.set(kid, { ...(await exportJWK(pair.publicKey)), kid, alg: "ES256", use: "sig" });
+}
+
+/** Start the AS on the kernel file with these clients. */
+async function boot(setups: Record<string, Setup>): Promise<BuiltAs> {
+  const registration = (clientId: string, setup: Setup) => ({
     client_id: clientId,
     client_name: clientId,
-    grant_types: grantTypes,
+    grant_types: setup.grantTypes,
     response_types: ["code"],
     redirect_uris: [REDIRECT_URI],
     token_endpoint_auth_method: "private_key_jwt",
     token_endpoint_auth_signing_alg: "ES256",
     authorization_details_types: ["mission_resource_access"],
-    jwks: { keys: [publicJwks.get(clientId)] },
+    jwks: { keys: [publicJwks.get(setup.kid)] },
   });
+  for (const [clientId, setup] of Object.entries(setups)) signing.set(clientId, setup.kid);
   const built = await buildAuthorizationServer({
     issuer,
     capabilities: new Set(),
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
-    missionRecords: { clients: [], operators: [{ id: "renewal-fixed-stop", secret: crypto.randomUUID(), owners: [X, Y] }] },
+    missionRecords: {
+      clients: Object.entries(setups)
+        .filter(([, setup]) => setup.ends)
+        .map(([id]) => ({ id, scopes: ["mission:end" as const] })),
+      operators: [{ ...OPERATOR, owners: Object.keys(setups) }],
+    },
     kernelStore: { file },
     expirySweep: { timers: NO_SWEEP },
-    testClients: [registration(X, x), registration(Y, y)],
+    testClients: Object.entries(setups).map(([clientId, setup]) => registration(clientId, setup)),
     authoritySources: {
       ...AUTHORITY_SOURCES,
-      entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), X, Y] } : e)),
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), ...Object.keys(setups)] } : e,
+      ),
     },
   } as never);
   handler = built.provider.callback();
@@ -106,28 +130,29 @@ function shutdown(): void {
   handler = undefined;
 }
 
-const assertion = (clientId: string) =>
+/** A client assertion as `clientId`, signed with the key `kid`, by default the one it signs with now. */
+const assertion = (clientId: string, kid = signing.get(clientId) as string) =>
   new SignJWT({})
-    .setProtectedHeader({ alg: "ES256", kid: `${clientId}-auth` })
+    .setProtectedHeader({ alg: "ES256", kid })
     .setIssuer(clientId)
     .setSubject(clientId)
     .setAudience(issuer)
     .setIssuedAt()
     .setExpirationTime("2m")
     .setJti(crypto.randomUUID())
-    .sign(keys.get(clientId) as CryptoKey);
+    .sign(keys.get(kid) as CryptoKey);
 
-async function token(clientId: string, params: Record<string, string>): Promise<{ status: number; body: Json }> {
+async function token(clientId: string, params: Record<string, string>, kid?: string): Promise<{ status: number; body: Json }> {
   const res = await fetch(`${issuer}/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ ...params, client_assertion: await assertion(clientId), client_assertion_type: JWT_BEARER }).toString(),
+    body: new URLSearchParams({ ...params, client_assertion: await assertion(clientId, kid), client_assertion_type: JWT_BEARER }).toString(),
   });
   return { status: res.status, body: (await res.json()) as Json };
 }
 
-/** PAR, Bob approving for Alice, and the code, not redeemed. */
-async function approved(clientId: string): Promise<{ missionId: string; code: string }> {
+/** A pushed authorization request for a Mission as `clientId`. */
+async function push(clientId: string): Promise<{ status: number; body: Json }> {
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
   const par = await fetch(`${issuer}/request`, {
     method: "POST",
@@ -147,8 +172,13 @@ async function approved(clientId: string): Promise<{ missionId: string; code: st
       client_assertion_type: JWT_BEARER,
     }).toString(),
   });
-  const pushed = (await par.json()) as Json;
-  expect(par.status, JSON.stringify(pushed)).toBe(201);
+  return { status: par.status, body: (await par.json()) as Json };
+}
+
+/** PAR, Bob approving for Alice, and the code, not redeemed. */
+async function approved(clientId: string): Promise<{ missionId: string; code: string }> {
+  const { status, body: pushed } = await push(clientId);
+  expect(status, JSON.stringify(pushed)).toBe(201);
   const jar = new Map<string, string>();
   const keep = (res: Response) => {
     for (const line of res.headers.getSetCookie()) {
@@ -189,8 +219,9 @@ async function approved(clientId: string): Promise<{ missionId: string; code: st
 const redeem = (clientId: string, code: string) =>
   token(clientId, { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: RESOURCE });
 
-async function endingToken(clientId: string): Promise<string> {
-  const res = await token(clientId, { grant_type: "client_credentials", resource: `${issuer}/missions`, scope: "mission:end" });
+/** An endpoint token for ending Missions, by the client credentials grant, as `clientId`. */
+async function endingToken(clientId: string, kid?: string): Promise<string> {
+  const res = await token(clientId, { grant_type: "client_credentials", resource: `${issuer}/missions`, scope: "mission:end" }, kid);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   expect(res.body.scope).toBe("mission:end");
   return `Bearer ${String(res.body.access_token)}`;
@@ -199,21 +230,24 @@ async function endingToken(clientId: string): Promise<string> {
 const end = (id: string, authorization: string) =>
   fetch(`${issuer}/missions/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization } });
 
+const GRANT_TYPE_NOT_ALLOWED = { error: "invalid_request", error_description: "requested grant type is not allowed for this client" };
+
 /** Missions approved before the change, and after it. */
 let x1: { missionId: string; code: string };
-let y1: { missionId: string; code: string };
+let r1: { missionId: string; code: string };
+let w1: { missionId: string; code: string };
+let k1: { missionId: string; code: string };
 let x2: { missionId: string; code: string };
-let y2: { missionId: string; code: string };
-/** The first token responses of X's and Y's Missions approved before the change, redeemed after it. */
+/** First token responses: X's and R's redeemed after the change, W's and K's before it. */
 let x1First: { status: number; body: Json };
-let y1First: { status: number; body: Json };
+let r1First: { status: number; body: Json };
+let w1First: { status: number; body: Json };
+let k1First: { status: number; body: Json };
+/** The endpoint token W obtained while the policy named it. */
+let wEnds: string;
 
 beforeAll(async () => {
-  for (const clientId of [X, Y]) {
-    const pair = await generateKeyPair("ES256", { extractable: true });
-    keys.set(clientId, pair.privateKey as CryptoKey);
-    publicJwks.set(clientId, { ...(await exportJWK(pair.publicKey)), kid: `${clientId}-auth`, alg: "ES256", use: "sig" });
-  }
+  for (const kid of [`${X}-1`, `${R}-1`, `${W}-1`, `${K}-1`, `${K}-2`]) await newKey(kid);
   setStorage(memory);
   server = createServer((req, res) => {
     if (handler) handler(req, res);
@@ -228,17 +262,31 @@ beforeAll(async () => {
   });
   issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  // Before: X is issued no refresh tokens, Y is.
-  await boot(WITHOUT_REFRESH, WITH_REFRESH);
+  // Before the change.
+  await boot({
+    [X]: { grantTypes: WITHOUT_REFRESH, kid: `${X}-1`, ends: true },
+    [R]: { grantTypes: WITH_REFRESH, kid: `${R}-1`, ends: false },
+    [W]: { grantTypes: WITHOUT_REFRESH, kid: `${W}-1`, ends: true },
+    [K]: { grantTypes: WITHOUT_REFRESH, kid: `${K}-1`, ends: true },
+  });
   x1 = await approved(X);
-  y1 = await approved(Y);
+  r1 = await approved(R);
+  w1 = await approved(W);
+  w1First = await redeem(W, w1.code);
+  wEnds = await endingToken(W);
+  k1 = await approved(K);
+  k1First = await redeem(K, k1.code);
   shutdown();
-  // After: the reverse, on the same kernel and provider memory.
-  await boot(WITH_REFRESH, WITHOUT_REFRESH);
+  // After it, on the same kernel and provider memory.
+  await boot({
+    [X]: { grantTypes: WITH_REFRESH, kid: `${X}-1`, ends: true },
+    [R]: { grantTypes: WITHOUT_REFRESH, kid: `${R}-1`, ends: false },
+    [W]: { grantTypes: WITHOUT_REFRESH, kid: `${W}-1`, ends: false },
+    [K]: { grantTypes: WITHOUT_REFRESH, kid: `${K}-2`, ends: true },
+  });
   x1First = await redeem(X, x1.code);
-  y1First = await redeem(Y, y1.code);
+  r1First = await redeem(R, r1.code);
   x2 = await approved(X);
-  y2 = await approved(Y);
 });
 
 afterAll(() => {
@@ -248,29 +296,9 @@ afterAll(() => {
   controlledClock.restore();
 });
 
-describe("a renewal form fixed at creation, across a change of the client's registration (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409)", () => {
-  it("a client's ending authorization ends only the Mission it was recorded for: the same client's Mission with none recorded gets the uniform 404 and stays active (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+describe("a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411)", () => {
+  it("adding refresh_token to the registration keeps a none Mission none: its first token response after the change carries no refresh token, a refresh issues nothing, and the client still ends it under the policy, while a Mission created after the change is refresh (@spec mission-base#lineage, #2095, D1411)", async () => {
     const kernel = (as as BuiltAs).kernel;
-    // Y holds an ending authorization for y2, none for y1; X holds one for x1, none for x2.
-    for (const [clientId, other, own] of [
-      [Y, y1.missionId, y2.missionId],
-      [X, x2.missionId, x1.missionId],
-    ] as const) {
-      const authorization = await endingToken(clientId);
-      const refused = await end(other, authorization);
-      const unknown = await end("mission-that-does-not-exist", authorization);
-      expect(refused.status, clientId).toBe(404);
-      expect(await refused.text(), clientId).toBe(await unknown.text());
-      expect(kernel.get(other)?.state, clientId).toBe("active");
-      const ended = await end(own, authorization);
-      expect(ended.status, clientId).toBe(204);
-      expect(kernel.get(own)?.state, clientId).toBe("terminated");
-    }
-  });
-
-  it("a later registration change gives a none Mission no refresh token and leaves its ending authorization, and leaves a refresh Mission its refresh token and no ending authorization (@spec mission-base#lineage, #2095, D1409)", async () => {
-    const kernel = (as as BuiltAs).kernel;
-    // X's Mission, created `none`, now under a registration issued refresh tokens.
     expect(x1First.status, JSON.stringify(x1First.body)).toBe(200);
     expect(x1First.body.mission_id).toBe(x1.missionId);
     expect(x1First.body).not.toHaveProperty("refresh_token");
@@ -280,42 +308,89 @@ describe("a renewal form fixed at creation, across a change of the client's regi
     expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
     expect(renewal.body.error).toBe("invalid_grant");
     expect(renewal.body).not.toHaveProperty("access_token");
-    // Y's Mission, created `refresh`, now under a registration issued none.
-    expect(y1First.status, JSON.stringify(y1First.body)).toBe(200);
-    expect(y1First.body.mission_id).toBe(y1.missionId);
-    expect(typeof y1First.body.refresh_token).toBe("string");
-    expect(kernel.renewalOf(y1.missionId)).toEqual({ form: "refresh" });
-    // Missions created after the change take the new registrations.
+    // A Mission created after the change takes the new registration.
+    const x2First = await redeem(X, x2.code);
+    expect(x2First.status, JSON.stringify(x2First.body)).toBe(200);
+    expect(typeof x2First.body.refresh_token).toBe("string");
     expect(kernel.renewalOf(x2.missionId)).toEqual({ form: "refresh" });
-    expect(kernel.renewalOf(y2.missionId)).toEqual({ form: "none", ending: { client_id: Y } });
-    // X still ends its `none` Mission with the grant recorded at its creation.
-    const xEnds = await endingToken(X);
-    const ended = await end(x1.missionId, xEnds);
+    // X still ends its none Mission under the policy.
+    const ended = await end(x1.missionId, await endingToken(X));
     expect(ended.status, await ended.clone().text()).toBe(204);
     expect(kernel.get(x1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
-    // Y's `refresh` Mission gained no ending authorization: Y's token for its later Mission does not end it.
-    const yEnds = await endingToken(Y);
-    const refused = await end(y1.missionId, yEnds);
-    expect(refused.status).toBe(404);
-    expect(kernel.get(y1.missionId)?.state).toBe("active");
-    // Y's registration no longer admits the refresh grant, so the token
+  });
+
+  it("removing refresh_token from the registration leaves a refresh Mission its refresh token, which ends it by revocation, and the client, now issued none and not named by the policy, gets no new Mission (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const kernel = (as as BuiltAs).kernel;
+    expect(r1First.status, JSON.stringify(r1First.body)).toBe(200);
+    expect(r1First.body.mission_id).toBe(r1.missionId);
+    expect(typeof r1First.body.refresh_token).toBe("string");
+    expect(kernel.renewalOf(r1.missionId)).toEqual({ form: "refresh" });
+    const before = kernel.allMissions().length;
+    const pushed = await push(R);
+    expect(pushed.status, JSON.stringify(pushed.body)).toBe(400);
+    expect(pushed.body.error).toBe("unauthorized_client");
+    expect(kernel.allMissions()).toHaveLength(before);
+    // The registration no longer admits the refresh grant, so the token
     // endpoint refuses a refresh; the refresh token still ends the Mission by
     // RFC 7009 revocation.
-    const refresh = await token(Y, { grant_type: "refresh_token", refresh_token: String(y1First.body.refresh_token) });
+    const refresh = await token(R, { grant_type: "refresh_token", refresh_token: String(r1First.body.refresh_token) });
     expect(refresh.status, JSON.stringify(refresh.body)).toBe(400);
-    expect(refresh.body).toEqual({ error: "invalid_request", error_description: "requested grant type is not allowed for this client" });
+    expect(refresh.body).toEqual(GRANT_TYPE_NOT_ALLOWED);
     const metadata = (await (await fetch(`${issuer}/.well-known/oauth-authorization-server`)).json()) as Json;
     const revocation = await fetch(String(metadata.revocation_endpoint), {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
-        token: String(y1First.body.refresh_token),
+        token: String(r1First.body.refresh_token),
         token_type_hint: "refresh_token",
-        client_assertion: await assertion(Y),
+        client_assertion: await assertion(R),
         client_assertion_type: JWT_BEARER,
       }).toString(),
     });
     expect(revocation.status, await revocation.clone().text()).toBe(200);
-    expect(kernel.get(y1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(kernel.get(r1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+
+  it("withdrawing the policy restores nothing: an endpoint token issued before the withdrawal ends nothing, the client obtains no new endpoint token, still receives no refresh token and gets no new Mission, and an operator still ends the Mission (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
+    const kernel = (as as BuiltAs).kernel;
+    expect(w1First.status, JSON.stringify(w1First.body)).toBe(200);
+    expect(w1First.body).not.toHaveProperty("refresh_token");
+    // The endpoint token from before the withdrawal: the uniform 404, as for an unknown Mission.
+    const refused = await end(w1.missionId, wEnds);
+    const unknown = await end("mission-that-does-not-exist", wEnds);
+    expect(refused.status, await refused.clone().text()).toBe(404);
+    expect(await refused.text()).toBe(await unknown.text());
+    expect(kernel.get(w1.missionId)?.state).toBe("active");
+    // No new endpoint token: the client credentials grant came only with the policy.
+    const again = await token(W, { grant_type: "client_credentials", resource: `${issuer}/missions`, scope: "mission:end" });
+    expect(again.status, JSON.stringify(again.body)).toBe(400);
+    expect(again.body).toEqual(GRANT_TYPE_NOT_ALLOWED);
+    // Still no refresh token, and the form recorded at creation.
+    const renewal = await token(W, { grant_type: "refresh_token", refresh_token: String(w1First.body.access_token) });
+    expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
+    expect(renewal.body).toEqual(GRANT_TYPE_NOT_ALLOWED);
+    expect(kernel.renewalOf(w1.missionId)).toEqual({ form: "none", ending: { client_id: W } });
+    // No new Mission.
+    const pushed = await push(W);
+    expect(pushed.status, JSON.stringify(pushed.body)).toBe(400);
+    expect(pushed.body.error).toBe("unauthorized_client");
+    expect(kernel.get(w1.missionId)?.state).toBe("active");
+    // An operator the deployment authorizes still ends it.
+    const basic = `Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}`;
+    const stopped = await end(w1.missionId, basic);
+    expect(stopped.status, await stopped.clone().text()).toBe(204);
+    expect(kernel.get(w1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+
+  it("credential rotation: after the client's registration replaces its key, the old key no longer authenticates and the client, with its new key, still ends its none Mission (@spec mission-base#lifecycle, #2095, D1411)", async () => {
+    const kernel = (as as BuiltAs).kernel;
+    expect(k1First.status, JSON.stringify(k1First.body)).toBe(200);
+    expect(k1First.body).not.toHaveProperty("refresh_token");
+    const old = await token(K, { grant_type: "client_credentials", resource: `${issuer}/missions`, scope: "mission:end" }, `${K}-1`);
+    expect(old.status, JSON.stringify(old.body)).toBe(401);
+    expect(old.body.error).toBe("invalid_client");
+    const ended = await end(k1.missionId, await endingToken(K));
+    expect(ended.status, await ended.clone().text()).toBe(204);
+    expect(kernel.get(k1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 });
