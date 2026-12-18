@@ -489,6 +489,19 @@ describe("a none Mission's creating credential presented again never mints a tok
     expect(as.kernel.get(instance)?.derivation_count).toBe(1);
   });
 
+  it("five identical Dispatches of a none template to a Dispatcher that is not its Agent at once deliver exactly one token to the Dispatcher: every other answer replays that token or is refused, and one derivation is counted (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const keys = await newKeys();
+    const template = await newTemplate(SHIPPED, NONE_AGENT);
+    const evt = `renewal-redelivery-${seq++}`;
+    const replies = await Promise.all(Array.from({ length: 5 }, () => dispatch(SHIPPED, keys, template, evt)));
+    const delivered = new Set(replies.filter((r) => r.status === 200).map((r) => r.body.access_token));
+    expect(delivered.size, JSON.stringify(replies.map((r) => [r.status, r.body.error]))).toBe(1);
+    for (const r of replies) if (r.status !== 200) expect(r.status, JSON.stringify(r.body)).toBe(400);
+    const instance = replies.find((r) => r.status === 200)?.body.mission_id as string;
+    expect(as.kernel.renewalOf(instance)?.form).toBe("none");
+    expect(as.kernel.get(instance)?.derivation_count).toBe(1);
+  });
+
   it("five handoff grants of a none instance redeemed at once by its Agent mint exactly one token: every other answer replays that token or is refused, and one derivation is counted for them (@spec mission-base#lineage, #2095, D1411)", async () => {
     const keys = await newKeys();
     const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, NONE_AGENT), `renewal-redelivery-${seq++}`);
