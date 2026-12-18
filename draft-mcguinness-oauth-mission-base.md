@@ -984,15 +984,15 @@ Mission ends.
 
 A Mission whose renewal form is not `refresh` ({{lineage}}) gives its
 client no refresh token to revoke. When the authorization server
-creates such a Mission, it MUST record an explicit grant to the
-Mission's client of the ending of that Mission, which the client
-exercises at the Mission Record endpoint ({{management}}). It MUST NOT
-give a Mission that form unless the client can exercise that grant.
-Where users other than the Mission's resource owner can obtain the
-client's credentials, the grant holds only for an access token issued
-to the client for that resource owner, so that one user cannot end
-another's Mission. Authentication establishes who calls, and the
-recorded grant which Mission it may end.
+creates such a Mission, it MUST record the Mission's ending
+authorization: that the Mission's client may end that Mission at the
+Mission Record endpoint ({{management}}). It MUST NOT give a Mission
+that form unless the client can exercise that authorization there.
+Unless the authorization server establishes that only the client holds
+its credentials, the ending authorization holds only for an access
+token issued to the client for the Mission's resource owner, so that
+one user cannot end another's Mission. Authentication establishes who
+calls, and the recorded authorization which Mission it may end.
 
 Separating the ending from its reason lets other specifications
 extend the lifecycle without changing this document:
@@ -1131,19 +1131,22 @@ operation on a Mission unless:
   client credentials grant ({{Section 4.4 of RFC6749}}), and the
   authorization server has explicitly granted that client the
   operation on its own Missions, for example in its registration, or
-  on that Mission ({{lifecycle}}).
+  that Mission's ending authorization does ({{lifecycle}}).
   Being the Mission's client is not by itself such a grant.
 - **Delegated.** For any other access token, including one issued to
   the Mission's client on behalf of a user, its policy authorizes the
   token's subject, such as the Mission's resource owner or an
-  administrator, for that operation on that particular Mission. A
+  administrator, for that operation on that particular Mission, as the
+  Mission's ending authorization does for a token issued to its client
+  for its resource owner ({{lifecycle}}). A
   token issued to the client for one user authorizes nothing on
   another user's Mission unless the authorization server's policy
   authorizes the token's subject for that Mission.
 - **Operator.** For a `DELETE` carrying client authentication, the
   authorization server has explicitly granted the authenticated client
-  the ending of that Mission, individually or by a policy that covers
-  it. Authorization to read never carries it.
+  the ending of that Mission, individually, through an ending
+  authorization not limited to the resource owner ({{lifecycle}}), or
+  by a policy that covers it. Authorization to read never carries it.
 
 Under an accepted access token or client authentication, an unknown
 Mission Identifier and one the caller is not authorized for both
