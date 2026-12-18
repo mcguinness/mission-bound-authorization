@@ -21,7 +21,7 @@ const controlledClock = await vi.hoisted(async () => {
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CANONICAL_RESOURCE } from "@mission/demo-data";
+import { AUTHORITY_SOURCES, CANONICAL_RESOURCE } from "@mission/demo-data";
 import { createLocalJWKSet, decodeJwt, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, type AuthorityEntry, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
@@ -29,7 +29,7 @@ import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from
 
 const CLIENT = "ap-agent";
 /** A second record client, which the deployment does not authorize for `approval_event_id`. */
-const OTHER = "ledger-reconciler";
+const OTHER = "commitments-disclosure-other";
 const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE;
 const FAR_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
@@ -48,6 +48,31 @@ let issuer = "";
 let records = "";
 const keys = new Map<string, CryptoKey>();
 
+/**
+ * The second record client's registration: the policy needs the client
+ * credentials grant in it, so it is this test's own client, which the shipped
+ * service_owned ledger source also admits (D1411).
+ */
+async function otherRegistration(): Promise<Record<string, unknown>> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  keys.set(OTHER, pair.privateKey as CryptoKey);
+  return {
+    client_id: OTHER,
+    grant_types: ["authorization_code", "refresh_token", "client_credentials"],
+    response_types: ["code"],
+    redirect_uris: ["http://localhost:9999/cb"],
+    token_endpoint_auth_method: "private_key_jwt",
+    token_endpoint_auth_signing_alg: "ES256",
+    jwks: { keys: [{ ...(await exportJWK(pair.publicKey)), kid: `${OTHER}-auth`, alg: "ES256", use: "sig" }] },
+  };
+}
+
+/** The shipped sources, the ledger source also admitting the second record client. */
+const SOURCES = {
+  ...AUTHORITY_SOURCES,
+  entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "ledger-reconciler" ? { ...e, clients: [...(e.clients ?? []), OTHER] } : e)),
+};
+
 beforeAll(async () => {
   server = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -65,6 +90,8 @@ beforeAll(async () => {
       ],
       operators: [{ ...OPERATOR, owners: [CLIENT, OTHER] }],
     },
+    testClients: [await otherRegistration()],
+    authoritySources: SOURCES,
     issuer,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
@@ -72,7 +99,6 @@ beforeAll(async () => {
   });
   server.on("request", as.provider.callback());
   keys.set(CLIENT, (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey);
-  keys.set(OTHER, (await importJWK(as.ledgerReconcilerClientJwk as never, "ES256")) as CryptoKey);
 });
 
 afterAll(() => {
@@ -207,7 +233,7 @@ async function token(dpop: { privateKey: CryptoKey; publicKey: CryptoKey }, para
 
 /**
  * A Mission of the other client, created directly in the kernel store under
- * the shipped `service_owned` source: its workload principal, activated by Dana.
+ * the shipped `service_owned` ledger source: its workload principal, activated by Dana.
  */
 function otherMission(): { id: string; approval_event_id: string } {
   const created = as.kernel.approve({

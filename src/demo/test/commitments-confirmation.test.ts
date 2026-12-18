@@ -10,8 +10,8 @@
  * declares `mission_commitments_supported` (#2095), so the declaring
  * metadata is the discovered metadata, and the withholding metadata is the
  * discovered metadata without that member. The GET is the reference's own:
- * `ap-agent` is authorized for `approval_event_id`, `ledger-reconciler` is
- * not.
+ * `ap-agent` is authorized for `approval_event_id`, this test's own second
+ * client, which the shipped ledger source admits, is not.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -23,13 +23,13 @@ const controlledClock = await vi.hoisted(async () => {
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type AuthorityEntry, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "@mission/authorization-server";
-import { CANONICAL_RESOURCE } from "@mission/demo-data";
-import { importJWK, SignJWT, type CryptoKey } from "jose";
+import { AUTHORITY_SOURCES, CANONICAL_RESOURCE } from "@mission/demo-data";
+import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { confirmCommitments, discoverMission } from "../src/mission-confirmation.js";
 
 const CLIENT = "ap-agent";
-const OTHER = "ledger-reconciler";
+const OTHER = "commitments-confirmation-other";
 const RESOURCE = CANONICAL_RESOURCE;
 const FAR_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 const ISSUANCE_ONLY = new Set<ProviderCapability>(["introspection", "revocation-propagation", "derivation-limits"]);
@@ -39,6 +39,31 @@ let as: BuiltAs;
 let server: Server;
 let issuer = "";
 const keys = new Map<string, CryptoKey>();
+
+/**
+ * The second record client's registration: the policy needs the client
+ * credentials grant in it, so it is this test's own client, which the shipped
+ * service_owned ledger source also admits (D1411).
+ */
+async function otherRegistration(): Promise<Record<string, unknown>> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  keys.set(OTHER, pair.privateKey as CryptoKey);
+  return {
+    client_id: OTHER,
+    grant_types: ["authorization_code", "refresh_token", "client_credentials"],
+    response_types: ["code"],
+    redirect_uris: ["http://localhost:9999/cb"],
+    token_endpoint_auth_method: "private_key_jwt",
+    token_endpoint_auth_signing_alg: "ES256",
+    jwks: { keys: [{ ...(await exportJWK(pair.publicKey)), kid: `${OTHER}-auth`, alg: "ES256", use: "sig" }] },
+  };
+}
+
+/** The shipped sources, the ledger source also admitting the second record client. */
+const SOURCES = {
+  ...AUTHORITY_SOURCES,
+  entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "ledger-reconciler" ? { ...e, clients: [...(e.clients ?? []), OTHER] } : e)),
+};
 
 beforeAll(async () => {
   server = createServer();
@@ -57,10 +82,11 @@ beforeAll(async () => {
       ],
       operators: [{ id: "stop", secret: crypto.randomUUID(), owners: [CLIENT, OTHER] }],
     },
+    testClients: [await otherRegistration()],
+    authoritySources: SOURCES,
   });
   server.on("request", as.provider.callback());
   keys.set(CLIENT, (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey);
-  keys.set(OTHER, (await importJWK(as.ledgerReconcilerClientJwk as never, "ES256")) as CryptoKey);
 });
 
 afterAll(() => {
