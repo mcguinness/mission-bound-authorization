@@ -337,11 +337,11 @@ document and creates one Mission, which the specification defining the
 standing approval relates to it.
 
 A Mission that a path creates from another Mission, such as a
-successor that replaces it or a child, has its own lineage and ending
-authorization ({{lifecycle}}), and the path decides its renewal form
-({{lineage}}) for that Mission's client. A successor keeps its
-predecessor's renewal constraints: it renews where its predecessor did
-not only under an authorization the path requires independently. No
+successor that replaces it, a child, or an instance a template
+dispatches, has its own lineage. The path decides its renewal form
+({{lineage}}), and any ending authorization ({{lifecycle}}), for that
+Mission's client. A successor of a Mission that does not renew renews
+only under an authorization the path requires independently. No
 Mission receives another's renewal authorization.
 
 ## Derived Authority {#derivation}
