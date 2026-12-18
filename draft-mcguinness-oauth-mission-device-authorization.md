@@ -393,8 +393,9 @@ carrying the Mission-bound access token, the granted
 `authorization_details` ({{Section 7 of RFC9396}}), `mission_id`, and
 `mission_expires_at`. It is the Mission-creating success response of
 the OAuth binding, and the AS MUST include `mission_id` in it beside
-the `mission_expires_at` that binding requires. It also carries the
-refresh token, `mission_intent_hash` and `mission_subject`. The client
+the `mission_expires_at` that binding requires. It also carries
+`mission_intent_hash` and `mission_subject`, and the refresh token
+when the Mission's renewal form is `refresh`. The client
 checks both confirmations before using the tokens.
 
 A `device_code` yields at most one successful token response. The AS
@@ -407,8 +408,13 @@ request concurrent with one not yet answered are not.
 At the creation commit the AS binds the Mission to the session's
 device grant: the accepted `device_code` is a profile-defined reusable
 grant in the OAuth binding's sense, its redemption starts the
-Mission's grant lineage, and the lineage's first refresh token
-inherits that binding atomically with its issuance. Issuance gating applies to
+Mission's grant lineage, and, under the `refresh` renewal form, the
+lineage's first refresh token inherits that binding atomically with
+its issuance. At that commit the AS also decides the Mission's
+renewal form, and any ending authorization, for its client, as
+OAuth 2.0 Mission, which the OAuth binding applies, requires of a
+creation path ({{I-D.draft-mcguinness-oauth-mission}}, Section
+"Binding the Mission to the Grant"). Issuance gating applies to
 the first redemption as to any later derivation. The OAuth binding's
 token rules apply unchanged ({{I-D.draft-mcguinness-oauth-mission}},
 Section "Mission-Bound Token Issuance"); they require a public client's
