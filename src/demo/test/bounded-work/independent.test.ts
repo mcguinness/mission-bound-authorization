@@ -44,6 +44,17 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
   );
   const rm = await fetch(`${rs.url}/.well-known/oauth-protected-resource`).then((r) => r.json());
   expect(meta.issuer).toBe(as.url);
+  // The profile and the schema case refuse a request with only the base's
+  // members, so their servers do not advertise `mission_supported`. The
+  // profile server advertises each composed layer's member and its own.
+  expect(meta.mission_supported).toBe(profile || schema ? undefined : true);
+  if (profile)
+    expect(meta).toMatchObject({
+      mission_intent_supported: true,
+      mission_approval_ceremony_supported: true,
+      mission_commitments_supported: true,
+      mission_binding_profile_supported: true,
+    });
   // The schema case and the signed external input rest on the client's
   // registration, for which this fixture defines no metadata member.
   if (!schema && !external && !declares(meta, profile ? 'profile' : 'base'))
