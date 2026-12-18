@@ -1058,7 +1058,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 20 June 2027</td>
+<td class="center">Expires 21 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1071,12 +1071,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-base-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-17" class="published">17 December 2026</time>
+<time datetime="2026-12-18" class="published">18 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-20">20 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-21">21 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1129,7 +1129,7 @@ supply the work description, decision procedure or permission type.<a href="#sec
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 20 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 21 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1440,8 +1440,8 @@ Mission.<a href="#section-1.1-3.10.1" class="pilcrow">¶</a></p>
           <dd class="break"></dd>
 <dt id="section-1.1-3.11">Mission grant lineage:</dt>
           <dd style="margin-left: 1.5em" id="section-1.1-3.12">
-            <p id="section-1.1-3.12.1">The refresh tokens the authorization server issues under a Mission
-to the Mission's client (<a href="#lineage" class="auto internal xref">Section 6.2</a>).<a href="#section-1.1-3.12.1" class="pilcrow">¶</a></p>
+            <p id="section-1.1-3.12.1">The refresh tokens or renewal authorization through which the
+Mission's client obtains further tokens under a Mission (<a href="#lineage" class="auto internal xref">Section 6.2</a>).<a href="#section-1.1-3.12.1" class="pilcrow">¶</a></p>
 </dd>
           <dd class="break"></dd>
 <dt id="section-1.1-3.13">Mission-bound token:</dt>
@@ -1809,9 +1809,10 @@ record, or a part of it, is exchanged.<a href="#section-5-4" class="pilcrow">¶<
 <a href="#section-6.1" class="section-number selfRef">6.1. </a><a href="#name-token-response" class="section-name selfRef">Token Response</a>
         </h3>
 <p id="section-6.1-1">The token response that starts the Mission's grant lineage
-(<a href="#lineage" class="auto internal xref">Section 6.2</a>) <span class="bcp14">MUST</span> carry a refresh token, so that the client can
-always end its Mission (<a href="#lifecycle" class="auto internal xref">Section 7</a>), and, besides the tokens and
-the granted <code>authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-7" class="relref">Section 7</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>):<a href="#section-6.1-1" class="pilcrow">¶</a></p>
+(<a href="#lineage" class="auto internal xref">Section 6.2</a>) <span class="bcp14">MUST</span> carry a refresh token when the Mission's renewal
+form is <code>refresh</code>. Under another form, the authorization server <span class="bcp14">MUST NOT</span> issue a refresh token under the Mission. Besides the tokens and the
+granted <code>authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-7" class="relref">Section 7</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>), the response
+that starts the lineage <span class="bcp14">MUST</span> carry:<a href="#section-6.1-1" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlParallel" id="section-6.1-2">
           <dt id="section-6.1-2.1">
 <code>mission_id</code>:</dt>
@@ -1830,8 +1831,7 @@ the Mission's.<a href="#section-6.1-2.4.1" class="pilcrow">¶</a></p>
         <dd class="break"></dd>
 </dl>
 <p id="section-6.1-3">Any other token response under a Mission <span class="bcp14">SHOULD</span> carry <code>mission_id</code>
-and <code>mission_expires_at</code>. A receiving issuer issues no refresh
-token (<a href="#receiving-issuer" class="auto internal xref">Section 6.5.4.2</a>). Before it uses a token response for the
+and <code>mission_expires_at</code>. Before it uses a token response for the
 work, a client confirms each extension it requires, as
 <a href="#extension-points" class="auto internal xref">Section 12</a> describes.<a href="#section-6.1-3" class="pilcrow">¶</a></p>
 <p id="section-6.1-4">A public client's refresh token <span class="bcp14">MUST</span> be sender-constrained or rotated
@@ -1847,18 +1847,49 @@ Mission's authority for the Mission's whole lifetime.<a href="#section-6.1-4" cl
 <p id="section-6.2-1">A Mission's grant lineage starts at the first token response under
 the Mission to its client: the redemption of its authorization code
 (<a href="#approval" class="auto internal xref">Section 4</a>), or the response a creation path defines
-(<a href="#creation-paths" class="auto internal xref">Section 4.2</a>). That response carries the lineage's first
-refresh token (<a href="#token-response" class="auto internal xref">Section 6.1</a>). Every refresh token the
-authorization server issues under the Mission belongs to its lineage
-and to no other Mission. A lineage can hold several refresh tokens,
-each rotating on its own; issuing one revokes none, and the refresh
-check refuses a token that rotation replaced (<a href="#gating" class="auto internal xref">Section 6.6</a>).
-Each Mission has its own lineage: creating a Mission replaces no
-refresh token the client already holds, for this or any other Mission
-or grant.
+(<a href="#creation-paths" class="auto internal xref">Section 4.2</a>). It renews in the Mission's renewal form, which
+the authorization server fixes when it creates the Mission and never
+changes. The form is not a member of the Mission Record:<a href="#section-6.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-6.2-2.1">
+            <p id="section-6.2-2.1.1"><code>refresh</code>: by refresh tokens, the first in that response
+(<a href="#token-response" class="auto internal xref">Section 6.1</a>).<a href="#section-6.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.2-2.2">
+            <p id="section-6.2-2.2.1"><code>grant</code>: by a renewal grant that another specification defines,
+which authenticates its presenter independently of every earlier
+credential. The authorization server records which party may renew
+the Mission by that grant. That renewal authorization belongs to
+that Mission only, even where the grant can serve other contexts.
+The grant identifies the Mission as its specification defines, and
+that identification authorizes nothing.<a href="#section-6.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.2-2.3">
+            <p id="section-6.2-2.3.1"><code>none</code>: no renewal. After the first response, every token issued
+under the Mission derives from one of its tokens and expires no
+later than that token (<a href="#exchange" class="auto internal xref">Section 6.5</a>, <a href="#another-client" class="auto internal xref">Section 6.5.3</a>), and no
+credential issued from the Mission's record gives a fresh period
+(<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>). Further work needs a new Mission.<a href="#section-6.2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-6.2-3">On the authorization code path the form is <code>refresh</code>, <code>none</code> where the
+authorization server decides not to issue refresh tokens to the client
+(<span><a href="https://rfc-editor.org/rfc/rfc9700#section-4.14.2" class="relref">Section 4.14.2</a> of [<a href="#RFC9700" class="cite xref">RFC9700</a>]</span>), or <code>grant</code> where a renewal grant's
+specification applies to the client. A creation path, or the
+specification of a renewal grant, that admits both <code>grant</code> and <code>none</code>
+says how the client tells them apart. A Mission has a form other than
+<code>refresh</code> only where its client can end it without a refresh token
+(<a href="#lifecycle" class="auto internal xref">Section 7</a>); where no form is available, it creates no Mission.<a href="#section-6.2-3" class="pilcrow">¶</a></p>
+<p id="section-6.2-4">Every refresh token the authorization server issues under the Mission
+belongs to its lineage and to no other Mission. A lineage can hold
+several refresh tokens, each rotating on its own; issuing one revokes
+none, and the refresh check refuses a token that rotation replaced
+(<a href="#gating" class="auto internal xref">Section 6.6</a>). Each Mission has its own lineage: creating a Mission
+replaces no refresh token or renewal authorization the client already
+holds, for this or any other Mission or grant.
 The authorization server refuses a refresh token that resolves to a
 Mission but does not belong to its grant lineage with <code>invalid_grant</code>
-and neither <code>mission_error</code> nor <code>mission_refusal</code> (<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-6.2-1" class="pilcrow">¶</a></p>
+and neither <code>mission_error</code> nor <code>mission_refusal</code> (<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-6.2-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="mission-claim">
@@ -1888,8 +1919,9 @@ and neither <code>mission_error</code> nor <code>mission_refusal</code> (<a href
 (<a href="#window" class="auto internal xref">Section 7.1</a>), since the authorization server cannot know whether a
 resource server validates the token locally. An introspection
 response <span>[<a href="#RFC7662" class="cite xref">RFC7662</a>]</span> for an opaque Mission-bound access
-token carries the same <code>mission</code> member and <code>authorization_details</code>
-when the token is active. A Mission-bound token is active only while
+token carries the same <code>mission</code> member and <code>authorization_details</code>,
+and an <code>exp</code> member no later than the Mission's <code>expires_at</code>, when the
+token is active. A Mission-bound token is active only while
 its Mission is active.<a href="#section-6.3-3" class="pilcrow">¶</a></p>
 <p id="section-6.3-4">The <code>mission</code> claim and the introspection <code>mission</code> member are open
 objects: a consumer ignores a member it does not understand, and no
@@ -1904,9 +1936,9 @@ member grants or widens authority.<a href="#section-6.3-4" class="pilcrow">¶</a
 <p id="section-6.4-1">Every access token the authorization server issues under a Mission,
 and every credential that carries a Mission to another issuer
 (<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>), has an audience. Such a credential is a carrying
-token, which Token Exchange issues (<a href="#carrying-token" class="auto internal xref">Section 6.5.4.1</a>), or a direct
-grant, which the Mission's issuer issues from its record
-(<a href="#receiving-issuer" class="auto internal xref">Section 6.5.4.2</a>). For an access token, the audience is
+token, which Token Exchange issues, or a direct grant, which the
+Mission's issuer issues from its record. For an access token, the
+audience is
 the resource the request names with <code>resource</code> (<span>[<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>), with
 <code>resource</code> or <code>audience</code> at Token Exchange (<span>[<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>), or one the
 authorization server assigns when the request names none. For a
@@ -1917,7 +1949,8 @@ entry of <code>authorization_details</code> <span class="bcp14">MUST</span> meet
             <p id="section-6.4-2.1.1"><strong>Within the bound.</strong> It is an entry of the bound carried
 unchanged, or a narrowing of one such entry under a comparison that
 the entry's type defines, and it never combines rights from several
-entries. At the first issuance and at refresh, the bound is the
+entries. At the first issuance, at refresh and at a renewal grant,
+the bound is the
 Approved Authority: a refresh can ask for any authority the
 Mission's grant lineage holds, as a refresh under
 <span><a href="https://rfc-editor.org/rfc/rfc6749#section-6" class="relref">Section 6</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span> can ask for any scope originally granted.
@@ -1930,7 +1963,7 @@ narrows. For a direct grant, the bound is the Approved Authority,
 as further limited by the specification that defines the grant.
 At a receiving issuer, the bound at redemption and each later
 issuance is the redeemed credential's <code>authorization_details</code>
-(<a href="#receiving-issuer" class="auto internal xref">Section 6.5.4.2</a>).<a href="#section-6.4-2.1.1" class="pilcrow">¶</a></p>
+(<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>).<a href="#section-6.4-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-6.4-2.2">
             <p id="section-6.4-2.2.1"><strong>Within the request.</strong> Where the request carries
@@ -2160,82 +2193,41 @@ return only <code>{"active":false}</code>.<a href="#section-6.5.3-6" class="pilc
           <h4 id="name-other-issuers">
 <a href="#section-6.5.4" class="section-number selfRef">6.5.4. </a><a href="#name-other-issuers" class="section-name selfRef">Other Issuers</a>
           </h4>
-<p id="section-6.5.4-1">A specification can let another issuer issue access tokens for a
-Mission. It defines how the two issuers trust each other, which
-entries apply to the receiving issuer (<a href="#subset" class="auto internal xref">Section 6.4</a>), and how the
-receiving issuer verifies the Mission reference, the intended
-recipient, the holder, the authority, and the expiry.<a href="#section-6.5.4-1" class="pilcrow">¶</a></p>
-<div id="carrying-token">
-<section id="section-6.5.4.1">
-            <h5 id="name-exchange-at-the-missions-is">
-<a href="#section-6.5.4.1" class="section-number selfRef">6.5.4.1. </a><a href="#name-exchange-at-the-missions-is" class="section-name selfRef">Exchange at the Mission's Issuer</a>
-            </h5>
-<p id="section-6.5.4.1-1">For Token Exchange, the specification names a distinct token type
-(<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>) that carries the Mission to the receiving issuer.
-Each carrying
-token has one presented Mission-bound access token as its source.
-Its audience is the receiving issuer. Its authority and expiry
-are bounded by the source token (<a href="#exchange" class="auto internal xref">Section 6.5</a>). To carry authority
-for a resource, the client first obtains an access token with
-entries that apply to that resource.<a href="#section-6.5.4.1-1" class="pilcrow">¶</a></p>
-<p id="section-6.5.4.1-2">A client <span class="bcp14">MAY</span> present the same access token in another exchange.
-The Mission's issuer <span class="bcp14">MUST</span> apply every exchange check again,
-including the Mission gate and any applicable limit. Each success
-produces a distinct carrying token with its own single use. A new
-exchange neither restores a spent token nor resets any limit a
-specification places on the Mission. At introspection the issuer
-<span class="bcp14">MUST NOT</span> report a carrying token active after redemption or while
-the Mission is inactive.<a href="#section-6.5.4.1-2" class="pilcrow">¶</a></p>
-</section>
-</div>
-<div id="receiving-issuer">
-<section id="section-6.5.4.2">
-            <h5 id="name-redemption-and-issuance">
-<a href="#section-6.5.4.2" class="section-number selfRef">6.5.4.2. </a><a href="#name-redemption-and-issuance" class="section-name selfRef">Redemption and Issuance</a>
-            </h5>
-<p id="section-6.5.4.2-1">These requirements also apply when a specification adopts them
-for a direct grant, which the Mission's issuer issues from its
-record. That specification defines how the Mission's issuer
-authenticates and authorizes the requester, checks that the Mission
-is active, and bounds the grant within the Approved Authority and
-the Mission's <code>expires_at</code>. A direct grant has one receiving issuer
-and a bound holder. It does not require the Mission's issuer to
-issue an access token or perform Token Exchange.<a href="#section-6.5.4.2-1" class="pilcrow">¶</a></p>
-<p id="section-6.5.4.2-2">The receiving issuer <span class="bcp14">MUST</span> verify the credential's issuer and
-integrity, its own audience, the client and holder binding, and
-expiry before disclosing a Mission refusal. It <span class="bcp14">MUST</span> accept a
-carrying token or direct grant only from its proven holder and
-at most once, including concurrent presentations. The issuers
-<span class="bcp14">MUST</span> coordinate consumption so that only one redemption can
-succeed across all instances. A replay establishes no authority
-and reveals no Mission state.<a href="#section-6.5.4.2-2" class="pilcrow">¶</a></p>
-<p id="section-6.5.4.2-3">For any later issuance the specification permits, the receiving
-issuer retains the verified Mission reference, holder binding,
-authority and expiry of the redeemed credential. That issuance
-requires a fresh proof by the holder and a fresh check of the
-Mission with the Mission's issuer, independent of the spent
-credential. The specification defines that check, how to
-authenticate it and which error codes carry the signals in
-<a href="#gating" class="auto internal xref">Section 6.6</a>. An unavailable check establishes neither termination nor
-a reason for refusal.<a href="#section-6.5.4.2-3" class="pilcrow">¶</a></p>
-<p id="section-6.5.4.2-4">At redemption and at each later issuance, the receiving issuer
-<span class="bcp14">MUST</span> establish that the Mission is active. It <span class="bcp14">MUST</span> order its
-final decision to release each result with the revocation commit
-of the Mission's issuer (<a href="#gating" class="auto internal xref">Section 6.6</a>). For example, the Mission's
-issuer can commit the decision for one specific prepared result
-together with its state check and, at redemption, the single use. An
-earlier introspection response alone cannot establish that order.
-If the issuer cannot establish the state or that order, it <span class="bcp14">MUST</span>
-issue nothing.<a href="#section-6.5.4.2-4" class="pilcrow">¶</a></p>
-<p id="section-6.5.4.2-5">The receiving issuer issues only sender-constrained access tokens
-that preserve the Mission reference and stay within the authority
-and expiry of the redeemed credential. It <span class="bcp14">MUST NOT</span> issue a refresh
-token. Renewal requires a new exchange or a new direct grant at the
-Mission's issuer. The limits of <a href="#extension-points" class="auto internal xref">Section 12</a> bind the
-receiving issuer. A resource server accepts its tokens only under
-the specified relationship (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-6.5.4.2-5" class="pilcrow">¶</a></p>
-</section>
-</div>
+<p id="section-6.5.4-1">A specification can let a receiving issuer issue access tokens for a
+Mission from a credential the Mission's issuer provides: a carrying
+token, which Token Exchange issues from a presented Mission-bound
+access token under a token type of its own (<a href="#exchange-types" class="auto internal xref">Section 6.5.1</a>), or a
+direct grant issued from the Mission's record. That specification
+defines the issuers' trust, the entries that apply at the receiving
+issuer (<a href="#subset" class="auto internal xref">Section 6.4</a>), and how the credential is verified, redeemed
+once, and renewed. Whatever it defines:<a href="#section-6.5.4-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-6.5.4-2.1">
+              <p id="section-6.5.4-2.1.1">the receiving issuer acts only under a trust relationship
+established with the Mission's issuer before any credential is
+presented;<a href="#section-6.5.4-2.1.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-6.5.4-2.2">
+              <p id="section-6.5.4-2.2.1">it accepts a credential only from its proven holder; every token it
+issues is sender-constrained, identifies the Mission and stays
+within the authority and expiry of the credential it redeemed, and
+each later issuance requires a fresh proof by the holder;<a href="#section-6.5.4-2.2.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-6.5.4-2.3">
+              <p id="section-6.5.4-2.3.1">at redemption and at each later issuance, it <span class="bcp14">MUST</span> establish that the
+Mission is active, and <span class="bcp14">MUST</span> order its final decision to release each
+result with the revocation commit of the Mission's issuer
+(<a href="#gating" class="auto internal xref">Section 6.6</a>), so that ending the Mission stops issuance at every
+issuer. If it cannot establish the state or that order, it <span class="bcp14">MUST</span>
+issue nothing; and<a href="#section-6.5.4-2.3.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-6.5.4-2.4">
+              <p id="section-6.5.4-2.4.1">it <span class="bcp14">MUST NOT</span> issue a refresh token or start any other renewal
+lineage: renewal requires a new credential from the Mission's
+issuer.<a href="#section-6.5.4-2.4.1" class="pilcrow">¶</a></p>
+</li>
+          </ul>
+<p id="section-6.5.4-3">The limits of <a href="#extension-points" class="auto internal xref">Section 12</a> bind every receiving issuer.<a href="#section-6.5.4-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -2372,8 +2364,18 @@ when it has not been replaced and the authorization server still
 recognizes it, including one it revoked when the Mission ended; a
 replaced one is refused as replay, with neither member. At refresh,
 <code>mission_refused</code> is returned only for
-a token that remains usable. At Token Exchange it follows the order of
-<a href="#exchange" class="auto internal xref">Section 6.5</a>. It returns <code>mission_error</code>, <code>mission_refused</code>, or
+a token that remains usable. At a renewal grant (<a href="#lineage" class="auto internal xref">Section 6.2</a>), it
+first validates the grant as its specification requires, including
+its issuer, integrity, audience, expiry, any holder binding, and that
+it was not used before, and confirms that the Mission's renewal
+authorization covers the
+party the grant authenticates. It refuses a grant that fails these
+checks, or that identifies a Mission whose renewal authorization does
+not cover that party, with <code>invalid_grant</code> and neither <code>mission_error</code>
+nor <code>mission_refusal</code>. It then refuses with <code>mission_error</code> a renewal
+under a Mission that has ended, and only then with <code>mission_refused</code>.
+At Token Exchange it follows the order of <a href="#exchange" class="auto internal xref">Section 6.5</a>. It returns
+<code>mission_error</code>, <code>mission_refused</code>, or
 <code>mission_refusal</code> only to a request that passes the checks preceding
 this gate.<a href="#section-6.6-12" class="pilcrow">¶</a></p>
 </section>
@@ -2482,47 +2484,58 @@ its grant lineage is revoked: the client revoking a refresh token of the
 lineage <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span>, or the authorization server revoking the lineage,
 for example on detecting replay of an authorization code or of a
 replaced refresh token (<a href="#gating" class="auto internal xref">Section 6.6</a>). So a client ends its own
-Mission by revoking any refresh token of its lineage, and the
+<code>refresh</code> Mission by revoking any refresh token of its lineage, and the
 authorization server <span class="bcp14">MUST</span> accept a lineage's refresh token for
 revocation at a <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> endpoint it advertises as
 <code>revocation_endpoint</code> (<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>). The
-Mission Record endpoint serves a separate case: an authorized party
-acting on a Mission by its identifier. Rotation, which replaces a
+Mission Record endpoint also serves an authorized party acting on a
+Mission by its identifier. Rotation, which replaces a
 refresh token with another of the same lineage, is not revocation.
 Revoking an access token alone does not end the Mission; where the
 authorization server also revokes the refresh token, as
 <span><a href="https://rfc-editor.org/rfc/rfc7009#section-2.1" class="relref">Section 2.1</a> of [<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> permits, the lineage is revoked and the
 Mission ends.<a href="#section-7-5" class="pilcrow">¶</a></p>
-<p id="section-7-6">Separating the ending from its reason lets other specifications
-extend the lifecycle without changing this document:<a href="#section-7-6" class="pilcrow">¶</a></p>
+<p id="section-7-6">A Mission whose renewal form is not <code>refresh</code> (<a href="#lineage" class="auto internal xref">Section 6.2</a>) gives its
+client no refresh token to revoke. When the authorization server
+creates such a Mission, it <span class="bcp14">MUST</span> record the Mission's ending
+authorization: that the Mission's client may end that Mission at the
+Mission Record endpoint (<a href="#management" class="auto internal xref">Section 8</a>). It <span class="bcp14">MUST NOT</span> give a Mission
+that form unless the client can exercise that authorization there.
+Unless the authorization server establishes that only the client holds
+its credentials, the ending authorization holds only for an access
+token issued to the client for the Mission's resource owner, so that
+one user cannot end another's Mission. Authentication establishes who
+calls, and the recorded authorization which Mission it may end.<a href="#section-7-6" class="pilcrow">¶</a></p>
+<p id="section-7-7">Separating the ending from its reason lets other specifications
+extend the lifecycle without changing this document:<a href="#section-7-7" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="section-7-7.1">
-          <p id="section-7-7.1.1">a specification that defines a further way a Mission ends, such as
+<li class="normal" id="section-7-8.1">
+          <p id="section-7-8.1.1">a specification that defines a further way a Mission ends, such as
 completion of the work, withdrawal by the approver, or supersession,
 registers a termination reason (<a href="#iana-reasons" class="auto internal xref">Section 15.8</a>), and the Mission
-is <code>terminated</code> with that reason; and<a href="#section-7-7.1.1" class="pilcrow">¶</a></p>
+is <code>terminated</code> with that reason; and<a href="#section-7-8.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-7-7.2">
-          <p id="section-7-7.2.1">a specification that defines a lifecycle a Mission can return from,
+        <li class="normal" id="section-7-8.2">
+          <p id="section-7-8.2.1">a specification that defines a lifecycle a Mission can return from,
 such as a pause, registers a state (<a href="#iana-states" class="auto internal xref">Section 15.7</a>). A Mission in
 such a state is neither active nor terminated, and is never reported
 with a termination reason or <code>mission_error</code>; a refusal in it carries
 <code>mission_refusal</code> with the state's name, except a refused first
 issuance through an authorization code, which ends the Mission
-(<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-7-7.2.1" class="pilcrow">¶</a></p>
+(<a href="#gating" class="auto internal xref">Section 6.6</a>).<a href="#section-7-8.2.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="section-7-8">A party that learns a Mission's state <span class="bcp14">MUST</span> treat every state other than
+<p id="section-7-9">A party that learns a Mission's state <span class="bcp14">MUST</span> treat every state other than
 <code>active</code>, including one it does not recognize, as permitting no issuance
 or reliance, and <span class="bcp14">MUST</span> treat <code>terminated</code>, with any reason, including one
-it does not recognize, as an ended Mission.<a href="#section-7-8" class="pilcrow">¶</a></p>
-<p id="section-7-9">When the authorization server ends a Mission it preserves the first
+it does not recognize, as an ended Mission.<a href="#section-7-9" class="pilcrow">¶</a></p>
+<p id="section-7-10">When the authorization server ends a Mission it preserves the first
 cause and time. Where a specification distinguishes completion,
 abandonment, withdrawal, administrative termination and expiry, the
 authorization server records the authenticated source of each report
 or the authoritative deadline. Several causes can have the same
 public reason. A failed attempt or restart alone establishes no
-intent to abandon. Ending does not undo accepted effects.<a href="#section-7-9" class="pilcrow">¶</a></p>
+intent to abandon. Ending does not undo accepted effects.<a href="#section-7-10" class="pilcrow">¶</a></p>
 <div id="window">
 <section id="section-7.1">
         <h3 id="name-acceptance-window">
@@ -2636,14 +2649,17 @@ operation on a Mission unless:<a href="#section-8-6" class="pilcrow">¶</a></p>
 acting for itself, with no resource owner, for example through the
 client credentials grant (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.4" class="relref">Section 4.4</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), and the
 authorization server has explicitly granted that client the
-operation on its own Missions, for example in its registration.
+operation on its own Missions, for example in its registration, or
+that Mission's ending authorization does (<a href="#lifecycle" class="auto internal xref">Section 7</a>).
 Being the Mission's client is not by itself such a grant.<a href="#section-8-7.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-7.2">
           <p id="section-8-7.2.1"><strong>Delegated.</strong> For any other access token, including one issued to
 the Mission's client on behalf of a user, its policy authorizes the
 token's subject, such as the Mission's resource owner or an
-administrator, for that operation on that particular Mission. A
+administrator, for that operation on that particular Mission, as the
+Mission's ending authorization does for a token issued to its client
+for its resource owner (<a href="#lifecycle" class="auto internal xref">Section 7</a>). A
 token issued to the client for one user authorizes nothing on
 another user's Mission unless the authorization server's policy
 authorizes the token's subject for that Mission.<a href="#section-8-7.2.1" class="pilcrow">¶</a></p>
@@ -2651,8 +2667,9 @@ authorizes the token's subject for that Mission.<a href="#section-8-7.2.1" class
         <li class="normal" id="section-8-7.3">
           <p id="section-8-7.3.1"><strong>Operator.</strong> For a <code>DELETE</code> carrying client authentication, the
 authorization server has explicitly granted the authenticated client
-the ending of that Mission, individually or by a policy that covers
-it. Authorization to read never carries it.<a href="#section-8-7.3.1" class="pilcrow">¶</a></p>
+the ending of that Mission, individually, through an ending
+authorization not limited to the resource owner (<a href="#lifecycle" class="auto internal xref">Section 7</a>), or
+by a policy that covers it. Authorization to read never carries it.<a href="#section-8-7.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-8-8">Under an accepted access token or client authentication, an unknown
@@ -2794,12 +2811,12 @@ authorization server reports it (<a href="#gating" class="auto internal xref">Se
         <li class="normal" id="section-10-8.3">
           <p id="section-10-8.3.1">the operation is outside the carried authority:
 <code>insufficient_scope</code> (<span>[<a href="#RFC6750" class="cite xref">RFC6750</a>]</span>); the client obtains a token for
-the operation by refresh where the Approved Authority covers it,
-and otherwise needs a new Mission; and<a href="#section-10-8.3.1" class="pilcrow">¶</a></p>
+the operation by renewal (<a href="#lineage" class="auto internal xref">Section 6.2</a>) where the Approved Authority
+covers it, and otherwise needs a new Mission; and<a href="#section-10-8.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-10-8.4">
           <p id="section-10-8.4.1">only the credential failed: <code>invalid_token</code>; the client can obtain
-a new token while the Mission is active.<a href="#section-10-8.4.1" class="pilcrow">¶</a></p>
+a new token while the Mission is active, where its form renews.<a href="#section-10-8.4.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-10-9">A resource server validates the token, including its sender
@@ -2947,11 +2964,13 @@ issuance, report a token as active at introspection while its
 Mission is not active, or reactivate an ended Mission;<a href="#section-12-4.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-12-4.4">
-          <p id="section-12-4.4.1">issue a refresh token outside the Mission's grant lineage;<a href="#section-12-4.4.1" class="pilcrow">¶</a></p>
+          <p id="section-12-4.4.1">issue a refresh token outside the Mission's grant lineage, or renew
+a Mission whose renewal form does not permit it;<a href="#section-12-4.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-12-4.5">
-          <p id="section-12-4.5.1">issue a token from another token, by exchange or by redemption at
-another issuer, that expires later than that token or exceeds the
+          <p id="section-12-4.5.1">issue a token under a Mission from another token under that Mission,
+by exchange or by redemption at another issuer, that expires later
+than that token or exceeds the
 bound the subset rule sets against it, or to a party that has not
 shown, as this document or that specification defines, that it
 holds that token;<a href="#section-12-4.5.1" class="pilcrow">¶</a></p>
@@ -3058,7 +3077,12 @@ that the refresh token was issued to it (<span><a href="https://rfc-editor.org/r
 Where several users' devices can obtain the client's credentials, that
 check does not separate them, and binding the refresh token to a
 proof-of-possession key <span>[<a href="#RFC9449" class="cite xref">RFC9449</a>]</span> does. The
-security best current practice <span>[<a href="#RFC9700" class="cite xref">RFC9700</a>]</span> applies.<a href="#section-13-3" class="pilcrow">¶</a></p>
+security best current practice <span>[<a href="#RFC9700" class="cite xref">RFC9700</a>]</span> applies. Under the <code>grant</code>
+form, the renewal grant's specification bounds its theft, for example
+by short lifetimes, single use and holder binding. Under the <code>none</code>
+form, one opaque access token checked by introspection can carry the
+Mission's authority to its <code>expires_at</code>; a sender constraint limits
+its theft.<a href="#section-13-3" class="pilcrow">¶</a></p>
 <p id="section-13-4"><strong>Acceptance after ending.</strong> A resource server can accept a token
 issued before a Mission ended until the acceptance window closes: at
 most 300 seconds after the authorization server commits the ending,
@@ -3609,11 +3633,13 @@ no extension crosses, with registries for states, termination and
 refusal reasons, and members.<a href="#appendix-C-3.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-3.2">
-          <p id="appendix-C-3.2.1">A Mission's grant lineage is the refresh tokens the authorization
-server issues under the Mission to its client, starting at that
-client's first token response under the Mission. A lineage can hold
-several refresh tokens, and the refresh check refuses a replaced
-one.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
+          <p id="appendix-C-3.2.1">A Mission's grant lineage starts at its client's first token
+response under the Mission and renews in the form fixed when the
+Mission is created: by refresh tokens, by a renewal grant another
+specification defines, or not at all. A lineage can hold several
+refresh tokens, and the refresh check refuses a replaced one. A
+client without a refresh token ends its Mission through the ending
+authorization recorded at creation.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-3.3">
           <p id="appendix-C-3.3.1">A refresh token that resolves to a Mission but does not belong to

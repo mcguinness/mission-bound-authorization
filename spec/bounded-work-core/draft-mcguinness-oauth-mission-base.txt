@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        17 December 2026
-Expires: 20 June 2027
+Intended status: Standards Track                        18 December 2026
+Expires: 21 June 2027
 
 
                            OAuth 2.0 Mission
@@ -52,7 +52,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 20 June 2027.
+   This Internet-Draft will expire on 21 June 2027.
 
 Copyright Notice
 
@@ -203,8 +203,9 @@ Table of Contents
    Approved Authority:  The authorization_details array the approval
       established for a Mission.
 
-   Mission grant lineage:  The refresh tokens the authorization server
-      issues under a Mission to the Mission's client (Section 6.2).
+   Mission grant lineage:  The refresh tokens or renewal authorization
+      through which the Mission's client obtains further tokens under a
+      Mission (Section 6.2).
 
    Mission-bound token:  An access token or refresh token issued under a
       Mission.
@@ -464,9 +465,11 @@ Table of Contents
 6.1.  Token Response
 
    The token response that starts the Mission's grant lineage
-   (Section 6.2) MUST carry a refresh token, so that the client can
-   always end its Mission (Section 7), and, besides the tokens and the
-   granted authorization_details (Section 7 of [RFC9396]):
+   (Section 6.2) MUST carry a refresh token when the Mission's renewal
+   form is refresh.  Under another form, the authorization server MUST
+   NOT issue a refresh token under the Mission.  Besides the tokens and
+   the granted authorization_details (Section 7 of [RFC9396]), the
+   response that starts the lineage MUST carry:
 
    mission_id:  A string: the Mission Identifier.  It is a reference
       only; presenting it authorizes nothing.
@@ -476,8 +479,7 @@ Table of Contents
       lifetime, not the Mission's.
 
    Any other token response under a Mission SHOULD carry mission_id and
-   mission_expires_at.  A receiving issuer issues no refresh token
-   (Section 6.5.4.2).  Before it uses a token response for the work, a
+   mission_expires_at.  Before it uses a token response for the work, a
    client confirms each extension it requires, as Section 12 describes.
 
    A public client's refresh token MUST be sender-constrained or rotated
@@ -489,13 +491,42 @@ Table of Contents
    A Mission's grant lineage starts at the first token response under
    the Mission to its client: the redemption of its authorization code
    (Section 4), or the response a creation path defines (Section 4.2).
-   That response carries the lineage's first refresh token
-   (Section 6.1).  Every refresh token the authorization server issues
-   under the Mission belongs to its lineage and to no other Mission.  A
-   lineage can hold several refresh tokens, each rotating on its own;
-   issuing one revokes none, and the refresh check refuses a token that
-   rotation replaced (Section 6.6).  Each Mission has its own lineage:
-   creating a Mission replaces no refresh token the client already
+   It renews in the Mission's renewal form, which the authorization
+   server fixes when it creates the Mission and never changes.  The form
+   is not a member of the Mission Record:
+
+   *  refresh: by refresh tokens, the first in that response
+      (Section 6.1).
+
+   *  grant: by a renewal grant that another specification defines,
+      which authenticates its presenter independently of every earlier
+      credential.  The authorization server records which party may
+      renew the Mission by that grant.  That renewal authorization
+      belongs to that Mission only, even where the grant can serve other
+      contexts.  The grant identifies the Mission as its specification
+      defines, and that identification authorizes nothing.
+
+   *  none: no renewal.  After the first response, every token issued
+      under the Mission derives from one of its tokens and expires no
+      later than that token (Section 6.5, Section 6.5.3), and no
+      credential issued from the Mission's record gives a fresh period
+      (Section 6.5.4).  Further work needs a new Mission.
+
+   On the authorization code path the form is refresh, none where the
+   authorization server decides not to issue refresh tokens to the
+   client (Section 4.14.2 of [RFC9700]), or grant where a renewal
+   grant's specification applies to the client.  A creation path, or the
+   specification of a renewal grant, that admits both grant and none
+   says how the client tells them apart.  A Mission has a form other
+   than refresh only where its client can end it without a refresh token
+   (Section 7); where no form is available, it creates no Mission.
+
+   Every refresh token the authorization server issues under the Mission
+   belongs to its lineage and to no other Mission.  A lineage can hold
+   several refresh tokens, each rotating on its own; issuing one revokes
+   none, and the refresh check refuses a token that rotation replaced
+   (Section 6.6).  Each Mission has its own lineage: creating a Mission
+   replaces no refresh token or renewal authorization the client already
    holds, for this or any other Mission or grant.  The authorization
    server refuses a refresh token that resolves to a Mission but does
    not belong to its grant lineage with invalid_grant and neither
@@ -516,7 +547,8 @@ Table of Contents
    the authorization server cannot know whether a resource server
    validates the token locally.  An introspection response [RFC7662] for
    an opaque Mission-bound access token carries the same mission member
-   and authorization_details when the token is active.  A Mission-bound
+   and authorization_details, and an exp member no later than the
+   Mission's expires_at, when the token is active.  A Mission-bound
    token is active only while its Mission is active.
 
    The mission claim and the introspection mission member are open
@@ -528,31 +560,30 @@ Table of Contents
    Every access token the authorization server issues under a Mission,
    and every credential that carries a Mission to another issuer
    (Section 6.5.4), has an audience.  Such a credential is a carrying
-   token, which Token Exchange issues (Section 6.5.4.1), or a direct
-   grant, which the Mission's issuer issues from its record
-   (Section 6.5.4.2).  For an access token, the audience is the resource
-   the request names with resource ([RFC8707]), with resource or
-   audience at Token Exchange ([RFC8693]), or one the authorization
-   server assigns when the request names none.  For a credential
-   addressed to another issuer, it is that issuer.  Each entry of
-   authorization_details MUST meet three conditions:
+   token, which Token Exchange issues, or a direct grant, which the
+   Mission's issuer issues from its record.  For an access token, the
+   audience is the resource the request names with resource ([RFC8707]),
+   with resource or audience at Token Exchange ([RFC8693]), or one the
+   authorization server assigns when the request names none.  For a
+   credential addressed to another issuer, it is that issuer.  Each
+   entry of authorization_details MUST meet three conditions:
 
    1.  *Within the bound.* It is an entry of the bound carried
        unchanged, or a narrowing of one such entry under a comparison
        that the entry's type defines, and it never combines rights from
-       several entries.  At the first issuance and at refresh, the bound
-       is the Approved Authority: a refresh can ask for any authority
-       the Mission's grant lineage holds, as a refresh under Section 6
-       of [RFC6749] can ask for any scope originally granted.  At any
-       redemption of a grant for another client, the additional bounds
-       of Section 6.5.3 apply.  At Token Exchange, the bound is the
-       subject token's authorization_details, so an exchange never
-       restores authority the subject token does not carry, and a chain
-       of exchanges only narrows.  For a direct grant, the bound is the
-       Approved Authority, as further limited by the specification that
-       defines the grant.  At a receiving issuer, the bound at
-       redemption and each later issuance is the redeemed credential's
-       authorization_details (Section 6.5.4.2).
+       several entries.  At the first issuance, at refresh and at a
+       renewal grant, the bound is the Approved Authority: a refresh can
+       ask for any authority the Mission's grant lineage holds, as a
+       refresh under Section 6 of [RFC6749] can ask for any scope
+       originally granted.  At any redemption of a grant for another
+       client, the additional bounds of Section 6.5.3 apply.  At Token
+       Exchange, the bound is the subject token's authorization_details,
+       so an exchange never restores authority the subject token does
+       not carry, and a chain of exchanges only narrows.  For a direct
+       grant, the bound is the Approved Authority, as further limited by
+       the specification that defines the grant.  At a receiving issuer,
+       the bound at redemption and each later issuance is the redeemed
+       credential's authorization_details (Section 6.5.4).
 
    2.  *Within the request.* Where the request carries
        authorization_details, the entry is a requested entry or a
@@ -758,77 +789,36 @@ Table of Contents
 
 6.5.4.  Other Issuers
 
-   A specification can let another issuer issue access tokens for a
-   Mission.  It defines how the two issuers trust each other, which
-   entries apply to the receiving issuer (Section 6.4), and how the
-   receiving issuer verifies the Mission reference, the intended
-   recipient, the holder, the authority, and the expiry.
+   A specification can let a receiving issuer issue access tokens for a
+   Mission from a credential the Mission's issuer provides: a carrying
+   token, which Token Exchange issues from a presented Mission-bound
+   access token under a token type of its own (Section 6.5.1), or a
+   direct grant issued from the Mission's record.  That specification
+   defines the issuers' trust, the entries that apply at the receiving
+   issuer (Section 6.4), and how the credential is verified, redeemed
+   once, and renewed.  Whatever it defines:
 
-6.5.4.1.  Exchange at the Mission's Issuer
+   *  the receiving issuer acts only under a trust relationship
+      established with the Mission's issuer before any credential is
+      presented;
 
-   For Token Exchange, the specification names a distinct token type
-   (Section 6.5.1) that carries the Mission to the receiving issuer.
-   Each carrying token has one presented Mission-bound access token as
-   its source.  Its audience is the receiving issuer.  Its authority and
-   expiry are bounded by the source token (Section 6.5).  To carry
-   authority for a resource, the client first obtains an access token
-   with entries that apply to that resource.
+   *  it accepts a credential only from its proven holder; every token
+      it issues is sender-constrained, identifies the Mission and stays
+      within the authority and expiry of the credential it redeemed, and
+      each later issuance requires a fresh proof by the holder;
 
-   A client MAY present the same access token in another exchange.  The
-   Mission's issuer MUST apply every exchange check again, including the
-   Mission gate and any applicable limit.  Each success produces a
-   distinct carrying token with its own single use.  A new exchange
-   neither restores a spent token nor resets any limit a specification
-   places on the Mission.  At introspection the issuer MUST NOT report a
-   carrying token active after redemption or while the Mission is
-   inactive.
+   *  at redemption and at each later issuance, it MUST establish that
+      the Mission is active, and MUST order its final decision to
+      release each result with the revocation commit of the Mission's
+      issuer (Section 6.6), so that ending the Mission stops issuance at
+      every issuer.  If it cannot establish the state or that order, it
+      MUST issue nothing; and
 
-6.5.4.2.  Redemption and Issuance
+   *  it MUST NOT issue a refresh token or start any other renewal
+      lineage: renewal requires a new credential from the Mission's
+      issuer.
 
-   These requirements also apply when a specification adopts them for a
-   direct grant, which the Mission's issuer issues from its record.
-   That specification defines how the Mission's issuer authenticates and
-   authorizes the requester, checks that the Mission is active, and
-   bounds the grant within the Approved Authority and the Mission's
-   expires_at.  A direct grant has one receiving issuer and a bound
-   holder.  It does not require the Mission's issuer to issue an access
-   token or perform Token Exchange.
-
-   The receiving issuer MUST verify the credential's issuer and
-   integrity, its own audience, the client and holder binding, and
-   expiry before disclosing a Mission refusal.  It MUST accept a
-   carrying token or direct grant only from its proven holder and at
-   most once, including concurrent presentations.  The issuers MUST
-   coordinate consumption so that only one redemption can succeed across
-   all instances.  A replay establishes no authority and reveals no
-   Mission state.
-
-   For any later issuance the specification permits, the receiving
-   issuer retains the verified Mission reference, holder binding,
-   authority and expiry of the redeemed credential.  That issuance
-   requires a fresh proof by the holder and a fresh check of the Mission
-   with the Mission's issuer, independent of the spent credential.  The
-   specification defines that check, how to authenticate it and which
-   error codes carry the signals in Section 6.6.  An unavailable check
-   establishes neither termination nor a reason for refusal.
-
-   At redemption and at each later issuance, the receiving issuer MUST
-   establish that the Mission is active.  It MUST order its final
-   decision to release each result with the revocation commit of the
-   Mission's issuer (Section 6.6).  For example, the Mission's issuer
-   can commit the decision for one specific prepared result together
-   with its state check and, at redemption, the single use.  An earlier
-   introspection response alone cannot establish that order.  If the
-   issuer cannot establish the state or that order, it MUST issue
-   nothing.
-
-   The receiving issuer issues only sender-constrained access tokens
-   that preserve the Mission reference and stay within the authority and
-   expiry of the redeemed credential.  It MUST NOT issue a refresh
-   token.  Renewal requires a new exchange or a new direct grant at the
-   Mission's issuer.  The limits of Section 12 bind the receiving
-   issuer.  A resource server accepts its tokens only under the
-   specified relationship (Section 10).
+   The limits of Section 12 bind every receiving issuer.
 
 6.6.  Issuance Gating
 
@@ -955,10 +945,19 @@ Table of Contents
    replaced and the authorization server still recognizes it, including
    one it revoked when the Mission ended; a replaced one is refused as
    replay, with neither member.  At refresh, mission_refused is returned
-   only for a token that remains usable.  At Token Exchange it follows
-   the order of Section 6.5.  It returns mission_error, mission_refused,
-   or mission_refusal only to a request that passes the checks preceding
-   this gate.
+   only for a token that remains usable.  At a renewal grant
+   (Section 6.2), it first validates the grant as its specification
+   requires, including its issuer, integrity, audience, expiry, any
+   holder binding, and that it was not used before, and confirms that
+   the Mission's renewal authorization covers the party the grant
+   authenticates.  It refuses a grant that fails these checks, or that
+   identifies a Mission whose renewal authorization does not cover that
+   party, with invalid_grant and neither mission_error nor
+   mission_refusal.  It then refuses with mission_error a renewal under
+   a Mission that has ended, and only then with mission_refused.  At
+   Token Exchange it follows the order of Section 6.5.  It returns
+   mission_error, mission_refused, or mission_refusal only to a request
+   that passes the checks preceding this gate.
 
 6.7.  Mission-Governed Resources
 
@@ -1018,16 +1017,28 @@ Table of Contents
    token of the lineage [RFC7009], or the authorization server revoking
    the lineage, for example on detecting replay of an authorization code
    or of a replaced refresh token (Section 6.6).  So a client ends its
-   own Mission by revoking any refresh token of its lineage, and the
-   authorization server MUST accept a lineage's refresh token for
+   own refresh Mission by revoking any refresh token of its lineage, and
+   the authorization server MUST accept a lineage's refresh token for
    revocation at a [RFC7009] endpoint it advertises as
-   revocation_endpoint ([RFC8414]).  The Mission Record endpoint serves
-   a separate case: an authorized party acting on a Mission by its
-   identifier.  Rotation, which replaces a refresh token with another of
-   the same lineage, is not revocation.  Revoking an access token alone
-   does not end the Mission; where the authorization server also revokes
-   the refresh token, as Section 2.1 of [RFC7009] permits, the lineage
-   is revoked and the Mission ends.
+   revocation_endpoint ([RFC8414]).  The Mission Record endpoint also
+   serves an authorized party acting on a Mission by its identifier.
+   Rotation, which replaces a refresh token with another of the same
+   lineage, is not revocation.  Revoking an access token alone does not
+   end the Mission; where the authorization server also revokes the
+   refresh token, as Section 2.1 of [RFC7009] permits, the lineage is
+   revoked and the Mission ends.
+
+   A Mission whose renewal form is not refresh (Section 6.2) gives its
+   client no refresh token to revoke.  When the authorization server
+   creates such a Mission, it MUST record the Mission's ending
+   authorization: that the Mission's client may end that Mission at the
+   Mission Record endpoint (Section 8).  It MUST NOT give a Mission that
+   form unless the client can exercise that authorization there.  Unless
+   the authorization server establishes that only the client holds its
+   credentials, the ending authorization holds only for an access token
+   issued to the client for the Mission's resource owner, so that one
+   user cannot end another's Mission.  Authentication establishes who
+   calls, and the recorded authorization which Mission it may end.
 
    Separating the ending from its reason lets other specifications
    extend the lifecycle without changing this document:
@@ -1165,21 +1176,25 @@ Table of Contents
       acting for itself, with no resource owner, for example through the
       client credentials grant (Section 4.4 of [RFC6749]), and the
       authorization server has explicitly granted that client the
-      operation on its own Missions, for example in its registration.
-      Being the Mission's client is not by itself such a grant.
+      operation on its own Missions, for example in its registration, or
+      that Mission's ending authorization does (Section 7).  Being the
+      Mission's client is not by itself such a grant.
 
    *  *Delegated.* For any other access token, including one issued to
       the Mission's client on behalf of a user, its policy authorizes
       the token's subject, such as the Mission's resource owner or an
-      administrator, for that operation on that particular Mission.  A
-      token issued to the client for one user authorizes nothing on
-      another user's Mission unless the authorization server's policy
-      authorizes the token's subject for that Mission.
+      administrator, for that operation on that particular Mission, as
+      the Mission's ending authorization does for a token issued to its
+      client for its resource owner (Section 7).  A token issued to the
+      client for one user authorizes nothing on another user's Mission
+      unless the authorization server's policy authorizes the token's
+      subject for that Mission.
 
    *  *Operator.* For a DELETE carrying client authentication, the
       authorization server has explicitly granted the authenticated
-      client the ending of that Mission, individually or by a policy
-      that covers it.  Authorization to read never carries it.
+      client the ending of that Mission, individually, through an ending
+      authorization not limited to the resource owner (Section 7), or by
+      a policy that covers it.  Authorization to read never carries it.
 
    Under an accepted access token or client authentication, an unknown
    Mission Identifier and one the caller is not authorized for both
@@ -1305,11 +1320,11 @@ Table of Contents
 
    *  the operation is outside the carried authority: insufficient_scope
       ([RFC6750]); the client obtains a token for the operation by
-      refresh where the Approved Authority covers it, and otherwise
-      needs a new Mission; and
+      renewal (Section 6.2) where the Approved Authority covers it, and
+      otherwise needs a new Mission; and
 
    *  only the credential failed: invalid_token; the client can obtain a
-      new token while the Mission is active.
+      new token while the Mission is active, where its form renews.
 
    A resource server validates the token, including its sender
    constraint, before it distinguishes these causes, so a party that
@@ -1417,13 +1432,14 @@ Table of Contents
       issuance, report a token as active at introspection while its
       Mission is not active, or reactivate an ended Mission;
 
-   *  issue a refresh token outside the Mission's grant lineage;
+   *  issue a refresh token outside the Mission's grant lineage, or
+      renew a Mission whose renewal form does not permit it;
 
-   *  issue a token from another token, by exchange or by redemption at
-      another issuer, that expires later than that token or exceeds the
-      bound the subset rule sets against it, or to a party that has not
-      shown, as this document or that specification defines, that it
-      holds that token;
+   *  issue a token under a Mission from another token under that
+      Mission, by exchange or by redemption at another issuer, that
+      expires later than that token or exceeds the bound the subset rule
+      sets against it, or to a party that has not shown, as this
+      document or that specification defines, that it holds that token;
 
    *  leave such a token unbound to the key of the party's proof of
       possession, where the request carries one, unless it is a grant
@@ -1514,7 +1530,12 @@ Table of Contents
    [RFC6749]).  Where several users' devices can obtain the client's
    credentials, that check does not separate them, and binding the
    refresh token to a proof-of-possession key [RFC9449] does.  The
-   security best current practice [RFC9700] applies.
+   security best current practice [RFC9700] applies.  Under the grant
+   form, the renewal grant's specification bounds its theft, for example
+   by short lifetimes, single use and holder binding.  Under the none
+   form, one opaque access token checked by introspection can carry the
+   Mission's authority to its expires_at; a sender constraint limits its
+   theft.
 
    *Acceptance after ending.* A resource server can accept a token
    issued before a Mission ended until the acceptance window closes: at
@@ -1937,11 +1958,13 @@ Document History
       bounded by limits no extension crosses, with registries for
       states, termination and refusal reasons, and members.
 
-   *  A Mission's grant lineage is the refresh tokens the authorization
-      server issues under the Mission to its client, starting at that
-      client's first token response under the Mission.  A lineage can
-      hold several refresh tokens, and the refresh check refuses a
-      replaced one.
+   *  A Mission's grant lineage starts at its client's first token
+      response under the Mission and renews in the form fixed when the
+      Mission is created: by refresh tokens, by a renewal grant another
+      specification defines, or not at all.  A lineage can hold several
+      refresh tokens, and the refresh check refuses a replaced one.  A
+      client without a refresh token ends its Mission through the ending
+      authorization recorded at creation.
 
    *  A refresh token that resolves to a Mission but does not belong to
       its grant lineage is refused invalid_grant with neither Mission
