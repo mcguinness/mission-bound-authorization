@@ -39,8 +39,8 @@
     "content_sha256": "31e7900082d6f7c3aed3ba7d77ee70cd3ca7a6234941405bc54584560fb967c8"
    },
    "draft-mcguinness-oauth-mission-cross-domain.md": {
-    "revision": "94a9d0c76bdfff9ee3a2ac08a622aad66b4c1afc",
-    "content_sha256": "62166fdb55a585cf5c794013b61a21dcc4c6bc135c23f6371dec10f0106ab8ff"
+    "revision": "537a4266edf9009b158e3be5ee0a6c1495678a65",
+    "content_sha256": "93115670055689590a9166b1563c0f7e22e3d767e19af0b8cdfcdfb71c7c62a7"
    },
    "draft-mcguinness-oauth-mission-continuation.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "94a9d0c76bdfff9ee3a2ac08a622aad66b4c1afc",
-    "content_sha256": "3cef311b2dd32241bf7527539cee612c5c9f71b1e85f52427e24b04a2ffcf52b"
+    "revision": "d53a9ef7df8ba70a91f2882b58e9c8d5233bcddf",
+    "content_sha256": "19c330da4eece5613b2517966eee7a8ebcc76dbbcc4d1e72bd18058ca27b3376"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -171,8 +171,8 @@
     "content_sha256": "5854af50ba47493515f0a90e4104c6bff1ed6f3740ecfabc1e2acf7b345f78ff"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "324bcac1aa99f3364cb4e3df2836dccc8e1c0894",
-    "content_sha256": "707d4479f8f1bd52b3bbd15e9b462da863da4e4e9e657ebf6abf3c595ecd0653"
+    "revision": "65b4c8bb638def51927531a9c16ff91c8ca159b9",
+    "content_sha256": "db1c9cf3e92475c220cd58cf537a7b20d4b39b378ce641512ade25adfd46968b"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
@@ -119767,7 +119767,7 @@
    "id": "base.mission-claim.introspection-exp",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "mission-claim",
-   "text": "and an `exp` no later than the Mission's `expires_at`, when the token is active",
+   "text": "and an `exp` member no later than the Mission's `expires_at`, when the token is active",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -119781,12 +119781,12 @@
    "surface": "introspection",
    "assertion": "output-bound",
    "observation": {
-    "normative": "An active introspection response for an opaque Mission-bound access token carries an `exp` no later than the Mission's `expires_at`."
+    "normative": "An active introspection response for an opaque Mission-bound access token carries an `exp` member no later than the Mission's `expires_at`."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1406 correction, applied in Stage 2 (D1409)."
+   "notes": "D1406 correction, applied in Stage 2 (D1409). Stage 2 (D1409) cold-read fixes."
   },
   {
    "id": "base.subset.immediate-source",
@@ -120943,9 +120943,9 @@
    "id": "base.token-response.no-refresh-other-forms",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "token-response",
-   "text": "Under another form, no token response under the Mission carries one.",
+   "text": "Under another form, the authorization server MUST NOT issue a refresh token under the Mission.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST NOT",
    "applicability": {
     "kind": "capabilities",
     "any_of": [
@@ -120962,7 +120962,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
   },
   {
    "id": "base.lineage.outside-refresh-refused",
@@ -121115,7 +121115,7 @@
    "id": "base.lineage.none-no-renewal",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lineage",
-   "text": "`none`: no renewal. The client has the tokens of the first response and those of exchanges that cannot outlast them",
+   "text": "`none`: no renewal. After the first response, every token issued under the Mission derives from one of its tokens and expires no later than that token",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -121131,13 +121131,13 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
   },
   {
-   "id": "base.lineage.code-path-form",
+   "id": "base.lineage.none-no-fresh-period",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lineage",
-   "text": "On the authorization code path the form is `refresh`, or `none` where the authorization server decides not to issue refresh tokens to the client",
+   "text": "no credential issued from the Mission's record gives a fresh period",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -121148,12 +121148,37 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A Mission created through an authorization code is `refresh` when the authorization server issues the client refresh tokens and `none` otherwise, never `grant`."
+    "normative": "Under the `none` form, a credential issued from the Mission's record (a carrying token or a direct grant) yields no token expiring later than the Mission token it derives from."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "notes": "Stage 2 (D1409) cold-read fixes."
+  },
+  {
+   "id": "base.lineage.code-path-form",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lineage",
+   "text": "On the authorization code path the form is `refresh`, `none` where the authorization server decides not to issue refresh tokens to the client ({{Section 4.14.2 of RFC9700}}), or `grant` where a renewal grant's specification applies to the client.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "base.renewal-none",
+     "base.renewal-grant"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Mission created through an authorization code is `refresh` when the authorization server issues the client refresh tokens, `grant` where a renewal grant applies to the client, and `none` otherwise."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
   },
   {
    "id": "base.lineage.renewal-authorization-one-mission",
@@ -122501,6 +122526,56 @@
    "notes": "#2095 (D1386). Scoped key binding: own-use tokens are DPoP-bound to the request's proof key; the two grants for another client are bound to the client they name."
   },
   {
+   "id": "base.receiving-issuer.trust-relationship",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "other-issuers",
+   "text": "the receiving issuer acts only under a trust relationship established with the Mission's issuer before any credential is presented",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A receiving issuer refuses a credential from an issuer it has no trust relationship with, established before the presentation."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 (D1409) cold-read fixes. The base keeps this as an invariant of Other Issuers; each companion defines the relationship."
+  },
+  {
+   "id": "base.receiving-issuer.proven-holder",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "other-issuers",
+   "text": "it accepts a credential only from its proven holder; every token it issues is sender-constrained, identifies the Mission and stays within the authority and expiry of the credential it redeemed, and each later issuance requires a fresh proof by the holder",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "cross-domain.projection",
+     "issuance-grant.state-integration"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A receiving issuer refuses a credential whose holder proof does not verify; each token it issues is sender-constrained, carries the Mission, and stays within the redeemed credential's authority and expiry; a later issuance without a fresh holder proof is refused."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 (D1409) cold-read fixes. The base keeps this as an invariant of Other Issuers; the companions define the proof."
+  },
+  {
    "id": "base.receiving-issuer.active-at-issuance",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "other-issuers",
@@ -123488,7 +123563,7 @@
    "id": "base.lifecycle.ending-grant-recorded",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lifecycle",
-   "text": "When the authorization server creates such a Mission, it MUST record an explicit grant to the Mission's client of the ending of that Mission",
+   "text": "When the authorization server creates such a Mission, it MUST record the Mission's ending authorization: that the Mission's client may end that Mission at the Mission Record endpoint",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -123502,18 +123577,18 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The client of a Mission created without a refresh token ends that Mission at the Mission Record endpoint with the ending grant recorded at creation; another client, and the same client for another Mission, gets 404."
+    "normative": "The client of a Mission created without a refresh token ends that Mission at the Mission Record endpoint under the ending authorization recorded at creation; another client, and the same client for another Mission, gets 404."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
   },
   {
    "id": "base.lifecycle.no-form-without-ending",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lifecycle",
-   "text": "It MUST NOT give a Mission that form unless the client can exercise that grant.",
+   "text": "It MUST NOT give a Mission that form unless the client can exercise that authorization there.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -123527,18 +123602,18 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "A client that cannot exercise an ending grant at the Mission Record endpoint never receives a Mission without a refresh token: its Mission is `refresh`, or it is refused."
+    "normative": "A client that cannot exercise an ending authorization at the Mission Record endpoint never receives a Mission without a refresh token: its Mission is `refresh`, or none is created."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
   },
   {
    "id": "base.lifecycle.ending-grant-separates-users",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lifecycle",
-   "text": "the grant holds only for an access token issued to the client for that resource owner",
+   "text": "Unless the authorization server establishes that only the client holds its credentials, the ending authorization holds only for an access token issued to the client for the Mission's resource owner",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -123552,12 +123627,12 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "Where users other than the Mission's resource owner can obtain the client's credentials, only an endpoint token issued to the client for the Mission's resource owner ends the Mission; one for another user gets 404."
+    "normative": "Where the authorization server has not established that only the client holds its credentials, only an endpoint token issued to the client for the Mission's resource owner ends the Mission; one for another user gets 404."
    },
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
