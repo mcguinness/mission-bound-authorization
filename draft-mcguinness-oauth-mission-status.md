@@ -1615,8 +1615,8 @@ reconciliation.
 This section is OPTIONAL and applies only to a deployment that adopts
 one or more of the extensions above. An AS advertises the surfaces it
 supports through the following authorization server metadata members
-{{RFC8414}}, in addition to the base's `mission_supported` and
-`mission_record_endpoint` ({{I-D.draft-mcguinness-oauth-mission-base}},
+{{RFC8414}}, in addition to the base's `mission_record_endpoint`
+({{I-D.draft-mcguinness-oauth-mission-base}},
 Section "Authorization Server Metadata").
 
 `mission_status_supported`:
