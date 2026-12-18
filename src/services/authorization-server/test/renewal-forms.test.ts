@@ -50,6 +50,10 @@ describe("the renewal decision (@spec mission-base#lineage, mission-base#creatio
     expect(renewalFor(undefined, policy)).toBeUndefined();
     // Without a Mission Record policy no client can end a Mission without a refresh token.
     expect(renewalFor(registrationOf("c-none"), undefined)).toBeUndefined();
+    // The policy names the client, but its own registration does not permit
+    // the client credentials grant that obtains the endpoint token.
+    const withoutGrant = { ...registrationOf("c-none"), grant_types: ["authorization_code"] };
+    expect(renewalFor(withoutGrant, policy)).toBeUndefined();
   });
 
   it("never gives a successor of a none Mission the refresh form: none where its client can end it, even when issued refresh tokens, otherwise nothing; a successor of a refresh Mission is decided as a new one (@spec mission-base#creation-paths, #2095, D1411)", () => {
