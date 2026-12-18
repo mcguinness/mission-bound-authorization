@@ -528,6 +528,39 @@ describe("a none Mission's creating credential presented again never mints a tok
     expect(as.kernel.get(instance)?.derivation_count).toBe(counted + 1);
   });
 
+  it("a duplicate Dispatch of a none instance sent while the first is between the instance's creation and its delivery's record waits for the first, in this process, and replays its delivery: one token, one derivation, to the Agent's Dispatcher and to any other (@spec mission-base#lineage, #2095, D1411)", async () => {
+    for (const [dispatcher, agent] of [
+      [NONE_SELF, NONE_SELF],
+      [SHIPPED, NONE_AGENT],
+    ] as const) {
+      const keys = await newKeys();
+      const template = await newTemplate(dispatcher, agent);
+      const evt = `renewal-redelivery-${seq++}`;
+      // The first Dispatch sends the duplicate as it saves its provider
+      // Grant, after the instance is created and before its delivery is
+      // recorded, and gives it a second to finish there.
+      let pending: Promise<Reply> | undefined;
+      let settledInWindow = false;
+      const save = as.provider.Grant.prototype.save;
+      const pause = vi.spyOn(as.provider.Grant.prototype, "save").mockImplementationOnce(async function (this: unknown) {
+        pending = dispatch(dispatcher, keys, template, evt);
+        settledInWindow = (await Promise.race([pending.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 1000))])) === true;
+        return save.call(this as never);
+      });
+      try {
+        const first = await dispatch(dispatcher, keys, template, evt);
+        expect(first.status, `${dispatcher}: ${JSON.stringify(first.body)}`).toBe(200);
+        const duplicate = (await pending) as Reply;
+        expect(settledInWindow, dispatcher).toBe(false);
+        expect(duplicate.status, `${dispatcher}: ${JSON.stringify(duplicate.body)}`).toBe(200);
+        expect(duplicate.body.access_token, dispatcher).toBe(first.body.access_token);
+        expect(as.kernel.get(first.body.mission_id as string)?.derivation_count, dispatcher).toBe(1);
+      } finally {
+        pause.mockRestore();
+      }
+    }
+  });
+
   it("five handoff grants of a none instance redeemed at once by its Agent mint exactly one token: every other answer replays that token or is refused, and one derivation is counted for them (@spec mission-base#lineage, #2095, D1411)", async () => {
     const keys = await newKeys();
     const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, NONE_AGENT), `renewal-redelivery-${seq++}`);
