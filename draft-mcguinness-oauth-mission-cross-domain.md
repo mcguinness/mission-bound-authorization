@@ -244,15 +244,15 @@ This profile defines the carrying token of the Other Issuers rules of
 {{I-D.draft-mcguinness-oauth-mission-base}}, whose limits bind the
 Resource AS as a receiving issuer. Projection requires a Mission-bound
 access token. An identity assertion cannot stand in for this input.
-An Identity Assertion JWT Authorization Grant
-{{I-D.draft-ietf-oauth-identity-assertion-authz-grant}} carries no
-Mission: its subject token is an identity assertion, and an access
-token is never one
-({{Section 4.3.3 of I-D.draft-ietf-oauth-identity-assertion-authz-grant}}).
-A Resource AS that also accepts such grants issues from them only
-outside any Mission, never for a Mission-governed resource, so the
-cross-domain grant is the only way this profile associates a Mission
-with issuance there.
+As {{I-D.draft-ietf-oauth-identity-assertion-authz-grant}} defines
+it, an Identity Assertion JWT Authorization Grant is not Mission-bound:
+its subject token is an identity assertion or the IdP's refresh token,
+never an access token
+({{Section 4.3.3 of I-D.draft-ietf-oauth-identity-assertion-authz-grant}}),
+and a Mission's refresh token is never a subject token. A profile that
+binds such a grant to a Mission defines that association, as
+{{I-D.draft-mcguinness-oauth-mission-continuation}} does; under this
+profile, the cross-domain grant carries the Mission.
 
 The capability is orthogonal to the family's Mission Assurance Levels
 ({{I-D.draft-mcguinness-mission-architecture}}): projection changes
