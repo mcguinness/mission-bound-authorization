@@ -26,17 +26,6 @@ export async function discoverMissionIssuer(issuer: string) {
 }
 
 /**
- * Discovery for a request that uses only the base's members: only where the
- * issuer advertises `mission_supported`.
- * @spec mission-base#metadata
- */
-export async function discoverMission(issuer: string) {
-  const found = await discoverMissionIssuer(issuer);
-  if (found.metadata.mission_supported !== true) throw new Error("Mission base unavailable");
-  return found;
-}
-
-/**
  * The request the client sends: one carrying `mission_intent` where the
  * issuer advertises Mission Intent, with or without `mission_supported`;
  * otherwise one that uses only the base's members where it advertises
@@ -86,16 +75,21 @@ export function declaresMissionRequests(metadata: Record<string, unknown>): bool
 // @spec mission-base#requesting, binding-profile#conformance
 /**
  * A response to a request that used only the base's members, confirmed by the
- * base's members: the Mission identifier and expiry, with the tokens.
- * @spec mission-base#token-response
+ * base's members: the Mission identifier and expiry, with the access token.
+ * The response carries a refresh token exactly where the Mission's renewal
+ * form is `refresh`, which the client is not told, so a response without one
+ * (a `none` Mission) confirms too; one that carries a refresh token carries a
+ * usable one.
+ * @spec mission-base#token-response, mission-base#lineage
  */
 export function confirmBaseMission(response: Record<string, unknown>): string {
   const id = response.mission_id;
   const until = response.mission_expires_at;
+  const refresh = response.refresh_token;
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]+$/.test(id) ||
       typeof until !== "string" || !(Date.parse(until) > Date.now()) ||
       typeof response.access_token !== "string" || !response.access_token ||
-      typeof response.refresh_token !== "string" || !response.refresh_token) {
+      (refresh !== undefined && (typeof refresh !== "string" || !refresh))) {
     throw new Error("Unconfirmed Mission response");
   }
   return id;

@@ -158,7 +158,7 @@ describe("the issuance-only walkthrough discovers each Mission layer from its ow
     expect(run.urls).toEqual([METADATA_URL]);
   });
 
-  it("confirms a base-only Mission by mission_id and mission_expires_at, and refuses a response to a request that carried an Intent, or names none, but omits its hash and Subject (@spec mission-base#token-response, intent#confirming, #2095, D1415)", () => {
+  it("confirms a base-only Mission by mission_id and mission_expires_at, with or without a refresh token as its renewal form decides, and refuses a response to a request that carried an Intent, or names none, but omits its hash and Subject (@spec mission-base#token-response, mission-base#lineage, intent#confirming, #2095, D1415)", () => {
     const intent = { goal: "Read the quarterly reports", target_resources: [PLAIN_RS_AUDIENCE], expires_at: "2027-01-01T00:00:00Z" };
     const response = {
       access_token: "at",
@@ -168,6 +168,12 @@ describe("the issuance-only walkthrough discovers each Mission layer from its ow
     };
     expect(confirmBaseMission(response)).toBe("msn_base");
     expect(() => confirmBaseMission({ ...response, mission_id: undefined })).toThrow("Unconfirmed Mission response");
+    // @spec mission-base#lineage (D1415): a `none` Mission's first response
+    // carries no refresh token and confirms; a refresh token that is carried
+    // must be usable.
+    const { refresh_token: _rt, ...none } = response;
+    expect(confirmBaseMission(none)).toBe("msn_base");
+    expect(() => confirmBaseMission({ ...response, refresh_token: "" })).toThrow("Unconfirmed Mission response");
     // A request that carried an Intent is never confirmed as base-only, nor
     // is one whose Intent cannot be read back.
     expect(() => confirmMission(AS_URL, intent, response, "alice")).toThrow("Unconfirmed Mission response");
