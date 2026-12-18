@@ -121223,11 +121223,8 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capabilities",
-    "all_of": [
-     "base.renewal-none",
-     "issuance-grant.state-integration"
-    ]
+    "kind": "capability",
+    "capability": "base.renewal-none"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -121238,7 +121235,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 (D1409) cold-read fixes. A credential issued from the Mission's record is a direct grant (Other Issuers), so the row applies where both are enabled. The main authorization server's verified configuration withholds issuance-grant integration; direct grants for a `none` Mission are not yet checked."
+   "notes": "Stage 2 (D1409) cold-read fixes. A credential issued from the Mission's record is a direct grant (Other Issuers). Not witnessed: the main authorization server withholds the base wherever a client would receive `none`, and its direct grants are not checked against the form."
   },
   {
    "id": "base.lineage.code-path-form",
@@ -123865,15 +123862,9 @@
      "name": "with shared client credentials only a token for the resource owner ends the Mission (@spec mission-base#lifecycle, #2095, D1409)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "a client that cannot exercise an ending authorization gets no none Mission (@spec mission-base#lifecycle, #2095, D1409) > a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1409)",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client, which it takes to hold its own credentials, and refuses a public client a `none` Mission; the resource-owner limit is witnessed on the fixture."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
