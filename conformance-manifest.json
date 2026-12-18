@@ -39,8 +39,8 @@
     "content_sha256": "31e7900082d6f7c3aed3ba7d77ee70cd3ca7a6234941405bc54584560fb967c8"
    },
    "draft-mcguinness-oauth-mission-cross-domain.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "580c6cbbc65a5b85179042433945bc7411cd42430caa48dc3a5031e63978cf98"
+    "revision": "94a9d0c76bdfff9ee3a2ac08a622aad66b4c1afc",
+    "content_sha256": "62166fdb55a585cf5c794013b61a21dcc4c6bc135c23f6371dec10f0106ab8ff"
    },
    "draft-mcguinness-oauth-mission-continuation.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "ee890f07480f1556dc5d5c59d47b073a162628f7",
-    "content_sha256": "abc7dcb69a09d568c78d97e5f7453e8c66c16b7dd4858ad7dec335234f1a7f05"
+    "revision": "94a9d0c76bdfff9ee3a2ac08a622aad66b4c1afc",
+    "content_sha256": "3cef311b2dd32241bf7527539cee612c5c9f71b1e85f52427e24b04a2ffcf52b"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -83,8 +83,8 @@
     "content_sha256": "f57d94f28584b3e97ab1bae130e82ad12622e879dbef57239ebcb5f2be4098fa"
    },
    "draft-mcguinness-oauth-mission-issuance-grant.md": {
-    "revision": "ba5aed760cdfa3ce7852aa8894792972f2702180",
-    "content_sha256": "4c7cde1e48ea5af5054111b4b8fd5b51da44978733f11bd6c6ca82965e89ef3f"
+    "revision": "94a9d0c76bdfff9ee3a2ac08a622aad66b4c1afc",
+    "content_sha256": "3cabcebdebd8a545f07c855617c41f4b7862574ed3fa7307410015d21242f7a8"
    },
    "draft-mcguinness-oauth-mission-progressive.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -171,8 +171,8 @@
     "content_sha256": "5854af50ba47493515f0a90e4104c6bff1ed6f3740ecfabc1e2acf7b345f78ff"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "6e8d7a2b0e219729a30730b6b63050e944421799",
-    "content_sha256": "d941294a29d93e664f89928dfdee642a514b9440ce81c8c6450638a56e0331c7"
+    "revision": "324bcac1aa99f3364cb4e3df2836dccc8e1c0894",
+    "content_sha256": "707d4479f8f1bd52b3bbd15e9b462da863da4e4e9e657ebf6abf3c595ecd0653"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
@@ -61683,6 +61683,35 @@
    "notes": "#2095 fix round: Replaces issuance-grant.effective-set-projection.refresh (resolving the Effective Authority Set at every refresh), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
   },
   {
+   "id": "issuance-grant.redemption-errors.no-condition-before-validation",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "redemption-errors",
+   "text": "An invalid credential, proof failure or replay reveals no Mission condition.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "issuance-grant.state-integration"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A direct grant that fails validation, proof or replay checks gets no Mission refusal, even under an ended Mission."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Moved from base.receiving-issuer.verify-before-disclosure (D1409), direct-grant witness."
+  },
+  {
    "id": "issuance-grant.effective-set-projection.fail-closed-source",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "effective-set-projection",
@@ -61796,7 +61825,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
+   "notes": "#2095 fix round. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path. D1409: the direct handoff, from base.receiving-issuer.single-use, races two presentations."
   },
   {
    "id": "issuance-grant.transient-failure.grant-preserved",
@@ -62105,7 +62134,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round: Replaces issuance-grant.refresh.concurrent-no-restore (concurrent refreshes not restoring removed authority), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path."
+   "notes": "#2095 fix round: Replaces issuance-grant.refresh.concurrent-no-restore (concurrent refreshes not restoring removed authority), a clause the draft no longer states. The only witness is the independent bounded-work handoff fixture (src/demo/test/bounded-work), not the reference AS, which has no issuance-grant redemption path. D1409: the direct handoff, from base.receiving-issuer.coordinated-consumption, races two instances."
   },
   {
    "id": "issuance-grant.entry-types.mas-unsupported-narrowing",
@@ -71133,7 +71162,7 @@
    "id": "cross-domain.resource-as.rejects-replayed-grant",
    "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
    "anchor": "validation-at-resource-as",
-   "text": "MUST reject a replayed cross-domain grant: it MUST track the grant's `jti` for the grant's validity window and refuse a second presentation with `invalid_grant` ({{RFC7523}} Section 3), so a grant cannot be replayed even by the party it is bound to.",
+   "text": "MUST reject a replayed cross-domain grant: it MUST track the grant's `jti` for the grant's validity window and refuse a second presentation, including a concurrent one at any of its instances, with `invalid_grant`",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -71229,7 +71258,151 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open."
+   "notes": "The two-issuer fixture exercises a signed grant and a shared decision journal. Integrated transport and failure coverage remain open. D1409: concurrency, from base.receiving-issuer.single-use; the exchange handoff races two presentations."
+  },
+  {
+   "id": "cross-domain.cross-domain-grant.recheck-on-repeat",
+   "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
+   "anchor": "cross-domain-grant",
+   "text": "The origin MUST apply every exchange check again, including the Mission gate and any applicable limit",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A carrying token requested again from the same access token passes every exchange check again: the Mission gate refuses it after the Mission ends, and a limit counts each issuance."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Moved from base.carrying-token.recheck (D1409). Independent HTTP fixture, #2095. Partial: the fixture issuer refuses a further carrying token after the Mission ends; other limits are not exercised."
+  },
+  {
+   "id": "cross-domain.error-responses.validate-before-disclosure",
+   "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
+   "anchor": "error-responses",
+   "text": "Only after successful validation may either issuer disclose state.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A cross-domain grant that fails issuer, integrity, audience, client, holder or expiry validation gets no Mission refusal, even under an ended Mission."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Moved from base.receiving-issuer.verify-before-disclosure (D1409), carrying-token witness. Independent HTTP fixture, #2095. Partial: a presentation with a wrong holder proof is refused; the order against a Mission refusal is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "cross-domain.cross-domain-revocation.coordinated-consumption",
+   "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
+   "anchor": "cross-domain-revocation",
+   "text": "The issuers MUST coordinate consumption so that only one redemption of a grant succeeds across all instances.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "Of concurrent redemptions of one cross-domain grant at different instances, exactly one succeeds."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Moved from base.receiving-issuer.coordinated-consumption (D1409), carrying-token witness. Independent HTTP fixture, #2095. Partial: two instances race one credential. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+  },
+  {
+   "id": "cross-domain.introspection-at-resource-as.origin-grant-inactive",
+   "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
+   "anchor": "introspection-at-resource-as",
+   "text": "At introspection the originating AS MUST NOT report a cross-domain grant active after its redemption or while its Mission is not active.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "introspection",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The originating AS reports a redeemed cross-domain grant, or one whose Mission is not active, inactive at introspection."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Moved from base.carrying-token.introspection-inactive (D1409)."
+  },
+  {
+   "id": "cross-domain.local-token-binding-profile.active-at-redemption",
+   "spec": "draft-mcguinness-oauth-mission-cross-domain.md",
+   "anchor": "local-token-binding-profile",
+   "text": "The Resource AS MUST establish active state again at redemption and at each later issuance",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "cross-domain.projection"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "The Resource AS refuses to redeem a cross-domain grant, or to issue later from it, once the Mission has ended."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/handoff.test.ts",
+     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/mcp-saas/test/cross-domain.test.ts",
+     "name": "Resource AS issues no renewal authority on the grant (#1180) > refuses a still-valid grant after the issuer commits revocation",
+     "level": "cross-component",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1409: the keyword is new; witnesses shared with base.receiving-issuer.active-at-issuance. Later issuance is not exercised."
   },
   {
    "id": "cross-domain.resource-as.authenticates-redeeming-client",
@@ -119556,7 +119729,7 @@
    "id": "base.mission-claim.opaque-reference",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "mission-claim",
-   "text": "An introspection response {{RFC7662}} for an opaque Mission-bound access token carries the same `mission` member and `authorization_details` when the token is active.",
+   "text": "An introspection response {{RFC7662}} for an opaque Mission-bound access token carries the same `mission` member and `authorization_details`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -119589,6 +119762,31 @@
     }
    ],
    "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An active opaque token's introspection response carries its `mission` reference and granted `authorization_details`. Applies only where the authorization server issues opaque Mission-bound access tokens and serves introspection (core.introspection); Round 11 (owner ruling: conditional applicability). The minimal Mission Record configuration offers none. The reference issues no opaque Mission-bound access token: only the Mission Record endpoint's client-credentials token is opaque, and it is bound to no Mission. So the row's condition is met on no configuration, introspection enabled or not."
+  },
+  {
+   "id": "base.mission-claim.introspection-exp",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "mission-claim",
+   "text": "and an `exp` no later than the Mission's `expires_at`, when the token is active",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "all_of": [
+     "core.introspection",
+     "base.opaque-mission-access-tokens"
+    ]
+   },
+   "profiles": [],
+   "surface": "introspection",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An active introspection response for an opaque Mission-bound access token carries an `exp` no later than the Mission's `expires_at`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1406 correction, applied in Stage 2 (D1409)."
   },
   {
    "id": "base.subset.immediate-source",
@@ -121004,8 +121202,8 @@
   {
    "id": "base.lineage.client-learns-form",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "creation-paths",
-   "text": "it says how the Mission's client learns the Mission's renewal form",
+   "anchor": "lineage",
+   "text": "A creation path, or the specification of a renewal grant, that admits both `grant` and `none` says how the client tells them apart.",
    "role": "specification",
    "strength": "stated",
    "applicability": {
@@ -122303,174 +122501,10 @@
    "notes": "#2095 (D1386). Scoped key binding: own-use tokens are DPoP-bound to the request's proof key; the two grants for another client are bound to the client they name."
   },
   {
-   "id": "base.carrying-token.recheck",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "carrying-token",
-   "text": "The Mission's issuer MUST apply every exchange check again, including the Mission gate and any applicable limit.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "cross-domain.projection"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "Each exchange of the same access token for a carrying token reapplies every exchange check, including the Mission gate."
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Independent HTTP fixture, #2095. Partial: the fixture issuer refuses a further carrying token after the Mission ends; other limits are not exercised."
-  },
-  {
-   "id": "base.carrying-token.introspection-inactive",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "carrying-token",
-   "text": "At introspection the issuer MUST NOT report a carrying token active after redemption or while the Mission is inactive.",
-   "role": "AS",
-   "strength": "MUST NOT",
-   "applicability": {
-    "kind": "capability",
-    "capability": "cross-domain.projection"
-   },
-   "profiles": [],
-   "surface": "introspection",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "Introspection reports a carrying token inactive once redeemed or while its Mission is inactive."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
-  },
-  {
-   "id": "base.receiving-issuer.verify-before-disclosure",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "receiving-issuer",
-   "text": "The receiving issuer MUST verify the credential's issuer and integrity, its own audience, the client and holder binding, and expiry before disclosing a Mission refusal.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "cross-domain.projection",
-     "issuance-grant.state-integration"
-    ]
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "A receiving issuer discloses a Mission refusal only after verifying the credential's issuer, integrity, audience, holder binding and expiry."
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Independent HTTP fixture, #2095. Partial: a presentation with a wrong holder proof is refused; the order against a Mission refusal is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
-  },
-  {
-   "id": "base.receiving-issuer.single-use",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "receiving-issuer",
-   "text": "It MUST accept a carrying token or direct grant only from its proven holder and at most once, including concurrent presentations.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "cross-domain.projection",
-     "issuance-grant.state-integration"
-    ]
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "replay",
-   "observation": {
-    "normative": "A carrying token or direct grant is redeemed at most once, only by its proven holder, even under concurrent presentation."
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Independent HTTP fixture, #2095. Partial: two concurrent presentations yield one success, a replay after a lost reply is refused and a wrong holder proof is refused. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
-  },
-  {
-   "id": "base.receiving-issuer.coordinated-consumption",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "receiving-issuer",
-   "text": "The issuers MUST coordinate consumption so that only one redemption can succeed across all instances.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capabilities",
-    "any_of": [
-     "cross-domain.projection",
-     "issuance-grant.state-integration"
-    ]
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "concurrency",
-   "observation": {
-    "normative": "Across all receiving-issuer instances, only one redemption of a credential succeeds."
-   },
-   "level": "concurrency",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "serializes exchange handoffs with narrowing, ending, replay and lost replies",
-     "level": "concurrency",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "serializes direct handoffs with narrowing, ending, replay and lost replies",
-     "level": "concurrency",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Independent HTTP fixture, #2095. Partial: two instances race one credential. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
-  },
-  {
    "id": "base.receiving-issuer.active-at-issuance",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "receiving-issuer",
-   "text": "At redemption and at each later issuance, the receiving issuer MUST establish that the Mission is active.",
+   "anchor": "other-issuers",
+   "text": "at redemption and at each later issuance, it MUST establish that the Mission is active",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -122514,13 +122548,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The independent fixture, RAS and continuation tests refuse redemption after termination. Later issuance remains outside these witnesses."
+   "notes": "The independent fixture, RAS and continuation tests refuse redemption after termination. Later issuance remains outside these witnesses. D1409: the base keeps this as an invariant of Other Issuers; each companion states its procedure."
   },
   {
    "id": "base.receiving-issuer.release-order",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "receiving-issuer",
-   "text": "It MUST order its final decision to release each result with the revocation commit of the Mission's issuer ({{gating}}).",
+   "anchor": "other-issuers",
+   "text": "MUST order its final decision to release each result with the revocation commit of the Mission's issuer ({{gating}})",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -122564,13 +122598,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The HTTP fixture orders redemption with a committed ending. The RAS and cross-organization tests invalidate an earlier observation before release. Distributed recovery across separate authorities remains partial."
+   "notes": "The HTTP fixture orders redemption with a committed ending. The RAS and cross-organization tests invalidate an earlier observation before release. Distributed recovery across separate authorities remains partial. D1409: the base keeps this as an invariant of Other Issuers; each companion states its procedure."
   },
   {
    "id": "base.receiving-issuer.fail-closed",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "receiving-issuer",
-   "text": "If the issuer cannot establish the state or that order, it MUST issue nothing.",
+   "anchor": "other-issuers",
+   "text": "If it cannot establish the state or that order, it MUST issue nothing",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -122602,13 +122636,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Both HTTP handoff paths retain an unresolved preparation on a simulated unavailable decision and release nothing. Recovery checks caller, exact result and current authority. Real network partitions across deployed issuers remain untested."
+   "notes": "Both HTTP handoff paths retain an unresolved preparation on a simulated unavailable decision and release nothing. Recovery checks caller, exact result and current authority. Real network partitions across deployed issuers remain untested. D1409: the base keeps this as an invariant of Other Issuers; each companion states its procedure."
   },
   {
    "id": "base.receiving-issuer.no-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "receiving-issuer",
-   "text": "It MUST NOT issue a refresh token.",
+   "anchor": "other-issuers",
+   "text": "it MUST NOT issue a refresh token or start any other renewal lineage",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -122640,7 +122674,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: the redemption response is checked; later issuance is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration."
+   "notes": "Independent HTTP fixture, #2095. Partial: the redemption response is checked; later issuance is not exercised. Gated on the carrying-token profile (cross-domain.projection) and the direct-grant profile, whose advertisement requires issuance-grant.state-integration. D1409: the base keeps this as an invariant of Other Issuers; each companion states its procedure."
   },
   {
    "id": "base.gating.mission-error-member",

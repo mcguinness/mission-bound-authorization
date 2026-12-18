@@ -460,7 +460,7 @@ export class ResourceAuthorizationServer {
       .setIssuedAt(nowS)
       .setExpirationTime(exp)
       .sign(this.cfg.signKey);
-    // @spec mission-base#receiving-issuer: all asynchronous work, including
+    // @spec mission-base#other-issuers: all asynchronous work, including
     // signing, precedes the origin's decision. Never spend a refused grant.
     const releaseS = Math.floor(this.now().getTime() / 1000);
     let authorized = false;

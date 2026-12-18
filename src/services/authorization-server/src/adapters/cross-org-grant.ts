@@ -456,7 +456,7 @@ export async function handleCrossOrgChainExchange(
     .setJti(jti)
     .sign(opts.tokenKey);
 
-  // @spec mission-base#receiving-issuer: the chain observation is only
+  // @spec mission-base#other-issuers: the chain observation is only
   // preliminary. Order release after signing and before recording success.
   const releaseS = Math.floor(opts.now().getTime() / 1000);
   let authorized = false;
