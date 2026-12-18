@@ -2135,7 +2135,9 @@ export async function handleChildCreationExchange(
  *  - completed -> the stored child grant is returned while it is still valid;
  *                 once expired (it is deliberately short-lived), a FRESH child
  *                 grant is minted for the SAME child, provided the child
- *                 remains active. The fresh mint is an ordinary issuance event:
+ *                 remains active and, for a child that does not renew by
+ *                 refresh tokens, its child actor has redeemed no grant
+ *                 (#2095, D1413). The fresh mint is an ordinary issuance event:
  *                 creation accounting is NOT repeated (no fan-out increment, no
  *                 second lifecycle event, no second Child Evidence).
  * A completed child is delivered only when the presented token authorizes
@@ -2244,6 +2246,16 @@ async function recoverChildCreation(
   if (stored?.assertion && typeof stored.exp === "number" && stored.exp > nowS) {
     assertion = stored.assertion;
   } else {
+    // @spec child-delegation#creation-idempotency, mission-base#lineage
+    // (#2095, D1413): a Child Mission that does not renew by refresh tokens
+    // has its grant re-minted only while its child actor has redeemed none.
+    // A claimed or recorded first response on the child's client channel
+    // counts as redeemed; the recovery is then refused as one that can no
+    // longer deliver, minting nothing. A `refresh` child keeps re-minting.
+    if (opts.kernel.renewalOf(child.id)?.form !== "refresh" && opts.kernel.firstDeliveryClaimed(child.id, "client")) {
+      txError(ctx, 400, "invalid_grant", "the child renews by nothing: its child actor has redeemed a grant, so none is minted again");
+      return;
+    }
     if (!opts.childGrantKey || !opts.childGrantKid || !opts.childGrantAlg) {
       ctx.status = 501;
       ctx.body = { error: "child_delegation_unsupported" };

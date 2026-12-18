@@ -5535,6 +5535,20 @@ export class MissionKernel {
   }
 
   /**
+   * @spec mission-base#lineage, child-delegation#creation-idempotency (#2095,
+   * D1413): whether the first response of Mission `missionId` on `channel` is
+   * claimed or recorded, so a credential that creates it has been redeemed.
+   * Read only: it claims nothing. A released claim is gone, so a first
+   * presentation that minted nothing does not count.
+   */
+  firstDeliveryClaimed(missionId: string, channel: FirstDeliveryChannel = "client"): boolean {
+    return (
+      this.db.prepare("SELECT 1 FROM none_first_deliveries WHERE mission_id = ? AND channel = ?").get(missionId, channel) !==
+      undefined
+    );
+  }
+
+  /**
    * @spec mission-base#lineage, mission-base#lifecycle,
    * mission-base#creation-paths (#2095, D1411): the renewal form a Mission of
    * `clientId` created now would receive, or undefined where it can receive

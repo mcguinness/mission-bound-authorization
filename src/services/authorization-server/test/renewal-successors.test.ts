@@ -14,6 +14,9 @@
  *   child client that can be given no form gets no child.
  * - A `none` Child Mission renews by nothing: once its first token response
  *   is delivered, its child grant redeemed again issues no fresh token.
+ * - A child creation's recovery re-mints an expired child grant for a `none`
+ *   Child Mission only while its child actor has redeemed none; a `refresh`
+ *   child's recovery keeps re-minting.
  *
  * One authorization server, its record policy naming the `none` clients with
  * `mission:end`. The file runs on a controlled clock (D1091).
@@ -281,14 +284,24 @@ async function expanded(clientId: string, pred: Issued, creationRequestId: strin
   return tokenAs(clientId, pred.keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
 }
 
-/** A Child Mission of `parent` for `actor`, created by the parent's client: the exchange's response. */
-const createChild = (creator: string, parent: Issued, actor: string, authority: unknown[] = readOnly()) =>
+/**
+ * A Child Mission of `parent` for `actor`, created by the parent's client: the
+ * exchange's response. Presented again with the same `creationRequestId`, the
+ * same request is a recovery.
+ */
+const createChild = (
+  creator: string,
+  parent: Issued,
+  actor: string,
+  authority: unknown[] = readOnly(),
+  creationRequestId: string = crypto.randomUUID(),
+) =>
   tokenAs(creator, parent.keys, {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: parent.accessToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
     requested_token_type: JWT_TOKEN_TYPE,
-    creation_request_id: crypto.randomUUID(),
+    creation_request_id: creationRequestId,
     login_hint: "alice",
     mission_intent: JSON.stringify({ intent: { goal: "Extract Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
     authorization_details: JSON.stringify(authority),
@@ -500,5 +513,67 @@ describe("a none Child Mission renews by nothing once its first token response i
     const redeemed = await redeemChild(NONE_CHILD, created.body.access_token as string);
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     expect(redeemed.body).not.toHaveProperty("refresh_token");
+  });
+});
+
+// Last in the file: it moves the controlled clock past the child grant's lifetime.
+describe("a child creation's recovery re-mints a none Child Mission's grant only while its child actor has redeemed none (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)", () => {
+  it("once the original grants expired, a recovery re-mints the grant of a none child whose actor redeemed none, and the re-minted grant redeems; a recovery of a none child whose actor redeemed is refused invalid_grant and mints nothing; a refresh child's recovery re-mints after its redemption (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)", async () => {
+    const parent = await issueMission(SHIPPED);
+    expect(typeof parent.body.refresh_token).toBe("string");
+    const children = [];
+    for (const [actor, redeemFirst] of [
+      [NONE_CHILD, false],
+      [NONE_CHILD, true],
+      [CHILD, true],
+    ] as const) {
+      const creationRequestId = crypto.randomUUID();
+      const created = await createChild(SHIPPED, parent, actor, readOnly(), creationRequestId);
+      expect(created.status, `${actor}: ${JSON.stringify(created.body)}`).toBe(200);
+      const original = created.body.access_token as string;
+      if (redeemFirst) {
+        const first = await redeemChild(actor, original);
+        expect(first.status, `${actor}: ${JSON.stringify(first.body)}`).toBe(200);
+      }
+      children.push({ actor, creationRequestId, missionId: created.body.mission_id as string, original });
+    }
+    const [unredeemed, redeemed, refreshChild] = children as [(typeof children)[number], (typeof children)[number], (typeof children)[number]];
+    expect(as.kernel.renewalOf(unredeemed.missionId)?.form).toBe("none");
+    expect(as.kernel.renewalOf(redeemed.missionId)?.form).toBe("none");
+    expect(as.kernel.renewalOf(refreshChild.missionId)?.form).toBe("refresh");
+
+    // Past the child grants' lifetime; the parent's access token is renewed by refresh, under its key.
+    controlledClock.advance(301_000);
+    const refreshed = await refreshWith(SHIPPED, parent.keys, parent.body.refresh_token as string);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    const renewedParent = { ...parent, accessToken: refreshed.body.access_token as string };
+    const recover = (c: (typeof children)[number]) => createChild(SHIPPED, renewedParent, c.actor, readOnly(), c.creationRequestId);
+
+    // Before any redemption: the recovery re-mints, and the new grant redeems once.
+    const reminted = await recover(unredeemed);
+    expect(reminted.status, JSON.stringify(reminted.body)).toBe(200);
+    expect(reminted.body.mission_id).toBe(unredeemed.missionId);
+    expect(reminted.body.access_token).not.toBe(unredeemed.original);
+    const late = await redeemChild(NONE_CHILD, reminted.body.access_token as string);
+    expect(late.status, JSON.stringify(late.body)).toBe(200);
+    expect(late.body).not.toHaveProperty("refresh_token");
+
+    // After the redemption: refused, and the recorded delivery is unchanged.
+    const recorded = as.creationIdempotency.find(SHIPPED, redeemed.creationRequestId)?.delivery;
+    const refused = await recover(redeemed);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_grant");
+    expect(refused.body).not.toHaveProperty("access_token");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(as.creationIdempotency.find(SHIPPED, redeemed.creationRequestId)?.delivery).toEqual(recorded);
+    expect(as.kernel.get(redeemed.missionId)?.state).toBe("active");
+
+    // A refresh child keeps re-minting.
+    const again = await recover(refreshChild);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body.access_token).not.toBe(refreshChild.original);
+    const renewed = await redeemChild(CHILD, again.body.access_token as string);
+    expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
+    expect(typeof renewed.body.refresh_token).toBe("string");
   });
 });
