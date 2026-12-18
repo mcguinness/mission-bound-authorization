@@ -570,7 +570,7 @@ export async function handleDispatchHandoffRedemption(
   // redemption releases the jti if it issues nothing, so the grant can then
   // redeem.
   if (taken === "in-progress") {
-    refuse(ctx, "invalid_grant", "a redemption of this dispatch handoff grant is in progress; retry with the same grant");
+    refuse(ctx, "invalid_grant", "another redemption of this dispatch handoff grant is in progress; the grant redeems only if that redemption issues nothing");
     return;
   }
   // @spec mission-base#lineage (#2095, D1411): an instance that does not

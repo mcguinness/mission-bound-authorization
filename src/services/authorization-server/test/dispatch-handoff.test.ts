@@ -1590,7 +1590,7 @@ describe("Dispatch Handoff: redemption refusals (@spec mission-template#dispatch
     // refused invalid_grant either way (RFC 7523 Section 3.1, D1415).
     const loser = (await (results.find((r) => r.status === 400) as Response).json()) as { error?: string; error_description?: string };
     expect(loser.error).toBe("invalid_grant");
-    expect(loser.error_description).toMatch(/in progress; retry|already redeemed/);
+    expect(loser.error_description).toMatch(/is in progress; the grant redeems only if that redemption issues nothing|already redeemed/);
     // Once the winner has its token, a retry is a replay.
     const after = await err(await redeem(grant));
     expect(after.error).toBe("invalid_grant");

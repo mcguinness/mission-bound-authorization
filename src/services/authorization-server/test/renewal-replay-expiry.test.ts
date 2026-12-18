@@ -481,7 +481,9 @@ describe("a Dispatch Handoff grant presented while another redemption of it is i
     const agentKeys = await newKeys();
     const refused = await redeem(NONE_AGENT, grant, agentKeys);
     refusedWith(refused, "invalid_grant");
-    expect(refused.body.error_description).toContain("in progress");
+    // The description promises no retry: the grant redeems only once that
+    // redemption releases it, having issued nothing.
+    expect(refused.body.error_description).toBe("another redemption of this dispatch handoff grant is in progress; the grant redeems only if that redemption issues nothing");
     expect(refused.body).not.toHaveProperty("mission_error");
     expect(as.kernel.get(instance)).toMatchObject({ state: "active", derivation_count: counted });
     // That redemption issues nothing and releases the grant: it redeems.
