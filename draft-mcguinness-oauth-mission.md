@@ -5724,10 +5724,6 @@ parameters. Intent registers `mission_intent` and
 These parameters have the same meaning on every path using this
 binding.
 
-The `mission_denial` attribute uses the extensible auth-param space of
-the `WWW-Authenticate` scheme ({{RFC6750}}, {{rs-enforcement}}), for
-which no IANA registry exists; no action is required for it.
-
 ## OAuth Extensions Error Registration {#oauth-extensions-error-registration}
 
 Intent registers `invalid_mission_intent_evidence` in the "OAuth
@@ -5778,6 +5774,14 @@ The base and Binding Profile register the declarations used by
 ## OAuth Protected Resource Metadata Registration {#oauth-protected-resource-metadata-registration}
 
 The base registers `mission_required`.
+
+## OAuth Mission Denial Values Registration {#iana-denial-values}
+
+This document requests registration of `insufficient_authority` and
+`constraint_unrecognized` in the "OAuth Mission Denial Values"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}), with the
+semantics {{rs-denials}} gives them. The Change Controller is the
+IETF and the reference is {{rs-denials}}.
 
 ## OAuth URI Registration {#oauth-uri-registration}
 
