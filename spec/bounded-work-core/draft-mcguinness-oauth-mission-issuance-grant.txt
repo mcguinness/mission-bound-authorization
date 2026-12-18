@@ -499,7 +499,10 @@ Table of Contents
        (Section 5.4).
 
    2.  *State gate.* The MAS mints a grant only while its own record
-       shows the Mission active, and otherwise refuses.
+       shows the Mission active, and otherwise refuses.  It mints none
+       for a Mission whose renewal form is none
+       ([I-D.draft-mcguinness-oauth-mission-base], Section "Mission
+       Grant Lineage").
 
    3.  *Subset and audience.* The grant's authorization_details MUST be
        a subset, under the issuance profile's subset rule
@@ -587,8 +590,9 @@ Table of Contents
    | error                         | HTTP | Condition                  |
    +===============================+======+============================+
    | invalid_request               | 400  | A missing or malformed     |
-   |                               |      | member, or an              |
-   |                               |      | unparseable body           |
+   |                               |      | member, an unparseable     |
+   |                               |      | body, or a Mission whose   |
+   |                               |      | renewal form is none       |
    +-------------------------------+------+----------------------------+
    | invalid_client                | 400  | Direct client              |
    |                               |      | authentication failed      |
@@ -660,12 +664,12 @@ Table of Contents
    not_found covers both an unknown Mission and a requester that is not
    the recorded client, so the response is not a membership oracle.
    invalid_audience, mission_not_active, invalid_authorization_details,
-   and derivations_exhausted reach only the authenticated recorded
-   client, to which Mission state is already visible.  HTTP 409 carries
-   mission_refusal for suspension or derivations_exhausted, and
-   mission_error only for an ending.  No refusal counts or creates a
-   grant.  An unavailable state source returns HTTP 503 unavailable with
-   neither member.
+   derivations_exhausted, and invalid_request for a none Mission reach
+   only the authenticated recorded client, to which Mission state is
+   already visible.  HTTP 409 carries mission_refusal for suspension or
+   derivations_exhausted, and mission_error only for an ending.  No
+   refusal counts or creates a grant.  An unavailable state source
+   returns HTTP 503 unavailable with neither member.
 
 6.  Redemption
 

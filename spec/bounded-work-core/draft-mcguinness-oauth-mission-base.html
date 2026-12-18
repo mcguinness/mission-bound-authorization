@@ -1661,6 +1661,13 @@ token response members (<a href="#token-response" class="auto internal xref">Sec
 Mission: each activation is its own approval decision under this
 document and creates one Mission, which the specification defining the
 standing approval relates to it.<a href="#section-4.2-3" class="pilcrow">¶</a></p>
+<p id="section-4.2-4">A Mission that a path creates from another Mission, such as a
+successor that replaces it or a child, or that a template dispatches,
+has its own lineage. The path decides its renewal form
+(<a href="#lineage" class="auto internal xref">Section 6.2</a>), and any ending authorization (<a href="#lifecycle" class="auto internal xref">Section 7</a>), for that
+Mission's client. A successor of a Mission that does not renew renews
+only under an authorization the path requires independently. No
+Mission receives another's renewal authorization.<a href="#section-4.2-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="derivation">
@@ -1868,7 +1875,7 @@ that identification authorizes nothing.<a href="#section-6.2-2.2.1" class="pilcr
             <p id="section-6.2-2.3.1"><code>none</code>: no renewal. After the first response, every token issued
 under the Mission derives from one of its tokens and expires no
 later than that token (<a href="#exchange" class="auto internal xref">Section 6.5</a>, <a href="#another-client" class="auto internal xref">Section 6.5.3</a>), and no
-credential issued from the Mission's record gives a fresh period
+direct grant is issued from the Mission's record
 (<a href="#other-issuers" class="auto internal xref">Section 6.5.4</a>). Further work needs a new Mission.<a href="#section-6.2-2.3.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
@@ -2175,7 +2182,9 @@ Exchange, the issued token expires no later than the subject token
 (<a href="#exchange" class="auto internal xref">Section 6.5</a>). At redemption by another grant type at the Mission's
 issuer, the grant's expiry bounds when it can be redeemed.
 Credentials issued at redemption follow the Mission's lifetime
-limits and any stricter limits the defining specification imposes.<a href="#section-6.5.3-4" class="pilcrow">¶</a></p>
+limits, under the <code>none</code> form expire no later than the grant
+(<a href="#lineage" class="auto internal xref">Section 6.2</a>), and follow any stricter limits the defining
+specification imposes.<a href="#section-6.5.3-4" class="pilcrow">¶</a></p>
 <p id="section-6.5.3-5">At a JWT bearer grant redemption, after the checks that establish
 the grant's validity and its presenter's entitlement, a refusal
 because the Mission has ended returns <code>invalid_grant</code> with
@@ -2500,12 +2509,17 @@ client no refresh token to revoke. When the authorization server
 creates such a Mission, it <span class="bcp14">MUST</span> record the Mission's ending
 authorization: that the Mission's client may end that Mission at the
 Mission Record endpoint (<a href="#management" class="auto internal xref">Section 8</a>). It <span class="bcp14">MUST NOT</span> give a Mission
-that form unless the client can exercise that authorization there.
-Unless the authorization server establishes that only the client holds
-its credentials, the ending authorization holds only for an access
-token issued to the client for the Mission's resource owner, so that
-one user cannot end another's Mission. Authentication establishes who
-calls, and the recorded authorization which Mission it may end.<a href="#section-7-6" class="pilcrow">¶</a></p>
+that form unless the client can already exercise that authorization
+there by a mechanism authorized for it; creating the Mission
+authorizes no mechanism. Unless an explicit policy of the
+authorization server establishes that the client alone holds its
+credentials and may end the Missions of every resource owner it
+serves, the ending authorization holds only for an access token
+issued to the client for the Mission's resource owner, so that one
+user cannot end another's Mission. Authenticating a confidential
+client (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-2.3" class="relref">Section 2.3</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>) does not establish that.
+Authentication establishes who calls, and the recorded authorization
+which Mission it may end.<a href="#section-7-6" class="pilcrow">¶</a></p>
 <p id="section-7-7">Separating the ending from its reason lets other specifications
 extend the lifecycle without changing this document:<a href="#section-7-7" class="pilcrow">¶</a></p>
 <ul class="normal">
@@ -3639,7 +3653,9 @@ Mission is created: by refresh tokens, by a renewal grant another
 specification defines, or not at all. A lineage can hold several
 refresh tokens, and the refresh check refuses a replaced one. A
 client without a refresh token ends its Mission through the ending
-authorization recorded at creation.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
+authorization recorded at creation, which holds client-wide only
+under explicit policy. A <code>none</code> Mission gives no direct grant, and a
+Mission created from another decides its own form.<a href="#appendix-C-3.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-C-3.3">
           <p id="appendix-C-3.3.1">A refresh token that resolves to a Mission but does not belong to

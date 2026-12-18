@@ -381,6 +381,14 @@ Table of Contents
    document and creates one Mission, which the specification defining
    the standing approval relates to it.
 
+   A Mission that a path creates from another Mission, such as a
+   successor that replaces it or a child, or that a template dispatches,
+   has its own lineage.  The path decides its renewal form
+   (Section 6.2), and any ending authorization (Section 7), for that
+   Mission's client.  A successor of a Mission that does not renew
+   renews only under an authorization the path requires independently.
+   No Mission receives another's renewal authorization.
+
 4.3.  Derived Authority
 
    A derivation specification can supply candidate entries before
@@ -508,9 +516,9 @@ Table of Contents
 
    *  none: no renewal.  After the first response, every token issued
       under the Mission derives from one of its tokens and expires no
-      later than that token (Section 6.5, Section 6.5.3), and no
-      credential issued from the Mission's record gives a fresh period
-      (Section 6.5.4).  Further work needs a new Mission.
+      later than that token (Section 6.5, Section 6.5.3), and no direct
+      grant is issued from the Mission's record (Section 6.5.4).
+      Further work needs a new Mission.
 
    On the authorization code path the form is refresh, none where the
    authorization server decides not to issue refresh tokens to the
@@ -772,8 +780,10 @@ Table of Contents
    Exchange, the issued token expires no later than the subject token
    (Section 6.5).  At redemption by another grant type at the Mission's
    issuer, the grant's expiry bounds when it can be redeemed.
-   Credentials issued at redemption follow the Mission's lifetime limits
-   and any stricter limits the defining specification imposes.
+   Credentials issued at redemption follow the Mission's lifetime
+   limits, under the none form expire no later than the grant
+   (Section 6.2), and follow any stricter limits the defining
+   specification imposes.
 
    At a JWT bearer grant redemption, after the checks that establish the
    grant's validity and its presenter's entitlement, a refusal because
@@ -1033,11 +1043,15 @@ Table of Contents
    creates such a Mission, it MUST record the Mission's ending
    authorization: that the Mission's client may end that Mission at the
    Mission Record endpoint (Section 8).  It MUST NOT give a Mission that
-   form unless the client can exercise that authorization there.  Unless
-   the authorization server establishes that only the client holds its
-   credentials, the ending authorization holds only for an access token
-   issued to the client for the Mission's resource owner, so that one
-   user cannot end another's Mission.  Authentication establishes who
+   form unless the client can already exercise that authorization there
+   by a mechanism authorized for it; creating the Mission authorizes no
+   mechanism.  Unless an explicit policy of the authorization server
+   establishes that the client alone holds its credentials and may end
+   the Missions of every resource owner it serves, the ending
+   authorization holds only for an access token issued to the client for
+   the Mission's resource owner, so that one user cannot end another's
+   Mission.  Authenticating a confidential client (Section 2.3 of
+   [RFC6749]) does not establish that.  Authentication establishes who
    calls, and the recorded authorization which Mission it may end.
 
    Separating the ending from its reason lets other specifications
@@ -1964,7 +1978,9 @@ Document History
       specification defines, or not at all.  A lineage can hold several
       refresh tokens, and the refresh check refuses a replaced one.  A
       client without a refresh token ends its Mission through the ending
-      authorization recorded at creation.
+      authorization recorded at creation, which holds client-wide only
+      under explicit policy.  A none Mission gives no direct grant, and
+      a Mission created from another decides its own form.
 
    *  A refresh token that resolves to a Mission but does not belong to
       its grant lineage is refused invalid_grant with neither Mission

@@ -1827,7 +1827,10 @@ receives <code>not_found</code> (<a href="#minting-errors" class="auto internal 
 </li>
           <li id="section-5.2-2.2">
             <p id="section-5.2-2.2.1"><strong>State gate.</strong> The MAS mints a grant only while its own record
-shows the Mission <code>active</code>, and otherwise refuses.<a href="#section-5.2-2.2.1" class="pilcrow">¶</a></p>
+shows the Mission <code>active</code>, and otherwise refuses. It mints none
+for a Mission whose renewal form is <code>none</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Mission
+Grant Lineage").<a href="#section-5.2-2.2.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-5.2-2.3">
             <p id="section-5.2-2.3.1"><strong>Subset and audience.</strong> The grant's <code>authorization_details</code> <span class="bcp14">MUST</span>
@@ -1950,7 +1953,8 @@ endpoints, naming this endpoint's Protected Resource Metadata.<a href="#section-
                 <code>invalid_request</code>
 </td>
               <td class="text-left" rowspan="1" colspan="1">400</td>
-              <td class="text-left" rowspan="1" colspan="1">A missing or malformed member, or an unparseable body</td>
+              <td class="text-left" rowspan="1" colspan="1">A missing or malformed member, an unparseable body, or a Mission whose renewal form is <code>none</code>
+</td>
             </tr>
             <tr>
               <td class="text-left" rowspan="1" colspan="1">
@@ -2030,9 +2034,10 @@ endpoints, naming this endpoint's Protected Resource Metadata.<a href="#section-
 <p id="section-5.4-3"><code>not_found</code> covers both an unknown Mission and a requester that is
 not the recorded client, so the response is not a membership oracle.
 <code>invalid_audience</code>, <code>mission_not_active</code>,
-<code>invalid_authorization_details</code>, and <code>derivations_exhausted</code> reach
-only the authenticated recorded client, to which Mission state is
-already visible. HTTP 409 carries <code>mission_refusal</code> for suspension
+<code>invalid_authorization_details</code>, <code>derivations_exhausted</code>, and
+<code>invalid_request</code> for a <code>none</code> Mission reach only the authenticated
+recorded client, to which Mission state is already visible. HTTP 409
+carries <code>mission_refusal</code> for suspension
 or <code>derivations_exhausted</code>, and <code>mission_error</code> only for an ending.
 No refusal counts or creates a grant. An unavailable state source
 returns HTTP 503 <code>unavailable</code> with neither member.<a href="#section-5.4-3" class="pilcrow">¶</a></p>
