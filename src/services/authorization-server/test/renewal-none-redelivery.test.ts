@@ -625,9 +625,10 @@ describe("the grant-expiry chain on the Dispatch Handoff path under none (@spec 
     }
     const [early, late] = chains as [(typeof chains)[number], (typeof chains)[number]];
 
-    // A second before the grant expires.
+    // A second before the grant expires, the Agent's key made beforehand.
+    const agentKeys = await newKeys();
     controlledClock.advance(early.grantExp * 1000 - 1000 - Date.now());
-    const redeemed = await redeemHandoff(NONE_AGENT, early.grant);
+    const redeemed = await redeemHandoff(NONE_AGENT, early.grant, agentKeys);
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     expect(redeemed.body).not.toHaveProperty("refresh_token");
     expect(redeemed.body.mission_id).toBe(early.instance);
