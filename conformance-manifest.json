@@ -83,8 +83,8 @@
     "content_sha256": "f57d94f28584b3e97ab1bae130e82ad12622e879dbef57239ebcb5f2be4098fa"
    },
    "draft-mcguinness-oauth-mission-issuance-grant.md": {
-    "revision": "8afecf23a695a9b2edf41f82a1658e8f4646f09e",
-    "content_sha256": "3fbc8b5578f8668b213c20afa1523af099539afc4aaabf7b9c3f4084809bfefb"
+    "revision": "c26dcb7f49a265322033a5130e0e3d7a25f1f799",
+    "content_sha256": "0b93ae73840183536da09c0519fbc88e002292a37361dfb47b6aca0ef1e10693"
    },
    "draft-mcguinness-oauth-mission-progressive.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -171,8 +171,8 @@
     "content_sha256": "8fa58ddaeba1cdace35b5ec5f3443a3581eec959614875d7c2c4bf86b9741a30"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "3963d1669757598b717242dac692c00959a9745b",
-    "content_sha256": "60fde034b1a870a24869a0e2120be9d4f0e0425626937ddb75fb259c53122cb5"
+    "revision": "fae975b6df3bb409640c1379d7ef62f0a193646a",
+    "content_sha256": "f275e6b9775ba128090eefcd37fd4dbe93e548c07d2bae1e30b3f5faf13b7ba6"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
@@ -62452,35 +62452,6 @@
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with the D685 rulings on #1556 (Q1); todo until that path exists."
   },
   {
-   "id": "issuance-grant.minting-errors.none-only-to-recorded-client",
-   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "minting-errors",
-   "text": "`invalid_request` for a `none` Mission reach only the authenticated recorded client",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "base.renewal-none"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "privacy",
-   "observation": {
-    "normative": "A grant request for a `none` Mission from any party other than its authenticated recorded client gets `not_found`, as for an unknown Mission."
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Stage 2 round 2 (D1411). Witnessed on the independent fixture (Stage 2 round 2, D1411). Partial: witnessed on the self-contained handoff issuer only, as every row citing that fixture is. A MAS keeps no renewal form, so the Issuance Grant rule awaits a ruling."
-  },
-  {
    "id": "issuance-grant.token-issuance.key-bound",
    "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
    "anchor": "token-issuance",
@@ -62612,6 +62583,48 @@
    "coverage": "todo",
    "tests": [],
    "notes": "#2095 fix round: Replaces issuance-grant.refresh.possession (proof of possession on each refresh), a clause the draft no longer states. No witness."
+  },
+  {
+   "id": "issuance-grant.refresh.mas-grant-form",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "refresh",
+   "text": "A Mission whose grants a MAS mints renews in the `grant` form",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Each grant a MAS mints is a renewal grant of that Mission: only the recorded client authenticated as rule 1 requires, with the holder proof of rule 5, obtains one."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 (D1413)."
+  },
+  {
+   "id": "issuance-grant.refresh.mas-no-other-form",
+   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
+   "anchor": "refresh",
+   "text": "A MAS gives such a Mission no other form, so it mints no grant for a Mission that does not renew.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A MAS records no Mission whose grants it mints in any renewal form but `grant`, so no grant is minted for a `none` Mission."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 (D1413)."
   },
   {
    "id": "issuance-grant.issued-authority.no-truncation",
@@ -63330,35 +63343,6 @@
    "coverage": "todo",
    "tests": [],
    "notes": "Spec-only: this repository implements neither the MAS grant endpoint nor an issuance-grant redemption path (inventoried #589; no grant wire names in src). Added with #963 decision D8; todo until that path exists."
-  },
-  {
-   "id": "issuance-grant.minting-rules.no-grant-for-none",
-   "spec": "draft-mcguinness-oauth-mission-issuance-grant.md",
-   "anchor": "minting-rules",
-   "text": "It mints none for a Mission whose renewal form is `none`",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "base.renewal-none"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "A grant request for a `none` Mission from its authenticated recorded client is refused `invalid_request` (400) and mints and counts nothing."
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Stage 2 round 2 (D1411). Witnessed on the independent fixture (Stage 2 round 2, D1411). Partial: witnessed on the self-contained handoff issuer only, as every row citing that fixture is. A MAS keeps no renewal form, so the Issuance Grant rule awaits a ruling."
   },
   {
    "id": "txn-authorization.token.txn-scoped-mint-gate",
@@ -121697,7 +121681,7 @@
    "id": "base.creation-paths.successor-keeps-constraints",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "creation-paths",
-   "text": "A successor of a Mission that does not renew renews only under an authorization the path requires independently.",
+   "text": "A successor is `refresh` only where the authorization server decides to issue that client refresh tokens ({{Section 4.14.2 of RFC9700}}) and, after a predecessor that was not `refresh`, only under an authorization the path establishes independently for that form.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -121716,7 +121700,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A successor of a `none` Mission is never `refresh` without an authorization its creating path requires independently: it is `none` where its client is eligible, otherwise it is refused."
+    "normative": "A successor is `refresh` only for a client the authorization server now issues refresh tokens, and a successor of a Mission that was not `refresh` is never `refresh` without an authorization its path establishes independently."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -121752,7 +121736,68 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 round 2 (D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411)."
+   "notes": "Stage 2 round 2 (D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Stage 2 round 3 (D1413). The main server never upgrades a predecessor that was not `refresh`."
+  },
+  {
+   "id": "base.creation-paths.successor-grant-or-none",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "creation-paths",
+   "text": "It is `grant` only under a renewal authorization recorded for it, and `none` only where its client can end it.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "progressive.ceiling-drawdown",
+     "child-delegation.direct-approval",
+     "child-delegation.carryover",
+     "template.dispatch",
+     "approval-governance.governed-policy",
+     "mas.expansion-child-creation"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A `grant` successor renews only under a renewal authorization recorded for it, and a `none` successor is created only for a client that can end it; otherwise the path refuses."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "an Expansion successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission completes 200 with no refresh token, and a refresh with its access token issues nothing (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-forms.test.ts",
+     "name": "the renewal decision (@spec mission-base#lineage, mission-base#creation-paths, #2095, D1411) > never gives a successor of a none Mission the refresh form: none where its client can end it, even when issued refresh tokens, otherwise nothing; a successor of a refresh Mission is decided as a new one (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/drawdown-approval-record.test.ts",
+     "name": "a drawdown successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a drawdown successor of a none Mission is none, never refresh, even once its client is issued refresh tokens, and is refused where the client can no longer end it, leaving the predecessor active (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission whose client can no longer end it is refused: the completion answers unauthorized_client, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a replacement of a none child whose client can no longer end it refuses the whole completion, though the successor of a refresh predecessor would be refresh (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 3 (D1413). Witnessed for `none` on the main server; neither implementation creates `grant` successors."
   },
   {
    "id": "base.creation-paths.no-copied-renewal-authorization",
@@ -124583,6 +124628,27 @@
     }
    ],
    "notes": "Client-wide tokens for another owner and operator requests outside policy receive 404. The independent fixture covers per-Mission policy. No external user-token issuer is exercised here. Round 11, on the minimal Mission Record configuration (no optional capability): a registered client without a client-wide grant receives no endpoint token (400 invalid_request: client_credentials is registered only for the listed clients; invalid_target behind it), even for its own Mission, where a listed client does. Proved by registering the grant type and synthesizing a grant."
+  },
+  {
+   "id": "base.management.client-wide-delete-exclusive-control",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "For `DELETE`, such a grant also needs the policy under which an ending authorization holds client-wide ({{lifecycle}}), whatever the Mission's renewal form.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A client-wide grant of `DELETE` on a client's own Missions ends none of them, `refresh` included, without the policy establishing the client's exclusive control; an independently authorized operator still ends them."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 (D1413)."
   },
   {
    "id": "base.management.uniform-404",
