@@ -91814,9 +91814,16 @@
     "normative": "Under `none`, re-minting the child-bound grant is refused once the child actor has redeemed a grant, and mints nothing."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 3 companion consistency (D1413)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a child creation's recovery re-mints a none Child Mission's grant only while its child actor has redeemed none (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413) > once the original grants expired, a recovery re-mints the grant of a none child whose actor redeemed none, and the re-minted grant redeems; a recovery of a none child whose actor redeemed is refused invalid_grant and mints nothing; a refresh child's recovery re-mints after its redemption (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 3 companion consistency (D1413). Witnessed on the main authorization server (Stage 2 round 3, D1413)."
   },
   {
    "id": "child-delegation.grant-type.decides-renewal-form",
