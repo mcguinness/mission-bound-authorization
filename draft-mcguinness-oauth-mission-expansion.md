@@ -757,9 +757,10 @@ Deferred:
   `authorization_pending` with a `deferral_code`, its `expires_in`, and
   a polling `interval`. The Approver acts on the deployment's
   asynchronous review surface. The client polls with the substrate's
-  deferred grant type and the `deferral_code`; the poll resolves to the
-  successor's access token and the first refresh token of its grant
-  lineage on approval, or to `access_denied` or `expired_token`. This
+  deferred grant type and the `deferral_code`; the poll resolves on
+  approval to the successor's access token and, when the successor's
+  renewal form is `refresh`, the first refresh token of its grant
+  lineage, or to `access_denied` or `expired_token`. This
   document references that substrate and does not redefine it.
 
 Interactive:
@@ -791,16 +792,18 @@ belongs to the experimental progressive authorization companion
 ({{I-D.draft-mcguinness-oauth-mission-progressive}}). An in-ceiling
 drawdown that passes that companion's policy-adjudication guards
 completes synchronously in the token-exchange response, which returns
-the successor's access token and the first refresh token of its grant
-lineage. One that falls back to a fresh human approval completes in
+the successor's access token and, when the successor's renewal form
+is `refresh`, the first refresh token of its grant lineage. One that
+falls back to a fresh human approval completes in
 one of the two modes above.
 
 Whatever the mode, the successor's grant lineage is its own, never an
 extension of the predecessor's: in an interactive completion it starts
 at the client's redemption of the authorization code; otherwise at the
 completing response, which carries the lineage's first refresh token
-({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
-Response").
+when the successor's renewal form is `refresh`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Token
+Response" and "Other Creation Paths").
 
 In either mode, obtaining the fresh approval follows the issuance
 profile's approval event. The Mission Issuer:
@@ -856,9 +859,10 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adeferred
 
 The following is an example of the response to the first poll after
 the Approver approves, which activates the successor
-({{successor-activation}}). In this example, the response carries the
-token exchange's `issued_token_type` ({{Section 2.2.1 of RFC8693}}),
-the first refresh token of the successor's grant lineage,
+({{successor-activation}}). In this example, the successor's renewal
+form is `refresh`, and the response carries the token exchange's
+`issued_token_type` ({{Section 2.2.1 of RFC8693}}), the first refresh
+token of the successor's grant lineage,
 the successor's `mission_id`, the effective expiry in
 `mission_expires_at` ({{successor-expiry}}), and the granted
 `authorization_details`:
@@ -1283,8 +1287,9 @@ The transition has these properties:
     successor's Authority Set.
   - A deployment that needs a lower cutoff latency on the
     predecessor's outstanding tokens SHOULD use short token lifetimes.
-    It MAY additionally revoke the predecessor's refresh token where
-    the issuance profile's optional revocation composition is in use.
+    When the predecessor's renewal form is `refresh`, it MAY
+    additionally revoke the predecessor's refresh token where the
+    issuance profile's optional revocation composition is in use.
 - **Reported as non-active.** A superseded predecessor is reported
   through the same mechanisms that report a revoked or expired
   Mission:
@@ -1813,15 +1818,19 @@ delivery-artifact metadata. A revalidated retry
   carries no authority the successor has since lost, returns that
   credential.
 - A completed operation whose delivery credential has expired, or
-  carries authority the successor has since lost, is recovered by
-  minting a fresh delivery credential for the already-created
+  carries authority the successor has since lost, is recovered, when
+  the successor's renewal form is `refresh`, by minting a fresh
+  delivery credential for the already-created
   successor, provided that successor remains
   `active` and the requester re-establishes the recorded
   authorization context ({{creation-revalidation}}). The fresh
   credential is a delivery event with ordinary issuance accounting;
   it MUST NOT repeat creation accounting: no second creation
   lifecycle event, no second evidence emission, no second count
-  against any creation budget.
+  against any creation budget. Under another form, recovery returns
+  only the recorded first delivery while a token could issue and mints
+  no replacement token and no refresh token, so a retry of such an
+  operation is refused.
 
 Recovery of an access token MUST preserve its original audience.
 If no authority remains for that audience, the issuer refuses with
@@ -1829,10 +1838,11 @@ If no authority remains for that audience, the issuer refuses with
 entries of the delivered token. A replay counts no derivation. The
 issuer records a replacement as the delivery for subsequent retries.
 
-A recovered delivery to the successor's client also carries a fresh
-refresh token of the successor's grant lineage: another token of that
-lineage, which replaces none. The operation's recorded outcome holds
-no refresh token.
+When the successor's renewal form is `refresh`, a recovered delivery
+to the successor's client also carries a fresh refresh token of the
+successor's grant lineage: another token of that lineage, which
+replaces none. The operation's recorded outcome holds no refresh
+token.
 
 Recovery never re-creates. Whatever the outcome tier, a recovered
 operation yields the Mission the operation already created, with its
@@ -2518,12 +2528,13 @@ approved, not the predecessor's authority plus a delta.
 - Completion Modes says where the successor's own grant lineage starts
   in each mode: at the code redemption of an interactive completion,
   otherwise at the completing response, which carries the lineage's
-  first refresh token; a recovered delivery to the successor's client
-  carries a fresh one, which replaces none and which the recorded
-  outcome does not hold. The deferred poll and an in-ceiling drawdown
-  response carry that first refresh token. Recovery returns a still
-  valid delivery credential only while it carries no authority the
-  successor has since lost; otherwise it mints a fresh one. Creation idempotency is
+  first refresh token under `refresh`; a recovered delivery to the
+  successor's client carries a fresh one, which replaces none and
+  which the recorded outcome does not hold. The deferred poll and an
+  in-ceiling drawdown response carry that first refresh token.
+  Recovery returns a still valid delivery credential only while it
+  carries no authority the successor has since lost; otherwise, under
+  `refresh`, it mints a fresh one. Creation idempotency is
   adopted by Child Delegation and Template, both of which create a
   Mission.
 
