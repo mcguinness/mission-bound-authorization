@@ -906,8 +906,13 @@ A Mission whose grants a MAS mints renews in the `grant` form of
 Lineage"): each grant is a renewal grant, the recorded client
 authenticated as rule 1 of {{minting-rules}} requires holds that
 Mission's renewal authorization, and the holder proof of rule 5 is
-its holder verification. A MAS gives such a Mission no other form, so
-it mints no grant for a Mission that does not renew.
+its holder verification. When it creates such a Mission, the MAS
+records the ending authorization that form requires
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Lifecycle") and
+honors it at its Mission Record endpoint
+({{I-D.draft-mcguinness-mission-authority-server}}). A MAS gives such a
+Mission no other form, so it mints no grant for a Mission that does
+not renew.
 
 ## Unavailable Mission State {#no-state-integration}
 
