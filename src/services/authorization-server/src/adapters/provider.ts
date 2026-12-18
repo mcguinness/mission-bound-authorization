@@ -450,20 +450,47 @@ export async function mintLineageRefreshToken(
 }
 
 /**
- * @spec mission-base#lineage (#2095, D1411): answer a presentation of a
- * creating credential under a Mission that does not renew by refresh tokens
- * whose first response another presentation claimed. The delivered response
- * is replayed, unchanged but for its remaining lifetime, to a presenter
- * holding the key it is bound to while it has not expired: true. Otherwise
- * nothing is answered (false), and the caller refuses with its own error.
+ * @spec mission-base#lineage, mission-base#gating, mission-base#subset
+ * (#2095, D1411): answer a presentation of a creating credential under a
+ * Mission that does not renew by refresh tokens, whose first response another
+ * presentation claimed. The state half of the issuance gate runs first, so an
+ * ended, suspended or exhausted Mission is refused as its mint would refuse it
+ * (`refuseGate`). The delivered response is then replayed, unchanged but for
+ * its remaining lifetime, only while it has not expired, to a presenter
+ * holding the key it is bound to, with the Mission's lineage grant live, for
+ * the audience the presentation would be issued for now, and with every entry
+ * it carries within each of `bounds` (the presented grant's authority and the
+ * authority currently carried for that audience): true. Otherwise nothing is
+ * answered (false), and the caller refuses with its own error.
  */
-export function replayFirstDelivery(
+export async function replayFirstDelivery(
+  opts: AdapterOptions,
+  provider: Provider,
   ctx: KoaContextWithOIDC,
+  missionId: string,
   first: { kind: "in-progress" } | { kind: "delivered"; response: Record<string, unknown>; jkt: string; exp: number },
-  jkt: string,
-): boolean {
+  presented: { jkt: string; audience: string; bounds: readonly (readonly unknown[])[] },
+  refuseGate: (e: GateError) => unknown,
+): Promise<boolean> {
+  const { kernel } = opts;
+  try {
+    kernel.gateReplay(missionId);
+  } catch (e) {
+    if (e instanceof GateError) throw refuseGate(e);
+    throw e;
+  }
   const nowS = Math.floor(Date.now() / 1000);
-  if (first.kind !== "delivered" || first.jkt !== jkt || first.exp <= nowS) return false;
+  if (first.kind !== "delivered" || first.jkt !== presented.jkt || first.exp <= nowS) return false;
+  const lineage = kernel.get(missionId)?.grant_id;
+  if (!lineage || !(await isGrantLive(opts, provider, lineage))) return false;
+  const token = first.response.access_token;
+  const entries = first.response.authorization_details;
+  if (typeof token !== "string" || !Array.isArray(entries) || !entries.length) return false;
+  if (decodeJwt(token).aud !== presented.audience) return false;
+  const narrowing = kernel.narrowingDeclaration();
+  if (!presented.bounds.every((bound) => isSubsetSetUnderIgnoringCapabilitySources(narrowing, entries as never, bound as never))) {
+    return false;
+  }
   ctx.status = 200;
   ctx.body = { ...first.response, expires_in: first.exp - nowS };
   ctx.set("cache-control", "no-store");
@@ -4807,7 +4834,26 @@ async function handleChildJwtBearerGrant(
   if (kernel.renewalOf(record.id)?.form !== "refresh") {
     const first = kernel.claimFirstDelivery(record.id);
     if (first.kind !== "claimed") {
-      if (replayFirstDelivery(ctx, first, jkt)) return;
+      const current = kernel.get(record.id) ?? record;
+      const issuable = kernel.issuableAuthoritySet(current);
+      const audience = issuable[0]?.resource ?? opts.issuer;
+      const replayed = await replayFirstDelivery(
+        opts,
+        provider,
+        ctx,
+        record.id,
+        first,
+        {
+          jkt,
+          audience,
+          bounds: [
+            audienceCarriedEntries(current, [audience], issuable),
+            Array.isArray(claims.authorization_details) ? claims.authorization_details : [],
+          ],
+        },
+        (e) => tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, kernel.observedRecord(record.id)), false),
+      );
+      if (replayed) return;
       throw new errors.InvalidGrant("the Child Mission renews by nothing: its first token response was delivered");
     }
     claim = first.claim;

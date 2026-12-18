@@ -580,9 +580,26 @@ export async function handleDispatchHandoffRedemption(
       firstClaim = first.claim;
     } else {
       if (first.kind === "claimed") kernel.releaseFirstDelivery(record.id, first.claim);
-      else if (replayFirstDelivery(ctx, first, jkt)) {
-        kernel.dispatchHandoffs.confirm(grant.jti);
-        return;
+      else {
+        let replayed: boolean;
+        try {
+          replayed = await replayFirstDelivery(
+            opts,
+            provider,
+            ctx,
+            record.id,
+            first,
+            { jkt, audience, bounds: [carried] },
+            (e) => gateRefusal(opts, e, record.id),
+          );
+        } catch (e) {
+          kernel.dispatchHandoffs.release(grant.jti);
+          throw e;
+        }
+        if (replayed) {
+          kernel.dispatchHandoffs.confirm(grant.jti);
+          return;
+        }
       }
       kernel.dispatchHandoffs.release(grant.jti);
       refuse(ctx, "invalid_grant", "the instance renews by nothing: its first token response was delivered");

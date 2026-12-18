@@ -445,7 +445,7 @@ describe("a none Mission's creating credential presented again never mints a tok
     expect(again.body.access_token).not.toBe(refresh.first.body.access_token);
   });
 
-  it("a none instance handed off to its Agent: a second handoff grant's redemption is refused invalid_grant, while a refresh instance's Agent redeems a second grant (@spec mission-base#lineage, #2095, D1411)", async () => {
+  it("a none instance handed off to its Agent: a second handoff grant redeemed under the Agent's key replays its first token, one redeemed under another key is refused invalid_grant, and once the instance ended one is refused with mission_error revoked; a refresh instance's Agent mints again for a second grant (@spec mission-base#lineage, mission-base#gating, #2095, D1411)", async () => {
     for (const [agent, renews] of [
       [NONE_AGENT, false],
       [CHILD, true],
@@ -454,16 +454,26 @@ describe("a none Mission's creating credential presented again never mints a tok
       const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, agent), `renewal-redelivery-${seq++}`);
       expect(delivered.status, `${agent}: ${JSON.stringify(delivered.body)}`).toBe(200);
       const instanceToken = delivered.body.access_token as string;
-      const first = await redeemHandoff(agent, await handoffGrant(SHIPPED, keys, instanceToken));
+      const grants = [];
+      for (let i = 0; i < 4; i++) grants.push(await handoffGrant(SHIPPED, keys, instanceToken));
+      const [g1, g2, g3, g4] = grants as [string, string, string, string];
+      const agentKeys = await newKeys();
+      const first = await redeemHandoff(agent, g1, agentKeys);
       expect(first.status, `${agent}: ${JSON.stringify(first.body)}`).toBe(200);
-      const second = await redeemHandoff(agent, await handoffGrant(SHIPPED, keys, instanceToken));
+      const second = await redeemHandoff(agent, g2, agentKeys);
+      expect(second.status, `${agent}: ${JSON.stringify(second.body)}`).toBe(200);
       if (renews) {
-        expect(second.status, `${agent}: ${JSON.stringify(second.body)}`).toBe(200);
-      } else {
-        expect(first.body).not.toHaveProperty("refresh_token");
-        expect(as.kernel.renewalOf(first.body.mission_id as string)?.form).toBe("none");
-        refusedWith(second, "invalid_grant");
+        expect(second.body.access_token).not.toBe(first.body.access_token);
+        continue;
       }
+      expect(first.body).not.toHaveProperty("refresh_token");
+      expect(as.kernel.renewalOf(first.body.mission_id as string)?.form).toBe("none");
+      expect(second.body.access_token).toBe(first.body.access_token);
+      refusedWith(await redeemHandoff(agent, g3), "invalid_grant");
+      as.kernel.transition(first.body.mission_id as string, "revoke");
+      const ended = await redeemHandoff(agent, g4, agentKeys);
+      refusedWith(ended, "invalid_grant");
+      expect(ended.body.mission_error).toBe("revoked");
     }
   });
 

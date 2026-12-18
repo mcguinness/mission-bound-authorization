@@ -5735,6 +5735,19 @@ export class MissionKernel {
    * a suspension or a concurrent derivation between this check and that gate
    * is still refused there (the window #250 owns).
    */
+  /**
+   * @spec mission-base#lineage, mission-base#gating (#2095, D1411): the state
+   * half of the issuance gate ({@link gateDerivable}), with no count and no
+   * cap, for replaying a first response a Mission that does not renew by
+   * refresh tokens already delivered. A replay issues nothing new, so it
+   * counts nothing, but it answers only where a token could issue now: the
+   * Mission, its lineage and its ancestors active, its authority not
+   * exhausted.
+   */
+  gateReplay(id: string): MissionRecord {
+    return this.gateDerivable(id);
+  }
+
   checkDerivation(id: string): MissionRecord {
     const record = this.gateDerivable(id);
     if (!withinDerivationCap(record)) throw derivationCapExhausted(id);
