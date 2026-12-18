@@ -479,7 +479,7 @@ export async function replayFirstDelivery(
     if (e instanceof GateError) throw refuseGate(e);
     throw e;
   }
-  const nowS = Math.floor(Date.now() / 1000);
+  const nowS = Math.floor(kernel.nowDate().getTime() / 1000);
   if (first.kind !== "delivered" || first.jkt !== presented.jkt || first.exp <= nowS) return false;
   const lineage = kernel.get(missionId)?.grant_id;
   if (!lineage || !(await isGrantLive(opts, provider, lineage))) return false;
@@ -495,6 +495,16 @@ export async function replayFirstDelivery(
   ctx.body = { ...first.response, expires_in: first.exp - nowS };
   ctx.set("cache-control", "no-store");
   return true;
+}
+
+/**
+ * @spec mission-base#lineage (#2095, D1411): the refusal text for a
+ * presentation that neither claimed nor replayed `subject`'s first response.
+ */
+export function firstResponseRefusal(subject: string, first: { kind: "in-progress" } | { kind: "delivered" }): string {
+  return first.kind === "in-progress"
+    ? `${subject} renews by nothing: its first token response is being delivered`
+    : `${subject} renews by nothing: its first token response was delivered and cannot be replayed to this presentation`;
 }
 
 /**
@@ -910,6 +920,8 @@ import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
   type DischargeReceiptObservation,
+  type FirstDeliveryChannel,
+  FirstDeliveryClaimLostError,
   GateError,
   LifecycleConflictError,
   type ApproveInput,
@@ -2100,9 +2112,20 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * `gateActive`). Both map through {@link missionGateRefusal}, so the wire
    * refusal is identical.
    */
-  function missionGate(target: { record: MissionRecord; counted: boolean }, mode: "issue" | "precheck"): MissionRecord {
+  function missionGate(
+    target: { record: MissionRecord; counted: boolean },
+    mode: "issue" | "precheck",
+    token?: object,
+  ): MissionRecord {
     if (!target.counted) return kernel.gateActive(target.record.id);
-    return mode === "issue" ? kernel.gateDerivation(target.record.id) : kernel.checkDerivation(target.record.id);
+    if (mode !== "issue") return kernel.checkDerivation(target.record.id);
+    // @spec mission-base#lineage (#2095, D1411): a first-response mint under
+    // a `none` Mission counts only while it still holds its claim.
+    const fence = token ? firstDeliveryFences.get(token) : undefined;
+    return kernel.gateDerivation(
+      target.record.id,
+      fence ? () => kernel.fenceFirstDelivery(fence.missionId, fence.channel, fence.claim) : undefined,
+    );
   }
 
   /**
@@ -2119,6 +2142,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // due schedule whose transition could not be persisted fails closed as a
     // transient refusal, never as the pre-deadline state.
     if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+    // @spec mission-base#lineage (#2095, D1411): a first-response mint whose
+    // claim another presentation took over counted and issued nothing.
+    if (e instanceof FirstDeliveryClaimLostError) {
+      return new errors.InvalidGrant("the Mission renews by nothing: another presentation holds its first token response");
+    }
     // @spec mission-base#gating (#2095): an unreadable stored lifecycle is
     // never ended or answered as an ending here.
     if (e instanceof GateError && unreadableLifecycle(observed ?? kernel.observedRecord(missionId))) {
@@ -3442,7 +3470,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // which this slice does not build. A failure this request observes
         // before the token leaves returns the count (#935, D772); a crash or
         // a lost response does not, and stays counted.
-        const gated = missionGate(target, "issue");
+        const gated = missionGate(target, "issue", token);
         noteCountedDerivation(_ctx, record.id);
         // @spec child-delegation#parent-member + expansion#predecessor-member — a
         // Child Mission projects the `parent` lineage member; a successor Mission
@@ -4309,6 +4337,18 @@ export function markDelegationHandle(token: object): void {
  */
 const delegationMints = new WeakMap<object, Record<string, unknown>>();
 
+/**
+ * @spec mission-base#lineage (#2095, D1411): an unsaved access token whose
+ * save-time count is fenced on a claim on a `none` Mission's first response
+ * ({@link MissionKernel.fenceFirstDelivery}); see {@link markFirstDeliveryFence}.
+ */
+const firstDeliveryFences = new WeakMap<object, { missionId: string; channel: FirstDeliveryChannel; claim: string }>();
+
+/** Fence the count of `token` (an unsaved AccessToken) on the first-response claim `fence`. */
+export function markFirstDeliveryFence(token: object, fence: { missionId: string; channel: FirstDeliveryChannel; claim: string }): void {
+  firstDeliveryFences.set(token, fence);
+}
+
 /** Mark `token` (an unsaved AccessToken) as a delegation mint carrying `claims`; see {@link delegationMints}. */
 export function markDelegationMint(token: object, claims: Record<string, unknown>): void {
   delegationMints.set(token, claims);
@@ -4854,33 +4894,34 @@ async function handleChildJwtBearerGrant(
         (e) => tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, kernel.observedRecord(record.id)), false),
       );
       if (replayed) return;
-      throw new errors.InvalidGrant("the Child Mission renews by nothing: its first token response was delivered");
+      throw new errors.InvalidGrant(firstResponseRefusal("the Child Mission", first));
     }
     claim = first.claim;
   }
   try {
-    const body = await mintChildRedemption(opts, provider, ctx, record, client, jkt, claim ? (claims.exp as number) : undefined);
+    const body = await mintChildRedemption(opts, provider, ctx, record, client, jkt, claim, claim ? (claims.exp as number) : undefined);
     if (claim) {
-      kernel.recordFirstDelivery(record.id, claim, {
+      kernel.recordFirstDelivery(record.id, "client", claim, {
         response: body,
         jkt,
-        exp: Math.floor(Date.now() / 1000) + (body.expires_in as number),
+        exp: decodeJwt(body.access_token as string).exp as number,
       });
     }
     ctx.status = 200;
     ctx.body = body;
     ctx.set("cache-control", "no-store");
   } catch (e) {
-    if (claim) kernel.releaseFirstDelivery(record.id, claim);
+    if (claim) kernel.releaseFirstDelivery(record.id, "client", claim);
     throw e;
   }
 }
 
 /**
  * Steps 6 to 10 of a child grant's redemption: the Child Mission's token
- * response, minted and counted, under the child's key `jkt`. `grantExp`, the
- * child grant's expiry, is given for a Child Mission that does not renew by
- * refresh tokens, and bounds the token it issues.
+ * response, minted and counted, under the child's key `jkt`. For a Child
+ * Mission that does not renew by refresh tokens, `claim` is the first-response
+ * claim its count is fenced on, and `grantExp`, the child grant's expiry,
+ * bounds the token it issues.
  */
 async function mintChildRedemption(
   opts: AdapterOptions,
@@ -4889,6 +4930,7 @@ async function mintChildRedemption(
   record: MissionRecord,
   client: NonNullable<KoaContextWithOIDC["oidc"]["client"]>,
   jkt: string,
+  claim: string | undefined,
   grantExp: number | undefined,
 ): Promise<Record<string, unknown>> {
   const { kernel } = opts;
@@ -4946,6 +4988,7 @@ async function mintChildRedemption(
   });
   at.resourceServer = newResourceServer(provider, resource, info);
   at.jkt = jkt; // sender-constrain to the child DPoP key (tokenType -> DPoP)
+  if (claim) markFirstDeliveryFence(at, { missionId: record.id, channel: "client", claim });
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
 
@@ -8746,16 +8789,20 @@ async function handleMissionDispatchGrant(
       return;
     }
   }
-  // @spec mission-base#lineage (#2095, D1411): a self-dispatched instance
-  // that does not renew by refresh tokens has one first response, claimed in
-  // the kernel atomically: a duplicate Dispatch that reaches here while the
-  // first one mints, before its delivery is recorded, mints nothing.
+  // @spec mission-base#lineage (#2095, D1411): an instance that does not
+  // renew by refresh tokens has one first delivery to whoever dispatched it,
+  // claimed in the kernel atomically and fenced at its count: a duplicate
+  // Dispatch that completed creation recovery before the first one recorded
+  // its delivery mints nothing. A Dispatcher that is the selected Agent
+  // receives the instance's first response; any other Dispatcher receives a
+  // delivery of its own, apart from the Agent's first response at handoff.
+  const deliveryChannel: FirstDeliveryChannel = selfDispatch ? "client" : "dispatcher";
   let firstClaim: string | undefined;
-  if (selfDispatch && kernel.renewalOf(record.id)?.form !== "refresh") {
-    const first = kernel.claimFirstDelivery(record.id);
+  if (kernel.renewalOf(record.id)?.form !== "refresh") {
+    const first = kernel.claimFirstDelivery(record.id, deliveryChannel);
     if (first.kind !== "claimed") {
       ctx.status = 400;
-      ctx.body = { error: "invalid_grant", error_description: "the instance renews by nothing: its first token response is being or was delivered" };
+      ctx.body = { error: "invalid_grant", error_description: firstResponseRefusal("the instance", first) };
       ctx.set("cache-control", "no-store");
       return;
     }
@@ -8832,6 +8879,7 @@ async function handleMissionDispatchGrant(
     });
     at.resourceServer = newResourceServer(provider, resource, info);
     at.jkt = jkt; // sender-constrain to the dispatcher's DPoP key (tokenType -> DPoP)
+    if (firstClaim) markFirstDeliveryFence(at, { missionId: record.id, channel: deliveryChannel, claim: firstClaim });
     ctx.oidc.entity("AccessToken", at);
     const jwt = await at.save();
     // @spec mission-template#grant-type: recorded under the reservation key, so
@@ -8876,13 +8924,13 @@ async function handleMissionDispatchGrant(
     if (firstClaim) {
       const delivered = ctx.body as Record<string, unknown>;
       if (minted) {
-        kernel.recordFirstDelivery(record.id, firstClaim, {
+        kernel.recordFirstDelivery(record.id, deliveryChannel, firstClaim, {
           response: delivered,
           jkt,
-          exp: Math.floor(Date.now() / 1000) + (delivered.expires_in as number),
+          exp: decodeJwt(delivered.access_token as string).exp as number,
         });
       } else {
-        kernel.releaseFirstDelivery(record.id, firstClaim);
+        kernel.releaseFirstDelivery(record.id, deliveryChannel, firstClaim);
       }
     }
   }

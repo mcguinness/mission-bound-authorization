@@ -13,10 +13,11 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { createLocalJWKSet, type CryptoKey, type JSONWebKeySet, jwtVerify, SignJWT } from "jose";
+import { createLocalJWKSet, type CryptoKey, decodeJwt, type JSONWebKeySet, jwtVerify, SignJWT } from "jose";
 import { errors, type KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
 import { carriedUnder, isSubsetSetUnderIgnoringCapabilitySources } from "@mission/core";
+import { withTransaction } from "@mission/store";
 import {
   delegationLimitViolation,
   malformedMatcherInRequest,
@@ -25,7 +26,7 @@ import {
 import { issuedWhole, projectThroughEffectiveUnder, SourceUnavailableError } from "../kernel/derive.js";
 import { roundedIntegersByEntry } from "../kernel/intent.js";
 import type { AuthorityEntry, MissionRecord } from "../kernel/types.js";
-import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
+import { FirstDeliveryClaimLostError, GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "./child-grant.js";
 import { refuseTokenEndpointProof } from "./dpop-replay.js";
 import {
@@ -47,6 +48,7 @@ import {
   missionGrantExp,
   mintLineageRefreshToken,
   newResourceServer,
+  firstResponseRefusal,
   replayFirstDelivery,
   noteReservedDerivation,
   resourceServerInfoFor,
@@ -575,12 +577,14 @@ export async function handleDispatchHandoffRedemption(
   // lineage was started by its Dispatch.
   let firstClaim: string | undefined;
   if (kernel.renewalOf(record.id)?.form !== "refresh") {
-    const first = kernel.claimFirstDelivery(record.id);
+    const first = kernel.claimFirstDelivery(record.id, "client");
     if (first.kind === "claimed" && !kernel.get(record.id)?.grant_id) {
       firstClaim = first.claim;
     } else {
-      if (first.kind === "claimed") kernel.releaseFirstDelivery(record.id, first.claim);
+      let refusal = "the instance renews by nothing: its lineage was started by its Dispatch";
+      if (first.kind === "claimed") kernel.releaseFirstDelivery(record.id, "client", first.claim);
       else {
+        refusal = firstResponseRefusal("the instance", first);
         let replayed: boolean;
         try {
           replayed = await replayFirstDelivery(
@@ -602,7 +606,7 @@ export async function handleDispatchHandoffRedemption(
         }
       }
       kernel.dispatchHandoffs.release(grant.jti);
-      refuse(ctx, "invalid_grant", "the instance renews by nothing: its first token response was delivered");
+      refuse(ctx, "invalid_grant", refusal);
       return;
     }
   }
@@ -631,7 +635,16 @@ export async function handleDispatchHandoffRedemption(
     const grantId = await agentGrant.save();
     oidcGrant = agentGrant as unknown as { destroy: () => Promise<void> };
     kernel.missionBoundGrants.record({ grantId, missionId: record.id, kind: "dispatch-handoff" });
-    const admitted = kernel.reserveDerivation(record.id, { operationId: `dispatch-handoff:${grant.jti}` });
+    // @spec mission-base#lineage (#2095, D1411): the count of a first
+    // response under a `none` instance commits only with its claim's fence.
+    const claimHeld = firstClaim;
+    const reserve = () => kernel.reserveDerivation(record.id, { operationId: `dispatch-handoff:${grant.jti}` });
+    const admitted = claimHeld
+      ? withTransaction(kernel.db, () => {
+          kernel.fenceFirstDelivery(record.id, "client", claimHeld);
+          return reserve();
+        })
+      : reserve();
     derivationReservation = admitted.reservation.reservation.reservationId;
     freshReservation = admitted.reservation.kind === "reserved";
 
@@ -688,15 +701,22 @@ export async function handleDispatchHandoffRedemption(
     // Grant. A derivation already reserved stays pending under the grant's
     // operation identity, so the retry mints against it. A lineage Grant this
     // attempt bound stays bound, so the retry reuses it.
-    if (firstClaim) kernel.releaseFirstDelivery(record.id, firstClaim);
+    if (firstClaim) kernel.releaseFirstDelivery(record.id, "client", firstClaim);
     kernel.dispatchHandoffs.release(grant.jti);
     await oidcGrant?.destroy();
     if (e instanceof SourceUnavailableError) {
       txError(ctx, 503, "temporarily_unavailable", e.message);
       return;
     }
+    if (e instanceof FirstDeliveryClaimLostError) {
+      refuse(ctx, "invalid_grant", "the instance renews by nothing: another presentation holds its first token response");
+      return;
+    }
     throw gateRefusal(opts, e, record.id);
   }
+  // @spec mission-base#lineage (#2095, D1411): a failure from here until the
+  // first response is recorded releases its claim at once.
+  try {
   // @spec derivation-limits#counted-operations (#935, D942): a fresh
   // reservation is settled with the response, released on a 200 and settled
   // as not accepted when the request fails in process before the token is
@@ -725,11 +745,15 @@ export async function handleDispatchHandoffRedemption(
     ...firstIssuanceConfirmations(record),
   };
   if (firstClaim) {
-    kernel.recordFirstDelivery(record.id, firstClaim, { response: body, jkt, exp: Math.floor(Date.now() / 1000) + at.expiration });
+    kernel.recordFirstDelivery(record.id, "client", firstClaim, { response: body, jkt, exp: decodeJwt(jwt).exp as number });
   }
   ctx.status = 200;
   ctx.body = body;
   ctx.set("cache-control", "no-store");
+  } catch (e) {
+    if (firstClaim) kernel.releaseFirstDelivery(record.id, "client", firstClaim);
+    throw e;
+  }
 }
 
 /**

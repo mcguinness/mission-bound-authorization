@@ -144,6 +144,8 @@ import {
   MissionExchangeError,
   MissionGrantError,
   missionGrantExp,
+  firstResponseRefusal,
+  markFirstDeliveryFence,
   mintLineageRefreshToken,
   audienceCarriedEntries,
   newResourceServer,
@@ -1533,34 +1535,37 @@ async function mintMissionAccessToken(
   // before its delivery is recorded, mints nothing.
   let firstClaim: string | undefined;
   if (opts.kernel.renewalOf(mission.id)?.form !== "refresh") {
-    const first = opts.kernel.claimFirstDelivery(mission.id);
+    const first = opts.kernel.claimFirstDelivery(mission.id, "client");
     if (first.kind !== "claimed") {
-      txError(ctx, 400, "invalid_grant", "the successor renews by nothing: its first token response is being or was delivered");
+      txError(ctx, 400, "invalid_grant", firstResponseRefusal("the successor", first));
       return false;
     }
     firstClaim = first.claim;
   }
   let minted = false;
   try {
-    minted = await mintSuccessorToken(opts, provider, ctx, mission, tokenRar, jkt, recoveryAudience);
+    minted = await mintSuccessorToken(opts, provider, ctx, mission, tokenRar, jkt, recoveryAudience, firstClaim);
     return minted;
   } finally {
     if (firstClaim) {
       const delivered = ctx.body as Record<string, unknown>;
       if (minted) {
-        opts.kernel.recordFirstDelivery(mission.id, firstClaim, {
+        opts.kernel.recordFirstDelivery(mission.id, "client", firstClaim, {
           response: delivered,
           jkt,
-          exp: Math.floor(Date.now() / 1000) + (delivered.expires_in as number),
+          exp: decodeJwt(delivered.access_token as string).exp as number,
         });
       } else {
-        opts.kernel.releaseFirstDelivery(mission.id, firstClaim);
+        opts.kernel.releaseFirstDelivery(mission.id, "client", firstClaim);
       }
     }
   }
 }
 
-/** {@link mintMissionAccessToken}'s mint: the successor's token response, set on `ctx`. */
+/**
+ * {@link mintMissionAccessToken}'s mint: the successor's token response, set
+ * on `ctx`; its count is fenced on `firstClaim` where one is held.
+ */
 async function mintSuccessorToken(
   opts: AdapterOptions,
   provider: Provider,
@@ -1568,7 +1573,8 @@ async function mintSuccessorToken(
   mission: MissionRecord,
   tokenRar: AuthorityEntry[],
   jkt: string,
-  recoveryAudience?: string,
+  recoveryAudience: string | undefined,
+  firstClaim: string | undefined,
 ): Promise<boolean> {
   const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
   if (client.clientId !== mission.client_id) {
@@ -1610,6 +1616,7 @@ async function mintSuccessorToken(
   });
   at.resourceServer = newResourceServer(provider, resource, info);
   at.jkt = jkt; // sender-constrain to the possession key (tokenType -> DPoP)
+  if (firstClaim) markFirstDeliveryFence(at, { missionId: mission.id, channel: "client", claim: firstClaim });
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
   const scope = (at as { scope?: string }).scope;

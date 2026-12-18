@@ -388,11 +388,24 @@ const DEFAULT_STATUS_FRESHNESS_SECONDS = 60;
 
 /**
  * @spec mission-base#lineage (#2095, D1411): how long a claim on a `none`
- * Mission's first response may stay unrecorded before another presentation
- * takes it over ({@link MissionKernel.claimFirstDelivery}): longer than any
- * mint takes.
+ * Mission's first response may stay uncounted before another presentation
+ * takes it over ({@link MissionKernel.claimFirstDelivery}). A claim whose
+ * derivation was counted is never taken over.
  */
 export const FIRST_DELIVERY_CLAIM_STALE_S = 60;
+
+/**
+ * Who a `none` Mission's first response goes to: its client, or the
+ * Dispatcher a template instance is delivered to before its Agent redeems it.
+ */
+export type FirstDeliveryChannel = "client" | "dispatcher";
+
+/**
+ * @spec mission-base#lineage (#2095, D1411): a mint whose claim on a `none`
+ * Mission's first response was taken over, refused at the count, so it
+ * counts nothing and issues nothing.
+ */
+export class FirstDeliveryClaimLostError extends Error {}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kernel_issuer (
@@ -450,12 +463,15 @@ CREATE TABLE IF NOT EXISTS missions (
   ending_authorization_json TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS none_first_deliveries (
-  mission_id TEXT PRIMARY KEY,
+  mission_id TEXT NOT NULL,
+  channel TEXT NOT NULL,
   claim TEXT NOT NULL,
   claimed_at INTEGER NOT NULL,
+  counted INTEGER NOT NULL DEFAULT 0,
   response_json TEXT,
   jkt TEXT,
-  exp INTEGER
+  exp INTEGER,
+  PRIMARY KEY (mission_id, channel)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS approval_reservations (
   approval_event_id TEXT PRIMARY KEY,
@@ -5437,19 +5453,21 @@ export class MissionKernel {
 
   /**
    * @spec mission-base#lineage (#2095, D1411): claim the first token response
-   * of Mission `missionId`, whose renewal form is not `refresh`, for a
-   * presentation of a creating credential that redeems it (a child grant, a
-   * Dispatch Handoff grant). The claim is one insert, so of any presentations
-   * racing, exactly one claims and mints; every other one learns that the
-   * first response is being minted, or receives the delivered one to replay.
-   * A claim whose minting fails is released ({@link releaseFirstDelivery}),
-   * so a refused first presentation strands nothing. A claim that recorded
-   * nothing for {@link FIRST_DELIVERY_CLAIM_STALE_S} seconds, left by a
-   * process that stopped while minting, is taken over: the response it may
-   * have minted was never delivered.
+   * of Mission `missionId`, whose renewal form is not `refresh`, on `channel`,
+   * for a presentation of a creating credential that redeems it. The claim is
+   * one insert, so of any presentations racing, exactly one claims and mints;
+   * every other one learns that the first response is being minted, or
+   * receives the delivered one to replay. The mint is fenced on the claim at
+   * its count ({@link fenceFirstDelivery}). A claim whose minting fails is
+   * released ({@link releaseFirstDelivery}), so a refused first presentation
+   * strands nothing. A claim still uncounted after
+   * {@link FIRST_DELIVERY_CLAIM_STALE_S} seconds, left by a process that
+   * stopped before counting, is taken over; its holder's count then fails,
+   * so it neither counts nor issues. A counted claim is never taken over.
    */
   claimFirstDelivery(
     missionId: string,
+    channel: FirstDeliveryChannel = "client",
   ):
     | { kind: "claimed"; claim: string }
     | { kind: "in-progress" }
@@ -5457,33 +5475,63 @@ export class MissionKernel {
     const claim = randomBytes(16).toString("base64url");
     const nowS = Math.floor(this.now().getTime() / 1000);
     const inserted = this.db
-      .prepare("INSERT INTO none_first_deliveries (mission_id, claim, claimed_at) VALUES (?, ?, ?) ON CONFLICT (mission_id) DO NOTHING")
-      .run(missionId, claim, nowS).changes;
+      .prepare(
+        "INSERT INTO none_first_deliveries (mission_id, channel, claim, claimed_at) VALUES (?, ?, ?, ?) ON CONFLICT (mission_id, channel) DO NOTHING",
+      )
+      .run(missionId, channel, claim, nowS).changes;
     if (inserted === 1) return { kind: "claimed", claim };
     const takenOver = this.db
       .prepare(
-        "UPDATE none_first_deliveries SET claim = ?, claimed_at = ? WHERE mission_id = ? AND response_json IS NULL AND claimed_at <= ?",
+        "UPDATE none_first_deliveries SET claim = ?, claimed_at = ? WHERE mission_id = ? AND channel = ? AND counted = 0 AND response_json IS NULL AND claimed_at <= ?",
       )
-      .run(claim, nowS, missionId, nowS - FIRST_DELIVERY_CLAIM_STALE_S).changes;
+      .run(claim, nowS, missionId, channel, nowS - FIRST_DELIVERY_CLAIM_STALE_S).changes;
     if (takenOver === 1) return { kind: "claimed", claim };
     const row = this.db
-      .prepare("SELECT response_json, jkt, exp FROM none_first_deliveries WHERE mission_id = ?")
-      .get(missionId) as { response_json: string | null; jkt: string | null; exp: number | null } | undefined;
+      .prepare("SELECT response_json, jkt, exp FROM none_first_deliveries WHERE mission_id = ? AND channel = ?")
+      .get(missionId, channel) as { response_json: string | null; jkt: string | null; exp: number | null } | undefined;
     if (!row || row.response_json === null || row.jkt === null || row.exp === null) return { kind: "in-progress" };
     return { kind: "delivered", response: JSON.parse(row.response_json) as Record<string, unknown>, jkt: row.jkt, exp: row.exp };
   }
 
+  /**
+   * Fence a first-response mint on its claim: mark the claim counted, in the
+   * transaction that counts the mint's derivation. Throws
+   * {@link FirstDeliveryClaimLostError} where the claim is no longer held, so
+   * that count, and the token it pays for, never happen.
+   */
+  fenceFirstDelivery(missionId: string, channel: FirstDeliveryChannel, claim: string): void {
+    const fenced = this.db
+      .prepare(
+        "UPDATE none_first_deliveries SET counted = 1 WHERE mission_id = ? AND channel = ? AND claim = ? AND counted = 0 AND response_json IS NULL",
+      )
+      .run(missionId, channel, claim).changes;
+    if (fenced !== 1) throw new FirstDeliveryClaimLostError(`mission ${missionId}: the first response's claim is not held`);
+  }
+
   /** Record the first response the claim `claim` delivered: what a later presentation replays while `exp` has not passed. */
-  recordFirstDelivery(missionId: string, claim: string, delivered: { response: Record<string, unknown>; jkt: string; exp: number }): void {
+  recordFirstDelivery(
+    missionId: string,
+    channel: FirstDeliveryChannel,
+    claim: string,
+    delivered: { response: Record<string, unknown>; jkt: string; exp: number },
+  ): void {
     const changed = this.db
-      .prepare("UPDATE none_first_deliveries SET response_json = ?, jkt = ?, exp = ? WHERE mission_id = ? AND claim = ? AND response_json IS NULL")
-      .run(JSON.stringify(delivered.response), delivered.jkt, delivered.exp, missionId, claim).changes;
+      .prepare(
+        "UPDATE none_first_deliveries SET response_json = ?, jkt = ?, exp = ? WHERE mission_id = ? AND channel = ? AND claim = ? AND response_json IS NULL",
+      )
+      .run(JSON.stringify(delivered.response), delivered.jkt, delivered.exp, missionId, channel, claim).changes;
     if (changed !== 1) throw new Error(`mission ${missionId}: the first response's claim is not held`);
   }
 
-  /** Release the claim `claim` that minted nothing, so a later presentation may claim the first response. */
-  releaseFirstDelivery(missionId: string, claim: string): void {
-    this.db.prepare("DELETE FROM none_first_deliveries WHERE mission_id = ? AND claim = ? AND response_json IS NULL").run(missionId, claim);
+  /**
+   * Release the claim `claim` whose mint delivered nothing, so a later
+   * presentation may claim the first response. A mint that failed after its
+   * count returns that count (#935, D772), so a counted claim is released too.
+   */
+  releaseFirstDelivery(missionId: string, channel: FirstDeliveryChannel, claim: string): void {
+    this.db
+      .prepare("DELETE FROM none_first_deliveries WHERE mission_id = ? AND channel = ? AND claim = ? AND response_json IS NULL")
+      .run(missionId, channel, claim);
   }
 
   /**
@@ -5736,9 +5784,28 @@ export class MissionKernel {
    * bounded by expires_at and derivation_limit. Increments the derivation
    * count on success.
    */
-  gateDerivation(id: string): MissionRecord {
+  gateDerivation(id: string, fence?: () => void): MissionRecord {
     this.gateDerivable(id);
-    return this.countDerivationInCallerTx(id);
+    if (!fence) return this.countDerivationInCallerTx(id);
+    // @spec mission-base#lineage (#2095, D1411): a fenced count commits with
+    // its fence, or not at all.
+    return withTransaction(this.db, () => {
+      fence();
+      return this.countDerivationInCallerTx(id);
+    });
+  }
+
+  /**
+   * @spec mission-base#lineage, mission-base#gating (#2095, D1411): the state
+   * half of the issuance gate ({@link gateDerivable}), with no count and no
+   * cap, for replaying a first response a Mission that does not renew by
+   * refresh tokens already delivered. A replay issues nothing new, so it
+   * counts nothing, but it answers only where a token could issue now: the
+   * Mission, its lineage and its ancestors active, its authority not
+   * exhausted.
+   */
+  gateReplay(id: string): MissionRecord {
+    return this.gateDerivable(id);
   }
 
   /**
@@ -5754,19 +5821,6 @@ export class MissionKernel {
    * a suspension or a concurrent derivation between this check and that gate
    * is still refused there (the window #250 owns).
    */
-  /**
-   * @spec mission-base#lineage, mission-base#gating (#2095, D1411): the state
-   * half of the issuance gate ({@link gateDerivable}), with no count and no
-   * cap, for replaying a first response a Mission that does not renew by
-   * refresh tokens already delivered. A replay issues nothing new, so it
-   * counts nothing, but it answers only where a token could issue now: the
-   * Mission, its lineage and its ancestors active, its authority not
-   * exhausted.
-   */
-  gateReplay(id: string): MissionRecord {
-    return this.gateDerivable(id);
-  }
-
   checkDerivation(id: string): MissionRecord {
     const record = this.gateDerivable(id);
     if (!withinDerivationCap(record)) throw derivationCapExhausted(id);
