@@ -121309,7 +121309,7 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
-     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none instance handed off to its Agent: a second handoff grant's redemption is refused invalid_grant, while a refresh instance's Agent redeems a second grant (@spec mission-base#lineage, #2095, D1411)",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none instance handed off to its Agent: a second handoff grant redeemed under the Agent's key replays its first token, one redeemed under another key is refused invalid_grant, and once the instance ended one is refused with mission_error revoked; a refresh instance's Agent mints again for a second grant (@spec mission-base#lineage, mission-base#gating, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -121318,9 +121318,33 @@
      "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none deferred Mission approval: the resolving poll delivers once with no refresh token, and a poll after the delivery is refused invalid_grant (@spec mission-base#lineage, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411) > five presentations of a none child's grant at once mint exactly one token: every other answer replays that token or is refused, and one derivation is counted (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > five identical Dispatches of a none template to its Dispatcher at once mint exactly one token: every other answer replays that token or is refused, and one derivation is counted (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > five handoff grants of a none instance redeemed at once by its Agent mint exactly one token: every other answer replays that token or is refused, and one derivation is counted for them (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411) > a none child's grant presented again a minute later replays its first response under the same key, with no fresh token and nothing counted, and is refused invalid_grant under another key, while a refresh child's grant mints again (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). A recovery or repeated delivery under a `none` Mission replays the stored response or is refused; it never mints a fresh token."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). A recovery or repeated delivery under a `none` Mission replays the stored response or is refused; it never mints a fresh token. Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). Concurrent presentations: one mint; the rest replay the first response or are refused."
   },
   {
    "id": "base.lineage.none-no-direct-grant",
@@ -121608,7 +121632,7 @@
     },
     {
      "file": "src/services/authorization-server/test/carryover.test.ts",
-     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission whose client can no longer end it is refused: the completion answers access_denied, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission whose client can no longer end it is refused: the completion answers unauthorized_client, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -121699,7 +121723,7 @@
     },
     {
      "file": "src/services/authorization-server/test/carryover.test.ts",
-     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission whose client can no longer end it is refused: the completion answers access_denied, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission whose client can no longer end it is refused: the completion answers unauthorized_client, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -122709,9 +122733,22 @@
     "normative": "Under the `none` form, a credential issued at the redemption of a grant for another client by a grant type other than Token Exchange expires no later than that grant."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 2 review fixes (D1411)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411) > a none child's token redeemed a minute after its grant was issued expires no later than the grant, while a refresh child's token keeps its own lifetime past its grant (@spec mission-base#another-client, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none instance's Agent token redeemed a minute after its handoff grant was issued expires no later than the grant, while a refresh instance's Agent token keeps its own lifetime past it (@spec mission-base#another-client, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 2 review fixes (D1411). Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). The child grant and the Dispatch Handoff grant are Token-Exchange-issued grants redeemed by JWT bearer; under `none` each token expires no later than its grant."
   },
   {
    "id": "base.exchange.unbound-subject-confidential",
@@ -124191,9 +124228,15 @@
      "name": "a rotated client secret still ends the client's Missions and the old secret authenticates nothing (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-form-fixed.test.ts",
+     "name": "a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411) > withdrawing exclusive control does not narrow the breadth recorded at creation: the client still ends its none Mission by the mechanism it keeps, and gets no new none Mission (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Main-server citations dropped: its endpoint decides by the Mission Record policy, so its tests do not exercise the recorded authorization."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Main-server citations dropped: its endpoint decides by the Mission Record policy, so its tests do not exercise the recorded authorization. Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). The endpoint reads the breadth recorded at creation for a `none` Mission; withdrawing exclusive control later does not narrow it."
   },
   {
    "id": "base.lifecycle.no-form-without-ending",
@@ -124232,7 +124275,7 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "without the explicit policy, a client issued no refresh tokens gets no Mission (@spec mission-base#lifecycle, #2095, D1411) > a confidential client the policy does not name, one it lets read only, a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1411)",
+     "name": "without the explicit policy, a client issued no refresh tokens gets no Mission (@spec mission-base#lifecycle, #2095, D1411) > a confidential client the policy does not name, one it lets read only, one it lets end its Missions without stating its exclusive control, a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
