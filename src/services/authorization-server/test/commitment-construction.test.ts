@@ -335,10 +335,22 @@ describe("a server that computes the construction where it does not verify the C
     const other = await buildAuthorizationServer({
       issuer: "http://localhost:0",
       capabilities: new Set(["introspection", "revocation-propagation", "derivation-limits"]),
+      // The record policy names this test's own reader, whose registration
+      // lists the client credentials grant the policy needs (D1411).
       missionRecords: {
-        clients: [{ id: "ledger-reconciler", scopes: ["mission:read"] }],
+        clients: [{ id: "commitment-construction-reader", scopes: ["mission:read"] }],
         operators: [{ id: "stop", secret: crypto.randomUUID(), owners: ["ledger-reconciler"] }],
       },
+      testClients: [
+        {
+          client_id: "commitment-construction-reader",
+          client_secret: "commitment-construction-reader-secret-0123456789",
+          grant_types: ["client_credentials"],
+          response_types: [],
+          redirect_uris: [],
+          token_endpoint_auth_method: "client_secret_basic",
+        },
+      ],
       serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
       progressive: {
         chainRateBound: { maxDrawdowns: 2, windowSeconds: 3600 },
