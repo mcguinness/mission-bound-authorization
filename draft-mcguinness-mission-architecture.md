@@ -3065,9 +3065,11 @@ the Mission Issuer while estate authorization servers redeem Mission
 Issuance Grants for Mission-bound tokens, restoring the token-layer
 chokepoint without moving approval. The MAS mints a grant only for an
 active Mission. A consuming AS with a Mission-state integration also
-checks the Mission at redemption and at every refresh. Without a
-Mission-state integration, the consuming AS issues no refresh tokens,
-and its revocation latency, the summed residual of {{validity-model}},
+checks the Mission at redemption. No consuming AS issues a refresh
+token: renewal is a new MAS grant, the Mission's `grant` renewal form
+({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, Section
+"Renewal"). Without a Mission-state integration, the consuming AS's
+revocation latency, the summed residual of {{validity-model}},
 includes every interval during which the path can proceed without
 another state check, including pending authorization requests and
 authorization codes under PAR carriage, as Issuance Grant's Security
@@ -3715,7 +3717,7 @@ cell says so; "runtime profile" is
 | Baseline Issuance | OAuth binding, structured-authority | Baseline, a new-derivation kill ("Containment Properties") | New derivation, delegation, and cross-domain projection minted after the transition ("Derivation Gating") | Tokens already issued, to `exp`, and a consequential read under the token-lifetime default, the same bound (runtime profile); pre-transition projection grants (note 1) |
 | Baseline Issuance | Standalone MAS, no credential-carried authority | Neither; the runtime layer is the only cutoff, and it is absent at this level | Nothing at the resource; the transition commits and is visible on the Mission Status Response and the introspection projection ("Visibility") | Every action, to the resource's own bound, if any (note 2) |
 | Runtime-Enforced | Any binding, a class using a containment-aware state source within its published bound (note 3) | Runtime-Enforced for that class ("Containment Properties"); Baseline only for the classes in note 4 | The contained capability, denied at the class's next gated action once the source reflects the overlay, within the staleness bound plus the permit window plus the class's execution bound (runtime profile) | Paths no action-time gate reaches: token lifetime where minting checks current state, the summed residual where it remints from an earlier observation ({{validity-model}}), otherwise no bound |
-| Baseline Issuance | MAS as estate control plane, issuance join at each consuming AS | Baseline, from Derivation Gating at the Mission Issuer ("Derivation Gating") and, at a consuming AS with a Mission-state integration, from projecting each redemption and refresh through the Effective Authority Set (note 5) | New grant minting: the Mission Issuer's Derivation Gating evaluates the Effective Authority Set, so a grant minted after the transition excludes contained authority ("Derivation Gating"); and, at a consuming AS with a Mission-state integration, each redemption and refresh once its state source reflects the transition (issuance grant, "Effective Authority Set Projection") | An outstanding grant redeems once, within its 300-second lifetime, at a consuming AS without a Mission-state integration, which checks no Mission state at redemption and issues no refresh tokens; tokens already issued run to their own `exp` (issuance grant, "Redemption") |
+| Baseline Issuance | MAS as estate control plane, issuance join at each consuming AS | Baseline, from Derivation Gating at the Mission Issuer ("Derivation Gating") and, at a consuming AS with a Mission-state integration, from projecting each redemption through the Effective Authority Set (note 5) | New grant minting: the Mission Issuer's Derivation Gating evaluates the Effective Authority Set, so a grant minted after the transition excludes contained authority ("Derivation Gating"); and, at a consuming AS with a Mission-state integration, each redemption once its state source reflects the transition (issuance grant, "Effective Authority Set Projection") | An outstanding grant redeems once, within its 300-second lifetime, at a consuming AS without a Mission-state integration, which checks no Mission state at redemption; tokens already issued run to their own `exp` (issuance grant, "Redemption") |
 | Runtime-Enforced | OAuth binding with offline attenuation, a consumer whose check is active-state only (note 6) | Baseline ("Containment Properties"): a contained Mission stays `active` | New attenuation roots, which exclude contained authority ("Derivation Gating") | Roots minted before the transition, to their own lifetime (note 6) |
 {: title="What a capability kill stops, and what runs to its own bound"}
 
@@ -3748,16 +3750,19 @@ Notes:
    Mission-state integration or has none
    ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, Section
    "Redemption"). One that has it projects
-   every redemption and refresh through the Mission's current
+   every redemption through the Mission's current
    Effective Authority Set, so its issuance excludes contained
    authority within its published staleness bound. A lifecycle-state
    check alone, under which a contained Mission still reads `active`,
    is not such an integration. One that has none checks no Mission
-   state at redemption, issues no refresh tokens, and relies on the
+   state at redemption and relies on the
    Mission Issuer's minting gate, so a grant minted before the
    transition can still redeem within its 300-second lifetime, and the
    token it yields then runs to its own `exp`: the residual is the two
-   summed ({{validity-model}}).
+   summed ({{validity-model}}). Neither issues a refresh token: renewal
+   is a new MAS grant, the Mission's `grant` renewal form
+   ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, Section
+   "Renewal").
 6. Under the OAuth binding with offline attenuation, a consumer accepts
    a chain only under runtime enforcement, with a fresh active-state
    check on every presentation regardless of action class
@@ -5433,9 +5438,9 @@ with no `suspended` state and its own termination reasons, served by
 
 - The issuance-join row of the composed kill-switch table and its note
   follow the Mission Issuance Grant's two consuming-AS modes: with a
-  Mission-state integration, redemption and refresh are projected
-  through the Effective Authority Set; without one, nothing is checked
-  at redemption and no refresh tokens are issued. The earlier
+  Mission-state integration, redemption is projected through the
+  Effective Authority Set; without one, nothing is checked at
+  redemption. Neither mode issues refresh tokens. The earlier
   "active-only" redemption check no longer exists there.
 - AAuth alignment, with no change to any profile's requirements. The
   AAuth and R3 references cite the published revisions -11 and -00;
