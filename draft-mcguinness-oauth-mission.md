@@ -2534,7 +2534,7 @@ grant itself; a client never supplies or negotiates one, and no
 client input determines its Mission.
 
 A grant lineage is state the AS can resolve again on a later request:
-the Mission's refresh tokens to its client
+the Mission's refresh tokens or renewal authorization for its client
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
 Lineage"). It starts at that client's first token response under the
 Mission, either:

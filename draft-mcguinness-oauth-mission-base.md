@@ -519,8 +519,8 @@ MUST NOT be later than the Mission's `expires_at`, and its lifetime
 resource server validates the token locally. An introspection
 response {{RFC7662}} for an opaque Mission-bound access
 token carries the same `mission` member and `authorization_details`,
-and an `exp` no later than the Mission's `expires_at`, when the token
-is active. A Mission-bound token is active only while
+and an `exp` member no later than the Mission's `expires_at`, when the
+token is active. A Mission-bound token is active only while
 its Mission is active.
 
 The `mission` claim and the introspection `mission` member are open
@@ -978,7 +978,7 @@ its grant lineage is revoked: the client revoking a refresh token of the
 lineage {{RFC7009}}, or the authorization server revoking the lineage,
 for example on detecting replay of an authorization code or of a
 replaced refresh token ({{gating}}). So a client ends its own
-Mission by revoking any refresh token of its lineage, and the
+`refresh` Mission by revoking any refresh token of its lineage, and the
 authorization server MUST accept a lineage's refresh token for
 revocation at a {{RFC7009}} endpoint it advertises as
 `revocation_endpoint` ({{RFC8414}}). The
@@ -1275,10 +1275,10 @@ response from the client:
   authorization server reports it ({{gating}});
 - the operation is outside the carried authority:
   `insufficient_scope` ({{RFC6750}}); the client obtains a token for
-  the operation by refresh where the Approved Authority covers it,
-  and otherwise needs a new Mission; and
+  the operation by renewal ({{lineage}}) where the Approved Authority
+  covers it, and otherwise needs a new Mission; and
 - only the credential failed: `invalid_token`; the client can obtain
-  a new token while the Mission is active.
+  a new token while the Mission is active, where its form renews.
 
 A resource server validates the token, including its sender
 constraint, before it distinguishes these causes, so a party that
@@ -1485,7 +1485,10 @@ check does not separate them, and binding the refresh token to a
 proof-of-possession key {{RFC9449}} does. The
 security best current practice {{RFC9700}} applies. Under the `grant`
 form, the renewal grant's specification bounds its theft, for example
-by short lifetimes, single use and holder binding.
+by short lifetimes, single use and holder binding. Under the `none`
+form, one opaque access token checked by introspection can carry the
+Mission's authority to its `expires_at`; a sender constraint limits
+its theft.
 
 **Acceptance after ending.** A resource server can accept a token
 issued before a Mission ended until the acceptance window closes: at
@@ -1776,7 +1779,9 @@ HTTP/1.1 204 No Content
   response under the Mission and renews in the form fixed when the
   Mission is created: by refresh tokens, by a renewal grant another
   specification defines, or not at all. A lineage can hold several
-  refresh tokens, and the refresh check refuses a replaced one.
+  refresh tokens, and the refresh check refuses a replaced one. A
+  client without a refresh token ends its Mission through the ending
+  authorization recorded at creation.
 - A refresh token that resolves to a Mission but does not belong to
   its grant lineage is refused `invalid_grant` with neither Mission
   member.
