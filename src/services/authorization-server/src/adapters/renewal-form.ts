@@ -64,14 +64,27 @@ function noneFor(registration: Registration | undefined, policy: RecordPolicy | 
  * The renewal form a Mission of this client receives now, or undefined where
  * it can receive none and the creation is refused.
  *
+ * @spec mission-base#creation-paths (#2095, D1411, D1413): each form only
+ * under that form's own authorization, decided for this Mission's client.
  * `predecessor` is the form of the Mission a successor replaces (an Expansion
  * or drawdown successor, a carryover replacement), absent for every other
- * creation. A successor keeps its predecessor's renewal constraints: a
- * successor of a Mission that does not renew by refresh tokens never does, so
- * it is `none` where its client can end it and is refused otherwise; a
- * successor of a `refresh` Mission is evaluated for its client now, as a new
- * Mission is. No form, and no ending authorization, is copied from the
- * predecessor.
+ * creation; a child and a template instance are no successors and are
+ * decided for their own clients, as every other creation is.
+ *
+ * - `refresh` only where the registration lets this server issue the client
+ *   refresh tokens (RFC 9700 Section 4.14.2), so `refresh` -> `refresh`
+ *   holds only under the client's current eligibility. After a predecessor
+ *   that was not `refresh`, `refresh` needs an authorization the path
+ *   establishes independently for it, and no path here establishes one: this
+ *   server never upgrades a `none` predecessor, whose successor is `none`
+ *   where its client can end it and is refused otherwise.
+ * - `none` only where the client can end the Mission ({@link noneFor}),
+ *   after either predecessor form.
+ * - This server has no `grant` form: it defines no renewal grant and records
+ *   no renewal authorization for one, so no path decides `grant` and no
+ *   transition to or from `grant` arises.
+ *
+ * No form, and no ending authorization, is copied from the predecessor.
  */
 export function renewalFor(
   registration: Registration | undefined,
