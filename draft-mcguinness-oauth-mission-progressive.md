@@ -737,8 +737,12 @@ count ({{audit-linkage}}).
 A drawdown request that passes every policy-adjudication guard of
 {{in-ceiling-expansion}} completes synchronously in the token-exchange
 response ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "The
-Expansion Request"), which returns the successor's access token and the
-first refresh token of its grant lineage. The successor is still created
+Expansion Request"), which returns the successor's access token and,
+when the successor's renewal form is `refresh`, the first refresh token
+of its grant lineage. The Mission Issuer decides that form, and any
+ending authorization for the successor's client, as
+{{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other Creation
+Paths" requires. The successor is still created
 through the full approval-event machinery of the expansion profile,
 under the `ceiling_drawdown` basis ({{ceiling-drawdown-basis}}); only
 the interactive prompt is skipped. The Mission Issuer MUST commit the
@@ -781,9 +785,10 @@ condition of {{fresh-approval}} applies, it would be the chain's first
 policy-adjudicated drawdown, the ceiling consent is 75 minutes old
 against a 30-day review cadence, and the policy snapshot matches its
 `digest` and authorizes the widening. The drawdown policy therefore
-adjudicates the request. The following is an example of the response,
-which carries the successor's access token, the first refresh token of
-its grant lineage, and its granted `authorization_details`:
+adjudicates the request. The following is an example of the response
+for a successor whose renewal form is `refresh`; it carries the
+successor's access token, the first refresh token of its grant
+lineage, and its granted `authorization_details`:
 
 ~~~ json
 {
@@ -998,13 +1003,17 @@ derivations:
   nothing.
 - An exact creation retry MUST return the recorded result without
   repeating its accounting; returning the existing access token adds
-  no derivation, and neither does the fresh refresh token of the
-  successor's grant lineage that the retry carries, another token of
-  that lineage, which replaces none. A fresh delivery
+  no derivation and, when the successor's renewal form is `refresh`,
+  neither does the fresh refresh token of the successor's grant
+  lineage that the retry carries, another token of that lineage,
+  which replaces none. A fresh delivery
   token minted on recovery is ordinary
   issuance ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section
   "Recovery Is Delivery"), counted against and gated by the
-  successor's `derivation_limit`.
+  successor's `derivation_limit`. Under another form, a retry returns
+  only the recorded first delivery while a token could issue, and is
+  otherwise refused; it mints no replacement token or refresh token
+  and counts nothing.
 
 The ceiling consent's disclosure ({{progressive-authorization}}) MUST
 state this inheritance, as Mission Derivation Limits requires of a
@@ -1414,9 +1423,9 @@ Denial Reasons Registry"):
 
 - Registered the ceiling and drawdown record members.
 
-- A drawdown response starts the successor's grant lineage and carries
-  its first refresh token; an exact retry carries a fresh one, which
-  adds no derivation and replaces none.
+- A drawdown response starts the successor's grant lineage and, under
+  `refresh`, carries its first refresh token; an exact retry carries a
+  fresh one, which adds no derivation and replaces none.
 
 - A drawdown past the successor's `derivation_limit` is refused with
   `invalid_request` and `mission_refusal` `derivations_exhausted`, the
