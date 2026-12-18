@@ -5570,7 +5570,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * join enrollment confer none. An own property lookup, so no inherited name
    * resolves a client.
    */
+  // @spec mission-base#disclosure (#2095, D1415): the members the privilege
+  // discloses (`authority_hash` among them) are Commitments', so the
+  // base-only configuration, which implements no layer, discloses none of
+  // them on any Status or Lifecycle response, as at introspection.
   const discloseProvenance = (principal: ServiceTokenPrincipal): boolean =>
+    implementsLayers(layersOf(opts)) &&
     Object.hasOwn(lifecycleClientGrants, principal.principal_id) &&
     lifecycleDisclosures(lifecycleClientGrants[principal.principal_id]).includes("provenance");
 

@@ -1089,6 +1089,17 @@ export interface KernelOptions {
    */
   intent?: IntentRequirement;
   /**
+   * @spec commitments#conformance, mission-base#record (#2095, D1415):
+   * whether this deployment implements Mission Commitments. Default `true`.
+   * `false` (the base-only configuration): a direct approval computes no
+   * anchor for its record, the creation funnel persists none (as
+   * `recordAnchors: false` does), and the approval's basis omits the two
+   * OPTIONAL members that name the approval event and the authority anchor
+   * (`activation`, `root_commitment`). The record still carries
+   * `approval_event_id`, the approval decision's key in this store.
+   */
+  commitments?: boolean;
+  /**
    * @spec mission-base#lineage, mission-base#lifecycle,
    * mission-base#creation-paths (#2095, D1409, D1411): the renewal form a
    * Mission of `clientId` receives at its creation, or undefined where it can
@@ -2803,7 +2814,10 @@ export class MissionKernel {
     // decision re-enters this method with the changed inputs and recomputes
     // every anchor, so a swapped proposal under an unchanged intent_hash
     // cannot equivocate.
-    const authorityHashValue = authorityHash(this.opts.issuer, authoritySet as never);
+    // @spec commitments#conformance (#2095, D1415): only where Commitments is
+    // implemented; the base-only configuration computes no anchor here.
+    const commitments = this.opts.commitments !== false;
+    const authorityHashValue = commitments ? authorityHash(this.opts.issuer, authoritySet as never) : undefined;
     // @spec mission#approval-event (step 4) — ONE creation instant: the record's
     // `created_at` and the instant every lifetime ceiling is measured from are
     // the same read, so the established expiry and the committed creation time
@@ -2833,9 +2847,15 @@ export class MissionKernel {
     const approvalBasis: ApprovalBasis = {
       type: "direct",
       consent_principal: input.approver,
-      activation: { approval_event_id: input.approvalEventId },
+      // @spec mission#record-principal-members, commitments#conformance
+      // (#2095, D1415): OPTIONAL members, with their implied values, that
+      // name the approval event and the authority anchor; omitted where
+      // Commitments is not implemented.
+      ...(authorityHashValue !== undefined
+        ? { activation: { approval_event_id: input.approvalEventId } }
+        : {}),
       activation_actor: input.approver,
-      root_commitment: authorityHashValue,
+      ...(authorityHashValue !== undefined ? { root_commitment: authorityHashValue } : {}),
       // @spec approval-governance#issuance-relationship (#1470): a recorded
       // direct approval names its mechanism and its record.
       ...(this.directRule ? { adjudication: { kind: "human" as const, governance_record: true as const } } : {}),
@@ -2857,12 +2877,12 @@ export class MissionKernel {
       // (#2026, D1249): the per-child figure this approval rendered for each
       // delegable entry with no child_creation_policy, retained with it.
       child_derivation_maxima: this.establishedChildMaxima(authoritySet),
-      ...(input.intent !== undefined ? { intent_hash: intentHash(this.opts.issuer, input.intent as never) } : {}),
-      ...(proposal ? { proposal_hash: proposalHash(this.opts.issuer, proposal as never) } : {}),
+      ...(input.intent !== undefined && commitments ? { intent_hash: intentHash(this.opts.issuer, input.intent as never) } : {}),
+      ...(proposal && commitments ? { proposal_hash: proposalHash(this.opts.issuer, proposal as never) } : {}),
       // @spec mission#intent-submission-evidence — verified facts land on the
       // record only (never in any anchor input above).
       ...(input.submissionEvidence?.length ? { submission_evidence: input.submissionEvidence } : {}),
-      authority_hash: authorityHashValue,
+      ...(authorityHashValue !== undefined ? { authority_hash: authorityHashValue } : {}),
       subject: input.subject,
       // @spec approval-ceremony#record (#2095): the Approver, and the
       // authentication the approval surface verified for them. Only the
@@ -3225,8 +3245,10 @@ export class MissionKernel {
     // a contradicting one is refused here, before any write. Where the
     // deployment does not persist anchors, the record commits without them
     // (NULL columns, absent members), and readers resolve the implied values.
-    const anchors = resolvedAnchors(record);
-    const persistAnchors = this.opts.recordAnchors !== false;
+    // @spec commitments#conformance (#2095, D1415): where Commitments is not
+    // implemented the funnel neither computes nor persists an anchor.
+    const persistAnchors = this.opts.recordAnchors !== false && this.opts.commitments !== false;
+    const anchors = this.opts.commitments !== false ? resolvedAnchors(record) : undefined;
     const inheritedPin = this.inheritedPinResolver(record, options.inheritPinsFrom);
     // @spec discharge#discharge-authority — the LAST point at which a
     // `terminal_when` condition can enter an immutable Mission-record entry: the
@@ -3359,9 +3381,9 @@ export class MissionKernel {
           // @spec mission#integrity-anchors (#1917, D1061): the resolved
           // anchors, or NULL for each when the deployment does not retain
           // them. Never a sentinel: a stored hash is retention.
-          persistAnchors ? (anchors.intent_hash ?? null) : null,
-          persistAnchors ? (anchors.proposal_hash ?? null) : null,
-          persistAnchors ? anchors.authority_hash : null,
+          persistAnchors ? (anchors?.intent_hash ?? null) : null,
+          persistAnchors ? (anchors?.proposal_hash ?? null) : null,
+          persistAnchors ? (anchors?.authority_hash ?? null) : null,
           record.subject.iss,
           record.subject.sub,
           // @spec mission#record-principal-members, approval-ceremony#record

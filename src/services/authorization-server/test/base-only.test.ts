@@ -40,8 +40,16 @@ import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, INTROSPECTION_PRINCIPALS, TOPOLO
 import { type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
-import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type MissionLayers } from "../src/index.js";
+import {
+  ApprovalSessionStore,
+  buildAuthorizationServer,
+  type BuiltAs,
+  MISSION_LIFECYCLE_SCOPE,
+  MISSION_STATUS_SCOPE,
+  type MissionLayers,
+} from "../src/index.js";
 import { browserApprovalHeaders, floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { type LifecycleTestClient, lifecycleRequest, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const CLIENT = "ap-agent";
@@ -143,6 +151,9 @@ async function assembly(options: {
   /** The evidence-bound and governed clients, each issued refresh tokens. */
   registeredClients?: boolean;
   allowHeadless?: boolean;
+  /** Further registrations, and further assembly options. */
+  extraClients?: Record<string, unknown>[];
+  extra?: Record<string, unknown>;
 }): Promise<Harness> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -171,6 +182,7 @@ async function assembly(options: {
             await registration(GOVERNED_CLIENT, ["authorization_code", "refresh_token"], { mission_governed: true }),
           ]
         : []),
+      ...(options.extraClients ?? []),
     ],
     authoritySources: {
       ...AUTHORITY_SOURCES,
@@ -181,6 +193,7 @@ async function assembly(options: {
     ...(options.allowHeadless ? { allowHeadlessAdjudication: true } : {}),
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
+    ...(options.extra ?? {}),
   } as never);
   server.on("request", as.provider.callback());
   const keys = new Map<string, CryptoKey>([
@@ -378,6 +391,9 @@ const storedIntent = (h: Harness, id: string) =>
   h.as.kernel.db.prepare("SELECT intent_json, intent_hash FROM missions WHERE id = ?").get(id) as { intent_json: unknown; intent_hash: unknown };
 
 let noneClientKeys: { privateKey: CryptoKey; publicKey: CryptoKey };
+/** A lifecycle client granted the read, the lifecycle operations and the `provenance` disclosure privilege. */
+let auditor: LifecycleTestClient;
+let lifecycle: Harness;
 let base: Harness;
 let none: Harness;
 let exchange: Harness;
@@ -393,6 +409,15 @@ beforeAll(async () => {
   exchange = await assembly({ layers: "base-only", capabilities: [...ISSUANCE_ONLY, "delegation"] });
   optional = await assembly({ layers: "intent-optional", capabilities: [...ISSUANCE_ONLY, "oidc"], registeredClients: true });
   required = await assembly({});
+  auditor = await newLifecycleClient("base-only-auditor");
+  lifecycle = await assembly({
+    layers: "base-only",
+    capabilities: [...ISSUANCE_ONLY, "lifecycle-extended"],
+    extraClients: [auditor.metadata],
+    extra: {
+      lifecycleClientGrants: { [auditor.clientId]: { grants: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] } },
+    },
+  });
 }, 60_000);
 
 afterAll(() => {
@@ -597,6 +622,38 @@ describe("the base-only configuration over HTTP (@spec mission-base#requesting, 
       expect(bad.body.error, lifetime).toBe("invalid_request");
     }
     expect(base.as.kernel.allMissions()).toHaveLength(missions);
+  });
+
+  it("computes and persists no Commitments anchor for a base-only Mission: no intent_hash, proposal_hash or authority_hash, and an approval basis that names neither the approval event nor the authority anchor (@spec commitments#conformance, mission-base#record, #2095, D1415)", async () => {
+    const { missionId } = await approvedMission(base);
+    const record = base.as.kernel.get(missionId) as unknown as Json;
+    for (const member of ["intent_hash", "proposal_hash", "authority_hash"]) expect(record, member).not.toHaveProperty(member);
+    expect(record.approval_basis).toEqual({ type: "direct", consent_principal: { iss: base.issuer, sub: "bob" }, activation_actor: { iss: base.issuer, sub: "bob" } });
+    const row = base.as.kernel.db
+      .prepare("SELECT intent_hash, proposal_hash, authority_hash, approval_basis_json FROM missions WHERE id = ?")
+      .get(missionId) as Json;
+    expect(row).toMatchObject({ intent_hash: null, proposal_hash: null, authority_hash: null });
+    expect(JSON.parse(String(row.approval_basis_json))).toEqual(record.approval_basis);
+  });
+
+  it("discloses no authority_hash on a Lifecycle confirmation to a client granted the provenance privilege, which discloses only layer members (@spec mission-base#disclosure, #2095, D1415)", async () => {
+    const created = lifecycle.as.kernel.approve({
+      proposedAuthority: [READ as never],
+      subject: { iss: lifecycle.issuer, sub: "alice" },
+      approver: { iss: lifecycle.issuer, sub: "bob" },
+      clientId: CLIENT,
+      approvalEventId: `apev_${crypto.randomUUID()}`,
+      requestedLifetimeS: LIFETIME_S,
+    });
+    const answer = await lifecycleRequest(lifecycle.issuer, auditor, {
+      mission_id: created.id,
+      operation: "suspend",
+      nonce: `nonce-base-only-${crypto.randomUUID()}`,
+    });
+    expect(answer.status, answer.text).toBe(200);
+    const mission = decodeJwt(answer.text).mission as Json;
+    expect(mission).toMatchObject({ id: created.id, state: "suspended" });
+    expectNoLayerMember(decodeJwt(answer.text), "lifecycle confirmation");
   });
 
   it("advertises mission_supported and the Mission Record endpoint, and no member of any layer or profile (@spec mission-base#metadata, #2095, D1415)", async () => {

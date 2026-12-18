@@ -2103,6 +2103,9 @@ export async function buildAuthorizationServer(opts: {
     // record funnel refuses a Mission without an Intent unless the
     // configuration accepts a base-only Mission request.
     intent: acceptsBaseOnly(layers) ? "optional" : "required",
+    // @spec commitments#conformance (#2095, D1415): the base-only
+    // configuration implements no Commitments, so its records carry none.
+    ...(implementsLayers(layers) ? {} : { commitments: false }),
     // @spec mission-base#lineage, mission-base#lifecycle,
     // mission-base#creation-paths (#2095, D1411): every creation path's
     // renewal form, from the registrations the provider serves and the
