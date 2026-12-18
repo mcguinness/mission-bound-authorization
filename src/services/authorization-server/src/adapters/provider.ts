@@ -4813,7 +4813,7 @@ async function handleChildJwtBearerGrant(
     claim = first.claim;
   }
   try {
-    const body = await mintChildRedemption(opts, provider, ctx, record, client, jkt);
+    const body = await mintChildRedemption(opts, provider, ctx, record, client, jkt, claim ? (claims.exp as number) : undefined);
     if (claim) {
       kernel.recordFirstDelivery(record.id, claim, {
         response: body,
@@ -4832,7 +4832,9 @@ async function handleChildJwtBearerGrant(
 
 /**
  * Steps 6 to 10 of a child grant's redemption: the Child Mission's token
- * response, minted and counted, under the child's key `jkt`.
+ * response, minted and counted, under the child's key `jkt`. `grantExp`, the
+ * child grant's expiry, is given for a Child Mission that does not renew by
+ * refresh tokens, and bounds the token it issues.
  */
 async function mintChildRedemption(
   opts: AdapterOptions,
@@ -4841,6 +4843,7 @@ async function mintChildRedemption(
   record: MissionRecord,
   client: NonNullable<KoaContextWithOIDC["oidc"]["client"]>,
   jkt: string,
+  grantExp: number | undefined,
 ): Promise<Record<string, unknown>> {
   const { kernel } = opts;
   // 6. Bind an oidc Grant to the child LAZILY (mirror the `decide` path). Do NOT
@@ -4873,10 +4876,13 @@ async function mintChildRedemption(
 
   // 7. Resource + TTL — mirror mintDeferredToken; clamp the TTL to the child's
   //    expires_at so the child token never outlives the Child Mission.
+  // @spec mission-base#another-client (#2095, D1411): under the `none` form
+  //    the token also expires no later than the child grant it redeems.
   const info = resourceServerInfoFor(resource, opts.accessTokenTTL ?? 300);
   info.accessTokenTTL = Math.min(
     info.accessTokenTTL,
     Math.max(1, Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000)),
+    ...(grantExp !== undefined ? [Math.max(1, grantExp - Math.floor(Date.now() / 1000))] : []),
   );
 
   // 8. Mint — mirror mintDeferredToken. save() fires extraTokenClaims, which gates

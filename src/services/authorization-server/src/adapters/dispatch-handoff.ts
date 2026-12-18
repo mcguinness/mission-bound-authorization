@@ -619,9 +619,13 @@ export async function handleDispatchHandoffRedemption(
     freshReservation = admitted.reservation.kind === "reserved";
 
     const info = resourceServerInfoFor(audience, opts.accessTokenTTL ?? 300);
+    // @spec mission-base#another-client (#2095, D1411): under the `none`
+    // form the Agent's token also expires no later than the handoff grant it
+    // redeems.
     info.accessTokenTTL = Math.min(
       info.accessTokenTTL,
       Math.max(1, Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000)),
+      ...(firstClaim ? [Math.max(1, Math.floor((grant.expMs - Date.now()) / 1000))] : []),
     );
     at = new provider.AccessToken({
       accountId: record.subject.sub,

@@ -26,7 +26,7 @@ const controlledClock = await vi.hoisted(async () => {
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { AUTHORITY_SOURCES, CANONICAL_RESOURCE } from "@mission/demo-data";
-import { type CryptoKey, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
+import { type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
@@ -392,6 +392,24 @@ describe("a none Child Mission renews by nothing once its first token response i
     const refreshAgain = await redeemChild(CHILD, refresh.body.access_token as string);
     expect(refreshAgain.status, JSON.stringify(refreshAgain.body)).toBe(200);
     expect(refreshAgain.body.access_token).not.toBe(refreshFirst.body.access_token);
+  });
+
+  it("a none child's token redeemed a minute after its grant was issued expires no later than the grant, while a refresh child's token keeps its own lifetime past its grant (@spec mission-base#another-client, #2095, D1411)", async () => {
+    const parent = await issueMission(SHIPPED);
+    const none = await createChild(SHIPPED, parent, NONE_CHILD);
+    const refresh = await createChild(SHIPPED, parent, CHILD);
+    controlledClock.advance(60_000);
+    for (const [created, actor, bounded] of [
+      [none, NONE_CHILD, true],
+      [refresh, CHILD, false],
+    ] as const) {
+      const grantExp = decodeJwt(created.body.access_token as string).exp as number;
+      const redeemed = await redeemChild(actor, created.body.access_token as string);
+      expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+      const exp = decodeJwt(redeemed.body.access_token as string).exp as number;
+      if (bounded) expect(exp).toBeLessThanOrEqual(grantExp);
+      else expect(exp).toBeGreaterThan(grantExp);
+    }
   });
 
   it("five presentations of a none child's grant at once mint exactly one token: every other answer replays that token or is refused, and one derivation is counted (@spec mission-base#lineage, #2095, D1411)", async () => {

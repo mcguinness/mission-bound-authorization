@@ -25,7 +25,7 @@ const controlledClock = await vi.hoisted(async () => {
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, demoReconciliationTemplate } from "@mission/demo-data";
-import { type CryptoKey, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
+import { type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ALL_PROVIDER_CAPABILITIES } from "../src/adapters/capabilities.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
@@ -393,6 +393,28 @@ describe("a none Mission's creating credential presented again never mints a tok
         expect(completed.body).not.toHaveProperty("refresh_token");
         refusedWith(recovery, "invalid_grant");
       }
+    }
+  });
+
+  it("a none instance's Agent token redeemed a minute after its handoff grant was issued expires no later than the grant, while a refresh instance's Agent token keeps its own lifetime past it (@spec mission-base#another-client, #2095, D1411)", async () => {
+    const pending = [];
+    for (const [agent, bounded] of [
+      [NONE_AGENT, true],
+      [CHILD, false],
+    ] as const) {
+      const keys = await newKeys();
+      const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, agent), `renewal-redelivery-${seq++}`);
+      expect(delivered.status, `${agent}: ${JSON.stringify(delivered.body)}`).toBe(200);
+      pending.push({ agent, bounded, grant: await handoffGrant(SHIPPED, keys, delivered.body.access_token as string) });
+    }
+    controlledClock.advance(60_000);
+    for (const { agent, bounded, grant } of pending) {
+      const grantExp = decodeJwt(grant).exp as number;
+      const redeemed = await redeemHandoff(agent, grant);
+      expect(redeemed.status, `${agent}: ${JSON.stringify(redeemed.body)}`).toBe(200);
+      const exp = decodeJwt(redeemed.body.access_token as string).exp as number;
+      if (bounded) expect(exp, agent).toBeLessThanOrEqual(grantExp);
+      else expect(exp, agent).toBeGreaterThan(grantExp);
     }
   });
 
