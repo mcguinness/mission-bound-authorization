@@ -767,8 +767,10 @@ once, and renewed. Whatever it defines:
 - the receiving issuer acts only under a trust relationship
   established with the Mission's issuer before any credential is
   presented;
-- every token it issues identifies the Mission and stays within the
-  authority and expiry of the credential it redeemed;
+- it accepts a credential only from its proven holder; every token it
+  issues is sender-constrained, identifies the Mission and stays
+  within the authority and expiry of the credential it redeemed, and
+  each later issuance requires a fresh proof by the holder;
 - at redemption and at each later issuance, it MUST establish that the
   Mission is active, and MUST order its final decision to release each
   result with the revocation commit of the Mission's issuer
