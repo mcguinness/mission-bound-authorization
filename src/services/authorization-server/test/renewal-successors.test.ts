@@ -462,11 +462,17 @@ describe("a none Child Mission renews by nothing once its first token response i
     const refreshFirst = await redeemChild(CHILD, refresh.body.access_token as string);
     expect(refreshFirst.status).toBe(200);
     controlledClock.advance(60_000);
-    // The first response, lost to the child, is recovered: the same token.
+    // The first response, lost to the child, is recovered: the same token,
+    // with its remaining lifetime at the replay. The controlled clock runs
+    // in real time, so the bounds are the seconds before and after the call.
+    const before = Math.floor(Date.now() / 1000);
     const replayed = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
+    const after = Math.floor(Date.now() / 1000);
     expect(replayed.status, JSON.stringify(replayed.body)).toBe(200);
     expect(replayed.body.access_token).toBe(first.body.access_token);
-    expect(replayed.body.expires_in).toBe((first.body.expires_in as number) - 60);
+    const exp = decodeJwt(first.body.access_token as string).exp as number;
+    expect(replayed.body.expires_in).toBeGreaterThanOrEqual(exp - after);
+    expect(replayed.body.expires_in).toBeLessThanOrEqual(exp - before);
     expect(as.kernel.get(none.body.mission_id as string)?.derivation_count).toBe(1);
     const otherKey = await redeemChild(NONE_CHILD, none.body.access_token as string);
     expect(otherKey.status, JSON.stringify(otherKey.body)).toBe(400);
