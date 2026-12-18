@@ -167,9 +167,7 @@ Approved Authority:
   Mission.
 
 Mission grant lineage:
-: How the Mission's client obtains further tokens under a Mission: the
-  refresh tokens the authorization server issues under the Mission to
-  that client, or the renewal authorization it records for the Mission
+: How the Mission's client obtains further tokens under a Mission
   ({{lineage}}).
 
 Mission-bound token:
@@ -318,9 +316,7 @@ the activation of a standing approval. Such a path:
   delivers, and starts the Mission's lineage at its first token
   response to the Mission's client ({{lineage}}), which can follow
   creation when the Mission's client is not the party that requested
-  it; it issues no refresh token under the Mission before then, and
-  it says how the Mission's client learns the Mission's renewal form
-  ({{lineage}}). Where
+  it; it issues no refresh token under the Mission before then. Where
   the requesting client already holds a code for a pending request,
   approval binds that code to the grant. Before approval the code
   conveys no authority;
@@ -452,8 +448,7 @@ starts the lineage MUST carry:
   the Mission's.
 
 Any other token response under a Mission SHOULD carry `mission_id`
-and `mission_expires_at`. A receiving issuer issues no refresh
-token ({{other-issuers}}). Before it uses a token response for the
+and `mission_expires_at`. Before it uses a token response for the
 work, a client confirms each extension it requires, as
 {{extension-points}} describes.
 
@@ -755,15 +750,14 @@ return only `{"active":false}`.
 
 ### Other Issuers {#other-issuers}
 
-A specification can let another issuer, a receiving issuer, issue
-access tokens for a Mission from a credential the Mission's issuer
-provides: a carrying token that Token Exchange issues from a presented
-Mission-bound access token, under a token type of its own
-({{exchange-types}}), or a direct grant issued from the Mission's
-record. That specification defines how the issuers trust each other,
-which entries apply at the receiving issuer ({{subset}}), and how the
-credential is verified, redeemed once, and renewed. Whatever it
-defines:
+A specification can let a receiving issuer issue access tokens for a
+Mission from a credential the Mission's issuer provides: a carrying
+token, which Token Exchange issues from a presented Mission-bound
+access token under a token type of its own ({{exchange-types}}), or a
+direct grant issued from the Mission's record. That specification
+defines the issuers' trust, the entries that apply at the receiving
+issuer ({{subset}}), and how the credential is verified, redeemed
+once, and renewed. Whatever it defines:
 
 - the receiving issuer acts only under a trust relationship
   established with the Mission's issuer before any credential is
@@ -775,8 +769,7 @@ defines:
   result with the revocation commit of the Mission's issuer
   ({{gating}}), so that ending the Mission stops issuance at every
   issuer. If it cannot establish the state or that order, it MUST
-  issue nothing; an unavailable check establishes neither termination
-  nor a reason for refusal; and
+  issue nothing; and
 - it MUST NOT issue a refresh token or start any other renewal
   lineage: renewal requires a new credential from the Mission's
   issuer.
@@ -981,9 +974,8 @@ Mission by revoking any refresh token of its lineage, and the
 authorization server MUST accept a lineage's refresh token for
 revocation at a {{RFC7009}} endpoint it advertises as
 `revocation_endpoint` ({{RFC8414}}). The
-Mission Record endpoint serves an authorized party acting on a Mission
-by its identifier, including the client of a Mission without a
-refresh token (below). Rotation, which replaces a
+Mission Record endpoint also serves an authorized party acting on a
+Mission by its identifier. Rotation, which replaces a
 refresh token with another of the same lineage, is not revocation.
 Revoking an access token alone does not end the Mission; where the
 authorization server also revokes the refresh token, as
@@ -999,9 +991,8 @@ give a Mission that form unless the client can exercise that grant.
 Where users other than the Mission's resource owner can obtain the
 client's credentials, the grant holds only for an access token issued
 to the client for that resource owner, so that one user cannot end
-another's Mission. Authentication establishes who calls; the recorded
-grant, never the client's identity alone, establishes which Mission
-the caller may end.
+another's Mission. Authentication establishes who calls, and the
+recorded grant which Mission it may end.
 
 Separating the ending from its reason lets other specifications
 extend the lifecycle without changing this document:
@@ -1482,10 +1473,8 @@ Where several users' devices can obtain the client's credentials, that
 check does not separate them, and binding the refresh token to a
 proof-of-possession key {{RFC9449}} does. The
 security best current practice {{RFC9700}} applies. Under the `grant`
-form, a Mission's authority lasts as long as a party its renewal
-authorization covers can obtain a renewal grant; the grant's
-specification bounds theft of the grant, for example by short
-lifetimes, single use and holder binding.
+form, the renewal grant's specification bounds its theft, for example
+by short lifetimes, single use and holder binding.
 
 **Acceptance after ending.** A resource server can accept a token
 issued before a Mission ended until the acceptance window closes: at
