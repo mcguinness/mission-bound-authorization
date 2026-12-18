@@ -412,17 +412,29 @@ describe("a none Child Mission renews by nothing once its first token response i
     }
   });
 
-  it("a none child's grant presented again under the same key after the Child Mission ended is refused invalid_grant with mission_error revoked, replaying nothing (@spec mission-base#lineage, mission-base#gating, #2095, D1411)", async () => {
+  it("a none child's grant presented again under the same key replays nothing while the Mission is suspended, refused mission_refused suspended, replays its first token once it resumes, and is refused with mission_error revoked once it ended (@spec mission-base#lineage, mission-base#gating, #2095, D1411)", async () => {
     const parent = await issueMission(SHIPPED);
     const none = await createChild(SHIPPED, parent, NONE_CHILD);
     const childKeys = await newKeys();
-    expect((await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys)).status).toBe(200);
-    as.kernel.transition(none.body.mission_id as string, "revoke");
-    const again = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
-    expect(again.status, JSON.stringify(again.body)).toBe(400);
-    expect(again.body.error).toBe("invalid_grant");
-    expect(again.body.mission_error).toBe("revoked");
-    expect(again.body).not.toHaveProperty("access_token");
+    const first = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const childId = none.body.mission_id as string;
+    as.kernel.transition(parent.missionId, "suspend");
+    const suspended = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
+    expect(suspended.status, JSON.stringify(suspended.body)).toBe(400);
+    expect(suspended.body.error).toBe("mission_refused");
+    expect(suspended.body.mission_refusal).toBe("suspended");
+    expect(suspended.body).not.toHaveProperty("access_token");
+    as.kernel.transition(parent.missionId, "resume");
+    const resumed = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
+    expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
+    expect(resumed.body.access_token).toBe(first.body.access_token);
+    as.kernel.transition(childId, "revoke");
+    const ended = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
+    expect(ended.status, JSON.stringify(ended.body)).toBe(400);
+    expect(ended.body.error).toBe("invalid_grant");
+    expect(ended.body.mission_error).toBe("revoked");
+    expect(ended.body).not.toHaveProperty("access_token");
   });
 
   it("a none child's grant presented again under the same key once the Child Mission's lineage grant is gone is refused invalid_grant, replaying nothing (@spec mission-base#lineage, #2095, D1411)", async () => {
