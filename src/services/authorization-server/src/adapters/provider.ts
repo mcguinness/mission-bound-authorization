@@ -2122,10 +2122,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // @spec mission-base#lineage (#2095, D1411): a first-response mint under
     // a `none` Mission counts only while it still holds its claim.
     const fence = token ? firstDeliveryFences.get(token) : undefined;
-    return kernel.gateDerivation(
-      target.record.id,
-      fence ? () => kernel.fenceFirstDelivery(fence.missionId, fence.channel, fence.claim) : undefined,
-    );
+    if (!fence) return kernel.gateDerivation(target.record.id);
+    return kernel.gateDerivation(target.record.id, () => kernel.fenceFirstDelivery(fence.missionId, fence.channel, fence.claim));
   }
 
   /**
