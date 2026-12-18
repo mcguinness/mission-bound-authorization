@@ -121603,7 +121603,7 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/handoff.test.ts",
-     "name": "a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)",
+     "name": "a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec mission-base#lineage, #2095, D1411, D1413)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }

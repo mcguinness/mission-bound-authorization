@@ -409,7 +409,7 @@ it('serializes exchange handoffs with narrowing, ending, replay and lost replies
 it('serializes direct handoffs with narrowing, ending, replay and lost replies', async () => {
   await handoff('direct');
 });
-it('a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)', async () => {
+it('a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec mission-base#lineage, #2095, D1411, D1413)', async () => {
   const s = await issuance('direct');
   try {
     const mint = (credential: string, mission: string) =>
