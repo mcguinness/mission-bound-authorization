@@ -6,6 +6,7 @@ import {
   type AuthoritySourceCatalog,
   directApprovalRuleFrom,
   type GovernedPolicyRoot,
+  IntentError,
   recheckApprovalGovernanceRecord,
   DELIVERY_CLAIM_STALE_S,
   MissionApprovalDeferralError,
@@ -18,6 +19,7 @@ import {
   type RegisteredActivationPolicy,
   validateMissionIntent,
 } from "../src/index.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 
 /**
  * @spec deferred-approval#policy-completion: a pending Mission approval
@@ -508,5 +510,42 @@ describe("deferred approval store bounds and cancellation (@spec deferred-approv
     if (!("delivery" in r)) throw new Error("no claim");
     expect(store.confirmDelivery(approving, r.delivery)).toBe("confirmed");
     expect(await store.pollAndComplete(approving, presenter)).toEqual({ error: "invalid_grant" });
+  });
+});
+
+describe("a deferred approval's renewal form is decided for its client by the ordinary rules (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  /** A deferral store whose kernel decides each form for these clients. */
+  const deciding = (clients: ConstructorParameters<typeof SwitchableRenewal>[0]) =>
+    setup(undefined, {}, { renewal: new SwitchableRenewal(clients).resolve });
+
+  it("a direct approval gives a client the policy lets end its own Missions a none Mission, and refuses a client that can be given no form unauthorized_client, the deferral staying pending and no Mission created (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const none = deciding({ "svc-agent": "none" });
+    const mission = none.store.approveDirect(open(none.store), { approver: DANA, subject: SUBJECT });
+    expect(none.kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent" } });
+    const refusing = deciding({ "svc-agent": "neither" });
+    const code = open(refusing.store);
+    let refusal: unknown;
+    try {
+      refusing.store.approveDirect(code, { approver: DANA, subject: SUBJECT });
+    } catch (e) {
+      refusal = e;
+    }
+    expect(refusal).toBeInstanceOf(IntentError);
+    expect((refusal as IntentError).code).toBe("unauthorized_client");
+    expect(refusing.store.state(code)).toBe("pending");
+    expect(refusing.kernel.allMissions()).toHaveLength(0);
+  });
+
+  it("a policy completion activates a none Mission for a client the policy lets end its own Missions, and answers not_authorized unauthorized_client for a client that can be given no form, creating nothing (@spec mission-base#creation-paths, #2095, D1411)", async () => {
+    const none = deciding({ "svc-agent": "none" });
+    const approved = await none.store.completeByPolicy(open(none.store));
+    expect(approved.outcome).toBe("approved");
+    if (approved.outcome !== "approved") throw new Error("approved");
+    expect(none.kernel.renewalOf(approved.mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent" } });
+    const refusing = deciding({ "svc-agent": "neither" });
+    const refused = await refusing.store.completeByPolicy(open(refusing.store));
+    expect(refused).toMatchObject({ outcome: "not_authorized", reason: "unauthorized_client" });
+    expect(refusing.kernel.allMissions()).toHaveLength(0);
+    expect(refusing.kernel.governanceRecords.count()).toBe(0);
   });
 });

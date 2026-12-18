@@ -52,6 +52,7 @@ import {
   verifyCarryoverEvidence,
 } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { FIXTURE_EXPIRES_AT, LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -102,6 +103,7 @@ const mkKernel = (
     onCommit?: (c: LifecycleCommit) => void;
     reconciliation?: { mappings?: Record<string, string> };
     entryAudiences?: () => readonly string[];
+    renewal?: SwitchableRenewal;
   } = {},
 ): MissionKernel =>
   new MissionKernel({
@@ -119,6 +121,7 @@ const mkKernel = (
     ...(over.file ? { store: { file: over.file } } : {}),
     ...(over.reconciliation ? { authoritySourceReconciliation: over.reconciliation } : {}),
     ...(over.entryAudiences ? { entryAudiences: over.entryAudiences } : {}),
+    ...(over.renewal ? { renewal: over.renewal.resolve } : {}),
     onLifecycleCommit: over.onCommit ?? ((c) => commits.push(c)),
   });
 
@@ -1889,5 +1892,61 @@ describe("a rendered carryover row whose record is gone (@spec child-delegation#
       expect(kernel.get(manifest.successor.mission_id), label).toBeUndefined();
       expect(kernel.get(pred.id)?.state, label).toBe("active");
     }
+  });
+});
+
+describe("an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  /** A predecessor of parent-agent with one carried child of child-a, each created under `before`, its expansion approved. */
+  const setUp = (before: ConstructorParameters<typeof SwitchableRenewal>[0]) => {
+    const renewal = new SwitchableRenewal(before);
+    kernel = mkKernel({ renewal });
+    const pred = approvePredecessor();
+    const child = addChild(pred.id, "child-a");
+    const run = openApproved(pred.id);
+    const manifest = manifestOf(run);
+    const replacementId = manifest.entries.find((e) => e.child_id === child.id)?.replacement?.replacement_id as string;
+    return { renewal, pred, child, run, successorId: manifest.successor.mission_id, replacementId };
+  };
+
+  it("a successor and a replacement of none Missions are none, never refresh, even once their clients are issued refresh tokens; each records its own ending authorization (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const { renewal, pred, child, run, successorId, replacementId } = setUp({ "parent-agent": "none", "child-a": "none" });
+    expect(kernel.renewalOf(pred.id)?.form).toBe("none");
+    expect(kernel.renewalOf(child.id)?.form).toBe("none");
+    renewal.set({ "parent-agent": "refresh+ends", "child-a": "refresh+ends" });
+    const out = redeem(run);
+    expect("error" in out, JSON.stringify(out)).toBe(false);
+    expect(kernel.renewalOf(successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent" } });
+    expect(kernel.renewalOf(replacementId)).toEqual({ form: "none", ending: { client_id: "child-a" } });
+  });
+
+  it("a successor of a none Mission whose client can no longer end it is refused: the completion answers access_denied, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const { renewal, pred, run, successorId, replacementId } = setUp({ "parent-agent": "none", "child-a": "refresh" });
+    renewal.set({ "parent-agent": "refresh", "child-a": "refresh" });
+    expect(redeem(run)).toEqual({ error: "access_denied" });
+    expect(kernel.get(successorId)).toBeUndefined();
+    expect(kernel.get(replacementId)).toBeUndefined();
+    expect(kernel.get(pred.id)?.state).toBe("active");
+  });
+
+  it("a replacement of a none child whose client can no longer end it refuses the whole completion, though the successor of a refresh predecessor would be refresh (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const { renewal, pred, child, run, successorId, replacementId } = setUp({ "parent-agent": "refresh", "child-a": "none" });
+    renewal.set({ "parent-agent": "refresh", "child-a": "refresh" });
+    expect(redeem(run)).toEqual({ error: "access_denied" });
+    expect(kernel.get(successorId)).toBeUndefined();
+    expect(kernel.get(replacementId)).toBeUndefined();
+    expect(kernel.get(child.id)?.state).toBe("active");
+    expect(kernel.get(pred.id)?.state).toBe("active");
+  });
+
+  it("a successor and a replacement of refresh Missions are evaluated for their clients now: none where the client is now issued no refresh tokens and can end them, refused where it can be given no form (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const first = setUp({ "parent-agent": "refresh", "child-a": "refresh" });
+    first.renewal.set({ "parent-agent": "none", "child-a": "none" });
+    expect("error" in redeem(first.run)).toBe(false);
+    expect(kernel.renewalOf(first.successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent" } });
+    expect(kernel.renewalOf(first.replacementId)).toEqual({ form: "none", ending: { client_id: "child-a" } });
+    const second = setUp({ "parent-agent": "refresh", "child-a": "refresh" });
+    second.renewal.set({ "parent-agent": "neither", "child-a": "refresh" });
+    expect(redeem(second.run)).toEqual({ error: "access_denied" });
+    expect(kernel.get(second.successorId)).toBeUndefined();
   });
 });

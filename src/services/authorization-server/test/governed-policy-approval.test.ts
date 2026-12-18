@@ -49,6 +49,7 @@ import {
   verifyApprovalGovernanceRecord,
   withdrawGovernedPolicyConsent,
 } from "../src/index.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 
 /**
  * @spec approval-governance#governed-policy: the `governed_policy`
@@ -159,6 +160,7 @@ const makeKernel = (
     resourceContracts?: ResourceContractDeclarations;
     policy?: unknown;
     narrowing?: NarrowingDeclaration;
+    renewal?: SwitchableRenewal;
   } = {},
 ) =>
   new MissionKernel({
@@ -173,6 +175,7 @@ const makeKernel = (
     ...(opts.entryAudiences ? { entryAudiences: opts.entryAudiences } : {}),
     ...(opts.resourceContracts ? { resourceContracts: opts.resourceContracts } : {}),
     ...(opts.narrowing ? { narrowing: opts.narrowing } : {}),
+    ...(opts.renewal ? { renewal: opts.renewal.resolve } : {}),
     now,
   });
 
@@ -1662,5 +1665,22 @@ describe("an unrecognized stored approval basis type (@spec mission#record-princ
     expect(recheck()).toMatchObject({ rechecked: false, step: 5, reason: expect.stringMatching(KIND) });
     expect(kernel.get(mission.id)?.state).toBe("active");
     expect(kernel.checkDerivation(mission.id).state).toBe("active");
+  });
+});
+
+describe("a governed activation's renewal form is decided for its client by the ordinary rules (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  it("a client the policy lets end its own Missions and issued no refresh tokens gets a none Mission; a client that can be given no form is refused unauthorized_client, committing nothing (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const renewal = new SwitchableRenewal({ "svc-agent": "none" });
+    const kernel = makeKernel({ renewal });
+    const c = consent(kernel);
+    clockMs = T0 + 60_000;
+    const { mission } = activate(kernel, c.consent_id);
+    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent" } });
+
+    const refusing = makeKernel({ renewal: new SwitchableRenewal({ "svc-agent": "neither" }) });
+    const r = consent(refusing);
+    expect(outcome(() => activate(refusing, r.consent_id))).toBe("intent:unauthorized_client");
+    nothingCommitted(refusing);
+    expect(activationRows(refusing)).toBe(0);
   });
 });

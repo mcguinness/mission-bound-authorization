@@ -1,0 +1,360 @@
+/**
+ * @spec mission-base#creation-paths, mission-base#lineage,
+ * mission-base#token-response (#2095, D1411): a Mission created from another
+ * decides its own renewal form, for its own client, over HTTP.
+ *
+ * - An Expansion successor keeps its predecessor's renewal constraints: a
+ *   successor of a `none` Mission completes with no refresh token and renews
+ *   by nothing; a successor of a `refresh` Mission is evaluated for its client
+ *   now and completes with one.
+ * - A Child Mission is evaluated for the child's own client, whatever its
+ *   parent's form: a child client the record policy lets end its own Missions
+ *   and that is issued no refresh tokens redeems with none; a child client
+ *   issued refresh tokens redeems with one, under a `none` parent too; a
+ *   child client that can be given no form gets no child.
+ *
+ * One authorization server, its record policy naming the `none` clients with
+ * `mission:end`. The file runs on a controlled clock (D1091).
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { AUTHORITY_SOURCES, CANONICAL_RESOURCE } from "@mission/demo-data";
+import { type CryptoKey, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, CHILD_JWT_BEARER_GRANT_TYPE } from "../src/index.js";
+import { aiAgents } from "./actor-profiles.helper.js";
+import { FIXTURE_BROWSER_LOGIN, floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+
+const RESOURCE = CANONICAL_RESOURCE;
+const REDIRECT_URI = "http://localhost:9999/cb";
+const FAR_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
+const VERIFIER = "renewal-successors-verifier-0123456789-0123456789-0123";
+const SESSIONS = new ApprovalSessionStore();
+const JWT_BEARER_ASSERTION = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+/** The shipped agent: issued refresh tokens, so its Missions are `refresh`. */
+const SHIPPED = "ap-agent";
+/** The shipped child actor: issued refresh tokens. */
+const CHILD = "subagent-invoice-extractor";
+/** An agent issued no refresh tokens that the policy lets end its own Missions: its Missions are `none`. */
+const NONE_AGENT = "renewal-successors-none-agent";
+/** A child actor issued no refresh tokens that the policy lets end its own Missions. */
+const NONE_CHILD = "renewal-successors-none-child";
+/** A child actor issued no refresh tokens that the policy does not name: it can be given no form. */
+const UNNAMED_CHILD = "renewal-successors-unnamed-child";
+
+type Json = Record<string, unknown>;
+type Reply = { status: number; body: Json };
+type DpopKeys = { privateKey: CryptoKey; jwk: JWK };
+
+let as: BuiltAs;
+let server: Server;
+let issuer = "";
+const clientKeys = new Map<string, CryptoKey>();
+let apev = 0;
+
+const parentAuthority = () => [
+  {
+    type: "mission_resource_access",
+    resource: RESOURCE,
+    actions: ["payments:invoice.read", "payments:remittance.send"],
+    constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
+  },
+];
+const readOnly = () => [
+  {
+    type: "mission_resource_access",
+    resource: RESOURCE,
+    actions: ["payments:invoice.read"],
+    constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
+  },
+];
+
+async function registration(clientId: string, grantTypes: string[], responseTypes: string[]): Promise<Json> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  clientKeys.set(clientId, pair.privateKey as CryptoKey);
+  return {
+    client_id: clientId,
+    client_name: clientId,
+    grant_types: grantTypes,
+    response_types: responseTypes,
+    redirect_uris: responseTypes.length ? [REDIRECT_URI] : [],
+    token_endpoint_auth_method: "private_key_jwt",
+    token_endpoint_auth_signing_alg: "ES256",
+    authorization_details_types: ["mission_resource_access"],
+    jwks: { keys: [{ ...(await exportJWK(pair.publicKey)), kid: `${clientId}-auth`, alg: "ES256", use: "sig" }] },
+  };
+}
+
+beforeAll(async () => {
+  const testClients = [
+    await registration(NONE_AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE], ["code"]),
+    await registration(NONE_CHILD, [CHILD_JWT_BEARER_GRANT_TYPE], []),
+    await registration(UNNAMED_CHILD, [CHILD_JWT_BEARER_GRANT_TYPE], []),
+  ];
+  server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  as = await buildAuthorizationServer({
+    issuer,
+    allowHeadlessAdjudication: true,
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    approvalSessions: SESSIONS,
+    actorProfiles: aiAgents(NONE_CHILD, UNNAMED_CHILD),
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_AGENT] } : e)),
+    },
+    // The explicit client-wide policy: each client named with mission:end
+    // may end the Missions of every resource owner it serves.
+    missionRecords: {
+      clients: [
+        { id: NONE_AGENT, scopes: ["mission:end"] },
+        { id: NONE_CHILD, scopes: ["mission:end"] },
+      ],
+      operators: [{ id: "renewal-successors-stop", secret: crypto.randomUUID(), owners: [NONE_AGENT, NONE_CHILD] }],
+    },
+    testClients,
+  } as never);
+  server.on("request", as.provider.callback());
+  clientKeys.set(SHIPPED, (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey);
+  clientKeys.set(CHILD, (await importJWK(as.childClientJwk as never, "ES256")) as CryptoKey);
+});
+
+afterAll(() => {
+  server?.closeAllConnections();
+  server?.close();
+  controlledClock.restore();
+});
+
+async function newKeys(): Promise<DpopKeys> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  return { privateKey: pair.privateKey as CryptoKey, jwk: await exportJWK(pair.publicKey) };
+}
+
+const clientAuth = async (clientId: string): Promise<Record<string, string>> => ({
+  client_assertion: await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: `${clientId}-auth` })
+    .setIssuer(clientId)
+    .setSubject(clientId)
+    .setAudience(issuer)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(clientKeys.get(clientId) as CryptoKey),
+  client_assertion_type: JWT_BEARER_ASSERTION,
+});
+
+/** A token request as `clientId`, DPoP-bound under `keys` (one nonce retry). */
+async function tokenAs(clientId: string, keys: DpopKeys, params: Record<string, string>): Promise<Reply> {
+  const htu = `${issuer}/token`;
+  const proof = (nonce?: string) =>
+    new SignJWT({ htu, htm: "POST", ...(nonce ? { nonce } : {}) })
+      .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: keys.jwk })
+      .setIssuedAt()
+      .setJti(crypto.randomUUID())
+      .sign(keys.privateKey);
+  const send = async (nonce?: string) =>
+    fetch(htu, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", dpop: await proof(nonce) },
+      body: new URLSearchParams({ ...params, ...(await clientAuth(clientId)) }).toString(),
+    });
+  let res = await send();
+  const nonce = res.headers.get("dpop-nonce");
+  if (res.status === 400 && nonce) res = await send(nonce);
+  return { status: res.status, body: (await res.json()) as Json };
+}
+
+interface Issued {
+  missionId: string;
+  accessToken: string;
+  body: Json;
+  keys: DpopKeys;
+}
+
+/** A Mission of `clientId` for Alice, approved by Bob over the browser, its code redeemed. */
+async function issueMission(clientId: string, authority = parentAuthority()): Promise<Issued> {
+  const keys = await newKeys();
+  const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
+  const pushed = await fetch(`${issuer}/request`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      response_type: "code",
+      redirect_uri: REDIRECT_URI,
+      resource: RESOURCE,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      login_hint: "alice",
+      mission_expires_in: "3600",
+      mission_intent: JSON.stringify({ intent: { goal: "Pay Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+      authorization_details: JSON.stringify(authority),
+      ...(await clientAuth(clientId)),
+    }).toString(),
+  });
+  const pushedBody = (await pushed.json()) as Json;
+  expect(pushed.status, JSON.stringify(pushedBody)).toBe(201);
+  const jar = new Map<string, string>();
+  const keep = (res: Response) => {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair] = line.split(";");
+      const eq = (pair as string).indexOf("=");
+      jar.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+    }
+  };
+  const cookie = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+  let res = await fetch(`${issuer}/auth?${new URLSearchParams({ client_id: clientId, request_uri: pushedBody.request_uri as string })}`, {
+    redirect: "manual",
+  });
+  keep(res);
+  const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
+  const headers = { ...floorApprovalHeaders(SESSIONS, uid, cookie()), "content-type": "application/json" };
+  const render_revision = await renderedRevision(issuer, uid, headers);
+  res = await fetch(`${issuer}/interaction/${uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers,
+    body: JSON.stringify({ decision: "approve", render_revision }),
+  });
+  keep(res);
+  let location = res.headers.get("location") ?? "";
+  while (location.startsWith(issuer)) {
+    res = await fetch(location, { redirect: "manual", headers: { cookie: cookie() } });
+    keep(res);
+    location = res.headers.get("location") ?? "";
+  }
+  const code = new URL(location).searchParams.get("code") as string;
+  expect(code, location).toBeTruthy();
+  const redeemed = await tokenAs(clientId, keys, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: VERIFIER,
+    resource: RESOURCE,
+  });
+  expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  return { missionId: redeemed.body.mission_id as string, accessToken: redeemed.body.access_token as string, body: redeemed.body, keys };
+}
+
+/** A deferred Expansion of `pred` (read only) by its own client, widened to remittance, approved by Bob, then polled: the completing response. */
+async function expanded(clientId: string, pred: Issued): Promise<Reply> {
+  const wide = ["payments:invoice.read", "payments:remittance.send"];
+  const opened = await tokenAs(clientId, pred.keys, {
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: pred.accessToken,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    login_hint: "alice",
+    mission_intent: JSON.stringify({ intent: { goal: "Read and pay Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+    authorization_details: JSON.stringify([{ ...parentAuthority()[0], actions: wide }]),
+    creation_request_id: crypto.randomUUID(),
+    completion_mode: "deferred",
+  });
+  const code = opened.body.deferral_code as string;
+  expect(typeof code, JSON.stringify(opened.body)).toBe("string");
+  as.expansionDeferrals.approve(code, {
+    approver: { iss: issuer, sub: "bob" },
+    authentication: FIXTURE_BROWSER_LOGIN,
+    approvalEventId: `apev-renewal-successors-${apev++}`,
+    approvedUntil: FAR_EXP,
+  });
+  return tokenAs(clientId, pred.keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
+}
+
+/** A Child Mission of `parent` for `actor`, created by the parent's client: the exchange's response. */
+const createChild = (creator: string, parent: Issued, actor: string) =>
+  tokenAs(creator, parent.keys, {
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: parent.accessToken,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: JWT_TOKEN_TYPE,
+    creation_request_id: crypto.randomUUID(),
+    login_hint: "alice",
+    mission_intent: JSON.stringify({ intent: { goal: "Extract Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+    authorization_details: JSON.stringify(readOnly()),
+    child_actor: JSON.stringify({ sub: actor, sub_profile: "ai_agent" }),
+    parent: parent.missionId,
+  });
+
+/** The child actor's redemption of its child grant, under a key of its own. */
+async function redeemChild(actor: string, assertion: string): Promise<Reply> {
+  return tokenAs(actor, await newKeys(), { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion });
+}
+
+/** A refresh_token grant presenting `value` as `clientId`: a Mission that does not renew issues nothing. */
+const refreshWith = async (clientId: string, keys: DpopKeys, value: string) =>
+  tokenAs(clientId, keys, { grant_type: "refresh_token", refresh_token: value });
+
+describe("an Expansion successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  it("a successor of a none Mission completes 200 with no refresh token, and a refresh with its access token issues nothing (@spec mission-base#creation-paths, #2095, D1411)", async () => {
+    const pred = await issueMission(NONE_AGENT, readOnly());
+    expect(pred.body).not.toHaveProperty("refresh_token");
+    const completed = await expanded(NONE_AGENT, pred);
+    expect(completed.status, JSON.stringify(completed.body)).toBe(200);
+    expect(typeof completed.body.access_token).toBe("string");
+    expect(completed.body).not.toHaveProperty("refresh_token");
+    const successor = completed.body.mission_id as string;
+    expect(successor).not.toBe(pred.missionId);
+    expect(as.kernel.get(successor)?.predecessor).toBe(pred.missionId);
+    const renewal = await refreshWith(NONE_AGENT, pred.keys, completed.body.access_token as string);
+    expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
+    expect(renewal.body).not.toHaveProperty("access_token");
+    expect(as.kernel.renewalOf(successor)).toEqual({ form: "none", ending: { client_id: NONE_AGENT } });
+  });
+
+  it("a successor of a refresh Mission is evaluated for its client now: a client issued refresh tokens completes 200 with a refresh token (@spec mission-base#creation-paths, #2095, D1411)", async () => {
+    const pred = await issueMission(SHIPPED, readOnly());
+    expect(typeof pred.body.refresh_token).toBe("string");
+    const completed = await expanded(SHIPPED, pred);
+    expect(completed.status, JSON.stringify(completed.body)).toBe(200);
+    expect(typeof completed.body.refresh_token).toBe("string");
+    expect(as.kernel.renewalOf(completed.body.mission_id as string)).toEqual({ form: "refresh" });
+  });
+});
+
+describe("a Child Mission is evaluated for the child's own client (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  it("a child client issued no refresh tokens that the policy lets end its own Missions redeems its child grant 200 with no refresh token (@spec mission-base#creation-paths, #2095, D1411)", async () => {
+    const parent = await issueMission(SHIPPED);
+    const created = await createChild(SHIPPED, parent, NONE_CHILD);
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    const redeemed = await redeemChild(NONE_CHILD, created.body.access_token as string);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(typeof redeemed.body.access_token).toBe("string");
+    expect(redeemed.body.mission_id).toBe(created.body.mission_id);
+    expect(redeemed.body).not.toHaveProperty("refresh_token");
+    expect(as.kernel.renewalOf(created.body.mission_id as string)).toEqual({ form: "none", ending: { client_id: NONE_CHILD } });
+  });
+
+  it("a child client issued refresh tokens redeems with a refresh token, under a none parent too: the parent's form is not the child's (@spec mission-base#creation-paths, #2095, D1411)", async () => {
+    for (const parentClient of [SHIPPED, NONE_AGENT]) {
+      const parent = await issueMission(parentClient);
+      const created = await createChild(parentClient, parent, CHILD);
+      expect(created.status, `${parentClient}: ${JSON.stringify(created.body)}`).toBe(200);
+      const redeemed = await redeemChild(CHILD, created.body.access_token as string);
+      expect(redeemed.status, `${parentClient}: ${JSON.stringify(redeemed.body)}`).toBe(200);
+      expect(typeof redeemed.body.refresh_token, parentClient).toBe("string");
+    }
+  });
+
+  it("a child client that can be given no form, issued no refresh tokens and not named by the policy, gets no child: the creation is refused unauthorized_client and nothing is created (@spec mission-base#creation-paths, #2095, D1411)", async () => {
+    const parent = await issueMission(SHIPPED);
+    const before = as.kernel.allMissions().length;
+    const created = await createChild(SHIPPED, parent, UNNAMED_CHILD);
+    expect(created.status, JSON.stringify(created.body)).toBe(400);
+    expect(created.body.error).toBe("unauthorized_client");
+    expect(created.body).not.toHaveProperty("access_token");
+    expect(as.kernel.allMissions()).toHaveLength(before);
+    expect(as.kernel.allMissions().filter((m) => m.client_id === UNNAMED_CHILD)).toEqual([]);
+  });
+});

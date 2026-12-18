@@ -37,6 +37,7 @@ import {
 import { renderedChildMaxima } from "../src/kernel/standing-consent-limit.js";
 import { CreationIdempotencyStore } from "../src/kernel/creation-idempotency.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 
 const ISS = "https://as.test";
 const RESOURCE = DERIVATION_POLICY.ceiling[0].resource;
@@ -1394,5 +1395,45 @@ describe("a dispatch keeps the absence of a grant its policy derivation decided 
     }
     committed(instance);
     expect(childRefusal(k, instance, { max_depth: 2, children: { max_children: 3 } })).toBeUndefined();
+  });
+});
+
+describe("a template instance's renewal form is decided for its own client, the selected Agent (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  /** This suite's kernel, deciding each form by `renewal`. */
+  const withRenewal = (renewal: SwitchableRenewal) => {
+    kernel = new MissionKernel({
+      issuer: ISS,
+      policy: DERIVATION_POLICY as never,
+      authoritySourceCatalog: testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, ["worker", "intruder", "subagent-invoice-extractor", "orchestrator"], ["human-approver", "bob"]),
+      statusKey: key,
+      statusKid: "as-status",
+      now,
+      renewal: renewal.resolve,
+    });
+  };
+
+  it("an Agent the policy lets end its own Missions and issued no refresh tokens gets a none instance, with an ending authorization to the Agent, whatever the Dispatcher's registration (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    withRenewal(new SwitchableRenewal({ worker: "none", orchestrator: "neither" }));
+    const { mission } = dispatch(mkTemplate().id);
+    expect(mission.client_id).toBe("worker");
+    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "worker" } });
+  });
+
+  it("an Agent issued refresh tokens gets a refresh instance, and an Agent that can be given no form gets none: the Dispatch is refused unauthorized_client and creates nothing, whatever the Dispatcher's registration (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const renewal = new SwitchableRenewal({ worker: "refresh", orchestrator: "neither" });
+    withRenewal(renewal);
+    const template = mkTemplate();
+    expect(kernel.renewalOf(dispatch(template.id).mission.id)).toEqual({ form: "refresh" });
+    renewal.set({ worker: "neither", orchestrator: "refresh" });
+    const before = kernel.allMissions().length;
+    let refusal: unknown;
+    try {
+      dispatch(template.id);
+    } catch (e) {
+      refusal = e;
+    }
+    expect(refusal).toBeInstanceOf(IntentError);
+    expect((refusal as IntentError).code).toBe("unauthorized_client");
+    expect(kernel.allMissions()).toHaveLength(before);
   });
 });
