@@ -396,8 +396,13 @@ function earliestIso(candidates: Array<{ ms: number; iso: string }>): string {
  * later clock read.
  */
 export function resolveEffectiveExpiry(input: {
-  /** The requested ceiling: `intent.expires_at`. */
-  requested: string;
+  /**
+   * The requested ceiling: `intent.expires_at`. Absent for a base-only
+   * Mission (#2095, D1415), whose request bounds it by
+   * `ceilings.requestedLifetimeS` alone; with neither, nothing bounds the
+   * expiry the request asked for, and the call is refused.
+   */
+  requested?: string;
   /** The instant the record commits, as its `created_at`. */
   createdAt: string;
   /** This deployment's own ceiling, in seconds; `null`/absent imposes none. */
@@ -406,9 +411,12 @@ export function resolveEffectiveExpiry(input: {
   ceilings?: ExpiryCeilings;
 }): string {
   const createdMs = Date.parse(input.createdAt);
-  const candidates: Array<{ ms: number; iso: string }> = [
-    { ms: Date.parse(input.requested), iso: input.requested },
-  ];
+  const requested = input.requested;
+  const candidates: Array<{ ms: number; iso: string }> =
+    requested !== undefined ? [{ ms: Date.parse(requested), iso: requested }] : [];
+  if (requested === undefined && input.ceilings?.requestedLifetimeS === undefined) {
+    throw new RangeError("no requested Mission lifetime");
+  }
   const addIso = (iso: string | undefined): void => {
     if (iso !== undefined) candidates.push({ ms: Date.parse(iso), iso });
   };
@@ -422,7 +430,7 @@ export function resolveEffectiveExpiry(input: {
     if (c.requestedLifetimeS !== undefined) {
       if (!Number.isSafeInteger(c.requestedLifetimeS) || c.requestedLifetimeS <= 0) throw new RangeError("invalid Mission lifetime");
       // A bound beyond the finite absolute expiry cannot shorten it.
-      if (c.requestedLifetimeS * 1000 < Date.parse(input.requested) - createdMs) addLifetime(c.requestedLifetimeS);
+      if (requested === undefined || c.requestedLifetimeS * 1000 < Date.parse(requested) - createdMs) addLifetime(c.requestedLifetimeS);
     }
     addIso(c.parent);
     // @spec child-delegation#carryover-no-reset — an INDEPENDENT bound beside
@@ -456,7 +464,7 @@ export function resolveEffectiveExpiry(input: {
  * proposal is untrusted and can never widen past the policy ceiling.
  */
 export function deriveAuthoritySet(
-  intent: MissionIntent,
+  intent: MissionIntent | undefined,
   policy: DerivationPolicy,
   proposal?: readonly AuthorityEntry[],
 ): AuthorityEntry[] {
@@ -498,7 +506,7 @@ export interface DerivedAuthority {
  * `proposalChildActorProvenance` plays `proposalProvenance`'s role for it.
  */
 export function deriveAuthoritySetWithProvenance(
-  intent: MissionIntent,
+  intent: MissionIntent | undefined,
   policy: DerivationPolicy,
   proposal?: readonly AuthorityEntry[],
   proposalProvenance?: readonly RetainedOrigin[],
@@ -565,13 +573,17 @@ export function deriveAuthoritySetWithProvenance(
   // their lesser-value calculation, and the equality that retains an entry
   // where narrowing is not permitted. Index-aligned with `policy.ceiling`.
   const ceilingEntries = policy.ceiling.map(withoutChildlessGrant);
+  // @spec intent#ceiling, mission-base#requesting (#2095, D1415): only a
+  // Mission Intent's target_resources bound the entries a request without a
+  // proposal derives; a request with neither derives none.
+  const targets: readonly string[] = intent?.target_resources ?? [];
   const proposals = hasProposal
     ? (proposal as readonly AuthorityEntry[])
     : scopeKeyed
-      ? (requestedScope as readonly AuthorityEntry[]).filter((c) => intent.target_resources.includes(c.resource))
+      ? (requestedScope as readonly AuthorityEntry[]).filter((c) => targets.includes(c.resource))
       : // Template mode / configured-mapping: no concrete proposal derives the
         // full policy ceiling narrowed to the Intent's target_resources.
-        ceilingEntries.filter((c) => intent.target_resources.includes(c.resource));
+        ceilingEntries.filter((c) => targets.includes(c.resource));
 
   // @spec mission#authorization-derivation (#743, review #745 P2) — a
   // SUBMITTED proposal element is intersected against EVERY ceiling entry

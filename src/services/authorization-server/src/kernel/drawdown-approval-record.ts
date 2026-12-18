@@ -59,6 +59,7 @@ import {
 } from "./progressive.js";
 import type { ApprovalBasisCeilingDrawdown, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf } from "./intent-extension.js";
 
 /** The default identifier of the ceiling-drawdown recording rule. */
 export const DRAWDOWN_RECORDING_RULE_ID = "urn:mission:ceiling-drawdown-recording-rule";
@@ -346,7 +347,9 @@ export function buildDrawdownRecord(
   };
   // @spec mission#integrity-anchors (#1917, D1061): the Mission's anchors,
   // recorded or implied, computed at approval whether or not retained.
-  const { intent_hash, authority_hash } = resolvedAnchors(mission);
+  const { authority_hash } = resolvedAnchors(mission);
+  // @spec intent#record (#2095, D1415): the record commits the intent anchor.
+  const intent_hash = intentAnchorOf(mission, "a drawdown approval record");
   return {
     approval_event_id: mission.approval_event_id,
     mission: { issuer: mission.issuer, intent_hash, authority_hash },

@@ -32,6 +32,7 @@ import {
 } from "./approval-governance.js";
 import type { ApprovalBasisDirect, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf } from "./intent-extension.js";
 
 /** The default identifier of the direct approval rule. */
 export const DIRECT_APPROVAL_RULE_ID = "urn:mission:direct-approval-rule";
@@ -235,7 +236,9 @@ export function buildDirectApprovalRecord(
   };
   // @spec mission#integrity-anchors (#1917, D1061): the Mission's anchors,
   // recorded or implied, computed at approval whether or not retained.
-  const { intent_hash, authority_hash } = resolvedAnchors(mission);
+  const { authority_hash } = resolvedAnchors(mission);
+  // @spec intent#record (#2095, D1415): the record commits the intent anchor.
+  const intent_hash = intentAnchorOf(mission, "a direct approval record");
   return {
     approval_event_id: mission.approval_event_id,
     mission: { issuer: mission.issuer, intent_hash, authority_hash },

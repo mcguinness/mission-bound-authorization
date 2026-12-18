@@ -646,7 +646,14 @@ export interface MissionRecord {
    * outside it. With `state`, the record's only mutable member.
    */
   termination?: Termination;
-  intent: MissionIntent;
+  /**
+   * @spec intent#record, mission-base#requesting (#2095, D1415): the Mission
+   * Intent extension's member, present exactly when the client submitted a
+   * Mission Intent. A base-only Mission records none, and nothing synthesizes
+   * one. An Intent-bound path reads it through `kernel/intent-extension.ts`,
+   * which refuses a record without one.
+   */
+  intent?: MissionIntent;
   /**
    * @spec mission#mission-record — the `authorization_details` array the
    * client submitted as its authority proposal
@@ -709,7 +716,8 @@ export interface MissionRecord {
    * @spec mission#record-content-members, mission#integrity-anchors (#1917,
    * D1061): OPTIONAL with an implied value, the `mission-intent` anchor over
    * the retained `intent` under `iss` = `issuer`. Absent when the deployment
-   * does not persist it (`KernelOptions.recordAnchors: false`). Read it only
+   * does not persist it (`KernelOptions.recordAnchors: false`), and always
+   * absent, with no implied value, on a record without `intent`. Read it only
    * through `resolvedAnchors(record)`, which computes the implied value and
    * refuses a recorded value that differs from it.
    */

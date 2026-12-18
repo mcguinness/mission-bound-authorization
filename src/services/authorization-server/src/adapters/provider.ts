@@ -74,6 +74,7 @@ import Provider, {
 } from "oidc-provider";
 import revokeGrant from "oidc-provider/lib/helpers/revoke.js";
 import { loadReusableGrant, missionInteractionPolicy, ORDINARY_REQUEST_REFUSAL } from "./interaction-policy.js";
+import { acceptsBaseOnly, implementsLayers, layersOf, type MissionLayers, missionRequested } from "./mission-layers.js";
 import { type GovernedResourcePolicy, governedResourceRefusal, isMissionGovernedResource } from "./governed-resources.js";
 import {
   type ActivationPolicyRef,
@@ -131,7 +132,7 @@ export function clientProposalParam(params: Record<string, unknown>): string | u
 export function requestedScopeKey(
   mapping: ScopeProjectionMapping | undefined,
   params: Record<string, unknown>,
-  intent: MissionIntent,
+  intent: MissionIntent | undefined,
 ): AuthorityEntry[] | undefined {
   const requested = splitScope(params.scope).resource;
   if (!requested.length) return undefined;
@@ -141,7 +142,9 @@ export function requestedScopeKey(
       ? [resourceParam]
       : Array.isArray(resourceParam)
         ? (resourceParam as string[])
-        : intent.target_resources;
+        : // @spec mission-base#requesting (#2095, D1415): only a Mission Intent's
+          // resources stand in for an absent `resource`; a base-only request names its own.
+          (intent?.target_resources ?? []);
   const entries = requestedScopeEntries(mapping, audiences, requested);
   return entries.length ? entries : undefined;
 }
@@ -554,14 +557,25 @@ function lineageScope(
  * child-bound grant or a Dispatch Handoff grant carries again, never a
  * refresh: the Mission's `intent_hash`, and its Subject as this AS
  * identifies it.
+ *
+ * @spec intent#confirming, approval-ceremony#confirming, mission-base#requesting
+ * (#2095, D1415): each member is its own layer's. `mission_intent_hash` is
+ * carried exactly when the Mission records an Intent, so a base-only Mission
+ * confirms none. `mission_subject` is carried where this deployment
+ * implements the Approval Ceremony (`ceremony`), which the base-only
+ * configuration does not; every other creation path runs only where it does.
  */
-export function firstIssuanceConfirmations(record: MissionRecord): {
-  mission_intent_hash: string;
-  mission_subject: { iss: string; sub: string };
+export function firstIssuanceConfirmations(
+  record: MissionRecord,
+  ceremony = true,
+): {
+  mission_intent_hash?: string;
+  mission_subject?: { iss: string; sub: string };
 } {
+  const intentHash = resolvedAnchors(record).intent_hash;
   return {
-    mission_intent_hash: resolvedAnchors(record).intent_hash,
-    mission_subject: { iss: record.issuer, sub: record.subject.sub },
+    ...(intentHash !== undefined ? { mission_intent_hash: intentHash } : {}),
+    ...(ceremony ? { mission_subject: { iss: record.issuer, sub: record.subject.sub } } : {}),
   };
 }
 
@@ -944,6 +958,7 @@ import {
 import type {
   AuthorityEntry,
   AuthoritySource,
+  IntentSubmissionEvidenceEntry,
   LifecycleOperation,
   MissionIntent,
   MissionRecord,
@@ -1062,6 +1077,7 @@ import {
   pushedRequestAdmission,
   pushedRequestAdmissionFor,
   pushedRequestIntake,
+  pushedRequestIntakeWithoutIntent,
   requestObjectIntake,
   takeParIntake,
   takeRequestObjectIntake,
@@ -1448,6 +1464,13 @@ export interface AdapterOptions {
   /** Enable the base record endpoint and require bounded Mission requests at PAR. */
   missionRecords?: import("./mission-record.js").RecordPolicy;
   /**
+   * @spec mission-base#requesting, mission-base#metadata (#2095, D1415): the
+   * Mission documents this Mission Record assembly implements, and whether it
+   * accepts a base-only Mission request ({@link MissionLayers}). Default
+   * `intent-required`.
+   */
+  missionLayers?: MissionLayers;
+  /**
    * @spec mission-base#metadata, runtime#input-authority-dependency (#2095):
    * a declared authority dependency is configured. Its gates refuse outside
    * every capability, and its reconciler can suspend a Mission, so the base
@@ -1646,6 +1669,27 @@ export interface ProtectedEventSource {
 
 function lifetimeCeiling(params: Record<string, unknown>): { requestedLifetimeS?: number } {
   return params.mission_expires_in === undefined ? {} : { requestedLifetimeS: Number(params.mission_expires_in) };
+}
+
+/**
+ * @spec mission-base#requesting, intent#record (#2095, D1415): what an
+ * interaction's Mission request carries beyond the base: its Submission
+ * envelope's Intent and evidence, or nothing for a base-only request.
+ */
+type MissionRequestContent = { intent?: MissionIntent; evidence?: IntentSubmissionEvidenceEntry[] };
+
+/**
+ * The one reading of an interaction's Mission request, for the approval
+ * rendering and the decision alike: the pushed Submission envelope, parsed
+ * again, where the request carries one; otherwise, where the configuration
+ * accepts a base-only request, no Intent. Never an Intent the client did not
+ * submit. A request with neither never reaches an approval under
+ * `intent-required` (the intake refuses it); it is refused here too.
+ */
+function readMissionRequest(kernel: MissionKernel, layers: MissionLayers, params: Record<string, unknown>): MissionRequestContent {
+  if (params.mission_intent !== undefined) return kernel.validateSubmission(String(params.mission_intent));
+  if (acceptsBaseOnly(layers) && params.mission_expires_in !== undefined) return {};
+  throw new IntentError("invalid_request", "a Mission request requires a Mission Intent");
 }
 
 export interface KoaCtx {
@@ -2840,13 +2884,16 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * registered Mission-governed is refused invalid_request when its
    * authorization request carries authorization_details without
    * mission_intent.
+   * @spec mission-base#requesting (#2095, D1415): or, where the
+   * configuration accepts a base-only Mission request, without
+   * `mission_expires_in` either: a base-only request asks for a Mission too.
    */
   function refuseGovernedWithoutIntent(ctx: unknown, client: unknown): void {
     const oidc = (ctx as unknown as { oidc: { params: Record<string, unknown>; route?: string } }).oidc;
     const governed = (client as unknown as { mission_governed?: unknown }).mission_governed === true;
     const authorizationRoute =
       oidc.route === "pushed_authorization_request" || oidc.route === "authorization" || oidc.route === "resume";
-    if (governed && authorizationRoute && oidc.params.mission_intent === undefined) {
+    if (governed && authorizationRoute && !missionRequested(layersOf(opts), oidc.params)) {
       throw new errors.InvalidRequest(
         "client is Mission-governed: authorization_details is accepted only as a proposal alongside mission_intent",
       );
@@ -2971,11 +3018,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // (#1202): a Mission submission always reaches its own approval
       // interaction, whatever Grant the session already holds, on the
       // authorization-code flow and the device flow alike.
-      policy: missionInteractionPolicy(),
+      policy: missionInteractionPolicy(layersOf(opts)),
     },
     // @spec mission#grant-binding-resolution (#1259): a request carrying no
     // `mission_intent` never reuses a Mission-bound grant.
-    loadExistingGrant: (ctx) => loadReusableGrant(ctx, knownMissionBound),
+    loadExistingGrant: (ctx) => loadReusableGrant(ctx, knownMissionBound, layersOf(opts)),
     // @spec mission#downgrade-by-omission — the per-client Mission-governance
     // flag (a deployment MAY register a client as Mission-governed). Declared so
     // oidc-provider retains it on the client registration; read by the RAR
@@ -3008,6 +3055,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
         enabled: true,
         requireSignedRequestObject: false,
         assertJwtClaimsAndHeader: requestObjectIntake((submission) => {
+          // @spec mission-base#requesting (#2095, D1415): ignored where no
+          // Mission Intent is implemented, as the form's value is.
+          if (!implementsLayers(layersOf(opts))) return;
           try {
             kernel.validateSubmission(submission, undefined, { deferEvidenceDispatch: true });
           } catch (e) {
@@ -3237,21 +3287,87 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // reads it from the interaction as it reads a form value. A form
         // value is that serialization already.
         const requestObject = takeRequestObjectIntake((ctx as { req: IncomingMessage }).req);
-        const submitted = requestObject !== undefined ? requestObject.submission : value;
-        if (requestObject !== undefined) params.mission_intent = submitted;
+        // @spec mission-base#requesting, intent#confirming (#2095, D1415):
+        // the base-only configuration implements no Mission Intent, so it
+        // ignores `mission_intent`, from the form or a Request Object, as an
+        // unrecognized parameter (RFC 6749 Section 3.1): nothing reads,
+        // validates or records it, and the client learns from the absent
+        // `mission_intent_hash` that no Intent was bound.
+        const layers = layersOf(opts);
+        const submitted = !implementsLayers(layers) ? undefined : requestObject !== undefined ? requestObject.submission : value;
+        if (requestObject !== undefined || !implementsLayers(layers)) params.mission_intent = submitted;
         if (requestObject?.lifetime !== undefined) params.mission_expires_in = String(requestObject.lifetime);
         const seconds = params.mission_expires_in;
-        if (seconds !== undefined && (submitted === undefined || typeof seconds !== "string" ||
-            !/^[1-9][0-9]*$/.test(seconds) || !Number.isSafeInteger(Number(seconds)))) {
+        const wellFormedLifetime =
+          typeof seconds === "string" && /^[1-9][0-9]*$/.test(seconds) && Number.isSafeInteger(Number(seconds));
+        // @spec mission-base#requesting, binding-profile#conformance (#2095,
+        // D1415): where a Mission Intent is required for every Mission, a
+        // request without one is refused as it always was.
+        if (!acceptsBaseOnly(layers) && seconds !== undefined && (submitted === undefined || !wellFormedLifetime)) {
           throw new errors.InvalidRequest("mission_expires_in requires a positive integer and a Mission Intent");
+        }
+        if (acceptsBaseOnly(layers) && seconds !== undefined && !wellFormedLifetime) {
+          throw new errors.InvalidRequest("mission_expires_in must be a positive integer");
         }
         if (opts.missionRecords && !device && submitted !== undefined && seconds === undefined) {
           throw new errors.InvalidRequest("a Mission request requires mission_expires_in");
         }
+        // @spec mission#scope-projection, mission#error-mapping — the early
+        // requested-scope check (same error class as the issuance): under a
+        // trusted mapping, a resource value for an `authorization_details`
+        // target, or one a `scope`-only target's mapping does not name, can
+        // never be granted. Values that depend on the derived authority are
+        // checked at the decision; an unknown mapping at the token endpoint.
+        const refuseEarlyScope = () => {
+          const requested = splitScope(params.scope).resource;
+          const resourceParam = params.resource;
+          const audiences =
+            typeof resourceParam === "string"
+              ? [resourceParam]
+              : Array.isArray(resourceParam)
+                ? (resourceParam as string[])
+                : [];
+          const early = earlyScopeRefusal(opts.scopeProjection, audiences, requested);
+          if (early) throw new errors.InvalidScope(early, requested.join(" "));
+        };
         if (submitted === undefined) {
           if (lifted) {
             params.authorization_details = lifted.proposal;
             checkPushedRar(ctx, params, oidc.client as { authorizationDetailsTypes?: string[] } | undefined);
+          }
+          // @spec mission-base#requesting (#2095, D1415): a base-only Mission
+          // request, where the configuration accepts one. The proposal gets
+          // the intake checks a Submission's does, without an Intent to bound
+          // its resources; the base-only configuration implements no
+          // derivation specification, so it refuses a request without
+          // `authorization_details`. Nothing stands in for an Intent.
+          if (seconds !== undefined) {
+            const clientId = oidc.client?.clientId ?? String(params.client_id ?? "");
+            try {
+              const proposalRaw = requestObject?.proposal ?? params.authorization_details;
+              if (typeof proposalRaw === "string") {
+                kernel.validateProposal(proposalRaw, undefined);
+              } else if (!implementsLayers(layers)) {
+                throw new errors.InvalidRequest("a Mission request requires authorization_details");
+              }
+            } catch (e) {
+              if (e instanceof IntentError) throw intentErrorToOidc(e);
+              throw e;
+            }
+            refuseEarlyScope();
+            // Evidence and deferred completion each ride a Submission envelope.
+            if (requiredEvidenceTypesFor(opts, oidc.client).length > 0) {
+              throw new errors.InvalidRequest("this client's Mission requests carry Intent Submission Evidence, which needs a Mission Intent");
+            }
+            if (requestsDeferral(params.completion_mode)) {
+              throw new errors.InvalidRequest("deferred completion requires a Mission Intent");
+            }
+            // @spec mission-base#lineage, mission-base#lifecycle: as for a Submission below.
+            if (!kernel.renewalFor(clientId)) {
+              throw new errors.UnauthorizedClient(
+                "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
+              );
+            }
           }
           return;
         }
@@ -3283,22 +3399,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
               throw new InvalidAuthorizationDetails(`authorization details type '${refused.type}' is not allowed for this client`);
             }
           }
-          // @spec mission#scope-projection, mission#error-mapping — the early
-          // requested-scope check (same error class as the issuance): under a
-          // trusted mapping, a resource value for an `authorization_details`
-          // target, or one a `scope`-only target's mapping does not name, can
-          // never be granted. Values that depend on the derived authority are
-          // checked at the decision; an unknown mapping at the token endpoint.
-          const requested = splitScope(params.scope).resource;
-          const resourceParam = params.resource;
-          const audiences =
-            typeof resourceParam === "string"
-              ? [resourceParam]
-              : Array.isArray(resourceParam)
-                ? (resourceParam as string[])
-                : [];
-          const early = earlyScopeRefusal(opts.scopeProjection, audiences, requested);
-          if (early) throw new errors.InvalidScope(early, requested.join(" "));
+          refuseEarlyScope();
           // @spec mission#intent-submission-evidence — STAGE-2 verification at
           // submission time (required types resolved BEFORE derivation; the
           // presenter is the PAR-authenticated client, no cnf at this carrier).
@@ -3992,7 +4093,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   provider.use(pushedRequestAdmission);
   // @spec mission#submission-processing (#1411): the PAR intake, before the
   // provider's own RAR check (par-intake.ts).
-  provider.use(pushedRequestIntake);
+  provider.use(implementsLayers(layersOf(opts)) ? pushedRequestIntake : pushedRequestIntakeWithoutIntent);
 
   // @spec DTR (draft-gerber-oauth-deferred-token-response-00): the deferred
   // grant on the REAL /token endpoint, for an AROP deferral (capability
@@ -4210,7 +4311,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // rendering, so a replayed or recovered completion returns the same string.
     body.mission_expires_at = record.expires_at;
     // @spec mission-intent#confirming, mission-approval-ceremony#confirming
-    Object.assign(body, firstIssuanceConfirmations(record));
+    // @spec mission-base#token-response (#2095, D1415): only the layers this
+    // configuration implements, so a base-only configuration adds none.
+    Object.assign(body, firstIssuanceConfirmations(record, implementsLayers(layersOf(opts))));
   });
 
   // @spec control-plane#fanout — the request-path drain. Durable subscriber
@@ -5555,7 +5658,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // only the Mission approval. An interaction for a request carrying no
       // `mission_intent` (a login, or consent no eligible grant supplies)
       // finishes refused, through the provider's authorization response.
-      if ((details as { deviceCode?: string }).deviceCode === undefined && params.mission_intent === undefined) {
+      // @spec mission-base#requesting (#2095, D1415): a base-only Mission
+      // request is a Mission request too, where the configuration accepts one.
+      if ((details as { deviceCode?: string }).deviceCode === undefined && !missionRequested(layersOf(opts), params)) {
         await provider.interactionFinished(ctx.req, ctx.res, ORDINARY_REQUEST_REFUSAL, { mergeWithLastSubmission: false });
         return;
       }
@@ -5775,13 +5880,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // current): a refusal, mapped like the derivation refusal below, never a
       // 500.
       const proposalRaw = clientProposalParam(params);
-      let submission: ReturnType<typeof kernel.validateSubmission>;
+      let submission: MissionRequestContent;
       let proposal: AuthorityEntry[] | undefined;
       try {
-        submission = kernel.validateSubmission(String(params.mission_intent));
+        submission = readMissionRequest(kernel, layersOf(opts), params);
         proposal =
           proposalRaw !== undefined
-            ? kernel.validateProposal(proposalRaw, submission.intent.target_resources)
+            ? kernel.validateProposal(proposalRaw, submission.intent?.target_resources)
             : undefined;
       } catch (e) {
         if (e instanceof IntentError) {
@@ -5838,23 +5943,27 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // LAPSED since the push (freshness/status) refuses here, before render.
       let provenance: Awaited<ReturnType<typeof kernel.verifySubmissionEvidence>> = [];
       let evidenceRefusal: IntentError | undefined;
-      try {
-        provenance = await kernel.verifySubmissionEvidence({
-          intent,
-          ...(submission.evidence ? { evidence: submission.evidence } : {}),
-          presenter: { clientId: String(params.client_id ?? "") },
-          required: requiredEvidenceTypesFor(
-            opts,
-            opts.clients.find((c) => c.client_id === params.client_id),
-          ),
-          requestContext: { carrier: deviceJti ? "device-authorization" : "par" },
-          // @spec request-provenance#replay (#939 slice 2a-2): a later step
-          // of the pushed submission this interaction began from.
-          ...acceptedPushedSubmission(details),
-        });
-      } catch (e) {
-        if (!(e instanceof IntentError)) throw e;
-        evidenceRefusal = e;
+      // @spec mission-base#requesting (#2095, D1415): evidence rides a
+      // Submission envelope, so a base-only request has none to verify.
+      if (intent !== undefined) {
+        try {
+          provenance = await kernel.verifySubmissionEvidence({
+            intent,
+            ...(submission.evidence ? { evidence: submission.evidence } : {}),
+            presenter: { clientId: String(params.client_id ?? "") },
+            required: requiredEvidenceTypesFor(
+              opts,
+              opts.clients.find((c) => c.client_id === params.client_id),
+            ),
+            requestContext: { carrier: deviceJti ? "device-authorization" : "par" },
+            // @spec request-provenance#replay (#939 slice 2a-2): a later step
+            // of the pushed submission this interaction began from.
+            ...acceptedPushedSubmission(details),
+          });
+        } catch (e) {
+          if (!(e instanceof IntentError)) throw e;
+          evidenceRefusal = e;
+        }
       }
       // @spec mission#approval-event (step 5, #1503): the rendering identifies
       // the OAuth client that receives the authority from this AS's
@@ -5907,7 +6016,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // assembled from configuration before the floor classifies it and the
       // page renders it; an offer configuration cannot assemble is not offered.
       const deploymentOffer = assembledCeilingOffer(
-        !deviceJti && opts.progressive?.ceilingOffer
+        // @spec progressive#progressive-authorization: the deployment's
+        // offer is keyed on the request's Mission Intent, so a base-only
+        // request is offered none.
+        !deviceJti && intent !== undefined && opts.progressive?.ceilingOffer
           ? opts.progressive.ceilingOffer({ clientId: String(params.client_id), intent })
           : undefined,
         kernel.resourceContracts(),
@@ -5947,7 +6059,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // same derivation policy content.
       const derivation = approvalDerivationRendering({
         derivationLimits: enabled("derivation-limits"),
-        limit: kernel.resolveDerivationLimit(intent.requested_derivation_limit),
+        limit: kernel.resolveDerivationLimit(intent?.requested_derivation_limit),
         deploymentCeiling: kernel.resolveDerivationLimit(undefined),
         authority,
         held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
@@ -5967,9 +6079,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // requested lifetime is measured from the instant the expiry is.
       const renderedAt = kernel.nowDate();
       const lifetime = lifetimeCeiling(params);
-      const expiresAt = kernel.resolveEffectiveExpiry({ requested: intent.expires_at, createdAt: renderedAt.toISOString(), ceilings: lifetime });
+      const expiresAt = kernel.resolveEffectiveExpiry({
+        ...(intent !== undefined ? { requested: intent.expires_at } : {}),
+        createdAt: renderedAt.toISOString(),
+        ceilings: lifetime,
+      });
       const requestedExpiry = laterRequestedExpiry(expiresAt, renderedAt, {
-        deadline: intent.expires_at,
+        ...(intent !== undefined ? { deadline: intent.expires_at } : {}),
         lifetimeS: lifetime.requestedLifetimeS,
       });
       const requestedEntries = proposal ?? scopeRequested;
@@ -5980,7 +6096,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         rendered = approvalContext({
           kernel,
           issuer: opts.issuer,
-          intent,
+          ...(intent !== undefined ? { intent } : {}),
           proposal,
           authority,
           clientId: String(params.client_id),
@@ -7159,7 +7275,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       }
       ctx.status = 200;
       const inactive = { active: false };
-      const caller = { disclose: new Set<string>(principal.disclose) };
+      // @spec mission-base#disclosure (#2095, D1415): every member the
+      // `provenance` privilege discloses (the anchors, `approval_basis`,
+      // `authority_source`) is a layer's, so a base-only configuration, which
+      // implements none of them, discloses none.
+      const caller = {
+        disclose: new Set<string>(
+          implementsLayers(layersOf(opts)) ? principal.disclose : principal.disclose.filter((p) => p !== "provenance"),
+        ),
+      };
 
       // A Mission-bound refresh token is an opaque value (no JWS segments) and
       // introspects under the SAME composite rule (@spec mission#composite-active).
@@ -8299,8 +8423,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       if (opts.joinAssertionService) meta.mission_join_assertion_endpoint = `${opts.issuer}${JOIN_ASSERTION_ENDPOINT_PATH}`;
       if (opts.missionRecords) {
         meta.mission_record_endpoint = `${opts.issuer}/missions`;
-        // @spec mission-base#metadata (#2095): the base, and every layer that
-        // adds requirements to it, only where its rows are verified: every
+        // @spec mission-base#metadata (#2095): the base and every layer and
+        // profile member, each only where its rows are verified: every
         // enabled capability is one of MISSION_BASE_VERIFIED_CAPABILITIES,
         // so the authorization-code approval is the only creation path; the
         // approval page offers no Progressive ceiling; and no declared
@@ -8330,32 +8454,46 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].every(
             (capability) => !enabled(capability) || MISSION_BASE_VERIFIED_CAPABILITIES.includes(capability),
           );
+        // @spec mission-base#metadata, mission-base#requesting (#2095,
+        // D1415): each member declares its own document, independently of
+        // the others, and only where the configuration implements it.
+        // `mission_supported` declares that a base-only Mission request is
+        // accepted, so a configuration that requires a Mission Intent for
+        // every Mission withholds it while still advertising the layers it
+        // implements; the record endpoint above is advertised wherever any
+        // of them is.
+        const layers = layersOf(opts);
         if (verifiedConfiguration) {
-          meta.mission_supported = true;
-          meta.mission_derivation_supported = true;
-          // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
-          // wherever no other creation path accepts a Submission envelope.
-          if (!INTENT_DIRECT_SUBMISSION_CAPABILITIES.some(enabled)) meta.mission_intent_supported = true;
-          // @spec approval-ceremony#metadata (#2095): the Approval Ceremony,
-          // where in addition no headless approval service decides. A
-          // headless service's acr and auth_time are its registration's, not
-          // the Approver's achieved authentication.
-          if (!opts.allowHeadlessAdjudication) meta.mission_approval_ceremony_supported = true;
-          // @spec commitments#metadata (#2095): Commitments, under the same
-          // creation-path condition.
-          meta.mission_commitments_supported = true;
+          if (acceptsBaseOnly(layers)) meta.mission_supported = true;
+          if (implementsLayers(layers)) {
+            meta.mission_derivation_supported = true;
+            // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
+            // wherever no other creation path accepts a Submission envelope.
+            if (!INTENT_DIRECT_SUBMISSION_CAPABILITIES.some(enabled)) meta.mission_intent_supported = true;
+            // @spec approval-ceremony#metadata (#2095): the Approval Ceremony,
+            // where in addition no headless approval service decides. A
+            // headless service's acr and auth_time are its registration's, not
+            // the Approver's achieved authentication.
+            if (!opts.allowHeadlessAdjudication) meta.mission_approval_ceremony_supported = true;
+            // @spec commitments#metadata (#2095): Commitments, under the same
+            // creation-path condition.
+            meta.mission_commitments_supported = true;
+          }
         }
-        // @spec binding-profile#conformance (#2095): the member declares the
-        // whole document, which requires the base, Mission Intent, the
-        // Approval Ceremony and Commitments (Derivation stays optional)
-        // together with its own issuer-wide choices. Advertised exactly where
-        // each of those four is: there the authorization-code approval is the
-        // only creation path, it applies the profile's choices to every
-        // Mission, and no headless service decides. Anywhere else the server
-        // does not apply the profile to every Mission, or does not verify it,
-        // so it withholds it.
+        // @spec binding-profile#conformance (#2095, D1415): the member
+        // declares the whole document, which requires Mission Intent, the
+        // Approval Ceremony and Commitments (Derivation stays optional) for
+        // every Mission, together with its own issuer-wide choices. Advertised
+        // exactly where the configuration requires a Mission Intent for every
+        // Mission and each of those three is advertised: there the
+        // authorization-code approval is the only creation path, it applies
+        // the profile's choices to every Mission, and no headless service
+        // decides. A profile server refuses a request without a Mission
+        // Intent, so it never advertises `mission_supported`. Anywhere else
+        // the server does not apply the profile to every Mission, or does not
+        // verify it, so it withholds it.
         if (
-          meta.mission_supported === true &&
+          !acceptsBaseOnly(layers) &&
           meta.mission_intent_supported === true &&
           meta.mission_approval_ceremony_supported === true &&
           meta.mission_commitments_supported === true
@@ -9289,7 +9427,9 @@ async function decide(
   // @spec mission#grant-binding-resolution (#1259): no Mission approval is
   // pending on an interaction for a request carrying no `mission_intent`, so a
   // decision on it finishes refused, as its render does.
-  if (params.mission_intent === undefined) {
+  // @spec mission-base#requesting (#2095, D1415): nor `mission_expires_in`,
+  // where the configuration accepts a base-only Mission request.
+  if (!missionRequested(layersOf(opts), params)) {
     await finish(ORDINARY_REQUEST_REFUSAL);
     return;
   }
@@ -9300,9 +9440,9 @@ async function decide(
   // request with its refusal, as the commit's own expiry check does when it
   // passes during the commit, before anything is written and never a 500.
   // Both complete `access_denied` (@spec mission#approval-commit, #1721).
-  let submission: ReturnType<typeof opts.kernel.validateSubmission>;
+  let submission: MissionRequestContent;
   try {
-    submission = opts.kernel.validateSubmission(String(params.mission_intent));
+    submission = readMissionRequest(opts.kernel, layersOf(opts), params);
   } catch (e) {
     if (e instanceof IntentError) {
       await finish(decisionRefusal(e));
@@ -9318,7 +9458,10 @@ async function decide(
   // evidence that expired between rendering and decision refuses here.
   let submissionEvidence: Awaited<ReturnType<typeof opts.kernel.verifySubmissionEvidence>>;
   try {
-    submissionEvidence = await opts.kernel.verifySubmissionEvidence({
+    // @spec mission-base#requesting (#2095, D1415): a base-only request has no
+    // Submission envelope, so no evidence; its intake refused a client that
+    // requires evidence.
+    submissionEvidence = intent === undefined ? [] : await opts.kernel.verifySubmissionEvidence({
       intent,
       ...(submission.evidence ? { evidence: submission.evidence } : {}),
       presenter: { clientId: String(params.client_id ?? "") },
@@ -9354,7 +9497,7 @@ async function decide(
   try {
     proposedAuthority =
       proposalRaw !== undefined
-        ? opts.kernel.validateProposal(proposalRaw, intent.target_resources)
+        ? opts.kernel.validateProposal(proposalRaw, intent?.target_resources)
         : undefined;
   } catch (e) {
     if (e instanceof IntentError) {
@@ -9655,13 +9798,13 @@ async function decide(
     approvalContext({
       kernel: opts.kernel,
       issuer: opts.issuer,
-      intent: intent as MissionIntent,
+      ...(intent !== undefined ? { intent } : {}),
       proposal: proposedAuthority,
       authority: derived,
       clientId: String(params.client_id),
       subject,
       scopeProjection: opts.scopeProjection,
-      expiresAt: decisionExpiry(opts.kernel, (intent as MissionIntent).expires_at, held.context.expires_at, lifetimeCeiling(params)),
+      expiresAt: decisionExpiry(opts.kernel, intent?.expires_at, held.context.expires_at, lifetimeCeiling(params)),
       ...(submissionEvidence ? { submissionEvidence } : {}),
     });
   let rendered: RenderRevision | undefined;
@@ -9710,7 +9853,9 @@ async function decide(
   }
   const grantId = approvalGrantId(details.uid);
   const approveInput: ApproveInput = {
-    intent: intent as MissionIntent,
+    // @spec intent#record (#2095, D1415): the submitted Intent only; a
+    // base-only request supplies none, and nothing builds one for it.
+    ...(intent !== undefined ? { intent } : {}),
     ...(proposedAuthority ? { proposedAuthority } : {}),
     ...(scopeKey ? { requestedScope: scopeKey } : {}),
     ...(ceiling ? { ceiling } : {}),
@@ -9889,9 +10034,20 @@ async function decide(
     const grantExpiresAt =
       existing?.expires_at ??
       opts.kernel.resolveEffectiveExpiry({
-        requested: approveInput.intent.expires_at,
+        ...(approveInput.intent !== undefined ? { requested: approveInput.intent.expires_at } : {}),
         createdAt: new Date((details.exp ?? Math.floor(Date.now() / 1000) + INTERACTION_TTL_S) * 1000).toISOString(),
-        ...(approveInput.renderedExpiresAt ? { ceilings: { rendered: approveInput.renderedExpiresAt } } : {}),
+        // @spec mission-base#record (#2095, D1415): a base-only request's
+        // lifetime, measured from the interaction's end, bounds it instead.
+        ...(approveInput.renderedExpiresAt || approveInput.intent === undefined
+          ? {
+              ceilings: {
+                ...(approveInput.renderedExpiresAt ? { rendered: approveInput.renderedExpiresAt } : {}),
+                ...(approveInput.intent === undefined && approveInput.requestedLifetimeS !== undefined
+                  ? { requestedLifetimeS: approveInput.requestedLifetimeS }
+                  : {}),
+              },
+            }
+          : {}),
       });
     // @spec mission#approval-authentication (#826): the provider account is the
     // authenticated Approver; the Mission records the Subject, and every
@@ -10306,12 +10462,12 @@ interface RequestedExpiry {
 function laterRequestedExpiry(
   approved: string,
   renderedAt: Date,
-  requested: { deadline: string; lifetimeS?: number | undefined },
+  requested: { deadline?: string | undefined; lifetimeS?: number | undefined },
 ): RequestedExpiry {
   const approvedMs = Date.parse(approved);
   const lifetimeS = requested.lifetimeS;
   return {
-    ...(Date.parse(requested.deadline) > approvedMs ? { deadline: requested.deadline } : {}),
+    ...(requested.deadline !== undefined && Date.parse(requested.deadline) > approvedMs ? { deadline: requested.deadline } : {}),
     ...(lifetimeS !== undefined && renderedAt.getTime() + lifetimeS * 1000 > approvedMs ? { lifetimeS } : {}),
   };
 }
@@ -10411,7 +10567,8 @@ function approvalNoticePage(error: string, message: string, loginHref?: string):
 
 function renderApprovalPage(
   uid: string,
-  intent: MissionIntent,
+  /** @spec mission-base#approval (#2095, D1415): absent for a base-only request, whose page shows no Intent. */
+  intent: MissionIntent | undefined,
   authority: readonly AuthorityEntry[],
   /** @spec mission#approval-event (step 5): the receiving client, from the AS's registration. */
   client: { clientId: string; clientName?: string | undefined },
@@ -10560,8 +10717,8 @@ ${ceilingChildren}${inheritance}`
 ${deviceSection}${clientSection}${sourceSection}
 ${proposalSection}
 ${provenanceSection}
-${renderIntentClientText(intent, client.clientId)}<h2>Derived authority (what approval grants)</h2><pre>${escapeHtml(JSON.stringify(authority, null, 2))}</pre>
-${renderTargetResources(intent.target_resources)}${narrowingNotice}${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? renderExpiry(render.expiresAt, render.requestedExpiry ?? {}, client.clientId) : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
+${intent !== undefined ? renderIntentClientText(intent, client.clientId) : ""}<h2>Derived authority (what approval grants)</h2><pre>${escapeHtml(JSON.stringify(authority, null, 2))}</pre>
+${intent !== undefined ? renderTargetResources(intent.target_resources) : ""}${narrowingNotice}${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? renderExpiry(render.expiresAt, render.requestedExpiry ?? {}, client.clientId) : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
 ${render.revision ? `<input type="hidden" name="render_revision" value="${escapeHtml(render.revision)}">\n` : ""}${deviceConfirmations}<button name="decision" value="approve">Approve</button>
 <button name="decision" value="deny">Deny</button></form>`;
 }

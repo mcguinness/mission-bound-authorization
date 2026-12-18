@@ -64,7 +64,8 @@ import type Provider from "oidc-provider";
 import type { ApprovalSessionStore } from "./adapters/approval-resolution.js";
 import { cancelDeviceSession, type DeviceCancellation } from "./adapters/device-authorization.js";
 import { AuthorityReconciler } from "./adapters/authority-reconciler.js";
-import { capabilityEnabled, type ProviderCapability } from "./adapters/capabilities.js";
+import { capabilityEnabled, INTENT_DIRECT_SUBMISSION_CAPABILITIES, type ProviderCapability } from "./adapters/capabilities.js";
+import { acceptsBaseOnly, implementsLayers, layersOf, type MissionLayers } from "./adapters/mission-layers.js";
 import type { BudgetExposurePort } from "./kernel/budget-exposure.js";
 export { APPROVAL_SUBJECT_HEADER, ApprovalSessionStore, MISSION_APPROVAL_SCOPE, type ApprovalPrincipal } from "./adapters/approval-resolution.js";
 export { DEVICE_SESSION_ENDED, type DeviceCancellation } from "./adapters/device-authorization.js";
@@ -313,6 +314,7 @@ export {
   type ProviderCapability,
   TOKEN_EXCHANGE_CAPABILITIES,
 } from "./adapters/capabilities.js";
+export type { MissionLayers } from "./adapters/mission-layers.js";
 export {
   DEFAULT_SERVICE_TOKEN_PRINCIPALS,
   type LifecycleClientGrants,
@@ -1557,6 +1559,19 @@ export async function buildAuthorizationServer(opts: {
   /** Enable the base record endpoint and require bounded Mission requests at PAR. */
   missionRecords?: import("./adapters/mission-record.js").RecordPolicy;
   /**
+   * @spec mission-base#requesting, mission-base#metadata (#2095, D1415): the
+   * Mission documents a Mission Record assembly implements, and whether it
+   * accepts a base-only Mission request ({@link MissionLayers}). Default
+   * `intent-required`, which every existing assembly keeps. Any other value
+   * needs `missionRecords`. A configuration that accepts a base-only request
+   * records no direct approval (`directApprovalRecording`), whose record
+   * commits each Mission's intent anchor. `base-only` implements the base
+   * alone, so it is refused beside a capability that adds a creation path
+   * taking a Submission envelope, a Progressive ceiling offer, and a record
+   * policy that discloses `approval_event_id` (Commitments).
+   */
+  missionLayers?: MissionLayers;
+  /**
    * @spec runtime#input-authority-dependency (#830, D798): a declared
    * authority dependency (config/authority-dependencies.json) and the
    * identity-state resolver that observes it. Every issuance gate consults it
@@ -1754,6 +1769,27 @@ export async function buildAuthorizationServer(opts: {
     throw new Error(
       "directApprovalRecording cannot be combined with allowHeadlessAdjudication: a direct approval record asserts a human decision, which a headless approval service does not make",
     );
+  }
+  // @spec mission-base#requesting, mission-base#metadata (#2095, D1415): a
+  // configuration refusal, before any key, store or recovery is touched.
+  const layers = layersOf(opts);
+  if (layers !== "intent-required" && !opts.missionRecords) {
+    throw new Error(`missionLayers ${layers} needs missionRecords: a base-only Mission request is a Mission Record request`);
+  }
+  if (acceptsBaseOnly(layers) && opts.directApprovalRecording) {
+    throw new Error(
+      "directApprovalRecording cannot be combined with base-only Mission requests: a direct approval record commits the Mission's intent anchor, which a Mission without a Mission Intent has none of",
+    );
+  }
+  if (!implementsLayers(layers)) {
+    const paths = INTENT_DIRECT_SUBMISSION_CAPABILITIES.filter((c) => capabilityEnabled(opts, c));
+    if (paths.length > 0) {
+      throw new Error(`missionLayers base-only implements no Mission Intent, which the creation paths of ${paths.join(", ")} take`);
+    }
+    if (opts.progressive) throw new Error("missionLayers base-only offers no Progressive ceiling, which is keyed on a Mission Intent");
+    if (opts.missionRecords?.clients.some((c) => c.approvalEvent === true)) {
+      throw new Error("missionLayers base-only implements no Commitments, whose approval_event_id the record policy would disclose");
+    }
   }
   // @spec progressive#in-ceiling-expansion, mission#approval-authentication
   // (#1255): a configuration refusal, before any key, store or recovery is
@@ -2063,6 +2099,10 @@ export async function buildAuthorizationServer(opts: {
     policy: (opts.derivationPolicy ?? DERIVATION_POLICY) as never,
     // @spec derivation-limits#conformance (#2018): the capability switch.
     derivationLimits: capabilityEnabled(opts, "derivation-limits"),
+    // @spec mission-base#requesting, intent#record (#2095, D1415): the
+    // record funnel refuses a Mission without an Intent unless the
+    // configuration accepts a base-only Mission request.
+    intent: acceptsBaseOnly(layers) ? "optional" : "required",
     // @spec mission-base#lineage, mission-base#lifecycle,
     // mission-base#creation-paths (#2095, D1411): every creation path's
     // renewal form, from the registrations the provider serves and the
@@ -2403,6 +2443,7 @@ export async function buildAuthorizationServer(opts: {
     // @spec mission#authority-proposal (#1531, D741): config/governed-resources.json.
     governedResources: opts.governedResources ?? GOVERNED_RESOURCES,
     ...(opts.missionRecords ? { missionRecords: opts.missionRecords } : {}),
+    ...(opts.missionLayers ? { missionLayers: opts.missionLayers } : {}),
     ...(dependency ? { authorityDependencyDeclared: true } : {}),
     ...(opts.testClientCredentials === true ? { testClientCredentials: true } : {}),
     // @spec mission#delegation-constraints (#869): the issuance index, which

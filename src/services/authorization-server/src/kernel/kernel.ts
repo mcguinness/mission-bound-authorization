@@ -202,6 +202,7 @@ import {
   renewalFromColumns,
 } from "./renewal.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf, type IntentRequirement, requestedCeilings } from "./intent-extension.js";
 import {
   assertDirectAdjudicationHuman,
   assertDirectBasisConsistent,
@@ -416,7 +417,7 @@ CREATE TABLE IF NOT EXISTS missions (
   id TEXT PRIMARY KEY,
   issuer TEXT NOT NULL,
   state TEXT NOT NULL,
-  intent_json TEXT NOT NULL,
+  intent_json TEXT,
   proposed_authority_json TEXT,
   authority_set_json TEXT NOT NULL,
   intent_hash TEXT,
@@ -721,8 +722,12 @@ function migrateApprovalReservations(db: Database): void {
   }
 }
 
-/** The anchor columns that a store created before #1917 declares NOT NULL. */
-const NULLABLE_ANCHOR_COLUMNS = ["intent_hash", "authority_hash"] as const;
+/**
+ * The columns an earlier store declares NOT NULL: the two anchor columns of a
+ * store created before #1917, and `intent_json` of every store created before
+ * a Mission could omit its Intent (#2095, D1415).
+ */
+const NULLABLE_ANCHOR_COLUMNS = ["intent_json", "intent_hash", "authority_hash"] as const;
 
 type ColumnInfo = { cid: number; name: string; type: string; notnull: number; dflt_value: unknown; pk: number };
 
@@ -733,17 +738,23 @@ type ColumnInfo = { cid: number; name: string; type: string; notnull: number; df
  * place, so a store created with the earlier schema is rebuilt once, inside
  * one transaction: create the new table, copy every row with its rowid, drop
  * the old table, rename the new one, recreate the old table's indexes and
- * triggers. The new table's DDL is the stored DDL with only the two NOT NULL
- * clauses removed, so every other column, the PRIMARY KEY, both UNIQUE
- * constraints, the defaults, any foreign key and STRICT are kept exactly;
- * the rebuilt column list is checked against the old one before the commit.
- * Guarded by `PRAGMA table_info`: a store whose `intent_hash` is already
- * nullable (a new store, or a second open) is left as it is. Every stored
- * value, the anchors included, is copied unchanged.
+ * triggers. The new table's DDL is the stored DDL with only those columns'
+ * NOT NULL clauses removed, so every other column, the PRIMARY KEY, both
+ * UNIQUE constraints, the defaults, any foreign key and STRICT are kept
+ * exactly; the rebuilt column list is checked against the old one before the
+ * commit. Guarded by `PRAGMA table_info`: a store none of whose
+ * {@link NULLABLE_ANCHOR_COLUMNS} is NOT NULL (a new store, or a second open)
+ * is left as it is. Every stored value, the anchors and Intents included, is
+ * copied unchanged.
+ *
+ * @spec intent#record (#2095, D1415): a base-only Mission records no Intent,
+ * so `intent_json` is NULL for it; a store whose `intent_json` is NOT NULL is
+ * rebuilt the same way, once, whether or not its anchors already are
+ * nullable.
  */
 function rebuildMissionsWithNullableAnchors(db: Database): void {
   const before = db.prepare("PRAGMA table_info(missions)").all() as ColumnInfo[];
-  if (before.find((c) => c.name === "intent_hash")?.notnull !== 1) return;
+  if (!NULLABLE_ANCHOR_COLUMNS.some((column) => before.find((c) => c.name === column)?.notnull === 1)) return;
   const stored = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'missions'").get() as
     | { sql: string }
     | undefined;
@@ -778,7 +789,7 @@ function rebuildMissionsWithNullableAnchors(db: Database): void {
         (NULLABLE_ANCHOR_COLUMNS as readonly string[]).includes(c.name) ? { ...c, notnull: 0 } : c,
       );
       if (JSON.stringify(after) !== JSON.stringify(expected)) {
-        throw new Error("the rebuilt missions table does not match the original apart from the anchor columns");
+        throw new Error("the rebuilt missions table does not match the original apart from the nullable columns");
       }
       if (foreignKeys && (db.prepare("PRAGMA foreign_key_check").all() as unknown[]).length > 0) {
         throw new Error("the missions rebuild would leave a foreign key violation");
@@ -858,7 +869,12 @@ export class GateError extends Error {
 }
 
 export interface ApproveInput {
-  intent: MissionIntent;
+  /**
+   * @spec intent#record, mission-base#requesting (#2095, D1415): the Mission
+   * Intent the client submitted, recorded with its anchor; absent for a
+   * base-only Mission request, which then needs `requestedLifetimeS`.
+   */
+  intent?: MissionIntent;
   /**
    * @spec mission#authority-proposal — the client-submitted
    * `authorization_details` array (already validated at intake), recorded on
@@ -1063,6 +1079,15 @@ export interface KernelOptions {
    * sets `derivation_limit_ceiling`.
    */
   derivationLimits?: boolean;
+  /**
+   * @spec mission-base#requesting, intent#record (#2095, D1415): whether
+   * this deployment requires a Mission Intent for every Mission. Default
+   * `required`: {@link MissionKernel.insertRecord}, the funnel every creation
+   * path commits through, refuses a record without `intent`, whatever path
+   * built it. `optional`: a base-only Mission records no Intent, and an
+   * Intent-bound one records its Intent exactly as before.
+   */
+  intent?: IntentRequirement;
   /**
    * @spec mission-base#lineage, mission-base#lifecycle,
    * mission-base#creation-paths (#2095, D1409, D1411): the renewal form a
@@ -1876,7 +1901,7 @@ export class MissionKernel {
    * configuration ({@link assembleResourceContracts}, #249).
    */
   derive(
-    intent: MissionIntent,
+    intent: MissionIntent | undefined,
     proposal?: readonly AuthorityEntry[],
     requestedScope?: readonly AuthorityEntry[],
   ): AuthorityEntry[] {
@@ -1938,7 +1963,7 @@ export class MissionKernel {
    * child-delegation#fanout, #1304).
    */
   deriveWithProvenance(
-    intent: MissionIntent,
+    intent: MissionIntent | undefined,
     proposal?: readonly AuthorityEntry[],
     requestedScope?: readonly AuthorityEntry[],
   ): DerivedAuthority {
@@ -2049,7 +2074,8 @@ export class MissionKernel {
    * `created_at`, so every lifetime addend is measured from that one instant.
    */
   resolveEffectiveExpiry(input: {
-    requested: string;
+    /** The Intent's `expires_at`; absent for a base-only Mission, whose `ceilings.requestedLifetimeS` bounds it. */
+    requested?: string;
     createdAt: string;
     ceilings?: ExpiryCeilings;
   }): string {
@@ -2060,7 +2086,12 @@ export class MissionKernel {
   }
 
   /** @spec mission#authority-proposal — intake of the submitted proposal. */
-  validateProposal(raw: string, targetResources: string[]): AuthorityEntry[] {
+  /**
+   * `targetResources` is the Mission Intent's ceiling on the proposal's
+   * resources; absent for a base-only request, which has no Intent to bound
+   * it (@spec intent#ceiling, mission-base#requesting, #2095, D1415).
+   */
+  validateProposal(raw: string, targetResources: readonly string[] | undefined): AuthorityEntry[] {
     const proposal = validateAuthorityProposal(raw, targetResources, this.opts.deploymentTypes);
     // @spec resource-access#resource-contract (#249): a proposed reference is
     // a proposal; one configuration does not name as current refuses here,
@@ -2183,7 +2214,9 @@ export class MissionKernel {
     return {
       issuer: fresh.issuer,
       id: fresh.id,
-      intent_hash: anchors.intent_hash,
+      // @spec intent#record (#2095, D1415): the closed manifest commits the
+      // intent anchor, so a Mission without an Intent has no manifest.
+      intent_hash: intentAnchorOf(fresh, "the Approval Context Manifest"),
       ...(anchors.proposal_hash !== undefined ? { proposal_hash: anchors.proposal_hash } : {}),
       authority_hash: anchors.authority_hash,
       ...(fresh.ceiling_hash ? { ceiling_hash: fresh.ceiling_hash } : {}),
@@ -2811,7 +2844,9 @@ export class MissionKernel {
       id,
       issuer: this.opts.issuer,
       state: "active",
-      intent: input.intent,
+      // @spec intent#record (#2095, D1415): only the Intent the client
+      // submitted, with its anchor below; a base-only Mission records neither.
+      ...(input.intent !== undefined ? { intent: input.intent } : {}),
       ...(proposal ? { proposed_authority: proposal } : {}),
       authority_set: authoritySet,
       // @spec resource-access#delegate-eligibility: retained from the derivation.
@@ -2822,7 +2857,7 @@ export class MissionKernel {
       // (#2026, D1249): the per-child figure this approval rendered for each
       // delegable entry with no child_creation_policy, retained with it.
       child_derivation_maxima: this.establishedChildMaxima(authoritySet),
-      intent_hash: intentHash(this.opts.issuer, input.intent as never),
+      ...(input.intent !== undefined ? { intent_hash: intentHash(this.opts.issuer, input.intent as never) } : {}),
       ...(proposal ? { proposal_hash: proposalHash(this.opts.issuer, proposal as never) } : {}),
       // @spec mission#intent-submission-evidence — verified facts land on the
       // record only (never in any anchor input above).
@@ -2853,7 +2888,7 @@ export class MissionKernel {
       // approval rendering showed (#1446), the one other ceiling direct
       // creation carries.
       expires_at: this.resolveEffectiveExpiry({
-        requested: input.intent.expires_at,
+        ...(input.intent !== undefined ? { requested: input.intent.expires_at } : {}),
         createdAt,
         ceilings: {
           ...(input.renderedExpiresAt ? { rendered: input.renderedExpiresAt } : {}),
@@ -2864,7 +2899,7 @@ export class MissionKernel {
       // @spec mission#derivation-issuance-policy — the immutable EFFECTIVE
       // ceiling: min(deployment policy, the client's requested_derivation_limit),
       // never the requested value copied verbatim.
-      derivation_limit: this.resolveDerivationLimit(input.intent.requested_derivation_limit),
+      derivation_limit: this.resolveDerivationLimit(input.intent?.requested_derivation_limit),
       derivation_count: 0,
       // @spec mission#approval-event (step 7) (#916): bound at the commit, never after.
       grant_id: input.grantId ?? null,
@@ -2889,6 +2924,12 @@ export class MissionKernel {
       // on the event's uniqueness and returns the Mission the event created,
       // so the attempt carries that Mission's own form, never written again.
       renewal: repeated ? (this.renewalOf(repeated.id) as MissionRenewal) : this.renewalForCreation(input.clientId),
+      // @spec mission-base#record (#2095, D1415): the requested lifetime as
+      // an instant from this creation, the ceiling the funnel holds
+      // `expires_at` to beside any Intent's own.
+      ...(input.requestedLifetimeS !== undefined
+        ? { requestedExpiry: new Date(Date.parse(createdAt) + input.requestedLifetimeS * 1000).toISOString() }
+        : {}),
       // @spec progressive#sec-drawdown-policy (#1017, D1162): a ceiling consent pins its policy version.
       ...(ceiling?.drawdown_policy ? { drawdownPolicyConsent: ceiling.drawdown_policy } : {}),
     };
@@ -3008,7 +3049,7 @@ export class MissionKernel {
       signed: signApprovalGovernanceRecord(unsigned, this.statusSigner()),
       inputs: {
         approval_event_id: record.approval_event_id,
-        intent_hash: resolvedAnchors(record).intent_hash,
+        intent_hash: intentAnchorOf(record, "a drawdown approval record"),
         authority: record.authority_set,
         adjudication,
         consent,
@@ -3031,7 +3072,7 @@ export class MissionKernel {
     }
     const inputs: DirectApprovalInputs = {
       approval_event_id: record.approval_event_id,
-      intent_hash: resolvedAnchors(record).intent_hash,
+      intent_hash: intentAnchorOf(record, "a direct approval record"),
       approver: input.approver,
       subject: record.subject,
       source_root: sourceRoot,
@@ -3108,10 +3149,24 @@ export class MissionKernel {
        * alone.
        */
       renewal: MissionRenewal;
+      /**
+       * @spec mission-base#record (#2095, D1415): the instant the request's
+       * own lifetime gives (`created_at` plus `mission_expires_in`), which
+       * `expires_at` must not pass, beside the Intent's `expires_at` where
+       * the record carries one. A record with neither is refused.
+       */
+      requestedExpiry?: string;
     },
   ): void {
     // @spec control-plane#isolation — one issuer owns a kernel store.
     if (record.issuer !== this.opts.issuer) throw new Error("record issuer does not own this kernel");
+    // @spec mission-base#requesting, intent#record (#2095, D1415): where this
+    // deployment requires a Mission Intent for every Mission, no record
+    // without one commits, whatever path built it. Optional Intent in the
+    // shared record never makes it optional here.
+    if ((this.opts.intent ?? "required") === "required" && record.intent === undefined) {
+      throw new Error(`mission ${record.id} records no Mission Intent, which this deployment requires for every Mission`);
+    }
     // @spec derivation-limits#introduction (#2018): every creator funnels
     // through here, so where this AS does not implement Derivation Limits no
     // record commits its members, whatever path built it.
@@ -3121,7 +3176,7 @@ export class MissionKernel {
           `mission ${record.id} would establish derivation_limit ${record.derivation_limit}, but this deployment does not implement Derivation Limits`,
         );
       }
-      if (Object.hasOwn(record.intent, "requested_derivation_limit")) {
+      if (record.intent !== undefined && Object.hasOwn(record.intent, "requested_derivation_limit")) {
         throw new Error(
           `mission ${record.id} would commit requested_derivation_limit, but this deployment does not implement Derivation Limits`,
         );
@@ -3258,11 +3313,17 @@ export class MissionKernel {
       }
       const createdMs = Date.parse(record.created_at);
       const expiresMs = Date.parse(record.expires_at);
-      const requestedMs = Date.parse(record.intent.expires_at);
-      if (!(expiresMs <= requestedMs)) {
-        throw new Error(
-          `mission ${record.id} would commit expires_at ${record.expires_at} later than the requested ceiling ${record.intent.expires_at}`,
-        );
+      // @spec mission-base#record (#2095, D1415): every requested ceiling, the
+      // Intent's and the request's own lifetime; a record with none commits
+      // no expiry the request bounded, so it is refused.
+      const ceilings = requestedCeilings(record, options.requestedExpiry);
+      if (ceilings.length === 0) throw new Error(`mission ${record.id} has no requested ceiling to hold its expires_at to`);
+      for (const ceiling of ceilings) {
+        if (!(expiresMs <= Date.parse(ceiling))) {
+          throw new Error(
+            `mission ${record.id} would commit expires_at ${record.expires_at} later than the requested ceiling ${ceiling}`,
+          );
+        }
       }
       // Typed (#1721, D845) so a direct approval decision completes this
       // refusal `access_denied`; every other creator keeps its own mapping.
@@ -3289,7 +3350,8 @@ export class MissionKernel {
           record.id,
           record.issuer,
           record.state,
-          JSON.stringify(record.intent),
+          // @spec intent#record (#2095, D1415): NULL for a Mission without an Intent, never a stand-in.
+          record.intent !== undefined ? JSON.stringify(record.intent) : null,
           // @spec mission#mission-record — the submitted proposal exactly as
           // recorded (null when none: template mode), with its commitment.
           record.proposed_authority ? JSON.stringify(record.proposed_authority) : null,
@@ -3297,7 +3359,7 @@ export class MissionKernel {
           // @spec mission#integrity-anchors (#1917, D1061): the resolved
           // anchors, or NULL for each when the deployment does not retain
           // them. Never a sentinel: a stored hash is retention.
-          persistAnchors ? anchors.intent_hash : null,
+          persistAnchors ? (anchors.intent_hash ?? null) : null,
           persistAnchors ? (anchors.proposal_hash ?? null) : null,
           persistAnchors ? anchors.authority_hash : null,
           record.subject.iss,
@@ -6953,7 +7015,9 @@ function rowToRecord(row: Record<string, unknown>): MissionRecord {
     issuer: row.issuer as string,
     state: lifecycle.state,
     ...(lifecycle.termination ? { termination: lifecycle.termination } : {}),
-    intent: JSON.parse(row.intent_json as string) as MissionIntent,
+    // @spec intent#record (#2095, D1415): a NULL column is an absent member,
+    // never `intent: null`, so no anchor is implied for it.
+    ...(typeof row.intent_json === "string" ? { intent: JSON.parse(row.intent_json) as MissionIntent } : {}),
     ...(row.proposed_authority_json
       ? { proposed_authority: JSON.parse(row.proposed_authority_json as string) as AuthorityEntry[] }
       : {}),

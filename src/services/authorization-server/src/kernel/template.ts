@@ -61,6 +61,7 @@ import {
 import { floorRefusal } from "./approval-floor.js";
 import { signApprovalGovernanceRecord } from "./approval-governance.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf, intentOf } from "./intent-extension.js";
 import { audienceReferences, inheritedAudiences } from "./approved-audience.js";
 import { inheritCapabilitySources, resolveFreshCapabilitySources, type CapabilitySourceResolver } from "./capability-binding.js";
 import { UniqueViolationError } from "@mission/store";
@@ -1505,7 +1506,7 @@ function admitStandingPaymentInCallerTx(
   }
   const rule = templateRecordingRuleFor(template.dispatch_policy, terms, classification);
   const ruleRef = templateRecordingRuleRef(record.issuer, rule);
-  const maxBudget = record.intent.max_budget as NonNullable<MissionRecord["intent"]["max_budget"]>;
+  const maxBudget = intentOf(record, "a standing-payment instance").max_budget as NonNullable<MissionIntent["max_budget"]>;
   const gate = templateGovernanceGate(parseTemplateRecordingRule(rule.content), {
     deciding: template.dispatch_policy,
     approved_at: template.created_at,
@@ -1537,7 +1538,7 @@ function admitStandingPaymentInCallerTx(
       kernel.templateApprovalRecords.retainInCallerTx(record.id, record.issuer, ruleRef, rule, {
         approval_event_id: record.approval_event_id,
         // @spec mission#integrity-anchors (#1917, D1061): recorded or implied.
-        intent_hash: resolvedAnchors(record).intent_hash,
+        intent_hash: intentAnchorOf(record, "a template approval record"),
         authority: record.authority_set,
         consumption_bound: { amount: maxBudget.amount, currency: maxBudget.currency },
         deciding: template.dispatch_policy,

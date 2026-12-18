@@ -121,10 +121,18 @@ export class ApprovalHolds {
    * clamped to this never outlives its Mission.
    */
   prospectiveExpiresAt(held: HeldApproval): string {
+    // @spec mission-base#record (#2095, D1415): a base-only request has no
+    // Intent deadline; its lifetime, measured from this instant, is the
+    // requested ceiling, and a later commit measures it from later.
+    const { intent, renderedExpiresAt, requestedLifetimeS } = held.input;
+    const ceilings = {
+      ...(renderedExpiresAt ? { rendered: renderedExpiresAt } : {}),
+      ...(intent === undefined && requestedLifetimeS !== undefined ? { requestedLifetimeS } : {}),
+    };
     return this.kernel.resolveEffectiveExpiry({
-      requested: held.input.intent.expires_at,
+      ...(intent !== undefined ? { requested: intent.expires_at } : {}),
       createdAt: this.kernel.nowDate().toISOString(),
-      ...(held.input.renderedExpiresAt ? { ceilings: { rendered: held.input.renderedExpiresAt } } : {}),
+      ...(Object.keys(ceilings).length ? { ceilings } : {}),
     });
   }
 }

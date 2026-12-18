@@ -141,6 +141,21 @@ function present(v: string | string[] | undefined): boolean {
 }
 
 export async function pushedRequestIntake(ctx: KoaContextWithOIDC, next: () => Promise<void>): Promise<void> {
+  return pushedRequestIntakeWith(true, ctx, next);
+}
+
+/**
+ * @spec mission-base#requesting (#2095, D1415): the PAR intake of a
+ * configuration that implements no Mission Intent. Such a configuration
+ * ignores `mission_intent`, so the intake neither checks its bytes nor lifts
+ * a proposal for it; a pushed `mission_expires_in` outside a Request Object
+ * is still refused there.
+ */
+export async function pushedRequestIntakeWithoutIntent(ctx: KoaContextWithOIDC, next: () => Promise<void>): Promise<void> {
+  return pushedRequestIntakeWith(false, ctx, next);
+}
+
+async function pushedRequestIntakeWith(intent: boolean, ctx: KoaContextWithOIDC, next: () => Promise<void>): Promise<void> {
   if (ctx.method !== "POST" || !isParPath(ctx.path) || !ctx.is("application/x-www-form-urlencoded")) {
     return next();
   }
@@ -153,6 +168,7 @@ export async function pushedRequestIntake(ctx: KoaContextWithOIDC, next: () => P
   }
   const form = parseForm(raw);
   if (
+    intent &&
     single(form.mission_intent) !== undefined &&
     !present(form.request) &&
     (formBodyNotUtf8(ctx.req) || !formValuesAreUtf8(raw, "mission_intent"))
@@ -160,11 +176,11 @@ export async function pushedRequestIntake(ctx: KoaContextWithOIDC, next: () => P
     notUtf8.add(ctx.req);
   }
   const proposal = single(form.authorization_details);
-  if (single(form.mission_intent) !== undefined && proposal !== undefined && !present(form.request)) {
+  if (intent && single(form.mission_intent) !== undefined && proposal !== undefined && !present(form.request)) {
     delete form.authorization_details;
     intakes.set(ctx.req, { proposal });
   }
-  if (present(form.request) && (present(form.mission_intent) || Object.hasOwn(form, "mission_expires_in"))) {
+  if (present(form.request) && ((intent && present(form.mission_intent)) || Object.hasOwn(form, "mission_expires_in"))) {
     outsideRequestObject.add(ctx.req);
   }
   (ctx.request as unknown as { body?: unknown }).body = form;

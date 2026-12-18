@@ -1201,10 +1201,14 @@ function validateMissionIntentObject(
  * (refused `invalid_request`). An entry binding `max_amount` to an action the
  * deployment catalog marks not amount-bearing is refused
  * `invalid_authorization_details` (#743).
+ *
+ * `targetResources` absent: a base-only request, with no Mission Intent whose
+ * resources bound the proposal (@spec mission-base#requesting, #2095, D1415).
+ * Every other check applies unchanged.
  */
 export function validateAuthorityProposal(
   raw: string,
-  targetResources: string[],
+  targetResources: readonly string[] | undefined,
   deploymentTypes?: DeploymentDefinedTypes,
 ): AuthorityEntry[] {
   if (Buffer.byteLength(raw, "utf8") > MAX_INTENT_BYTES) {
@@ -1326,7 +1330,7 @@ export function roundedLimitRefusal(
 
 function validateProposedEntry(
   entry: JsonValue,
-  targetResources: string[],
+  targetResources: readonly string[] | undefined,
   deploymentTypes?: DeploymentDefinedTypes,
   roundedIntegers?: ReadonlySet<string>,
 ): void {
@@ -1369,6 +1373,7 @@ function validateProposedEntry(
       throw new IntentError("invalid_request", "authorization_details entry names its resource by a value that is not a string, so it cannot be bounded");
     }
     const named = [...(locations ?? []), ...(resource === undefined ? [] : [resource])];
+    if (targetResources === undefined) return;
     if (named.length === 0) {
       throw new IntentError("invalid_request", "authorization_details entry names no resource, so the Intent's target_resources cannot bound it");
     }
@@ -1412,7 +1417,7 @@ function validateProposedEntry(
   }
   // @spec mission#authority-proposal: each proposed entry carrying `resource`
   // MUST have it among the Intent's `target_resources`; violated -> invalid_request.
-  if (typeof e.resource === "string" && !targetResources.includes(e.resource)) {
+  if (targetResources !== undefined && typeof e.resource === "string" && !targetResources.includes(e.resource)) {
     throw new IntentError("invalid_request", `authorization_details resource not among Intent target_resources: ${e.resource}`);
   }
 }

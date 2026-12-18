@@ -582,6 +582,7 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
   it("rebuilds a store whose anchor columns are NOT NULL once, keeping every record byte-identical with its anchors present", () => {
     const { file, ids, records } = preRebuildStore();
     const before = inspect(file);
+    expect(notnull(before, "intent_json")).toBe(1);
     expect(notnull(before, "intent_hash")).toBe(1);
     expect(notnull(before, "authority_hash")).toBe(1);
     const kernel = makeKernel({ file });
@@ -598,17 +599,21 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
     const after = inspect(file);
     expect(notnull(after, "intent_hash")).toBe(0);
     expect(notnull(after, "authority_hash")).toBe(0);
+    // @spec intent#record (#2095, D1415): and the Intent column, which a
+    // Mission without an Intent leaves NULL, in the same rebuild.
+    expect(notnull(after, "intent_json")).toBe(0);
     // Every other column, the PRIMARY KEY, both UNIQUE constraints, the
-    // defaults and STRICT: the definition differs only by the two clauses
+    // defaults and STRICT: the definition differs only by the three clauses
     // (and the table name, which SQLite's RENAME writes quoted).
     expect(ADDED.reduce((sql, name) => sql.replace(new RegExp(`,\\s*${name} TEXT`), ""), after.sql.replace('CREATE TABLE "missions"', "CREATE TABLE missions"))).toBe(
       before.sql
+        .replace("intent_json TEXT NOT NULL", "intent_json TEXT")
         .replace("intent_hash TEXT NOT NULL", "intent_hash TEXT")
         .replace("authority_hash TEXT NOT NULL", "authority_hash TEXT"),
     );
     expect(after.indexes.map(({ seq: _s, ...i }) => i)).toEqual(before.indexes.map(({ seq: _s, ...i }) => i));
-    expect(after.columns.filter((c) => !["intent_hash", "authority_hash", ...ADDED].includes(c.name))).toEqual(
-      before.columns.filter((c) => !["intent_hash", "authority_hash"].includes(c.name)),
+    expect(after.columns.filter((c) => !["intent_json", "intent_hash", "authority_hash", ...ADDED].includes(c.name))).toEqual(
+      before.columns.filter((c) => !["intent_json", "intent_hash", "authority_hash"].includes(c.name)),
     );
     // Every stored value, rowids included, is unchanged; the added columns are empty.
     for (const name of ADDED) expect(after.rows.map((row) => (row as Record<string, unknown>)[name])).toEqual(before.rows.map(() => null));
