@@ -124626,7 +124626,7 @@
     },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "the client-wide policy is recorded at creation: adding it later does not widen an ending authorization and removing it does not narrow one (@spec mission-base#lifecycle, #2095, D1411)",
+     "name": "adding the client-wide policy later does not widen a resource-owner-bound ending authorization, and withdrawing it stops the client's own credentials while the resource owner's token still ends the Mission (@spec mission-base#lifecycle, #management, #2095, D1411, D1413)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -124637,7 +124637,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`. Stage 2 round 2 (D1411). Resource-owner-bound is now the default; client-wide is the explicit exception. Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). This server cannot exercise a resource-owner-bound authorization, so without the explicit policy it gives no `none` Mission; under the policy the client's own token ends each owner's Mission."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`. Stage 2 round 2 (D1411). Resource-owner-bound is now the default; client-wide is the explicit exception. Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). This server cannot exercise a resource-owner-bound authorization, so without the explicit policy it gives no `none` Mission; under the policy the client's own token ends each owner's Mission. Withdrawing the client-wide policy stops the client's own credentials at the next request, in both implementations (D1413 call 1)."
   },
   {
    "id": "base.lifecycle.confidential-not-client-wide",
@@ -124891,9 +124891,15 @@
      "name": "a client-wide DELETE needs the exclusive-control policy under every renewal form (@spec mission-base#management, mission-base#lifecycle, #2095, D1413) > a client the policy lets read and end its own Missions without stating its exclusive control gets the uniform 404 on a DELETE of its own refresh Mission, which stays active and readable, while an operator ends it; the same client under a policy stating its exclusive control ends its refresh Mission, 204 (@spec mission-base#management, #2095, D1413)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a refresh Mission's client ends it with its own credentials only while the client-wide policy holds, even where the Mission Record policy grants it the ending (@spec mission-base#management, #2095, D1413)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 round 3 (D1413). Witnessed on the main authorization server (Stage 2 round 3, D1413)."
+   "notes": "Stage 2 round 3 (D1413). Witnessed on the main authorization server (Stage 2 round 3, D1413). Witnessed on the independent fixture too (Stage 2 round 3, D1413)."
   },
   {
    "id": "base.management.uniform-404",
