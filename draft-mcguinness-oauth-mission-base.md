@@ -1285,7 +1285,7 @@ response from the client:
 A resource server validates the token, including its sender
 constraint, before it distinguishes these causes, so a party that
 cannot present the token learns nothing about the Mission. Where more
-than one applies, an ended Mission takes precedence.
+than one applies, a Mission that is not active takes precedence.
 
 ## Challenge Attributes {#challenge}
 

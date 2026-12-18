@@ -4411,7 +4411,8 @@ The Mission Lifecycle States registry ({{iana-lifecycle-states}})
 holds these states, and the Mission Termination Reasons registry
 ({{iana-termination-reasons}}) holds the reasons. A companion profile
 MAY register an additional state for a lifecycle it introduces (for
-example, a paused state). A companion
+example, a paused state), with the refusal value the base requires
+for it. A companion
 profile that defines a further way for a Mission to end registers a
 termination reason, not a state.
 
@@ -4650,7 +4651,8 @@ authority beyond the Mission's. The rule does not restrict the
 client's workflows unrelated to the Mission
 ({{downgrade-by-omission}}).
 
-An AS that advertises support for this document MUST include at least
+An AS that advertises `mission_binding_profile_supported` or
+`mission_supported` under this document MUST include at least
 one AS-supported type in its `authorization_details_types_supported`
 metadata ({{RFC9396}}). Where a type among them has a defining
 specification, that specification, not out-of-band documentation, is

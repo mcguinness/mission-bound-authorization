@@ -345,8 +345,10 @@ this profile), the token response members, the `mission` claim, the
 refusal signals (`mission_error` only for an ended Mission, and
 `mission_refusal` with the error for the issuance path while it
 continues),
-discovery (`mission_supported`, `mission_required`, and this profile's
-`mission_binding_profile_supported`), and the registries. They keep
+discovery (`mission_required`, this profile's
+`mission_binding_profile_supported`, and the base's
+`mission_supported`, which this profile's server does not
+advertise), and the registries. They keep
 the names of Mission-Bound Authorization for OAuth 2.0 wherever the
 meaning survives. That document keeps only the capabilities this
 profile leaves there ({{not-composed}}) and cites the composed
