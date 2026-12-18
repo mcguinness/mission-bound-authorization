@@ -43,8 +43,8 @@
     "content_sha256": "93115670055689590a9166b1563c0f7e22e3d767e19af0b8cdfcdfb71c7c62a7"
    },
    "draft-mcguinness-oauth-mission-continuation.md": {
-    "revision": "1b30417aea07a3a2e8355e871f94bb2da2342886",
-    "content_sha256": "a77db62609ace1b600aa413eb2abc59c0b17dc5e63c4bc909f44b9a6157e910f"
+    "revision": "034af408fe2389dd0660dff4ea4fdd6132fe8348",
+    "content_sha256": "86a05339fcc90538664bc661e154f85916bd24b0e325336efe73e9684a044649"
    },
    "draft-mcguinness-oauth-mission-signals.md": {
     "revision": "414cab3b308a32538d256ced5b18a2231dd1f9a4",
@@ -55,24 +55,24 @@
     "content_sha256": "b83eec26f3409b409f76bd4b9acd1ca686fdabe55ab975e2ba830d24fc67a0c0"
    },
    "draft-mcguinness-oauth-mission-status.md": {
-    "revision": "c6861234b7c76fbae0e6ae8ba660f6960c642ec3",
-    "content_sha256": "db39195a268695e72d34feb644f02049c7bd6faa7fddf7a0410933946d48fe10"
+    "revision": "4eb9d79743c5dabc12857d9fce20c4595ce81113",
+    "content_sha256": "471b16292e518f7ab95e1bd109b4760dd99ef61cb41dd2962cac455babf8a088"
    },
    "draft-mcguinness-oauth-mission-management.md": {
     "revision": "097f5950cfb05d9a2101fdb3a16d45ee0423cc44",
     "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
    },
    "draft-mcguinness-oauth-mission-template.md": {
-    "revision": "ef96d0e4b97fbf0d7de4e05d1b1b40bedd7edf3b",
-    "content_sha256": "e1d755675137640b42e81fc304615589db882da00d34be4bcddce64b6a079c76"
+    "revision": "f60044d65ac8113efd8aea71617b265b77a67d29",
+    "content_sha256": "2ab67c530921086b9382bac891d6c1a957cd5ad00819ce623b80e6fe3886804d"
    },
    "draft-mcguinness-oauth-mission-transaction-authorization.md": {
     "revision": "b7c28f65dae86c9d9810630597e0ca0575520181",
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "6f95ec7fd1bf6449f5abf2bb8cfbfdb6a3813ed6",
-    "content_sha256": "3de4609221066f0320181d13de2e99ed114767cfc436ee60a1d4a274346d32e5"
+    "revision": "6b782b39cda5f77662984ef72f614f9b8678b929",
+    "content_sha256": "44a13409a6bcf052c725acc104b0a6ae9a0e1f3c3e17f5d6e67f8dd41658e1af"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -87,8 +87,8 @@
     "content_sha256": "75830239a0b05d59ca425512e3a060efc6a5c219efa826851e604ba96a90aaf9"
    },
    "draft-mcguinness-oauth-mission-progressive.md": {
-    "revision": "ef96d0e4b97fbf0d7de4e05d1b1b40bedd7edf3b",
-    "content_sha256": "37070c4715dedf6011629e07190a5c7dc31c8903af935043947d92023fb870f3"
+    "revision": "5efcde61663018532da99b058ab299f7242e6727",
+    "content_sha256": "c8bab97c96e825ac3dd4d80d4c85609825d67ce6d227cec1c426aa936c48b198"
    },
    "draft-mcguinness-mission-orchestration.md": {
     "revision": "93ddfec802d40e45a92c84e5c31fc458e70b3c6f",
@@ -107,12 +107,12 @@
     "content_sha256": "8d6e1fc8d592bc6bf512865fea875b50c02cbf58de81835ec55e40ab8766d31e"
    },
    "draft-mcguinness-oauth-mission-expansion.md": {
-    "revision": "ef96d0e4b97fbf0d7de4e05d1b1b40bedd7edf3b",
-    "content_sha256": "7d1f5c60aff554fada737914e88ee7cee036d1cadffbe23ea160bab7ffd448b5"
+    "revision": "9a8a11e755d118635c62852ddb504ea07726eb43",
+    "content_sha256": "fc686f5f5c8911967e95a865b3b074db0d400b384282d85054d1539b488be78c"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "ef96d0e4b97fbf0d7de4e05d1b1b40bedd7edf3b",
-    "content_sha256": "797df34ba8f549add121e1f02544d1b6ba8f9f783c978fe81810b7b9eeabfd2a"
+    "revision": "3ed7376ad09cc8f0663cbb1bfd16fc5b5c9eb8e0",
+    "content_sha256": "c25e75210473dc9727dd08a7453c480e9cd64858be8a79cf7542cd035144559d"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -147,8 +147,8 @@
     "content_sha256": "c16bafef018fd031fead1f04712c490e16c9bb75f6970b8237b3774e205b4036"
    },
    "draft-mcguinness-oauth-mission-device-authorization.md": {
-    "revision": "aa62c010171f754b7f7189480a567f4121aced86",
-    "content_sha256": "7da6fc5374c086300f14cef5f454781a4513cbb3d01d4838f9b5c1c9ab1faa8f"
+    "revision": "3817241aebb648db3de93e8648447c851a79ec59",
+    "content_sha256": "59e526d7f52a409037e345b098dc774809019a2d775d38b639a246142952595d"
    },
    "draft-mcguinness-mission-discovery.md": {
     "revision": "1c6c3a3af40acf3df68c68969ab72c7134b8aee9",
@@ -171,12 +171,12 @@
     "content_sha256": "8fa58ddaeba1cdace35b5ec5f3443a3581eec959614875d7c2c4bf86b9741a30"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "56dabda6887ba7402e0edcb7c7bb971a1a37f358",
-    "content_sha256": "76e3fbfbd25ca104e5738ac6fde98f89d81112ee1d511f69d4026401fb243c8f"
+    "revision": "096f7e7a5355b2b510c359808247591da0d59793",
+    "content_sha256": "0a18f8de3192ac6e84f211107e55eb0c37a0274bfe9a979b20325b1dd1d314e0"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
-    "revision": "25b86221ecf06c4e72e26c08d934b59d0ab89eb4",
-    "content_sha256": "998142b6922c92450ba7ce5d02e4fdc686558bc0be3a74ca39ef76ce1a2d46bd"
+    "revision": "a2e92746957ea3ab0ee7731d71b9662977d25d76",
+    "content_sha256": "a19ea61a1207cf29ee6469bd5f9cc6fc7dc78cde6910fc3ed3a0ee9153a19a4d"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
     "revision": "60629b02157b9366a13d51034b376260f0a8e907",
@@ -187,8 +187,8 @@
     "content_sha256": "6636b422384de4e0973779be0e4afbf3efff546b0862e607893f960944e42c1e"
    },
    "draft-mcguinness-oauth-mission-intent.md": {
-    "revision": "3e0561cdebf6fea0a3f10603f07ae7bd227127e5",
-    "content_sha256": "739abc3c2652a3d052f43ffe6e9d708b05f19d9e17018e9af0f34748688370d9"
+    "revision": "79ef14162743018c8594b3c5c3700762f53a641b",
+    "content_sha256": "ad6669d993db41dc4254c83deca4221c45720d345a34be0c31f4f1154d1335c3"
    }
   }
  },
@@ -13412,6 +13412,27 @@
    "coverage": "todo",
    "tests": [],
    "notes": "D412 (#1205). Observable at the client, by a harness that drives it, or by a layer that mediates its requests: an AS or resource server cannot generally tell that an ordinary-credential request serves a Mission, and the Mission-governed registration tests in rar-carriage.test.ts witness the AS, not this client rule. Todo until a client implementation witnesses held-credential fallback refusal and an explicitly enforced joined path."
+  },
+  {
+   "id": "core.discovery.base-member-conditional",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "discovery",
+   "text": "advertises `mission_supported` only where it also accepts a Mission request that uses only the base",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The AS advertises `mission_supported` only where it accepts a base-only Mission request."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 4 (D1415)."
   },
   {
    "id": "derivation-limits.enforcement.derivation-cap-exhaustion",
@@ -26667,7 +26688,7 @@
    "id": "status.lifecycle.suspension-serialized-with-refresh",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "The AS MUST serialize suspension with refresh issuance and rotation.",
+   "text": "At refresh the AS MUST decide whether to issue and whether to rotate the refresh token atomically with respect to the Mission's entry into `suspended`.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -26696,15 +26717,15 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round: replaces status.lifecycle.refresh-suspension-precheck (a SHOULD pre-check before consuming the refresh token). The witnesses force both orders at the issuance gate in one provider process; serialization across a shared store is not exercised."
+   "notes": "#2095 fix round: replaces status.lifecycle.refresh-suspension-precheck (a SHOULD pre-check before consuming the refresh token). The witnesses force both orders at the issuance gate in one provider process; serialization across a shared store is not exercised. Stage 2 round 4 (D1415). Moved from the base (registry simplification B)."
   },
   {
    "id": "status.lifecycle.refresh-suspension-no-consume",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "If suspension wins, preserve the otherwise usable token without rotation. If refresh wins, preserve its successor.",
+   "text": "If suspension takes effect first, the AS MUST refuse the refresh without consuming, rotating or revoking its otherwise usable token.",
    "role": "AS",
-   "strength": "stated",
+   "strength": "MUST",
    "applicability": {
     "kind": "capability",
     "capability": "status.lifecycle"
@@ -26716,7 +26737,7 @@
     "normative": "A suspension preserves the otherwise valid member of the lineage in either order."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
@@ -26737,7 +26758,36 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376. HTTP races force both orders at the issuance gate in a single provider process. Shared-store recovery is outside this adapter."
+   "notes": "D1376. HTTP races force both orders at the issuance gate in a single provider process. Shared-store recovery is outside this adapter. Stage 2 round 4 (D1415). Moved from the base (registry simplification B)."
+  },
+  {
+   "id": "status.lifecycle.refresh-first-preserves-issued",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-lifecycle-endpoint",
+   "text": "If the refresh succeeds first, suspension preserves the refresh token that refresh issued.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.lifecycle"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a refresh that commits before the Mission enters a state another specification registers leaves the refresh token it issued as that state treats any usable token, neither revoked nor replaced by the entry itself"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
+     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension after the issuance gate preserves the rotated successor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 4 (D1415)."
   },
   {
    "id": "status.lifecycle.suspension-refusal-signal",
@@ -63826,7 +63876,7 @@
    "id": "template.dispatch.other-form-retry-replays",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-idempotency",
-   "text": "Under another renewal form, a retry replays the recorded first delivery while its token is unexpired, the instance is active, and the Dispatcher proves the key the token is bound to, and is otherwise refused; it mints no replacement or refresh token.",
+   "text": "Under another renewal form, a retry replays the recorded first delivery while its token is unexpired, the instance is active, and the Dispatcher proves the key the token is bound to, and is otherwise refused with `invalid_grant` and neither Mission member, or as above for an instance that is not active; it mints no replacement or refresh token.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -63842,7 +63892,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413)."
+   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413). Stage 2 round 4 (D1415). The refusal names its code: `invalid_grant` for a JWT-bearer grant, `invalid_request` (or `invalid_target`) at Token Exchange, a Mission member only where the Mission is not active."
   },
   {
    "id": "template.dispatch.fingerprint-mismatch-refusal",
@@ -69086,7 +69136,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413)."
+   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413). Stage 2 round 4 (D1415). The refusal names its code: `invalid_grant` for a JWT-bearer grant, `invalid_request` (or `invalid_target`) at Token Exchange, a Mission member only where the Mission is not active."
   },
   {
    "id": "progressive.drawdown-derivation.recovery-token-gated",
@@ -73463,7 +73513,29 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The tolerance case checks the refusal and counters. The test does not assert absence of both Mission members."
+   "notes": "The tolerance case checks the refusal and counters. The test does not assert absence of both Mission members. Stage 2 round 4 (D1415). These limits include the `none` bound."
+  },
+  {
+   "id": "continuation.ica-transport.none-chain-bound",
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "authorization-continuity",
+   "text": "Under the `none` renewal form, a continued credential MUST also expire no later than the originating Mission token and each credential in its chain from that token, and its issuer MUST establish that chain.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under `none`, every continued credential expires no later than the originating Mission token and each credential in its chain, and an issuer that cannot establish the chain and its expiries refuses with `invalid_request` and neither Mission member, before reserving, recording or counting."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 4 (D1415)."
   },
   {
    "id": "continuation.ica-transport.assertion-expiry",
@@ -73581,6 +73653,28 @@
    "coverage": "todo",
    "tests": [],
    "notes": "#2095. A stated obligation of the D1376 replacement paragraph that had no row. No witness yet."
+  },
+  {
+   "id": "continuation.ica-transport.none-fresh-grant-bounded",
+   "spec": "draft-mcguinness-oauth-mission-continuation.md",
+   "anchor": "transport-ica",
+   "text": "Under the `none` renewal form, that grant expires no later than the originating Mission token and each credential in its chain from that token",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "continuation.ica-transport"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under `none`, a renewed continuation's fresh grant expires no later than the originating Mission token and its chain."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 4 (D1415)."
   },
   {
    "id": "continuation.ica-transport.root-exchange-coincides",
@@ -91904,7 +91998,7 @@
    "id": "child-delegation.grant-type.other-form-replays",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "grant-type",
-   "text": "replays the recorded first response while its token is unexpired, the Child Mission is active, the child actor proves the key the token is bound to, and the token's authority is within both the presented grant and the Child Mission's current authority, and is otherwise refused, so it issues nothing new and counts no derivation.",
+   "text": "replays the recorded first response while its token is unexpired, the Child Mission is active, the child actor proves the key the token is bound to, and the token's authority is within both the presented grant and the Child Mission's current authority, and is otherwise refused with `invalid_grant` ({{Section 3.1 of RFC7523}}) and neither Mission member, or as {{child-state}} requires where the Child Mission is not active, so it issues nothing new and counts no derivation.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -91919,7 +92013,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413)."
+   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413). Stage 2 round 4 (D1415). The refusal names its code: `invalid_grant` for a JWT-bearer grant, `invalid_request` (or `invalid_target`) at Token Exchange, a Mission member only where the Mission is not active."
   },
   {
    "id": "child-delegation.carryover.expansion-disclosure",
@@ -104516,7 +104610,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413)."
+   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413). Stage 2 round 4 (D1415). The refusal names its code: `invalid_grant` for a JWT-bearer grant, `invalid_request` (or `invalid_target`) at Token Exchange, a Mission member only where the Mission is not active."
   },
   {
    "id": "expansion.request.client-possession-proof",
@@ -122865,8 +122959,8 @@
   {
    "id": "base.another-client.ended-refusal",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "another-client",
-   "text": "a refusal because the Mission has ended returns `invalid_grant` with `mission_error`.",
+   "anchor": "gating",
+   "text": "For an ended Mission the authorization server refuses with `invalid_grant` ({{Section 5.2 of RFC6749}}) at any grant type other than Token Exchange.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -122889,13 +122983,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
+   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal). Stage 2 round 4 (D1415). Folded from Grants for Another Client into Issuance Gating."
   },
   {
    "id": "base.another-client.continuing-refusal",
    "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "another-client",
-   "text": "returns `mission_refused` with `mission_refusal` and MUST leave an otherwise usable grant unconsumed with its original expiry.",
+   "anchor": "gating",
+   "text": "It MUST leave an otherwise usable grant with its original expiry.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -122924,7 +123018,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The handoff can be retried. Unchanged expiry is not separately observed. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
+   "notes": "The handoff can be retried. Unchanged expiry is not separately observed. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal). Stage 2 round 4 (D1415). Folded into Issuance Gating; it covers every `mission_refused` refusal."
   },
   {
    "id": "base.another-client.access-token-authority",
@@ -123962,105 +124056,6 @@
     }
    ],
    "notes": "Applies only where a specification registers a state or defines a Mission-wide condition. Reference AS, at refresh of a Child Mission's lineage (#2095): a refresh refused mission_refused, for a Mission-wide condition (derivations_exhausted, N-Q10) and for a registered state (suspended, projected from the parent's suspension, N-Q7), carries no refresh token, and the same refresh token then refreshes and rotates once the condition clears: not consumed, rotated or revoked. Mutants killed: the refused refresh consumes the presented refresh token (outside the rotation staging), destroys it, or revokes its grant. Further candidate witnesses, not cited here: refresh-precheck.test.ts (a root lineage) and device-redemption.test.ts (a device code kept by a refusal). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
-  },
-  {
-   "id": "base.gating.refresh-atomic-state-entry",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "gating",
-   "text": "At refresh the authorization server MUST decide whether to issue and whether to rotate the refresh token atomically with respect to the Mission's entry into a state another specification registers.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "base.continuing-refusals"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "concurrency",
-   "observation": {
-    "normative": "A refresh concurrent with entry into a registered state either succeeds before the entry or is refused after it, never a mixture."
-   },
-   "level": "concurrency",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension before the issuance gate preserves the presented refresh token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension after the issuance gate preserves the rotated successor",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). Partial, as status.lifecycle.suspension-serialized-with-refresh: the witnesses force both orders at the issuance gate in one provider process; serialization across a shared store is not exercised. Round 11: no configuration that advertises the base can enter a registered state: lifecycle-extended, containment and child creation are outside the verified capabilities, and a declared authority dependency, whose reconciler can suspend a Mission, withholds the base. Witnessed on the default assembly, where lifecycle-extended suspends; the Mission Record configuration runs the same refresh gate, since the ended-Mission handler passes a Mission that continues to it."
-  },
-  {
-   "id": "base.gating.state-entry-first-keeps-token",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "gating",
-   "text": "If that entry takes effect first, the authorization server MUST refuse the refresh without consuming, rotating or revoking its otherwise usable token.",
-   "role": "AS",
-   "strength": "MUST",
-   "applicability": {
-    "kind": "capability",
-    "capability": "base.continuing-refusals"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "no-side-effect",
-   "observation": {
-    "normative": "A refresh refused because the Mission entered a registered state first leaves its refresh token usable."
-   },
-   "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension before the issuance gate preserves the presented refresh token",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > rotating approval grant: a refresh refused while suspended saves no refresh token, the same token refreshes after resume, and its replay is still reuse",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "Applies only where a specification registers a state. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). Refused while suspended, including a suspension that lands after the pre-check, the same token refreshes after resume. Round 11: no configuration that advertises the base can enter a registered state: lifecycle-extended, containment and child creation are outside the verified capabilities, and a declared authority dependency, whose reconciler can suspend a Mission, withholds the base. Witnessed on the default assembly, where lifecycle-extended suspends; the Mission Record configuration runs the same refresh gate, since the ended-Mission handler passes a Mission that continues to it."
-  },
-  {
-   "id": "base.gating.refresh-first-preserves-issued",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "gating",
-   "text": "If the refresh succeeds first, the entry preserves the refresh token that refresh issued.",
-   "role": "AS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "capability",
-    "capability": "base.continuing-refusals"
-   },
-   "profiles": [],
-   "surface": "token-endpoint",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "a refresh that commits before the Mission enters a state another specification registers leaves the refresh token it issued as that state treats any usable token, neither revoked nor replaced by the entry itself"
-   },
-   "level": "endpoint",
-   "coverage": "tested",
-   "tests": [
-    {
-     "file": "src/services/authorization-server/test/refresh-precheck.test.ts",
-     "name": "refresh pre-check: a refused refresh consumes nothing (@spec mission#issuance-gating, #914) > suspension after the issuance gate preserves the rotated successor",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    }
-   ],
-   "notes": "#2095 (owner ruling D1380): the sentence names the refresh token the refresh issued, since a lineage can hold several. Applies only where the Mission can enter a state another specification registers, or meet a Mission-wide condition another specification defines (base.continuing-refusals); Round 11 (owner ruling: conditional applicability). The successor issued before the suspension is refused mission_refusal suspended, then refreshes after resume. Round 11: no configuration that advertises the base can enter a registered state: lifecycle-extended, containment and child creation are outside the verified capabilities, and a declared authority dependency, whose reconciler can suspend a Mission, withholds the base. Witnessed on the default assembly, where lifecycle-extended suspends; the Mission Record configuration runs the same refresh gate, since the ended-Mission handler passes a Mission that continues to it."
   },
   {
    "id": "base.gating.client-unknown-refusal",
@@ -125279,34 +125274,6 @@
    "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A token that fails validation is refused with `invalid_token` and no Mission attribute; sender constraint and audience failures are not exercised."
   },
   {
-   "id": "base.challenge.authenticated-source",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "challenge",
-   "text": "`mission_error` or `mission_refusal` where it has learned the value from an authenticated response of the authorization server, such as a `GET` at the Mission Record endpoint under its own read authorization ({{management}})",
-   "role": "RS",
-   "strength": "stated",
-   "applicability": {
-    "kind": "unconditional"
-   },
-   "profiles": [],
-   "surface": "resource-operation",
-   "assertion": "output-bound",
-   "observation": {
-    "normative": "A resource server's `mission_error` or `mission_refusal` reflects an authenticated authorization server response, never an inactive introspection response."
-   },
-   "level": "endpoint",
-   "coverage": "partial",
-   "tests": [
-    {
-     "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "challenges each resource refusal with the error code the base assigns and the metadata location",
-     "level": "endpoint",
-     "surface": "resource-operation"
-    }
-   ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. An inactive introspection response yields `invalid_token` with no `mission_error`; under local validation an ending notice from the token's issuer yields `mission_error=\"revoked\"`. The notice is an in-process call, so the authentication of the source is not exercised on the wire."
-  },
-  {
    "id": "base.challenge.unknown-denial-no-remedy",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "challenge",
@@ -125330,7 +125297,7 @@
    "id": "base.metadata.record-endpoint",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "metadata",
-   "text": "A URL: the Mission Record endpoint ({{management}}). REQUIRED when `mission_supported` is `true`.",
+   "text": "REQUIRED when `mission_supported` is `true`, and wherever an advertised extension or profile that issues Missions requires the endpoint.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -125364,7 +125331,28 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Both OAuth and OpenID metadata identify the same record URL. A deployment without signed Status still exposes the endpoint."
+   "notes": "Both OAuth and OpenID metadata identify the same record URL. A deployment without signed Status still exposes the endpoint. Stage 2 round 4 (D1415)."
+  },
+  {
+   "id": "base.metadata.supported-base-only",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "metadata",
+   "text": "`true` declares that the authorization server accepts a Mission request that uses only this document's members from a client it authorizes for Missions.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "An authorization server advertises `mission_supported` only where it accepts a Mission request using only the base's members; a configuration that requires an extension or profile for every Mission withholds it and advertises that extension's or profile's member."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 4 (D1415)."
   },
   {
    "id": "base.extension-points.issuer-limits",
@@ -127378,6 +127366,27 @@
     }
    ],
    "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client discovers before every PAR and requires the member, with Mission Authority Derivation where it omits authorization_details, at every issuer (#2095). The one exception is legacy mode, set by the deployment (legacyIssuers in config/topology.json, or MISSION_LEGACY_ISSUERS): toward an issuer named there that advertises no mission_supported member, the reference's default configuration, the demo client sends mission_intent without the member. A missing member never skips the check, and an issuer that advertises the base without Mission Intent stops before PAR even when named. Migrating the default-mode callers to the Mission Record configuration retires legacy mode; it is a prerequisite of the Binding Profile round. Confirmation of each Mission is witnessed."
+  },
+  {
+   "id": "intent.metadata.record-endpoint",
+   "spec": "draft-mcguinness-oauth-mission-intent.md",
+   "anchor": "metadata",
+   "text": "which it advertises as `mission_record_endpoint` whether or not it advertises `mission_supported`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A server advertising `mission_intent_supported` advertises `mission_record_endpoint` whether or not it advertises `mission_supported`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 4 (D1415)."
   },
   {
    "id": "approval-ceremony.confirming.first-response",
@@ -131355,7 +131364,7 @@
    "id": "binding-profile.conformance.layer-flags",
    "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
    "anchor": "conformance",
-   "text": "It also advertises each composed document's own member: `mission_supported`, `mission_intent_supported`, `mission_approval_ceremony_supported`, and `mission_commitments_supported`.",
+   "text": "It also advertises each required layer's own member: `mission_intent_supported`, `mission_approval_ceremony_supported`, and `mission_commitments_supported`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -131365,10 +131374,10 @@
    "surface": "mission-reference",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A profile server's metadata carries mission_supported, mission_intent_supported, mission_approval_ceremony_supported and mission_commitments_supported, each true."
+    "normative": "A Binding Profile server advertises `mission_intent_supported`, `mission_approval_ceremony_supported`, `mission_commitments_supported` and `mission_binding_profile_supported`, and does not advertise `mission_supported`."
    },
    "level": "endpoint",
-   "coverage": "tested",
+   "coverage": "partial",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -131389,7 +131398,28 @@
      "surface": "mission-reference"
     }
    ],
-   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path, a Progressive ceiling, a capability whose base rows are not verified or a declared authority dependency withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds the four members and the profile member, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises them with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel."
+   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path, a Progressive ceiling, a capability whose base rows are not verified or a declared authority dependency withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds the four members and the profile member, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises them with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel. Stage 2 round 4 (D1415). Its cited tests asserted `mission_supported` on the profile configuration; re-witnessed once the reference follows the revised discovery."
+  },
+  {
+   "id": "binding-profile.conformance.no-base-member",
+   "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "anchor": "conformance",
+   "text": "It does not advertise the base's `mission_supported`",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "mission-reference",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A Binding Profile server, which refuses a Mission request without `mission_intent`, does not advertise `mission_supported`."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 4 (D1415)."
   },
   {
    "id": "binding-profile.conformance.client-relies",
@@ -131423,7 +131453,7 @@
    "id": "binding-profile.conformance.record-endpoint",
    "spec": "draft-mcguinness-oauth-mission-binding-profile.md",
    "anchor": "conformance",
-   "text": "A conforming authorization server offers one operation that reads, and one that revokes, a Mission by its identifier: the base's Mission Record endpoint.",
+   "text": "A conforming authorization server offers one operation that reads, and one that revokes, a Mission by its identifier: the base's Mission Record endpoint, which it advertises as `mission_record_endpoint`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -131457,7 +131487,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "GET is witnessed in missionRecords mode, DELETE also at the minimal profile server. The record endpoint code is the same in every missionRecords assembly."
+   "notes": "GET is witnessed in missionRecords mode, DELETE also at the minimal profile server. The record endpoint code is the same in every missionRecords assembly. Stage 2 round 4 (D1415)."
   },
   {
    "id": "binding-profile.conformance.rs-declares",
