@@ -2396,10 +2396,14 @@ The Mission Issuance Grant companion
 ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}) defines the
 issuance join: a grant the MAS mints for an active Mission and an
 estate authorization server redeems at its token endpoint for
-Mission-bound tokens, state-gated at minting and at refresh. Where
+Mission-bound tokens, state-gated at minting and at redemption. Where
 deployed, it removes the credential and issuance-gating limitations
 for the resources of each consuming Authorization Server, while
-approval, the record, and the lifecycle remain with the MAS.
+approval, the record, and the lifecycle remain with the MAS. A
+consuming Authorization Server issues no refresh token: renewal is a
+new grant, the Mission's `grant` renewal form
+({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, Section
+"Renewal").
 
 # The Enterprise Mission Authority Profile {#enterprise-profile}
 
@@ -3420,7 +3424,7 @@ subject and client mappings ({{mapping-contract}}).
 | --- | --- | --- | --- | --- |
 | Mapping join | `credential-correlated`, with its equivalence-class ambiguity | Issuance: none ({{limitations}}). Runtime: current state, the subject and client joins, and the three-bound permit ({{join-rules}}) | The mapping contract's subject, client, and scope mappings and delegate policy, failing closed when unresolved or ambiguous ({{mapping-contract}}) | Ungoverned: ordinary OAuth alone bounds use ({{limitations}}) |
 | Join Assertion | Token-specific `credential-correlated`, never issuance | Issuance: none for the acting token; assertions only for an `active` Mission ({{join-assertion-request}}). Runtime: as for the mapping join, with the assertion verified | The same contract, evaluated at the MAS over introspection or validated claims ({{join-assertion-request}}); scope mapping stays at the PEP ({{join-rules}}) | As for the mapping join |
-| MAS plus Issuance Grant | `credential-mission-bound`, with `presenter-key-bound` where its confirmation binding is in force end to end | Issuance: grants only for an `active` Mission; redemption and every refresh gated with a Mission-state integration, otherwise no refresh tokens. Runtime: credential-carried establishment | The grant's `sub` to a local account, and its authorization details to served resources, at redemption | Token-layer bounds only; an issued token can run to its expiry after revocation, and the AS's other tokens stay ordinary |
+| MAS plus Issuance Grant | `credential-mission-bound`, with `presenter-key-bound` where its confirmation binding is in force end to end | Issuance: grants only for an `active` Mission; each redemption gated with a Mission-state integration, and no refresh tokens, since renewal is a new grant. Runtime: credential-carried establishment | The grant's `sub` to a local account, and its authorization details to served resources, at redemption | Token-layer bounds only; an issued token can run to its expiry after revocation, and the AS's other tokens stay ordinary |
 | Native Mission-aware issuance | `credential-mission-bound`, with `presenter-key-bound` where its confirmation binding is in force end to end | Issuance: the OAuth binding's gates on every derivation, refresh included. Runtime: credential-carried establishment | An external Subject mapped injectively to an AS-local `sub` at approval | Token-layer bounds only; an issued token can run to its expiry after revocation |
 {: title="What each mechanism establishes"}
 
