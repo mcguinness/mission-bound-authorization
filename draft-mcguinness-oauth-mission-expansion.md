@@ -1832,7 +1832,12 @@ delivery-artifact metadata. A revalidated retry
   successor is active, the client proves the key the token is bound
   to, and the token's authority is within the successor's current
   authority, and mints no replacement token and no refresh token, so
-  a retry of such an operation is otherwise refused.
+  a retry of such an operation is otherwise refused with
+  `invalid_request` ({{Section 2.2.2 of RFC8693}}), or `invalid_target`
+  as below. The refusal carries a Mission member only where the
+  successor is not active, as
+  {{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+  Gating" assigns it.
 
 Recovery of an access token MUST preserve its original audience.
 If no authority remains for that audience, the issuer refuses with
