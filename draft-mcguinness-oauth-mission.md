@@ -1082,7 +1082,10 @@ is the example Authority Set of {{authorization-derivation}}.
 ### Mission-Governed Resources and Clients {#mission-governed}
 
 Submitting `authorization_details` without `mission_intent` is an
-ordinary {{RFC9396}} request that this document does not govern. Two
+ordinary {{RFC9396}} request, or, where it carries
+`mission_expires_in`, a Mission request under the base
+({{I-D.draft-mcguinness-oauth-mission-base}}) that this document
+does not govern. Two
 AS-side rules keep a governed task from being downgraded to such a
 request ({{discovery}} states the client-side rules and
 {{downgrade-by-omission}} the threat):
@@ -4026,8 +4029,9 @@ Cases 3 and 4 are identical `403` responses to a client, which cannot
 tell from them whether a new approval would help. A Mission-aware
 Resource Server SHOULD therefore indicate which of the two cases
 applies by including, alongside `error` ({{RFC6750}}), the
-`mission_denial` attribute that this document defines for the
-`WWW-Authenticate` response header field, with one of two values:
+`mission_denial` attribute ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Challenge Attributes") with one of two values this document
+registers:
 
 `insufficient_authority`:
 : The action is outside the token's carried authority; more requires a
