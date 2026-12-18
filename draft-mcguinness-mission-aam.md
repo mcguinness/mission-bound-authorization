@@ -325,9 +325,9 @@ human-gated. The run, in Mission vocabulary:
    ceiling entirely is refused as out of ceiling, a different reason
    for a different failure.
 3. Handoff. The dispatched Mission is handed to its selected Agent,
-   which redeems the handoff, receiving an access token and the first
-   refresh token of the instance's grant lineage, and narrows tokens by
-   Token Exchange.
+   which redeems the handoff, receiving an access token and, when the
+   instance's renewal form is `refresh`, the first refresh token of its
+   grant lineage, and narrows tokens by Token Exchange.
 4. Per-action mediation. A read tool call is permitted through the
    Policy Enforcement Point over the live Policy Decision Point and
    recorded as decision evidence; a send on the same Mission is
