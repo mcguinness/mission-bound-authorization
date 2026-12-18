@@ -378,12 +378,15 @@ export async function authority(
   }
   // `mission_supported` declares that a Mission request using only the base's
   // members is accepted. The profile and the schema case apply to every
-  // Mission, so their servers do not advertise it; the profile advertises its
-  // own members. The external input is required of a client by registration.
+  // Mission, so their servers do not advertise it; each advertises its own
+  // members instead. `example_schema_profile_supported` belongs to the
+  // external schema profile this fixture models, not to the Mission family.
+  // The external input is required of a client by registration.
   app.get('/.well-known/oauth-authorization-server', (c) =>
     c.json({
       issuer: iss,
       ...(profile || schema ? {} : { mission_supported: true }),
+      ...(schema ? { example_schema_profile_supported: true } : {}),
       ...(profile
         ? {
             mission_binding_profile_supported: true,

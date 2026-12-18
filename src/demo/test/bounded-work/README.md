@@ -54,12 +54,16 @@ using only the base's members. The base server advertises it and
 `mission_record_endpoint`, and no member of Mission Intent, the
 Approval Ceremony, Commitments or the Binding Profile. The profile and
 schema servers apply their choices to every Mission, so they do not
-advertise it; the profile server advertises its own members instead.
+advertise it. The profile server advertises its own members instead,
+and the schema server `example_schema_profile_supported`, which
+belongs to the external schema profile the fixture models and to no
+Mission specification.
 In the external case `agent`'s registration requires the signed input
 and another Mission client can send a base-only request, so that
 server advertises `mission_supported`. The client sends a base-only
-request only where `mission_supported` declares it, and a profile
-request only where `mission_binding_profile_supported` does. Every
+request only where `mission_supported` declares it, a profile request
+only where `mission_binding_profile_supported` does, and a schema
+request only where `example_schema_profile_supported` does. Every
 configuration advertises `mission_record_endpoint`.
 
 ## Redacted trace

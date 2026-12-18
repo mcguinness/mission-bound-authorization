@@ -11,10 +11,17 @@ const exchange = 'urn:ietf:params:oauth:grant-type:token-exchange';
 // A fixed instant well before the run date. Every party reads the test clock.
 const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
 // The client's check before it sends a Mission request: `mission_supported`
-// for a request using only the base's members, and the profile's own member
-// for a profile request.
-const declares = (meta: Record<string, unknown>, request: 'base' | 'profile') =>
-  request === 'profile' ? meta.mission_binding_profile_supported === true : meta.mission_supported === true;
+// for a request using only the base's members, and a profile's own member for
+// a request under that profile: the Binding Profile's, or the member of the
+// external schema profile this fixture models.
+const declares = (meta: Record<string, unknown>, request: 'base' | 'profile' | 'schema') =>
+  meta[
+    request === 'profile'
+      ? 'mission_binding_profile_supported'
+      : request === 'schema'
+        ? 'example_schema_profile_supported'
+        : 'mission_supported'
+  ] === true;
 async function wire(
   url: string,
   authorization: string,
@@ -46,8 +53,10 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
   expect(meta.issuer).toBe(as.url);
   // The profile and the schema case refuse a request with only the base's
   // members, so their servers do not advertise `mission_supported`. The
-  // profile server advertises each composed layer's member and its own.
+  // profile server advertises each composed layer's member and its own, the
+  // schema server its external profile's member.
   expect(meta.mission_supported).toBe(profile || schema ? undefined : true);
+  expect(meta.example_schema_profile_supported).toBe(schema || undefined);
   if (profile)
     expect(meta).toMatchObject({
       mission_intent_supported: true,
@@ -1009,7 +1018,7 @@ it('applies the profile to every Mission by refusing a request without mission_i
     }
   }
 });
-it('advertises mission_supported exactly where a request using only the base\'s members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)', async () => {
+it('advertises mission_supported exactly where a request using only the base\'s members is accepted, each profile required for every Mission by its own members instead, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)', async () => {
   const layers = [
     'mission_intent_supported',
     'mission_approval_ceremony_supported',
@@ -1043,14 +1052,17 @@ it('advertises mission_supported exactly where a request using only the base\'s 
       // A requirement for one client is part of its registration, not discovery.
       if (external) expect(await request('agent')).toEqual({ status: 400, error: 'invalid_request' });
       expect(declares(f.meta, 'profile'), name).toBe(profile);
+      expect(declares(f.meta, 'schema'), name).toBe(schema);
       for (const member of layers) expect(f.meta[member], `${name} ${member}`).toBe(profile || undefined);
-      // A base-only server advertises no other Mission member.
-      if (accepted)
-        expect(Object.keys(f.meta).filter((k) => k.startsWith('mission_')).sort(), name).toEqual([
-          'mission_record_endpoint',
-          'mission_supported',
-        ]);
-      if (profile) expect(await f.par({ code_challenge: digest('verifier') })).toMatchObject({ status: 201 });
+      // The Mission and profile members each server advertises.
+      const advertised = Object.keys(f.meta)
+        .filter((k) => k.startsWith('mission_') || k.startsWith('example_'))
+        .sort();
+      if (accepted) expect(advertised, name).toEqual(['mission_record_endpoint', 'mission_supported']);
+      // An external profile required for every Mission: its own member alone.
+      if (schema) expect(advertised, name).toEqual(['example_schema_profile_supported', 'mission_record_endpoint']);
+      // A request under the profile the server declares is accepted.
+      if (profile || schema) expect(await f.par({ code_challenge: digest('verifier') }), name).toMatchObject({ status: 201 });
     } finally {
       await f.close();
     }
