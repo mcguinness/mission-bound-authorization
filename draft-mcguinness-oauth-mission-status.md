@@ -868,11 +868,14 @@ A transition to `suspended` stops new issuance. A transition to
 acceptance window and any tighter bound in
 {{revocation-enforcement-classes}} govern existing credentials.
 
-The AS MUST serialize suspension with refresh issuance and rotation.
-If suspension wins, preserve the otherwise usable token without
-rotation. If refresh wins, preserve its successor. Neither order
-extends the lifetime or bypasses reuse detection. Resume cannot
-revive an independently revoked or expired credential.
+At refresh the AS MUST decide whether to issue and whether to rotate
+the refresh token atomically with respect to the Mission's entry into
+`suspended`. If suspension takes effect first, the AS MUST refuse the
+refresh without consuming, rotating or revoking its otherwise usable
+token. If the refresh succeeds first, suspension preserves the refresh
+token that refresh issued. Neither order extends a token's lifetime or
+bypasses reuse detection. Resume cannot revive an independently
+revoked or expired credential.
 
 After grant validation, suspension at refresh yields
 `mission_refused` with `mission_refusal` set to `suspended`. At
@@ -1950,18 +1953,20 @@ in {{mission-status-request}}. The change controller is the IETF.
 
 This document requests IANA actions for OAuth AS metadata members,
 OAuth extensions error codes, a media type, and one entry in each of
-two further registries of {{I-D.draft-mcguinness-oauth-mission-base}}. It
-defines no registry of its own:
+three further registries of
+{{I-D.draft-mcguinness-oauth-mission-base}}. It defines no registry of
+its own:
 endpoint authentication methods are values of the existing OAuth Token
 Endpoint Authentication Methods registry {{RFC7591}}
 ({{as-metadata}}), and Mission Lifecycle `operation` values have no
 IANA registry: a companion profile registers an extension operation
 by defining it in its own specification ({{lifecycle-operations}}).
 Of the lifecycle values ({{mission-lifecycle-endpoint}}), `suspended`
-is a state, which a refusal names in `mission_refusal`, and
+is a state and the `mission_refusal` value of a refusal in it, and
 `completed` is a termination reason, which `mission_error` carries;
 {{iana-lifecycle-registrations}} registers them in the base's Mission
-Lifecycle States and Mission Termination Reasons registries.
+Lifecycle States, OAuth Mission Refusal Reasons and Mission
+Termination Reasons registries.
 
 This document registers no Well-Known URI: its metadata members
 ({{as-metadata}}) are published at
@@ -2117,18 +2122,27 @@ Lifecycle States registry
 ({{I-D.draft-mcguinness-oauth-mission-base}}), under that registry's
 Specification Required policy:
 
-| Value | Terminal | Semantics | Change Controller | Reference |
-|---|---|---|---|---|
-| `suspended` | no | A paused Mission that derives no tokens until resumed. | IETF | this document, {{mission-lifecycle-endpoint}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `suspended` | A paused Mission that derives no tokens until resumed. | IETF | this document, {{mission-lifecycle-endpoint}} |
 {: title="Mission Lifecycle States registration"}
+
+It also requests registration of the value a refusal in that state
+carries in the OAuth Mission Refusal Reasons registry
+({{I-D.draft-mcguinness-oauth-mission-base}}), under the same policy:
+
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `suspended` | Issuance is refused while the Mission is `suspended`; resumption lifts the refusal. | IETF | this document, {{mission-lifecycle-endpoint}} |
+{: title="OAuth Mission Refusal Reasons registration"}
 
 It also requests registration of one reason in the Mission
 Termination Reasons registry
 ({{I-D.draft-mcguinness-oauth-mission-base}}), under the same policy:
 
-| Value | Semantics | Members | Change Controller | Reference |
-|---|---|---|---|---|
-| `completed` | The Mission completed successfully. | none | IETF | this document, {{mission-lifecycle-endpoint}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `completed` | The Mission completed successfully. | IETF | this document, {{mission-lifecycle-endpoint}} |
 {: title="Mission Termination Reasons registration"}
 
 --- back
