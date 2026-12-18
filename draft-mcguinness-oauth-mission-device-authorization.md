@@ -31,6 +31,14 @@ normative:
   RFC8414:
   RFC8628:
   RFC9396:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -124,8 +132,10 @@ support.
 
 # Relationship to the OAuth Binding {#binding-relationship}
 
-This document depends normatively on the OAuth binding and on
-{{RFC8628}}. It reuses, without restating, the OAuth binding's
+This document depends normatively on the OAuth binding, on OAuth 2.0
+Mission {{I-D.draft-mcguinness-oauth-mission-base}}, which that
+binding applies, and on {{RFC8628}}. It reuses, without restating,
+the OAuth binding's
 Mission Intent, Submission envelope, Submission Processing Order,
 authority proposal, derivation, approval event, integrity anchors,
 Mission Record, grant binding, issuance gating, and token rules, and
@@ -139,7 +149,9 @@ codes. It uses three seams the OAuth binding defines
   "Extensibility"), which Mission Deferred Approval
   {{I-D.draft-mcguinness-oauth-mission-approval}} also uses; and
 - a profile-defined reusable grant whose redemption starts a grant lineage
-  (Section "Binding the Mission to the Grant").
+  (Section "Binding the Mission to the Grant"), as a creation path
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other Creation
+  Paths").
 
 # Conventions and Terminology {#conventions}
 
@@ -412,9 +424,10 @@ Mission's grant lineage, and, under the `refresh` renewal form, the
 lineage's first refresh token inherits that binding atomically with
 its issuance. At that commit the AS also decides the Mission's
 renewal form, and any ending authorization, for its client, as
-OAuth 2.0 Mission, which the OAuth binding applies, requires of a
-creation path ({{I-D.draft-mcguinness-oauth-mission}}, Section
-"Binding the Mission to the Grant"). Issuance gating applies to
+OAuth 2.0 Mission requires of a creation path
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Other Creation
+Paths", "Mission Grant Lineage" and "Lifecycle"). Issuance gating
+applies to
 the first redemption as to any later derivation. The OAuth binding's
 token rules apply unchanged ({{I-D.draft-mcguinness-oauth-mission}},
 Section "Mission-Bound Token Issuance"); they require a public client's
