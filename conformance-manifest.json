@@ -7,8 +7,8 @@
     "content_sha256": "13471a3de4ae6618ab8415db928cf360ca27d86b396db4a80f23e540820f5875"
    },
    "draft-mcguinness-mission-authority-server.md": {
-    "revision": "7b43ba7de63c455aa6c434721b4780d4b8900873",
-    "content_sha256": "d549e377cb1afabafa009e3464b921127eb37e792a049d416111744eb8899a77"
+    "revision": "ee0361ba7f587f072e524fb12b0d4ee80b8b2693",
+    "content_sha256": "040e6ec7841b3d23dfcb6bf3448d02f188426efc668f53ef74fc6f53542b8a95"
    },
    "draft-mcguinness-mission-authzen.md": {
     "revision": "902428bf26707b909e477e4b24a960d3aac22be0",
@@ -43,8 +43,8 @@
     "content_sha256": "93115670055689590a9166b1563c0f7e22e3d767e19af0b8cdfcdfb71c7c62a7"
    },
    "draft-mcguinness-oauth-mission-continuation.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "250580bdb5e96620e49a5d24fac684503b01b46db820fffb9b56cc9c891e7e80"
+    "revision": "1b30417aea07a3a2e8355e871f94bb2da2342886",
+    "content_sha256": "a77db62609ace1b600aa413eb2abc59c0b17dc5e63c4bc909f44b9a6157e910f"
    },
    "draft-mcguinness-oauth-mission-signals.md": {
     "revision": "414cab3b308a32538d256ced5b18a2231dd1f9a4",
@@ -55,24 +55,24 @@
     "content_sha256": "b83eec26f3409b409f76bd4b9acd1ca686fdabe55ab975e2ba830d24fc67a0c0"
    },
    "draft-mcguinness-oauth-mission-status.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "11d18616d360fb4ec1bc990d4e7a53224086966e4afb5f20c88bde4557d584a3"
+    "revision": "c6861234b7c76fbae0e6ae8ba660f6960c642ec3",
+    "content_sha256": "db39195a268695e72d34feb644f02049c7bd6faa7fddf7a0410933946d48fe10"
    },
    "draft-mcguinness-oauth-mission-management.md": {
     "revision": "097f5950cfb05d9a2101fdb3a16d45ee0423cc44",
     "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
    },
    "draft-mcguinness-oauth-mission-template.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "04a1ba2ab094d67bec728a2c485e1e48b82610b2bd2b7509c60e67ddc31e1a3d"
+    "revision": "872a3d351883035444c3ee199a4088aad883059f",
+    "content_sha256": "bf70d153fda9627effe75dd46b1b754135cbc3b5f1894dab38584e79c97489a7"
    },
    "draft-mcguinness-oauth-mission-transaction-authorization.md": {
     "revision": "b7c28f65dae86c9d9810630597e0ca0575520181",
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "d53a9ef7df8ba70a91f2882b58e9c8d5233bcddf",
-    "content_sha256": "19c330da4eece5613b2517966eee7a8ebcc76dbbcc4d1e72bd18058ca27b3376"
+    "revision": "6f95ec7fd1bf6449f5abf2bb8cfbfdb6a3813ed6",
+    "content_sha256": "3de4609221066f0320181d13de2e99ed114767cfc436ee60a1d4a274346d32e5"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -87,8 +87,8 @@
     "content_sha256": "0b93ae73840183536da09c0519fbc88e002292a37361dfb47b6aca0ef1e10693"
    },
    "draft-mcguinness-oauth-mission-progressive.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "1be94abcb26c8ce71f180858cbfdff2093b2f76fd132f5cd465f0cd228e36c70"
+    "revision": "b6a4d78e57c966f596a48255f92c8617264d06d8",
+    "content_sha256": "efbe0c4d97b6dc3b726b072a05e0d5e53750bfdce6f820385d7a300a759784e2"
    },
    "draft-mcguinness-mission-orchestration.md": {
     "revision": "93ddfec802d40e45a92c84e5c31fc458e70b3c6f",
@@ -107,12 +107,12 @@
     "content_sha256": "8d6e1fc8d592bc6bf512865fea875b50c02cbf58de81835ec55e40ab8766d31e"
    },
    "draft-mcguinness-oauth-mission-expansion.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "b18ccd1ecc9ddb4ed9d600cac6d46788fa3e03b6d17f5b66707b8e89da086d86"
+    "revision": "00c0a786afd99ecc09b04253e1342c0098ffa1f7",
+    "content_sha256": "3fa728a9f2e7b6221170f5ef5cd79b05e19bf770a3ce1aa60e4acfcbd749aa77"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "48a028ec8f48acfa7211deef1822472f15a8d8e5",
-    "content_sha256": "185a420515c27bc86bdc6eb7d0223bfcc9fed82980f295fe8f6c015ea53aa7b2"
+    "revision": "e97827203445047e37226ef2521c41e4928f5983",
+    "content_sha256": "7ebebb2957e97c014a3ff86d90d75675c254c5590ef99f9672252e0d70671102"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
@@ -147,8 +147,8 @@
     "content_sha256": "c16bafef018fd031fead1f04712c490e16c9bb75f6970b8237b3774e205b4036"
    },
    "draft-mcguinness-oauth-mission-device-authorization.md": {
-    "revision": "01a99f9e8c536e05e02092c1f3a0c38fcdc13dd2",
-    "content_sha256": "7d3d61a92899cc0da87a3e1e5d56187d277e142a88f50ba61a8aa1db1035d4fa"
+    "revision": "aa62c010171f754b7f7189480a567f4121aced86",
+    "content_sha256": "7da6fc5374c086300f14cef5f454781a4513cbb3d01d4838f9b5c1c9ab1faa8f"
    },
    "draft-mcguinness-mission-discovery.md": {
     "revision": "1c6c3a3af40acf3df68c68969ab72c7134b8aee9",
@@ -175,8 +175,8 @@
     "content_sha256": "f275e6b9775ba128090eefcd37fd4dbe93e548c07d2bae1e30b3f5faf13b7ba6"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
-    "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
-    "content_sha256": "2630144e91576a3726310908d04fe3f848cec7b6b473600ca8651bdd6fd95553"
+    "revision": "25b86221ecf06c4e72e26c08d934b59d0ab89eb4",
+    "content_sha256": "998142b6922c92450ba7ce5d02e4fdc686558bc0be3a74ca39ef76ce1a2d46bd"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
     "revision": "60629b02157b9366a13d51034b376260f0a8e907",
@@ -187,8 +187,8 @@
     "content_sha256": "6636b422384de4e0973779be0e4afbf3efff546b0862e607893f960944e42c1e"
    },
    "draft-mcguinness-oauth-mission-intent.md": {
-    "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
-    "content_sha256": "c49a49b40189bc27b601f65a47fe61ab2f1d1aa1ed55a1863c50c50676754b81"
+    "revision": "3e0561cdebf6fea0a3f10603f07ae7bd227127e5",
+    "content_sha256": "739abc3c2652a3d052f43ffe6e9d708b05f19d9e17018e9af0f34748688370d9"
    }
   }
  },
@@ -14916,7 +14916,7 @@
    "id": "core.revocation.refresh-lineage-revocation-ends-mission",
    "spec": "draft-mcguinness-oauth-mission.md",
    "anchor": "revocation",
-   "text": "Revoking an access token alone leaves the Mission intact. Revoking its refresh lineage under {{RFC7009}} ends it.",
+   "text": "Revoking an access token alone leaves the Mission intact. Revoking a `refresh` Mission's refresh lineage under {{RFC7009}} ends it.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -14947,7 +14947,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 fix round: Replaces core.revocation.token-revocation-not-mission (no token revocation, a refresh token included, revoking a Mission by itself), a clause the draft no longer states. The reference AS witnesses the refresh-token half; only the independent fixture witnesses that revoking an access token leaves the Mission active. The retired row's citation (delegation-exchange.test.ts, a delegation family's refresh token revoked while the Mission stays active) does not witness this clause and is not carried over."
+   "notes": "#2095 fix round: Replaces core.revocation.token-revocation-not-mission (no token revocation, a refresh token included, revoking a Mission by itself), a clause the draft no longer states. The reference AS witnesses the refresh-token half; only the independent fixture witnesses that revoking an access token leaves the Mission active. The retired row's citation (delegation-exchange.test.ts, a delegation family's refresh token revoked while the Mission stays active) does not witness this clause and is not carried over. Stage 2 round 3 companion consistency (D1413). Applies to a `refresh` Mission; vacuous under another form."
   },
   {
    "id": "core.revocation.state-beyond-token-lifetime",
@@ -26345,7 +26345,7 @@
    "id": "status.lifecycle.refresh-lineage-revocation-ends-mission",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "Revoking its refresh lineage ends it.",
+   "text": "Revoking a `refresh` Mission's refresh lineage ends it.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -26380,7 +26380,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#2095 fix round. The reference AS ends the Mission `revoked` on an RFC 7009 revocation of its refresh token (proved by removing the termination on the revoked grant); the independent fixture asserts the same. Replaces status.lifecycle.rfc7009-coupled-revoke-transition (a coupling only where a deployment's revocation policy chose it). #2095 B3 (D1379): the Deferred Mission Approval's delivered refresh token, revoked by its client under RFC 7009, ends the Mission terminated with reason revoked, and then refreshes nothing."
+   "notes": "#2095 fix round. The reference AS ends the Mission `revoked` on an RFC 7009 revocation of its refresh token (proved by removing the termination on the revoked grant); the independent fixture asserts the same. Replaces status.lifecycle.rfc7009-coupled-revoke-transition (a coupling only where a deployment's revocation policy chose it). #2095 B3 (D1379): the Deferred Mission Approval's delivered refresh token, revoked by its client under RFC 7009, ends the Mission terminated with reason revoked, and then refreshes nothing. Stage 2 round 3 companion consistency (D1413). Applies to a `refresh` Mission; vacuous under another form."
   },
   {
    "id": "status.lifecycle.rfc7009-coupling-no-endpoint-or-scope",
@@ -63776,7 +63776,7 @@
    "id": "template.dispatch.recovered-delivery-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-idempotency",
-   "text": "A recovered delivery to a Dispatcher that is the selected Agent also carries a fresh refresh token of the instance's grant lineage, a distinct one for each retry: another token of that lineage, which replaces none. The operation's recorded outcome holds no refresh token.",
+   "text": "Under `refresh`, a recovered delivery to a Dispatcher that is the selected Agent also carries a fresh refresh token of the instance's grant lineage, a distinct one for each retry: another token of that lineage, which replaces none.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -63799,7 +63799,29 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1, Dispatch idempotency). Added beyond the round's mint list because the sentence states a present-tense obligation. Reference AS: N-Q6 asserts a lost-response retry of a self-dispatch returns a refresh token other than the first, stored under the instance's lineage grant, and that the recorded delivery holds neither refresh token. Mutants killed: the recovered delivery carries no fresh refresh token; the delivery stores the first refresh token and the retry replays it; the delivery stores the first refresh token while the retry mints a fresh one. #2095 (cold-read finding 1): re-quoted. Partial: the witness recovers once, so a distinct refresh token across several (concurrent) retries is not asserted."
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1, Dispatch idempotency). Added beyond the round's mint list because the sentence states a present-tense obligation. Reference AS: N-Q6 asserts a lost-response retry of a self-dispatch returns a refresh token other than the first, stored under the instance's lineage grant, and that the recorded delivery holds neither refresh token. Mutants killed: the recovered delivery carries no fresh refresh token; the delivery stores the first refresh token and the retry replays it; the delivery stores the first refresh token while the retry mints a fresh one. #2095 (cold-read finding 1): re-quoted. Partial: the witness recovers once, so a distinct refresh token across several (concurrent) retries is not asserted. Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "template.dispatch.other-form-retry-replays",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "dispatch-idempotency",
+   "text": "Under another renewal form, a retry replays the recorded first delivery while a token could issue, and is otherwise refused; it mints no replacement or refresh token.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under a form other than `refresh`, a retried Dispatch replays the recorded first delivery while a token could issue and is otherwise refused; it mints no replacement token and no refresh token."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "template.dispatch.fingerprint-mismatch-refusal",
@@ -64671,7 +64693,7 @@
    "id": "template.dispatch.self-dispatch-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "grant-type",
-   "text": "REQUIRED when the Dispatcher is the selected Agent ({{dispatcher-as-agent}}), and absent otherwise.",
+   "text": "REQUIRED when the Dispatcher is the selected Agent ({{dispatcher-as-agent}}) and the instance's renewal form is `refresh`, and absent otherwise.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -64712,7 +64734,29 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1). Reference AS: N-Q6 asserts the self-dispatched instance's Dispatch response carries a refresh token stored under the instance's lineage grant and the Dispatcher's key, whose refresh yields tokens for the instance; N-Q5 asserts a Dispatch whose selected Agent is another client carries none. Mutants killed: no refresh token on a self-dispatch (N-Q6), a refresh token on a non-self Dispatch (N-Q5). #2095 (design-q2 L6): on an instance approved for the payments resource and the scope-only reports resource, in either order, the Dispatch's refresh token records both resources and reports.read, and a refresh naming each resource is issued that resource's token, before and after rotation. Mutants killed: the refresh token recording only the first token's scope (payments first: no scope recorded, the reports refresh refused invalid_target); the inherited-scope refusal counting a value another resource of the refresh token holds (the payments refresh refused invalid_scope). The moved #109 (dispatch-handoff.test.ts) refreshes the self-dispatched instance's lineage with the Dispatch response's refresh token under the Dispatcher's key, counted once; omitting the refresh token from the self-dispatch response fails it. #2095 (cold-read finding 8): the member is REQUIRED for a Dispatcher that is the selected Agent and absent otherwise; strength MUST."
+   "notes": "#2095, owner ruling D1379 item 1 (design-q2 4.1). Reference AS: N-Q6 asserts the self-dispatched instance's Dispatch response carries a refresh token stored under the instance's lineage grant and the Dispatcher's key, whose refresh yields tokens for the instance; N-Q5 asserts a Dispatch whose selected Agent is another client carries none. Mutants killed: no refresh token on a self-dispatch (N-Q6), a refresh token on a non-self Dispatch (N-Q5). #2095 (design-q2 L6): on an instance approved for the payments resource and the scope-only reports resource, in either order, the Dispatch's refresh token records both resources and reports.read, and a refresh naming each resource is issued that resource's token, before and after rotation. Mutants killed: the refresh token recording only the first token's scope (payments first: no scope recorded, the reports refresh refused invalid_target); the inherited-scope refusal counting a value another resource of the refresh token holds (the payments refresh refused invalid_scope). The moved #109 (dispatch-handoff.test.ts) refreshes the self-dispatched instance's lineage with the Dispatch response's refresh token under the Dispatcher's key, counted once; omitting the refresh token from the self-dispatch response fails it. #2095 (cold-read finding 8): the member is REQUIRED for a Dispatcher that is the selected Agent and absent otherwise; strength MUST. Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "template.dispatch.decides-renewal-form",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "dispatch",
+   "text": "The Dispatch path decides the instance's renewal form, and any ending authorization, for the instance's client, the selected Agent",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The Dispatch path records the instance's renewal form and any ending authorization decided for the selected Agent, never copied from the Dispatcher or the template."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "template.handoff.selector-refusal",
@@ -65415,7 +65459,7 @@
    "id": "template.handoff.redemption-issue",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "issue the Agent an access token for the instance whose authority is the grant's narrowed by the instance's current Effective Authority Set, and a refresh token of the instance's grant lineage, both bound to the key of its DPoP proof",
+   "text": "issue the Agent an access token for the instance whose authority is the grant's narrowed by the instance's current Effective Authority Set, and, when the instance's renewal form is `refresh`, a refresh token of the instance's grant lineage, each bound to the key of the Agent's DPoP proof",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -65450,7 +65494,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (owner rulings D1378, D1379): the moved #105 asserts the redemption's refresh token is stored under the instance's lineage Grant, issued to the Agent and bound to the Agent's DPoP key, beside the access token's clauses. Mutation proofs (#2095 C4f, design-q2 4.1): no refresh token on the redemption fails #105; a refresh token under the per-redemption access-token Grant with no lineage bound fails #105 on the instance's grant_id."
+   "notes": "D357 acceptance bar items 2 and 3 at redemption (the Agent bound to its own key; never beyond the current effective authority). Proved by disabling the check (dispatch-handoff mutation harness, #1158). #2095 (owner rulings D1378, D1379): the moved #105 asserts the redemption's refresh token is stored under the instance's lineage Grant, issued to the Agent and bound to the Agent's DPoP key, beside the access token's clauses. Mutation proofs (#2095 C4f, design-q2 4.1): no refresh token on the redemption fails #105; a refresh token under the per-redemption access-token Grant with no lineage bound fails #105 on the instance's grant_id. Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "template.handoff.redemption-confirmations",
@@ -65624,7 +65668,7 @@
    "id": "template.handoff.grant-exp-bounds-redemption-only",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "The grant's `exp` bounds only when the grant can be redeemed ({{Section 3 of RFC7523}}); the tokens issued at redemption follow the instance's issuance rules, not the grant's lifetime.",
+   "text": "The grant's `exp` bounds when the grant can be redeemed ({{Section 3 of RFC7523}}); the tokens issued at redemption follow the instance's issuance rules and, under the `none` renewal form, expire no later than the grant",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -65635,7 +65679,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a grant presented after its exp is refused invalid_grant; a grant redeemed before its exp yields an access token whose exp is later than the grant's"
+    "normative": "A grant presented after its exp is refused invalid_grant. A grant redeemed before its exp yields tokens that follow the instance's issuance rules: under `refresh` an access token can expire later than the grant; under `none` every token expires no later than the grant."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -65645,9 +65689,15 @@
      "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "the grant-expiry chain on the Dispatch Handoff path under none (@spec mission-base#another-client, mission-base#exchange, #2095, D1413) > a none instance's Agent token redeemed a second before its handoff grant expires expires no later than the grant, which expires no later than its subject token, which expires no later than the Mission; a grant of another none instance redeemed a second after it expires is refused invalid_grant, claiming and counting nothing (@spec mission-base#another-client, mission-base#exchange, #2095, D1413)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386)."
+   "notes": "#2095 (D1386). Stage 2 round 3 companion consistency (D1413). Witnessed on the main authorization server (Stage 2 round 3, D1413)."
   },
   {
    "id": "template.handoff.redemption-counted",
@@ -66053,7 +66103,7 @@
    "id": "template.handoff.redemption-starts-lineage",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "dispatch-handoff",
-   "text": "Unless the Dispatcher is the selected Agent ({{dispatcher-as-agent}}), the first redemption is the first token response under the instance to its client, the Agent, so it starts the instance's grant lineage ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections \"Mission Grant Lineage\" and \"Other Creation Paths\"); any other redemption issues another refresh token of the same lineage, which replaces none.",
+   "text": "When the instance's renewal form is `refresh`, any other redemption issues another refresh token of the same lineage, which replaces none.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -66088,7 +66138,29 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, owner ruling D1379 item 1: successor of the retired template.handoff.first-binding-at-family and template.handoff.redemption-no-binding. Witnessed: the moved #105 (the first redemption's refresh token is issued to the Agent under the instance's lineage Grant, and its refresh yields an access token for the instance); N-Q1 (the Agent's RFC 7009 revocation of it at the advertised endpoint ends the instance revoked, and the refresh token then refreshes nothing); N-Q4 (a later redemption returns another refresh token stored under the same lineage Grant, the instance's grant_id unchanged, and both refresh the instance). Mutation proofs (#2095 C4f, design-q2 4.1): a refresh token under the per-redemption Grant with no lineage bound (design D1) fails N-Q1 on the instance staying active and #105 and N-Q4 on the lineage; a later redemption minting under a second, unbound Grant fails N-Q4 on the stored grant; no refresh token fails all three. #2095 (cold-read findings 1 and 5): re-quoted; the cited later-redemption test refreshes both tokens. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. Partial: a handoff redeemed after a self-dispatch, whose lineage the Dispatch response started, is not witnessed to add a token to that lineage."
+   "notes": "#2095, owner ruling D1379 item 1: successor of the retired template.handoff.first-binding-at-family and template.handoff.redemption-no-binding. Witnessed: the moved #105 (the first redemption's refresh token is issued to the Agent under the instance's lineage Grant, and its refresh yields an access token for the instance); N-Q1 (the Agent's RFC 7009 revocation of it at the advertised endpoint ends the instance revoked, and the refresh token then refreshes nothing); N-Q4 (a later redemption returns another refresh token stored under the same lineage Grant, the instance's grant_id unchanged, and both refresh the instance). Mutation proofs (#2095 C4f, design-q2 4.1): a refresh token under the per-redemption Grant with no lineage bound (design D1) fails N-Q1 on the instance staying active and #105 and N-Q4 on the lineage; a later redemption minting under a second, unbound Grant fails N-Q4 on the stored grant; no refresh token fails all three. #2095 (cold-read findings 1 and 5): re-quoted; the cited later-redemption test refreshes both tokens. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. Partial: a handoff redeemed after a self-dispatch, whose lineage the Dispatch response started, is not witnessed to add a token to that lineage. Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "template.handoff.other-form-redemption-replays",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "replays the recorded first response, in place of step 5, while a token could issue, and is otherwise refused; it mints no replacement or refresh token.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under a form other than `refresh`, a later handoff redemption replays the recorded first response while a token could issue and is otherwise refused; it mints no replacement token and no refresh token."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "template.handoff.lineage-bound",
@@ -68942,7 +69014,7 @@
    "id": "progressive.drawdown-derivation.exact-retry-refresh-token-uncounted",
    "spec": "draft-mcguinness-oauth-mission-progressive.md",
    "anchor": "in-ceiling-expansion",
-   "text": "returning the existing access token adds no derivation, and neither does the fresh refresh token of the successor's grant lineage that the retry carries, another token of that lineage, which replaces none",
+   "text": "returning the existing access token adds no derivation and, when the successor's renewal form is `refresh`, neither does the fresh refresh token of the successor's grant lineage that the retry carries, another token of that lineage, which replaces none",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -68965,7 +69037,29 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1379. Witnessed by N-Q11 on the drawdown's exact retry: the retry returns the recorded access token with a refresh token other than the first, stored under the successor's Grant and bound to the client's key, and the successor's derivation_count is unchanged; the refresh token then refreshes the successor. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the replay fails it; a replay whose refresh token counts a derivation fails it at the count. #2095 (cold-read finding 1): re-quoted. Partial: the first response's refresh token is not re-presented after the retry."
+   "notes": "D1379. Witnessed by N-Q11 on the drawdown's exact retry: the retry returns the recorded access token with a refresh token other than the first, stored under the successor's Grant and bound to the client's key, and the successor's derivation_count is unchanged; the refresh token then refreshes the successor. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the replay fails it; a replay whose refresh token counts a derivation fails it at the count. #2095 (cold-read finding 1): re-quoted. Partial: the first response's refresh token is not re-presented after the retry. Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "progressive.drawdown-derivation.other-form-replays",
+   "spec": "draft-mcguinness-oauth-mission-progressive.md",
+   "anchor": "drawdown-derivation-limits",
+   "text": "Under another form, a retry returns only the recorded first delivery while a token could issue, and is otherwise refused",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "progressive.drawdown-derivation-limits"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under a form other than `refresh`, a drawdown retry returns only the recorded first delivery while a token could issue and is otherwise refused; it mints nothing and counts nothing."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "progressive.drawdown-derivation.recovery-token-gated",
@@ -91617,7 +91711,7 @@
    "id": "child-delegation.grant-type.redemption-confirmations",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "grant-type",
-   "text": "Each token response to the child on redemption includes a refresh token, `mission_intent_hash` and `mission_subject`, so a child that missed an earlier response confirms the Intent and Subject from a later one.",
+   "text": "Each token response to the child on redemption includes `mission_intent_hash` and `mission_subject`, and a refresh token when the Child Mission's renewal form is `refresh`, so a child that missed an earlier response confirms the Intent and Subject from a later one, a replay of the first included.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -91645,7 +91739,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1379 item 1 (#2095). N-Q9 asserts the first redemption's refresh token of the child's lineage (stored under the child's grant, bound to the child's DPoP key), mission_intent_hash and mission_subject; #61 refreshes that lineage as the child. Mutants killed: no refresh token, no jkt, refresh token on the first redemption only, refresh token minted under the parent's grant. D1383 D: a later redemption carries both confirmations too; a mutant dropping them from the redemption response fails N-Q9."
+   "notes": "D1379 item 1 (#2095). N-Q9 asserts the first redemption's refresh token of the child's lineage (stored under the child's grant, bound to the child's DPoP key), mission_intent_hash and mission_subject; #61 refreshes that lineage as the child. Mutants killed: no refresh token, no jkt, refresh token on the first redemption only, refresh token minted under the parent's grant. D1383 D: a later redemption carries both confirmations too; a mutant dropping them from the redemption response fails N-Q9. Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "child-delegation.grant-type.child-confirmations",
@@ -91695,13 +91789,97 @@
    "id": "child-delegation.grant-type.later-redemption-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "grant-type",
-   "text": "a later redemption issues another refresh token of that lineage, which replaces none",
+   "text": "Under `refresh`, a later redemption issues another refresh token of that lineage, which replaces none",
    "assertion": "output-bound",
    "observation": {
     "normative": "a later redemption of the child-bound grant returns another refresh token of the Child Mission's grant lineage, and the earlier refresh token still refreshes"
    },
    "coverage": "partial",
-   "notes": "#2095 (cold-read findings 1 and 5). Partial: N-Q9 asserts that every redemption carries a refresh token of the child's lineage; no test refreshes the earlier token after a later redemption."
+   "notes": "#2095 (cold-read findings 1 and 5). Partial: N-Q9 asserts that every redemption carries a refresh token of the child's lineage; no test refreshes the earlier token after a later redemption. Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "child-delegation.recovery.none-remint-only-before-redemption",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "creation-idempotency",
+   "text": "when the Child Mission's renewal form is `none`, the child actor has not redeemed a grant",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under `none`, re-minting the child-bound grant is refused once the child actor has redeemed a grant, and mints nothing."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "child-delegation.grant-type.decides-renewal-form",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "grant-type",
+   "text": "The Mission Issuer decides the Child Mission's renewal form, and any ending authorization for the child actor as its client",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The Child Mission's renewal form and any ending authorization are decided for the child actor as its client, never copied from the parent."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "child-delegation.grant-type.none-life-bounded-by-grant",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "grant-type",
+   "text": "Under `none`, every token under the Child Mission expires no later than the child-bound grant the child actor redeems",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under `none`, every token issued under a Child Mission expires no later than the child-bound grant its child actor redeemed, so the Child Mission's working life is at most that grant's lifetime."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "child-delegation.grant-type.other-form-replays",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "grant-type",
+   "text": "Under another form, a later presentation of the grant replays the recorded first response while a token could issue, and is otherwise refused, so it issues nothing new.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under a form other than `refresh`, a later presentation of the child grant replays the recorded first response while a token could issue and is otherwise refused; it issues no new token."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "child-delegation.carryover.expansion-disclosure",
@@ -103620,7 +103798,7 @@
    "id": "expansion.completion.successor-grant-binding-own",
    "spec": "draft-mcguinness-oauth-mission-expansion.md",
    "anchor": "completion-modes",
-   "text": "Whatever the mode, the successor's grant lineage is its own, never an extension of the predecessor's: in an interactive completion it starts at the client's redemption of the authorization code; otherwise at the completing response, which carries the lineage's first refresh token",
+   "text": "otherwise at the completing response, which carries the lineage's first refresh token when the successor's renewal form is `refresh`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -103665,7 +103843,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1557 cold readers' follow-up; #1590 (D709); #2095, owner ruling D1379. Witnessed on the resolving deferred poll and the synchronous drawdown: the completing response carries a refresh token stored under the successor's own Grant (distinct from the predecessor's, each Grant still resolving to its own Mission), issued to the client and bound to its DPoP key, the Grant living until the successor's expires_at, and a refresh with it issues a token naming the successor with its predecessor member. The successor-rooted test in async-delegation.test.ts refreshes with the refresh token of a resolving deferred poll and is issued a token naming the successor with its predecessor member (not proved by mutation here). N-Q12: once the poll supersedes the predecessor, a refresh of the predecessor's lineage is refused invalid_grant with mission_error superseded, counting nothing, while the successor's lineage refreshes. Partial: the interactive completion, whose lineage starts at the client's code redemption, is not implemented by the reference AS. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the completing response fails both witnesses and N-Q12; minting it under the predecessor's Grant fails both witnesses at the stored grant and N-Q12 at the successor's refresh; the successor's Grant without the Mission's expiry fails both witnesses at the Grant's exp."
+   "notes": "#1557 cold readers' follow-up; #1590 (D709); #2095, owner ruling D1379. Witnessed on the resolving deferred poll and the synchronous drawdown: the completing response carries a refresh token stored under the successor's own Grant (distinct from the predecessor's, each Grant still resolving to its own Mission), issued to the client and bound to its DPoP key, the Grant living until the successor's expires_at, and a refresh with it issues a token naming the successor with its predecessor member. The successor-rooted test in async-delegation.test.ts refreshes with the refresh token of a resolving deferred poll and is issued a token naming the successor with its predecessor member (not proved by mutation here). N-Q12: once the poll supersedes the predecessor, a refresh of the predecessor's lineage is refused invalid_grant with mission_error superseded, counting nothing, while the successor's lineage refreshes. Partial: the interactive completion, whose lineage starts at the client's code redemption, is not implemented by the reference AS. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the completing response fails both witnesses and N-Q12; minting it under the predecessor's Grant fails both witnesses at the stored grant and N-Q12 at the successor's refresh; the successor's Grant without the Mission's expiry fails both witnesses at the Grant's exp. Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "expansion.completion.approver-authenticated",
@@ -104194,7 +104372,7 @@
    "id": "expansion.creation-recovery.fresh-credential-when-expired-or-narrowed",
    "spec": "draft-mcguinness-oauth-mission-expansion.md",
    "anchor": "creation-recovery",
-   "text": "A completed operation whose delivery credential has expired, or carries authority the successor has since lost, is recovered by minting a fresh delivery credential for the already-created successor",
+   "text": "A completed operation whose delivery credential has expired, or carries authority the successor has since lost, is recovered, when the successor's renewal form is `refresh`, by minting a fresh delivery credential for the already-created successor",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -104233,13 +104411,13 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095, D1383 (gap 11). The N-Q11 witness covers expiry; the containment witness removes an action from the successor and asserts a new token without it, its body stating the token's entries, and one derivation counted. The body clause survives a mutant reporting the issuable set on replay, because the fixture's successor holds one resource."
+   "notes": "#2095, D1383 (gap 11). The N-Q11 witness covers expiry; the containment witness removes an action from the successor and asserts a new token without it, its body stating the token's entries, and one derivation counted. The body clause survives a mutant reporting the issuable set on replay, because the fixture's successor holds one resource. Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "expansion.creation-recovery.fresh-refresh-token",
    "spec": "draft-mcguinness-oauth-mission-expansion.md",
    "anchor": "creation-recovery",
-   "text": "A recovered delivery to the successor's client also carries a fresh refresh token of the successor's grant lineage: another token of that lineage, which replaces none. The operation's recorded outcome holds no refresh token.",
+   "text": "When the successor's renewal form is `refresh`, a recovered delivery to the successor's client also carries a fresh refresh token of the successor's grant lineage: another token of that lineage, which replaces none.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -104272,7 +104450,33 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1379. Witnessed by N-Q11 on the deferred expansion's recovery, both tiers (the stored access token returned while valid; a fresh one minted for the same successor once it expired), and on the drawdown's exact retry: each recovered delivery carries a refresh token no earlier response delivered, stored under the successor's Grant, and a refresh with it issues under the successor; the retained operation holds none of the refresh tokens. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the replay fails both; storing the completing refresh token with the delivery and replaying it fails both on the fresh-token assertion; minting the recovery's refresh token under the predecessor's Grant fails both at the stored grant. #2095 (cold-read finding 1): re-quoted. Partial: the completing response's refresh token is not refreshed after a recovery, so replaces-none is not asserted. #2095 (dr4): re-quoted; the reference recovers only for the successor's own client."
+   "notes": "D1379. Witnessed by N-Q11 on the deferred expansion's recovery, both tiers (the stored access token returned while valid; a fresh one minted for the same successor once it expired), and on the drawdown's exact retry: each recovered delivery carries a refresh token no earlier response delivered, stored under the successor's Grant, and a refresh with it issues under the successor; the retained operation holds none of the refresh tokens. Mutation proofs (#2095 C4f, design-q2 4.3): no refresh token on the replay fails both; storing the completing refresh token with the delivery and replaying it fails both on the fresh-token assertion; minting the recovery's refresh token under the predecessor's Grant fails both at the stored grant. #2095 (cold-read finding 1): re-quoted. Partial: the completing response's refresh token is not refreshed after a recovery, so replaces-none is not asserted. #2095 (dr4): re-quoted; the reference recovers only for the successor's own client. Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "expansion.creation-recovery.other-form-replays",
+   "spec": "draft-mcguinness-oauth-mission-expansion.md",
+   "anchor": "creation-recovery",
+   "text": "Under another form, recovery returns only the recorded first delivery while a token could issue and mints no replacement token and no refresh token",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "expansion.adjudication",
+     "expansion.interactive-completion",
+     "progressive.ceiling-drawdown"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "Under a form other than `refresh`, recovery of a completed operation returns only the recorded first delivery while a token could issue; it mints no replacement token and no refresh token."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "expansion.request.client-possession-proof",
@@ -110564,7 +110768,7 @@
    "id": "device-authorization.issuance.first-delivery-confirmations",
    "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
    "anchor": "issuance",
-   "text": "It also carries the refresh token, `mission_intent_hash` and `mission_subject`.",
+   "text": "It also carries `mission_intent_hash` and `mission_subject`, and the refresh token when the Mission's renewal form is `refresh`.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -110575,7 +110779,7 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The device access token response that creates the Mission carries a refresh token, mission_intent_hash equal to the intent anchor the client computes over the Intent it submitted with this issuer, and mission_subject naming the Subject as this AS identifies it."
+    "normative": "The first device-grant token response carries `mission_intent_hash` and `mission_subject`, and a refresh token when the Mission's renewal form is `refresh`."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -110587,7 +110791,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. Also witnesses \"A successful first delivery includes the profile's Intent and Subject confirmations.\" The witness compares mission_intent_hash with intentHash over the submitted Intent and this issuer, and checks that a refresh of the lineage carries neither member. Proved by not stamping the two members on the device response."
+   "notes": "#2095. Also witnesses \"A successful first delivery includes the profile's Intent and Subject confirmations.\" The witness compares mission_intent_hash with intentHash over the submitted Intent and this issuer, and checks that a refresh of the lineage carries neither member. Proved by not stamping the two members on the device response. Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "device-authorization.issuance.one-time",
@@ -110760,7 +110964,7 @@
    "id": "device-authorization.issuance.lineage-root",
    "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
    "anchor": "issuance",
-   "text": "its redemption starts the Mission's grant lineage, and the lineage's first refresh token inherits that binding",
+   "text": "its redemption starts the Mission's grant lineage, and, under the `refresh` renewal form, the lineage's first refresh token inherits that binding",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -110783,7 +110987,29 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. The device code carries the Mission's own grant, so the refresh token from the first redemption resolves to the same Mission on each refresh, including one presenting another mission_intent. Proved by binding the device code to an unbound grant, and by mutating oidc-provider to act on a refresh request's mission_intent. #2095 (owner ruling D1380): re-quoted; the device code is no longer the root of the lineage, which starts at its redemption. The row id is kept."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. The device code carries the Mission's own grant, so the refresh token from the first redemption resolves to the same Mission on each refresh, including one presenting another mission_intent. Proved by binding the device code to an unbound grant, and by mutating oidc-provider to act on a refresh request's mission_intent. #2095 (owner ruling D1380): re-quoted; the device code is no longer the root of the lineage, which starts at its redemption. The row id is kept. Stage 2 round 3 companion consistency (D1413)."
+  },
+  {
+   "id": "device-authorization.issuance.decides-renewal-form",
+   "spec": "draft-mcguinness-oauth-mission-device-authorization.md",
+   "anchor": "issuance",
+   "text": "At that commit the AS also decides the Mission's renewal form, and any ending authorization, for its client",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "device-authorization.carriage"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "At the device grant's creation commit the AS records the Mission's renewal form and any ending authorization decided for its client."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "device-authorization.issuance.client-requires-mission-members",
@@ -122803,9 +123029,15 @@
      "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none instance's Agent token redeemed a minute after its handoff grant was issued expires no later than the grant, while a refresh instance's Agent token keeps its own lifetime past it (@spec mission-base#another-client, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "the grant-expiry chain on the Dispatch Handoff path under none (@spec mission-base#another-client, mission-base#exchange, #2095, D1413) > a none instance's Agent token redeemed a second before its handoff grant expires expires no later than the grant, which expires no later than its subject token, which expires no later than the Mission; a grant of another none instance redeemed a second after it expires is refused invalid_grant, claiming and counting nothing (@spec mission-base#another-client, mission-base#exchange, #2095, D1413)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 round 2 review fixes (D1411). Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). The child grant and the Dispatch Handoff grant are Token-Exchange-issued grants redeemed by JWT bearer; under `none` each token expires no later than its grant. The child grant is redeemed into the Child Mission, not under its own Mission, so only the Dispatch Handoff witness fits this section (re-review)."
+   "notes": "Stage 2 round 2 review fixes (D1411). Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). The child grant and the Dispatch Handoff grant are Token-Exchange-issued grants redeemed by JWT bearer; under `none` each token expires no later than its grant. The child grant is redeemed into the Child Mission, not under its own Mission, so only the Dispatch Handoff witness fits this section (re-review). Witnessed on the main authorization server (Stage 2 round 3, D1413). The full chain: redeemed token <= handoff grant <= subject token <= Mission expiry, with redemption a second before the grant expires."
   },
   {
    "id": "base.exchange.unbound-subject-confidential",
@@ -123077,9 +123309,15 @@
      "name": "the handoff grant is a grant for another client (@spec mission-template#handoff-grant, mission-base#another-client, #2095, D1386) > source expiry: a grant requested with a subject token that expires first ends with that token, and is not redeemable after it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "the grant-expiry chain on the Dispatch Handoff path under none (@spec mission-base#another-client, mission-base#exchange, #2095, D1413) > a none instance's Agent token redeemed a second before its handoff grant expires expires no later than the grant, which expires no later than its subject token, which expires no later than the Mission; a grant of another none instance redeemed a second after it expires is refused invalid_grant, claiming and counting nothing (@spec mission-base#another-client, mission-base#exchange, #2095, D1413)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. The issued token carries the subject's mission claim, exactly the requested subset of the subject's entries, cnf.jkt of the request's DPoP proof, and an exp no later than the subject token's. #2095 (D1386): re-quoted; key binding moved to base.exchange.own-use-key-binding. The delegated-token and handoff-grant witnesses fail when the reference drops the subject token's exp from the minimum (owner review P0)."
+   "notes": "#2095. The issued token carries the subject's mission claim, exactly the requested subset of the subject's entries, cnf.jkt of the request's DPoP proof, and an exp no later than the subject token's. #2095 (D1386): re-quoted; key binding moved to base.exchange.own-use-key-binding. The delegated-token and handoff-grant witnesses fail when the reference drops the subject token's exp from the minimum (owner review P0). Witnessed on the main authorization server (Stage 2 round 3, D1413)."
   },
   {
    "id": "base.exchange.own-use-key-binding",
@@ -124646,9 +124884,16 @@
     "normative": "A client-wide grant of `DELETE` on a client's own Missions ends none of them, `refresh` included, without the policy establishing the client's exclusive control; an independently authorized operator still ends them."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 3 (D1413)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "a client-wide DELETE needs the exclusive-control policy under every renewal form (@spec mission-base#management, mission-base#lifecycle, #2095, D1413) > a client the policy lets read and end its own Missions without stating its exclusive control gets the uniform 404 on a DELETE of its own refresh Mission, which stays active and readable, while an operator ends it; the same client under a policy stating its exclusive control ends its refresh Mission, 204 (@spec mission-base#management, #2095, D1413)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 3 (D1413). Witnessed on the main authorization server (Stage 2 round 3, D1413)."
   },
   {
    "id": "base.management.uniform-404",
@@ -126856,7 +127101,7 @@
    "id": "intent.confirming.end-mission",
    "spec": "draft-mcguinness-oauth-mission-intent.md",
    "anchor": "confirming",
-   "text": "SHOULD end the Mission by revoking its refresh token {{RFC7009}}.",
+   "text": "SHOULD end the Mission: by revoking its refresh token {{RFC7009}} under the `refresh` renewal form, and otherwise at the Mission Record endpoint ({{I-D.draft-mcguinness-oauth-mission-base}}, Section \"Lifecycle\").",
    "role": "client",
    "strength": "SHOULD",
    "applicability": {
@@ -126866,7 +127111,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "On a missing or mismatched mission_intent_hash the client revokes the refresh token, ending the Mission."
+    "normative": "A downgraded client ends the Mission by revoking its refresh token under `refresh`, and otherwise at the Mission Record endpoint under its ending authorization."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -126878,7 +127123,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Client revocation is witnessed; the Mission-ending effect is not asserted."
+   "notes": "Client revocation is witnessed; the Mission-ending effect is not asserted. Stage 2 round 3 companion consistency (D1413)."
   },
   {
    "id": "intent.disclosure.no-claim",
