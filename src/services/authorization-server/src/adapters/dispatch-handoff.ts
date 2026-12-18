@@ -553,6 +553,15 @@ export async function handleDispatchHandoffRedemption(
   const audience = (authority[0] as AuthorityEntry).resource;
   const carried = audienceCarriedEntries(record, [audience], authority);
 
+  // @spec mission-base#lineage (#2095, D1411): an instance that does not
+  // renew by refresh tokens renews by nothing. Its lineage is bound only once
+  // a redemption issued the Agent its first token, so a later handoff grant
+  // issues nothing: refused as a grant that can no longer be redeemed.
+  if (record.grant_id && kernel.renewalOf(record.id)?.form !== "refresh") {
+    refuse(ctx, "invalid_grant", "the instance renews by nothing: its first token response was delivered");
+    return;
+  }
+
   // 4. Single use: the jti is taken atomically, then confirmed once the token
   //    exists; a redemption that issues no token releases it, so the grant
   //    stays redeemable within its lifetime.

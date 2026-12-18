@@ -3205,6 +3205,14 @@ async function recoverExpansion(
     ctx.set("cache-control", "no-store");
     return;
   }
+  // @spec mission-base#lineage (#2095, D1411): a successor that does not
+  // renew by refresh tokens renews by nothing. A recovery whose recorded
+  // delivery no longer replays issues no fresh token: refused as a grant
+  // that is no longer valid.
+  if (stored?.access_token && opts.kernel.renewalOf(successor.id)?.form !== "refresh") {
+    txError(ctx, 400, "invalid_grant", "the successor renews by nothing: its delivered token no longer replays");
+    return;
+  }
   const minted = await mintMissionAccessToken(opts, provider, ctx, successor, tokenRar, presenterJkt, target);
   if (minted) {
     const body = ctx.body as { access_token?: string; expires_in?: number };

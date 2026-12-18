@@ -8627,6 +8627,16 @@ async function handleMissionDispatchGrant(
         : undefined,
     );
     if (replayed) return;
+    // @spec mission-base#lineage (#2095, D1411): an instance that does not
+    // renew by refresh tokens renews by nothing. A retry whose recorded
+    // delivery no longer replays issues no fresh token, to the Agent or to a
+    // Dispatcher: refused as a delivery that is no longer valid.
+    if (recovery.delivery !== undefined && kernel.renewalOf(record.id)?.form !== "refresh") {
+      ctx.status = 400;
+      ctx.body = { error: "invalid_grant", error_description: "the instance renews by nothing: its delivered token no longer replays" };
+      ctx.set("cache-control", "no-store");
+      return;
+    }
   }
   let grantId: string;
   if (selfDispatch) {

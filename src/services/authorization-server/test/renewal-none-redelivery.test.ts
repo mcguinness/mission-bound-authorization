@@ -1,0 +1,460 @@
+/**
+ * @spec mission-base#lineage, mission-base#token-response (#2095, D1411): a
+ * `none` Mission renews by nothing. Once its first token response is
+ * delivered, presenting its creating credential again returns the original
+ * stored response or is refused with the error the path already uses for a
+ * delivery that is spent or no longer valid; it never mints a token with a
+ * fresh period. Over HTTP, on each path that could:
+ *
+ * - a self-dispatched template instance: a Dispatch retry whose recorded
+ *   delivery has expired;
+ * - a template instance handed off to its Agent: a second handoff grant's
+ *   redemption;
+ * - a deferred Mission approval: a poll after the delivery;
+ * - an Expansion successor: a recovery whose recorded delivery no longer
+ *   replays because containment narrowed the successor.
+ *
+ * Each beside a `refresh` control on the same path. The file runs on a
+ * controlled clock (D1091).
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, demoReconciliationTemplate } from "@mission/demo-data";
+import { type CryptoKey, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ALL_PROVIDER_CAPABILITIES } from "../src/adapters/capabilities.js";
+import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
+import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
+import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, CHILD_JWT_BEARER_GRANT_TYPE } from "../src/index.js";
+import { FIXTURE_BROWSER_LOGIN, floorApprovalHeaders, renderedRevision } from "./approval-fixture.js";
+
+const RESOURCE = CANONICAL_RESOURCE;
+const REDIRECT_URI = "http://localhost:9999/cb";
+const FAR_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
+const VERIFIER = "renewal-none-redelivery-verifier-0123456789-0123456789";
+const SESSIONS = new ApprovalSessionStore();
+const JWT_BEARER_ASSERTION = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+const CC = "client_credentials";
+/** Past an access token's 300-second lifetime. */
+const PAST_TOKEN_LIFETIME_MS = 301_000;
+/** The shipped agent: issued refresh tokens, a listed Dispatcher of the demo template. */
+const SHIPPED = "ap-agent";
+/** The shipped child actor: issued refresh tokens, the demo template's Agent. */
+const CHILD = "subagent-invoice-extractor";
+/** A client issued no refresh tokens that the policy lets end its own Missions: it dispatches a template to itself. */
+const NONE_SELF = "renewal-redelivery-none-self";
+/** Such a client as a template's Agent, handed off to by the shipped Dispatcher. */
+const NONE_AGENT = "renewal-redelivery-none-agent";
+/** Such a client on the authorization code path: a deferred approval and an Expansion. */
+const NONE_CLIENT = "renewal-redelivery-none-client";
+
+type Json = Record<string, unknown>;
+type Reply = { status: number; body: Json };
+type DpopKeys = { privateKey: CryptoKey; jwk: JWK };
+
+let as: BuiltAs;
+let server: Server;
+let issuer = "";
+const clientKeys = new Map<string, CryptoKey>();
+let seq = 0;
+
+async function registration(clientId: string, grantTypes: string[], responseTypes: string[]): Promise<Json> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  clientKeys.set(clientId, pair.privateKey as CryptoKey);
+  return {
+    client_id: clientId,
+    client_name: clientId,
+    grant_types: grantTypes,
+    response_types: responseTypes,
+    redirect_uris: responseTypes.length ? [REDIRECT_URI] : [],
+    token_endpoint_auth_method: "private_key_jwt",
+    token_endpoint_auth_signing_alg: "ES256",
+    authorization_details_types: ["mission_resource_access"],
+    jwks: { keys: [{ ...(await exportJWK(pair.publicKey)), kid: `${clientId}-auth`, alg: "ES256", use: "sig" }] },
+  };
+}
+
+beforeAll(async () => {
+  const testClients = [
+    await registration(NONE_SELF, [MISSION_DISPATCH_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE, CC], []),
+    await registration(NONE_AGENT, [CHILD_JWT_BEARER_GRANT_TYPE, CC], []),
+    await registration(NONE_CLIENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE, CC], ["code"]),
+  ];
+  server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  as = await buildAuthorizationServer({
+    issuer,
+    allowHeadlessAdjudication: true,
+    approvalSessions: SESSIONS,
+    capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "deferred-approval"]),
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_SELF, NONE_AGENT, NONE_CLIENT] } : e,
+      ),
+    },
+    // The explicit client-wide policy: each client named with mission:end may
+    // end the Missions of every resource owner it serves.
+    missionRecords: {
+      clients: [
+        { id: NONE_SELF, scopes: ["mission:end"] },
+        { id: NONE_AGENT, scopes: ["mission:end"] },
+        { id: NONE_CLIENT, scopes: ["mission:end"] },
+      ],
+      operators: [{ id: "renewal-redelivery-stop", secret: crypto.randomUUID(), owners: [NONE_SELF, NONE_AGENT, NONE_CLIENT] }],
+    },
+    testClients,
+  } as never);
+  server.on("request", as.provider.callback());
+  clientKeys.set(SHIPPED, (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey);
+  clientKeys.set(CHILD, (await importJWK(as.childClientJwk as never, "ES256")) as CryptoKey);
+});
+
+afterAll(() => {
+  server?.closeAllConnections();
+  server?.close();
+  controlledClock.restore();
+});
+
+async function newKeys(): Promise<DpopKeys> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  return { privateKey: pair.privateKey as CryptoKey, jwk: await exportJWK(pair.publicKey) };
+}
+
+const clientAuth = async (clientId: string): Promise<Record<string, string>> => ({
+  client_assertion: await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: `${clientId}-auth` })
+    .setIssuer(clientId)
+    .setSubject(clientId)
+    .setAudience(issuer)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(clientKeys.get(clientId) as CryptoKey),
+  client_assertion_type: JWT_BEARER_ASSERTION,
+});
+
+/** A token request as `clientId`, DPoP-bound under `keys` (one nonce retry). */
+async function tokenAs(clientId: string, keys: DpopKeys, params: Record<string, string>): Promise<Reply> {
+  const htu = `${issuer}/token`;
+  const proof = (nonce?: string) =>
+    new SignJWT({ htu, htm: "POST", ...(nonce ? { nonce } : {}) })
+      .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: keys.jwk })
+      .setIssuedAt()
+      .setJti(crypto.randomUUID())
+      .sign(keys.privateKey);
+  const send = async (nonce?: string) =>
+    fetch(htu, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", dpop: await proof(nonce) },
+      body: new URLSearchParams({ ...params, ...(await clientAuth(clientId)) }).toString(),
+    });
+  let res = await send();
+  const nonce = res.headers.get("dpop-nonce");
+  if (res.status === 400 && nonce) res = await send(nonce);
+  return { status: res.status, body: (await res.json()) as Json };
+}
+
+/** A refusal that issued nothing, with the path's own error code. */
+function refusedWith(reply: Reply, error: string): void {
+  expect(reply.status, JSON.stringify(reply.body)).toBe(400);
+  expect(reply.body.error).toBe(error);
+  expect(reply.body).not.toHaveProperty("access_token");
+  expect(reply.body).not.toHaveProperty("refresh_token");
+}
+
+// ---- Templates -------------------------------------------------------------
+
+/** A demo template (Bob's invoices, read only) with these Dispatchers and Agent. */
+async function newTemplate(dispatcher: string, agent: string): Promise<string> {
+  const template = demoReconciliationTemplate(issuer);
+  template.dispatchers = [dispatcher];
+  template.recipients = { ...template.recipients, agents: [agent] };
+  const created = await fetch(`${issuer}/templates`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+    body: JSON.stringify({ ...template, approval_event_id: `renewal-redelivery-tmpl-${seq++}` }),
+  });
+  const body = (await created.json()) as Json;
+  expect(created.status, JSON.stringify(body)).toBe(201);
+  return body.template_id as string;
+}
+
+/** The Dispatch under `templateId` with the reservation key `evt`, by `dispatcher` under `keys`. */
+const dispatch = (dispatcher: string, keys: DpopKeys, templateId: string, evt: string) =>
+  tokenAs(dispatcher, keys, {
+    grant_type: MISSION_DISPATCH_GRANT_TYPE,
+    template_id: templateId,
+    mission_intent: JSON.stringify({ intent: { goal: "reconcile Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+    dispatch_event_id: evt,
+  });
+
+/** A Dispatch Handoff grant for the Agent, from the Dispatcher's instance token. */
+async function handoffGrant(dispatcher: string, keys: DpopKeys, instanceToken: string): Promise<string> {
+  const h = await tokenAs(dispatcher, keys, {
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: instanceToken,
+    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
+  });
+  expect(h.status, JSON.stringify(h.body)).toBe(200);
+  return h.body.access_token as string;
+}
+
+const redeemHandoff = async (agent: string, grant: string) =>
+  tokenAs(agent, await newKeys(), { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant });
+
+// ---- The authorization code path ---------------------------------------------
+
+const readOnly = (actions = ["payments:invoice.read"]) => [
+  {
+    type: "mission_resource_access",
+    resource: RESOURCE,
+    actions,
+    constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
+  },
+];
+
+const jarFor = () => {
+  const jar = new Map<string, string>();
+  return {
+    keep(res: Response) {
+      for (const line of res.headers.getSetCookie()) {
+        const [pair] = line.split(";");
+        const eq = (pair as string).indexOf("=");
+        jar.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+      }
+    },
+    cookie: () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; "),
+  };
+};
+
+/** PAR for `clientId`, with `extra` parameters: the request_uri. */
+async function pushed(clientId: string, extra: Record<string, string> = {}): Promise<string> {
+  const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
+  const res = await fetch(`${issuer}/request`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      response_type: "code",
+      redirect_uri: REDIRECT_URI,
+      resource: RESOURCE,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      login_hint: "alice",
+      mission_expires_in: "3600",
+      mission_intent: JSON.stringify({ intent: { goal: "Pay Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+      authorization_details: JSON.stringify(readOnly()),
+      ...extra,
+      ...(await clientAuth(clientId)),
+    }).toString(),
+  });
+  const body = (await res.json()) as Json;
+  expect(res.status, JSON.stringify(body)).toBe(201);
+  return body.request_uri as string;
+}
+
+/** Follow redirects on this issuer; the final Location. */
+async function follow(res: Response, jar: ReturnType<typeof jarFor>): Promise<string> {
+  let location = res.headers.get("location") ?? "";
+  while (location.startsWith(issuer) || location.startsWith("/")) {
+    const next = await fetch(new URL(location, issuer), { redirect: "manual", headers: { cookie: jar.cookie() } });
+    jar.keep(next);
+    location = next.headers.get("location") ?? "";
+  }
+  return location;
+}
+
+interface Issued {
+  missionId: string;
+  accessToken: string;
+  keys: DpopKeys;
+}
+
+/** A Mission of `clientId` for Alice, read only, approved by Bob over the browser, its code redeemed. */
+async function issueMission(clientId: string): Promise<Issued> {
+  const keys = await newKeys();
+  const jar = jarFor();
+  let res = await fetch(`${issuer}/auth?${new URLSearchParams({ client_id: clientId, request_uri: await pushed(clientId) })}`, {
+    redirect: "manual",
+  });
+  jar.keep(res);
+  const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
+  const headers = { ...floorApprovalHeaders(SESSIONS, uid, jar.cookie()), "content-type": "application/json" };
+  const render_revision = await renderedRevision(issuer, uid, headers);
+  res = await fetch(`${issuer}/interaction/${uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers,
+    body: JSON.stringify({ decision: "approve", render_revision }),
+  });
+  jar.keep(res);
+  const code = new URL(await follow(res, jar)).searchParams.get("code") as string;
+  const redeemed = await tokenAs(clientId, keys, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: VERIFIER,
+    resource: RESOURCE,
+  });
+  expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  return { missionId: redeemed.body.mission_id as string, accessToken: redeemed.body.access_token as string, keys };
+}
+
+/** A deferred Mission approval opened by `clientId`, no End-User present: its deferral code. */
+async function openDeferral(clientId: string, keys: DpopKeys): Promise<string> {
+  const jar = jarFor();
+  const request_uri = await pushed(clientId, { completion_mode: "deferred" });
+  const res = await fetch(`${issuer}/auth?${new URLSearchParams({ client_id: clientId, request_uri })}`, { redirect: "manual" });
+  jar.keep(res);
+  const code = new URL(await follow(res, jar)).searchParams.get("code") as string;
+  expect(code).toBeTruthy();
+  const redeemed = await tokenAs(clientId, keys, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: VERIFIER,
+    completion_mode: "deferred",
+  });
+  expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(400);
+  expect(redeemed.body.error).toBe("authorization_pending");
+  return redeemed.body.deferral_code as string;
+}
+
+/** The exchange opening a deferred Expansion of `pred`, widened to remittance. */
+const expansionRequest = (pred: Issued, creationRequestId: string): Record<string, string> => ({
+  grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+  subject_token: pred.accessToken,
+  subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+  requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+  login_hint: "alice",
+  mission_intent: JSON.stringify({ intent: { goal: "Read and pay Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+  authorization_details: JSON.stringify(readOnly(["payments:invoice.read", "payments:remittance.send"])),
+  creation_request_id: creationRequestId,
+  completion_mode: "deferred",
+});
+
+/** The Expansion of `pred` by its own client, approved by Bob and polled: the completing response. */
+async function expanded(clientId: string, pred: Issued, creationRequestId: string): Promise<Reply> {
+  const opened = await tokenAs(clientId, pred.keys, expansionRequest(pred, creationRequestId));
+  const code = opened.body.deferral_code as string;
+  expect(typeof code, JSON.stringify(opened.body)).toBe("string");
+  as.expansionDeferrals.approve(code, {
+    approver: { iss: issuer, sub: "bob" },
+    authentication: FIXTURE_BROWSER_LOGIN,
+    approvalEventId: `apev-renewal-redelivery-${seq++}`,
+    approvedUntil: FAR_EXP,
+  });
+  return tokenAs(clientId, pred.keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
+}
+
+describe("a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411)", () => {
+  it("a none Expansion successor narrowed after its delivery: a recovery is refused invalid_grant, since the delivered token no longer replays, while a refresh successor's recovery mints again (@spec mission-base#lineage, #2095, D1411)", async () => {
+    for (const [clientId, renews] of [
+      [NONE_CLIENT, false],
+      [SHIPPED, true],
+    ] as const) {
+      const pred = await issueMission(clientId);
+      const request = crypto.randomUUID();
+      const completed = await expanded(clientId, pred, request);
+      expect(completed.status, `${clientId}: ${JSON.stringify(completed.body)}`).toBe(200);
+      const successor = completed.body.mission_id as string;
+      // Before the narrowing, a recovery replays the delivered token.
+      const replay = await tokenAs(clientId, pred.keys, expansionRequest(pred, request));
+      expect(replay.status, `${clientId}: ${JSON.stringify(replay.body)}`).toBe(200);
+      expect(replay.body.access_token).toBe(completed.body.access_token);
+      as.kernel.contain(successor, {
+        event: {
+          type: "tainted_read",
+          source: "https://siem.example/detections",
+          observed_at: "2026-07-02T00:00:00Z",
+          event_id: `renewal-redelivery-${seq++}`,
+        },
+        remove: [{ resource: RESOURCE, actions: ["payments:remittance.send"] }],
+      });
+      const recovery = await tokenAs(clientId, pred.keys, expansionRequest(pred, request));
+      if (renews) {
+        expect(recovery.status, `${clientId}: ${JSON.stringify(recovery.body)}`).toBe(200);
+        expect(recovery.body.access_token).not.toBe(completed.body.access_token);
+      } else {
+        expect(completed.body).not.toHaveProperty("refresh_token");
+        refusedWith(recovery, "invalid_grant");
+      }
+    }
+  });
+
+  // The Approver's recorded login must stay inside the approval floor's age
+  // bound, so the Expansion's browser approvals come before the clock moves.
+  it("a self-dispatched none instance: a retry replays the delivered token while it is valid, and once it has expired is refused invalid_grant, while a refresh instance's retry mints again (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const runs = [];
+    for (const dispatcher of [NONE_SELF, SHIPPED]) {
+      const keys = await newKeys();
+      const template = await newTemplate(dispatcher, dispatcher);
+      const evt = `renewal-redelivery-${seq++}`;
+      const first = await dispatch(dispatcher, keys, template, evt);
+      expect(first.status, `${dispatcher}: ${JSON.stringify(first.body)}`).toBe(200);
+      const replay = await dispatch(dispatcher, keys, template, evt);
+      expect(replay.status, `${dispatcher}: ${JSON.stringify(replay.body)}`).toBe(200);
+      expect(replay.body.access_token, dispatcher).toBe(first.body.access_token);
+      runs.push({ dispatcher, keys, template, evt, first });
+    }
+    const [none, refresh] = runs as [(typeof runs)[number], (typeof runs)[number]];
+    expect(none.first.body).not.toHaveProperty("refresh_token");
+    expect(as.kernel.renewalOf(none.first.body.mission_id as string)?.form).toBe("none");
+    expect(typeof refresh.first.body.refresh_token).toBe("string");
+    // Past the delivered token's lifetime, so no retry can replay it.
+    controlledClock.advance(PAST_TOKEN_LIFETIME_MS);
+    refusedWith(await dispatch(none.dispatcher, none.keys, none.template, none.evt), "invalid_grant");
+    const again = await dispatch(refresh.dispatcher, refresh.keys, refresh.template, refresh.evt);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body.access_token).not.toBe(refresh.first.body.access_token);
+  });
+
+  it("a none instance handed off to its Agent: a second handoff grant's redemption is refused invalid_grant, while a refresh instance's Agent redeems a second grant (@spec mission-base#lineage, #2095, D1411)", async () => {
+    for (const [agent, renews] of [
+      [NONE_AGENT, false],
+      [CHILD, true],
+    ] as const) {
+      const keys = await newKeys();
+      const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, agent), `renewal-redelivery-${seq++}`);
+      expect(delivered.status, `${agent}: ${JSON.stringify(delivered.body)}`).toBe(200);
+      const instanceToken = delivered.body.access_token as string;
+      const first = await redeemHandoff(agent, await handoffGrant(SHIPPED, keys, instanceToken));
+      expect(first.status, `${agent}: ${JSON.stringify(first.body)}`).toBe(200);
+      const second = await redeemHandoff(agent, await handoffGrant(SHIPPED, keys, instanceToken));
+      if (renews) {
+        expect(second.status, `${agent}: ${JSON.stringify(second.body)}`).toBe(200);
+      } else {
+        expect(first.body).not.toHaveProperty("refresh_token");
+        expect(as.kernel.renewalOf(first.body.mission_id as string)?.form).toBe("none");
+        refusedWith(second, "invalid_grant");
+      }
+    }
+  });
+
+  it("a none deferred Mission approval: the resolving poll delivers once with no refresh token, and a poll after the delivery is refused invalid_grant (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const keys = await newKeys();
+    const code = await openDeferral(NONE_CLIENT, keys);
+    const deferrals = as.missionApprovalDeferrals;
+    if (!deferrals) throw new Error("the deferred-approval capability is on");
+    deferrals.approveDirect(code, { approver: { iss: issuer, sub: "bob" }, subject: { iss: issuer, sub: "alice" } });
+    const delivered = await tokenAs(NONE_CLIENT, keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(delivered.body).not.toHaveProperty("refresh_token");
+    expect(as.kernel.renewalOf(delivered.body.mission_id as string)?.form).toBe("none");
+    controlledClock.advance(60_000);
+    refusedWith(await tokenAs(NONE_CLIENT, keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code }), "invalid_grant");
+  });
+});
