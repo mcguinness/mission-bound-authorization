@@ -76,7 +76,7 @@ type Mission = {
   form: Form;
   // Local principals the AS authorized at creation to renew this Mission.
   renewers: Set<string>;
-  // The ending grant recorded at creation for a Mission without a refresh
+  // The ending authorization recorded at creation for a Mission without a refresh
   // token: its client, and for shared credentials the resource owner.
   ending?: { client: string; owner?: string };
 };
@@ -249,9 +249,9 @@ export async function authority(
     const grant = control.policy[who]?.[op];
     return grant === '*' || (grant?.includes(id) ?? false);
   };
-  // The ending grant of this Mission: its client acting for itself, or, for
+  // The ending authorization of this Mission: its client acting for itself, or, for
   // shared credentials, only a token issued to it for the resource owner.
-  const endingGranted = (e: Caller, m: Mission) =>
+  const endingAuthorized = (e: Caller, m: Mission) =>
     m.ending !== undefined &&
     e.client === m.ending.client &&
     (e.token ? e.user : undefined) === m.ending.owner;
@@ -511,7 +511,7 @@ export async function authority(
       expires_at: iso(deadline),
       ...(schema ? { work_id: random() } : {}),
     };
-    // The renewal form, the renewal authorization and the ending grant are
+    // The renewal form, the renewal authorization and the ending authorization are
     // fixed here, at creation, from the client's configuration.
     const client = req.client,
       configured = control.forms[client] ?? 'refresh';
@@ -885,7 +885,7 @@ export async function authority(
     if (ender instanceof Response) return ender;
     if (ender.token && !ender.scope.includes('mission:end')) return scopeDenied(c, 'mission:end');
     const m = missions.get(c.req.param('id'));
-    if (!m || !(allowed(ender.who, 'end', m.record.id) || endingGranted(ender, m)))
+    if (!m || !(allowed(ender.who, 'end', m.record.id) || endingAuthorized(ender, m)))
       return c.body(null, 404);
     end(m, 'terminated', ender.who);
     return c.body(null, 204);

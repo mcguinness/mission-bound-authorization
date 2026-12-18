@@ -156,7 +156,7 @@ it issues. The assertion is a bearer credential: the fixture adds no
 holder binding.
 
 At creation of a `grant` or `none` Mission the AS records an ending
-grant to the Mission's client for that Mission alone. The client uses
+authorization to the Mission's client for that Mission alone. The client uses
 it at the Mission Record endpoint with client authentication or a
 client credentials token carrying `mission:end`. A client flagged as
 sharing its credentials among users ends the Mission only with an

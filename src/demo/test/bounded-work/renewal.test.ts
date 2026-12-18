@@ -5,7 +5,7 @@ import { authority } from './authority.js';
 import { payments } from './resource.js';
 
 // Renewal forms `grant` and `none`, the fixture's workload renewal grant and
-// the ending grant. Each party reads one test clock fixed at T0.
+// the ending authorization. Each party reads one test clock fixed at T0.
 const digest = (text: string) => createHash('sha256').update(text).digest('base64url');
 const basic = (who: string) => `Basic ${Buffer.from(`${who}:test`).toString('base64')}`;
 const hex = () => randomBytes(16).toString('hex');
@@ -299,7 +299,7 @@ it('a grant Mission renews under the same Mission on a fresh assertion with no r
       exp: f.now() + 60,
     });
     expect((await f.pay(t.access_token, 100)).status).toBe(200);
-    // The form, renewal authorization and ending grant stay out of the record.
+    // The form, renewal authorization and ending authorization stay out of the record.
     const ordinary = await f.create('agent');
     expect(Object.keys(await f.get(first.mission_id)).sort()).toEqual(
       Object.keys(await f.get(ordinary.mission_id)).sort(),
@@ -387,7 +387,7 @@ it('ending one of a principal\'s two Missions leaves the other renewable (@spec 
       mission_id: two.mission_id,
     });
     expect((await f.get(two.mission_id)).state).toBe('active');
-    // The ending grant also holds for the client's own endpoint token.
+    // The ending authorization also holds for the client's own endpoint token.
     expect(await f.end(two.mission_id, await f.credential('worker', 'mission:end'))).toEqual({
       status: 204,
     });
@@ -453,7 +453,7 @@ it('a renewal asking for more than the Approved Authority is refused (@spec miss
   }
 });
 
-it('a client without the ending grant gets 404 and the Mission stays active (@spec mission-base#lifecycle, #2095, D1409)', async () => {
+it('a client without the ending authorization gets 404 and the Mission stays active (@spec mission-base#lifecycle, #2095, D1409)', async () => {
   const f = await setup();
   try {
     f.as.control.forms.worker = 'grant';
@@ -472,7 +472,7 @@ it('a client without the ending grant gets 404 and the Mission stays active (@sp
   }
 });
 
-it('a later configuration change keeps each Mission\'s form and ending grant (@spec mission-base#lineage, #2095, D1409)', async () => {
+it('a later configuration change keeps each Mission\'s form and ending authorization (@spec mission-base#lineage, #2095, D1409)', async () => {
   const f = await setup();
   try {
     const refresh = await f.create('worker');
@@ -495,7 +495,7 @@ it('a later configuration change keeps each Mission\'s form and ending grant (@s
       status: 200,
       mission_id: refresh.mission_id,
     });
-    // The refresh Mission has no ending grant, whatever the client's form now.
+    // The refresh Mission has no ending authorization, whatever the client's form now.
     expect(await f.end(refresh.mission_id, basic('worker'))).toEqual({ status: 404 });
     expect((await f.get(refresh.mission_id)).state).toBe('active');
     f.as.control.forms.worker = 'refresh';
