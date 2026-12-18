@@ -121047,18 +121047,24 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > gives a Mission none where the server issues the client no refresh tokens: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)",
+     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > under none, a narrowing exchange of the Mission's access token succeeds with no refresh token and an expiry no later than the subject token's (@spec mission-base#lineage, #2095, D1409)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > under none, a narrowing exchange of the Mission's access token succeeds with no refresh token and an expiry no later than the subject token's (@spec mission-base#lineage, #2095, D1409)",
+     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > gives a Mission none where the server issues the client no refresh tokens and the policy lets it end its own Missions: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "an Expansion successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission completes 200 with no refresh token, and a refresh with its access token issues nothing (@spec mission-base#creation-paths, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lineage.outside-refresh-refused",
@@ -121188,12 +121194,18 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-form-fixed.test.ts",
-     "name": "a renewal form fixed at creation, across a change of the client's registration (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409) > a later registration change gives a none Mission no refresh token and leaves its ending authorization, and leaves a refresh Mission its refresh token and no ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "name": "a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411) > adding refresh_token to the registration keeps a none Mission none: its first token response after the change carries no refresh token, a refresh issues nothing, and the client still ends it under the policy, while a Mission created after the change is refresh (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-form-fixed.test.ts",
+     "name": "a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411) > removing refresh_token from the registration leaves a refresh Mission its refresh token, which ends it by revocation, and the client, now issued none and not named by the policy, gets no new Mission (@spec mission-base#lineage, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lineage.form-not-record-member",
@@ -121226,12 +121238,12 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the ending authorization at the Mission Record endpoint (@spec mission-base#lifecycle, mission-base#management, #2095, D1409) > neither the renewal form nor the ending authorization is on a read, the signed Status, introspection or metadata (@spec mission-base#lineage, #2095, D1409)",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > neither the renewal form nor the ending authorization is on a read, the signed Status, introspection or metadata (@spec mission-base#lineage, #2095, D1409)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lineage.none-no-renewal",
@@ -121267,12 +121279,6 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > gives a Mission none where the server issues the client no refresh tokens: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/renewal-none.test.ts",
      "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > under none, a narrowing exchange of the Mission's access token succeeds with no refresh token and an expiry no later than the subject token's (@spec mission-base#lineage, #2095, D1409)",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -121282,9 +121288,39 @@
      "name": "a none Mission still gets a carrying token by exchange that expires no later than its subject token (@spec mission-base#lineage, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > gives a Mission none where the server issues the client no refresh tokens and the policy lets it end its own Missions: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none Expansion successor narrowed after its delivery: a recovery is refused invalid_grant, since the delivered token no longer replays, while a refresh successor's recovery mints again (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a self-dispatched none instance: a retry replays the delivered token while it is valid, and once it has expired is refused invalid_grant, while a refresh instance's retry mints again (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none instance handed off to its Agent: a second handoff grant's redemption is refused invalid_grant, while a refresh instance's Agent redeems a second grant (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none deferred Mission approval: the resolving poll delivers once with no refresh token, and a poll after the delivery is refused invalid_grant (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). A recovery or repeated delivery under a `none` Mission replays the stored response or is refused; it never mints a fresh token."
   },
   {
    "id": "base.lineage.none-no-direct-grant",
@@ -121345,19 +121381,19 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > gives a Mission none where the server issues the client no refresh tokens: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
      "name": "a grant Mission renews under the same Mission on a fresh assertion with no refresh token (@spec mission-base#lineage, #2095, D1409)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "the renewal form on the authorization code path (@spec mission-base#lineage, mission-base#token-response, #2095, D1409) > gives a Mission none where the server issues the client no refresh tokens and the policy lets it end its own Missions: its first token response carries no refresh_token, and a refresh_token grant is refused with nothing issued, while a client issued refresh tokens gets refresh and one (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). `none` and `refresh` by registration on the main authorization server; `grant` through a code on the fixture."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). `none` and `refresh` by registration on the main authorization server; `grant` through a code on the fixture. Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lineage.renewal-authorization-one-mission",
@@ -121514,9 +121550,106 @@
     "normative": "A successor, child, template instance or governed activation receives a renewal form decided for its own client at its creation, and its own ending authorization; neither is read from the Mission it was created from."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 2 (D1411)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "an Expansion successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a refresh Mission is evaluated for its client now: a client issued refresh tokens completes 200 with a refresh token (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-forms.test.ts",
+     "name": "the renewal decision (@spec mission-base#lineage, mission-base#creation-paths, #2095, D1411) > never gives a successor of a none Mission the refresh form: none where its client can end it, even when issued refresh tokens, otherwise nothing; a successor of a refresh Mission is decided as a new one (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a Child Mission is evaluated for the child's own client (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a child client issued no refresh tokens that the policy lets end its own Missions redeems its child grant 200 with no refresh token (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a Child Mission is evaluated for the child's own client (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a child client issued refresh tokens redeems with a refresh token, under a none parent too: the parent's form is not the child's (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "a Child Mission is evaluated for the child's own client (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a child client that can be given no form, issued no refresh tokens and not named by the policy, gets no child: the creation is refused unauthorized_client and nothing is created (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/drawdown-approval-record.test.ts",
+     "name": "a drawdown successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a drawdown successor of a none Mission is none, never refresh, even once its client is issued refresh tokens, and is refused where the client can no longer end it, leaving the predecessor active (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/drawdown-approval-record.test.ts",
+     "name": "a drawdown successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a drawdown successor of a refresh Mission is evaluated for its client now: none where it is now issued no refresh tokens and can end it, refused where it can be given no form (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/governed-policy-approval.test.ts",
+     "name": "a governed activation's renewal form is decided for its client by the ordinary rules (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a client the policy lets end its own Missions and issued no refresh tokens gets a none Mission; a client that can be given no form is refused unauthorized_client, committing nothing (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor and a replacement of none Missions are none, never refresh, even once their clients are issued refresh tokens; each records its own ending authorization (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission whose client can no longer end it is refused: the completion answers access_denied, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a replacement of a none child whose client can no longer end it refuses the whole completion, though the successor of a refresh predecessor would be refresh (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor and a replacement of refresh Missions are evaluated for their clients now: none where the client is now issued no refresh tokens and can end them, refused where it can be given no form (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template.test.ts",
+     "name": "a template instance's renewal form is decided for its own client, the selected Agent (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > an Agent the policy lets end its own Missions and issued no refresh tokens gets a none instance, with an ending authorization to the Agent, whatever the Dispatcher's registration (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/template.test.ts",
+     "name": "a template instance's renewal form is decided for its own client, the selected Agent (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > an Agent issued refresh tokens gets a refresh instance, and an Agent that can be given no form gets none: the Dispatch is refused unauthorized_client and creates nothing, whatever the Dispatcher's registration (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
+     "name": "a deferred approval's renewal form is decided for its client by the ordinary rules (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a direct approval gives a client the policy lets end its own Missions a none Mission, and refuses a client that can be given no form unauthorized_client, the deferral staying pending and no Mission created (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
+     "name": "a deferred approval's renewal form is decided for its client by the ordinary rules (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a policy completion activates a none Mission for a client the policy lets end its own Missions, and answers not_authorized unauthorized_client for a client that can be given no form, creating nothing (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 2 (D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Expansion and child creation over HTTP; drawdown, carryover, template dispatch, governed activation and deferred approval at the kernel."
   },
   {
    "id": "base.creation-paths.successor-keeps-constraints",
@@ -121544,9 +121677,40 @@
     "normative": "A successor of a `none` Mission is never `refresh` without an authorization its creating path requires independently: it is `none` where its client is eligible, otherwise it is refused."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 2 (D1411)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "an Expansion successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission completes 200 with no refresh token, and a refresh with its access token issues nothing (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-forms.test.ts",
+     "name": "the renewal decision (@spec mission-base#lineage, mission-base#creation-paths, #2095, D1411) > never gives a successor of a none Mission the refresh form: none where its client can end it, even when issued refresh tokens, otherwise nothing; a successor of a refresh Mission is decided as a new one (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/drawdown-approval-record.test.ts",
+     "name": "a drawdown successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a drawdown successor of a none Mission is none, never refresh, even once its client is issued refresh tokens, and is refused where the client can no longer end it, leaving the predecessor active (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a successor of a none Mission whose client can no longer end it is refused: the completion answers access_denied, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411) > a replacement of a none child whose client can no longer end it refuses the whole completion, though the successor of a refresh predecessor would be refresh (@spec mission-base#creation-paths, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 2 (D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.creation-paths.no-copied-renewal-authorization",
@@ -123998,31 +124162,31 @@
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the ending authorization at the Mission Record endpoint (@spec mission-base#lifecycle, mission-base#management, #2095, D1409) > the Mission's own client ends it by DELETE with a client credentials endpoint token, 204, and the Mission then issues nothing (@spec mission-base#lifecycle, #2095, D1409)",
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a rotated client secret still ends the client's Missions and the old secret authenticates nothing (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the ending authorization at the Mission Record endpoint (@spec mission-base#lifecycle, mission-base#management, #2095, D1409) > another client gets the uniform 404 for the Mission, as for an unknown identifier, and the Mission stays active; a client holding no ending authorization obtains no endpoint token (@spec mission-base#lifecycle, #2095, D1409)",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > the Mission's own client ends it by DELETE with the client credentials endpoint token the policy gives it, 204, and the Mission then issues nothing (@spec mission-base#lifecycle, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > another client the policy names gets the uniform 404 for the Mission, as for an unknown identifier, and the Mission stays active; a client the policy does not name obtains no endpoint token, whatever Missions it holds (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/renewal-form-fixed.test.ts",
-     "name": "a renewal form fixed at creation, across a change of the client's registration (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409) > a client's ending authorization ends only the Mission it was recorded for: the same client's Mission with none recorded gets the uniform 404 and stays active (@spec mission-base#lifecycle, #2095, D1409)",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/demo/test/bounded-work/renewal.test.ts",
-     "name": "a rotated client secret still ends the client's Missions and the old secret authenticates nothing (@spec mission-base#lifecycle, #2095, D1411)",
+     "name": "a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411) > credential rotation: after the client's registration replaces its key, the old key no longer authenticates and the client, with its new key, still ends its none Mission (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lifecycle.no-form-without-ending",
@@ -124045,14 +124209,8 @@
     "normative": "A client that cannot already exercise an ending authorization at the Mission Record endpoint, by a mechanism authorized for it before the Mission is created, never receives a Mission without a refresh token, and creating a Mission adds no grant type or scope to any client."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "a client that cannot exercise an ending authorization gets no none Mission (@spec mission-base#lifecycle, #2095, D1409) > a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1409)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
     {
      "file": "src/demo/test/bounded-work/renewal.test.ts",
      "name": "a client that cannot already end a Mission at the endpoint gets refresh, or no Mission without refresh tokens, and creating a Mission authorizes no mechanism (@spec mission-base#lifecycle, #lineage, #2095, D1411)",
@@ -124064,9 +124222,33 @@
      "name": "withdrawing mission:end from a registration keeps each Mission's form and is not undone by a Mission that needs it (@spec mission-base#lifecycle, #lineage, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "without the explicit policy, a client issued no refresh tokens gets no Mission (@spec mission-base#lifecycle, #2095, D1411) > a confidential client the policy does not name, one it lets read only, a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-form-fixed.test.ts",
+     "name": "a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411) > withdrawing the client credentials grant from a registration is not undone: the endpoint token from before ends nothing, the token request is refused as a grant type the registration does not permit, and a policy that still named the client refuses the build (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-form-fixed.test.ts",
+     "name": "a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411) > withdrawing the policy restores nothing: an endpoint token issued before the withdrawal ends nothing, the client obtains no new endpoint token, still receives no refresh token and gets no new Mission, and an operator still ends the Mission (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-forms.test.ts",
+     "name": "the renewal decision (@spec mission-base#lineage, mission-base#creation-paths, #2095, D1411) > decides a new Mission from the registration and the explicit policy: refresh where refresh tokens are issued, none only under the policy's mission:end, and nothing for a client that can be given no form or is not registered (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed on the main authorization server (Stage 2 C5, D1409). Stage 2 round 2 (D1411). Witnesses to be re-mapped after the round 2 reference changes. Witnessed on the independent fixture (Stage 2 round 2, D1411). Main-server witnesses follow its round 2 changes."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed on the main authorization server (Stage 2 C5, D1409). Stage 2 round 2 (D1411). Witnesses to be re-mapped after the round 2 reference changes. Witnessed on the independent fixture (Stage 2 round 2, D1411). Main-server witnesses follow its round 2 changes. Witnessed on the main authorization server (Stage 2 round 2, D1411). Here the explicit policy is the Mission Record policy naming the client with `mission:end`, whose registration lists the client credentials grant itself; nothing adds a grant type or scope."
   },
   {
    "id": "base.lifecycle.ending-authorization-separates-users",
@@ -124102,9 +124284,15 @@
      "name": "the client-wide policy is recorded at creation: adding it later does not widen an ending authorization and removing it does not narrow one (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > two resource owners sharing one confidential client: without the policy neither gets a none Mission; under it each gets one, and the client ends each owner's Mission with one endpoint token of its own, issued for no resource owner (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`. Stage 2 round 2 (D1411). Resource-owner-bound is now the default; client-wide is the explicit exception. Witnessed on the independent fixture (Stage 2 round 2, D1411)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). The main authorization server records an ending authorization only for a confidential client and refuses a public client a `none` Mission; it does not witness the resource-owner limit, so it withholds the base wherever a client would receive `none`. Stage 2 round 2 (D1411). Resource-owner-bound is now the default; client-wide is the explicit exception. Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). This server cannot exercise a resource-owner-bound authorization, so without the explicit policy it gives no `none` Mission; under the policy the client's own token ends each owner's Mission."
   },
   {
    "id": "base.lifecycle.confidential-not-client-wide",
@@ -124134,9 +124322,21 @@
      "name": "two resource owners sharing one confidential client each end only their own Mission, and the client's own credentials end neither without the client-wide policy and both with it (@spec mission-base#lifecycle, #management, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "without the explicit policy, a client issued no refresh tokens gets no Mission (@spec mission-base#lifecycle, #2095, D1411) > a confidential client the policy does not name, one it lets read only, a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > two resource owners sharing one confidential client: without the policy neither gets a none Mission; under it each gets one, and the client ends each owner's Mission with one endpoint token of its own, issued for no resource owner (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 round 2 (D1411). Witnessed on the independent fixture (Stage 2 round 2, D1411)."
+   "notes": "Stage 2 round 2 (D1411). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
@@ -124287,12 +124487,12 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-none.test.ts",
-     "name": "the ending authorization at the Mission Record endpoint (@spec mission-base#lifecycle, mission-base#management, #2095, D1409) > the ending authorization authorizes no read: the endpoint token carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1409)",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > mission:end authorizes no read: the endpoint token of a client the policy lets end only carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The reference AS checks read and end independently on the same Mission, with separate operator policy."
+   "notes": "The reference AS checks read and end independently on the same Mission, with separate operator policy. Witnessed on the main authorization server (Stage 2 round 2, D1411)."
   },
   {
    "id": "base.management.authorization-required",
