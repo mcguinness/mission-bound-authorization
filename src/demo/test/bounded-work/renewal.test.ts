@@ -710,12 +710,14 @@ it('a renewal under a suspended Mission gets mission_refused, consumes nothing a
     expect(await f.renew(jwt)).toEqual(refused);
     expect(await f.renew(jwt)).toEqual(refused);
     expect((await f.get(id)).state).toBe('suspended');
+    expect(await f.introspect(first.access_token)).toEqual({ status: 200, active: false });
     // An invalid assertion, or another principal's, gets the bare refusal.
     expect(await f.renew(await f.assertion('agent-1', id, { aud: 'https://other-as.example' }))).toEqual(bare);
     expect(await f.renew(await f.assertion('agent-2', id))).toEqual(bare);
     // The same assertion, still within its exp, once the suspension clears.
     f.advance(30);
     f.as.control.suspended.delete(id);
+    expect(await f.introspect(first.access_token)).toMatchObject({ status: 200, active: true });
     expect(await f.renew(jwt)).toMatchObject({ status: 200, mission_id: id });
     expect(await f.renew(jwt)).toEqual(bare);
     // An ended Mission gets mission_error first, even while suspended.
@@ -776,7 +778,7 @@ it('a holder-bound assertion needs a DPoP proof for its key before any Mission d
     expect(await f.renew(await bound(gone.mission_id), {}, await f.proof(other))).toEqual(bare);
     expect(
       await f.renew(await bound(gone.mission_id), {}, await f.proof(holder, 'https://other-as.example/token')),
-    ).toEqual({ status: 400, error: 'invalid_dpop_proof' });
+    ).toEqual(bare);
     expect(await f.renew(await bound(gone.mission_id), {}, await f.proof(holder))).toEqual({
       ...bare,
       mission_error: 'revoked',

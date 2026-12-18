@@ -544,12 +544,13 @@ export async function authority(
     // A form other than `refresh` needs an ending authorization the client can
     // already exercise at the Mission Record endpoint: client authentication under
     // the client-wide policy, otherwise an endpoint token for the resource owner
-    // carrying `mission:end`, which only the registration grants. Without one the
+    // carrying `mission:end`, which only the registration grants. In the schema
+    // case only the manager authorizes tokens, so Alice cannot. Without one the
     // Mission is `refresh` if the registration allows refresh tokens, otherwise
     // none is created.
     const client = req.client,
       wide = control.clientWide.has(client),
-      exercisable = wide || (control.scopes[client] ?? []).includes('mission:end'),
+      exercisable = wide || (!schema && (control.scopes[client] ?? []).includes('mission:end')),
       allowed = (f: Form) => (f === 'refresh' ? !control.refreshless.has(client) : exercisable),
       form = [control.forms[client] ?? 'refresh', 'refresh' as const].find(allowed);
     if (!form) return refuse('unauthorized_client');
@@ -688,8 +689,9 @@ export async function authority(
   // test Workload Identity Provider, presented without client authentication.
   // Its `mission` claim only selects. An assertion carrying `cnf.jkt` (RFC 7800)
   // is holder-bound and needs a DPoP proof for that key. Every failure before
-  // the Mission gate, including a missing or other-key proof, an unknown
-  // Mission and one the principal may not renew, is the same bare invalid_grant.
+  // the Mission gate, including a missing, invalid or other-key proof, an
+  // unknown Mission and one the principal may not renew, is the same bare
+  // invalid_grant.
   async function renew(c: Context, p: Record<string, string>) {
     if (!workload) return c.json({ error: 'unsupported_grant_type' }, 400);
     const bare = () => c.json({ error: 'invalid_grant' }, 400);
@@ -721,7 +723,7 @@ export async function authority(
     if (clock() >= until) return bare();
     if (usedJti.has(jti)) return bare();
     const jkt = await proofKey(c);
-    if (jkt === null) return c.json({ error: 'invalid_dpop_proof' }, 400);
+    if (jkt === null) return bare();
     const cnf = a.cnf as { jkt?: unknown } | undefined;
     if (cnf !== undefined && (typeof cnf?.jkt !== 'string' || cnf.jkt !== jkt)) return bare();
     const principal = workload.principals.find((x) => x.iss === a.iss && x.sub === a.sub)?.client;

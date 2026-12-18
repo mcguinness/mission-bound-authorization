@@ -153,14 +153,15 @@ records that client as the party that may renew it. A renewal checks
 the signature, `typ`, issuer, audience, lifetime, an unused `jti`, a
 DPoP proof (RFC 9449) for the `cnf.jkt` key when the assertion carries
 one, the mapping and the Mission's renewal authorization. Any failure,
-including a missing or other-key proof and an unknown Mission, is
-`invalid_grant` with no Mission member; a proof that fails RFC 9449's
-own checks is `invalid_dpop_proof`. Only then does an ended Mission get
+including a missing, invalid or other-key proof and an unknown Mission,
+is `invalid_grant` with no Mission member. Only then does an ended Mission get
 `mission_error`, and after that a suspended one `mission_refused` with
 `mission_refusal: "suspended"`. A renewal stays within the Approved
 Authority, carries no refresh token, binds its access token to the
 proof's key when one is presented, and consumes its `jti` only when it
-issues, so the same assertion succeeds once a suspension clears.
+issues, so the same assertion succeeds once a suspension clears. The
+payment resource does not check DPoP, so it does not enforce that
+access token binding.
 
 `suspended` stands for a state another specification registers, which
 a test sets and clears. While it holds, an exchange gets
@@ -181,7 +182,8 @@ Mission was created; a later policy change neither widens nor narrows
 it. A token for another user never ends the Mission. The AS gives a
 form other than `refresh` only where the client can already exercise
 that authorization: through its registered `mission:end`, or through
-client authentication under the policy. Otherwise the Mission is
+client authentication under the policy; in the schema case only the
+latter, since Alice authorizes no endpoint token. Otherwise the Mission is
 `refresh`, or no Mission is created for a registration without
 refresh tokens. Creating a Mission grants no scope or grant type, and
 withdrawing `mission:end` later stays withdrawn. Rotating a client's
