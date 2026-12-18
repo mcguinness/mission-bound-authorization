@@ -753,15 +753,9 @@ issuer, the grant's expiry bounds when it can be redeemed.
 Credentials issued at redemption follow the Mission's lifetime
 limits, under the `none` form expire no later than the grant
 ({{lineage}}), and follow any stricter limits the defining
-specification imposes.
-
-At a JWT bearer grant redemption, after the checks that establish
-the grant's validity and its presenter's entitlement, a refusal
-because the Mission has ended returns `invalid_grant` with
-`mission_error`. A refusal because of the Mission while it continues
-returns `mission_refused` with `mission_refusal` and MUST leave an
-otherwise usable grant unconsumed with its original expiry. A
-redemption by Token Exchange follows {{gating}}.
+specification imposes. At a redemption by another grant type,
+issuance gating follows the checks that establish the grant's
+validity and its presenter's entitlement.
 
 In response to an authorized introspection request from a resource
 server for a grant for another client, the authorization server MUST
@@ -801,13 +795,14 @@ The limits of {{extension-points}} bind every receiving issuer.
 
 The authorization server MUST NOT issue a token under a Mission, at any
 issuance path, unless the Mission is `active` at the instant of
-issuance. For an ended Mission the authorization server refuses a first
-issuance or refresh with `invalid_grant` ({{Section 5.2 of RFC6749}}). A
-creation path that uses a different error for a terminal polling outcome
-specifies that error ({{creation-paths}}). A Token Exchange whose
-subject token's Mission is inactive receives `invalid_request`
-({{Section 2.2.2 of RFC8693}}). When the Mission is `terminated`, the
-authorization server MUST add this member to the error response:
+issuance. For an ended Mission the authorization server refuses with
+`invalid_grant` ({{Section 5.2 of RFC6749}}) at any grant type other
+than Token Exchange. A creation path that uses a different error for
+a terminal polling outcome specifies that error ({{creation-paths}}).
+A Token Exchange whose subject token's Mission is inactive receives
+`invalid_request` ({{Section 2.2.2 of RFC8693}}). When the Mission is
+`terminated`, the authorization server MUST add this member to the
+error response:
 
 `mission_error`:
 : A string: the Mission's termination reason ({{record}}).
@@ -816,8 +811,7 @@ The authorization server MUST NOT add `mission_error` for a Mission
 that is not terminated. A client that receives `mission_error`
 from the authorization server, even with an unknown value, stops
 the work and does not seek another credential for it. The Mission
-has ended and no retry under it succeeds. A resource
-server's challenge alone is advisory ({{challenge}}).
+has ended and no retry under it succeeds.
 
 The authorization server MUST refuse an issuance that it releases
 after it has acknowledged a revocation of the Mission, as it refuses
@@ -835,19 +829,20 @@ When the authorization server refuses an issuance under a Mission that
 has not ended because of the Mission rather than the request, either
 because the Mission is in a state another specification registers or
 because of a condition of the Mission as a whole that another
-specification defines, such as an exhausted budget, it refuses at
-refresh with the error code `mission_refused` and at Token Exchange
+specification defines, such as an exhausted budget, it refuses with
+the error code `mission_refused` at any grant type other than the
+authorization code grant and Token Exchange, and at Token Exchange
 with `invalid_request` ({{Section 2.2.2 of RFC8693}}). A specification
-that defines an issuer relationship ({{other-issuers}}) can name
-another error code for such a refusal at its own exchange. Except for a
-first issuance through an authorization code, the authorization
-server MUST add this member in place of `mission_error`:
+that defines a creation path or an issuer relationship
+({{other-issuers}}) can name another error code for such a refusal at
+its own first issuance or exchange. Except for a first issuance
+through an authorization code, the authorization server MUST add this
+member in place of `mission_error`:
 
 `mission_refusal`:
-: A string: why the issuance is refused while the Mission continues:
-  for a refusal because of the Mission's state, the name of that state
-  ({{iana-states}}); otherwise a value of the OAuth Mission Refusal
-  Reasons registry ({{iana-refusals}}).
+: A string: why the issuance is refused while the Mission continues,
+  a value of the OAuth Mission Refusal Reasons registry
+  ({{iana-refusals}}).
 
 A refusal because of what the request asks for, such as an audience
 or authority outside a bound, carries the error code its rule names and
@@ -857,14 +852,8 @@ whether a refusal under it is because of the Mission or the request.
 `mission_refused` is a token error response code
 ({{Section 5.2 of RFC6749}}). The Mission continues and the
 presented grant remains usable. A refusal with this code MUST NOT
-consume, rotate or revoke the grant. At refresh the authorization
-server MUST decide whether to issue and whether to rotate the
-refresh token atomically with respect to the Mission's entry into a
-state another specification registers. If that entry takes effect
-first, the authorization server MUST refuse the refresh without
-consuming, rotating or revoking its otherwise usable token. If the
-refresh succeeds first, the entry preserves the refresh token that
-refresh issued. Neither case extends a token's lifetime.
+consume, rotate or revoke the grant. It MUST leave an otherwise usable
+grant with its original expiry.
 
 A client that receives `mission_refusal` keeps its grant and
 retries only as both the grant and the refusal reason permit.
@@ -1029,12 +1018,10 @@ extend the lifecycle without changing this document:
   registers a termination reason ({{iana-reasons}}), and the Mission
   is `terminated` with that reason; and
 - a specification that defines a lifecycle a Mission can return from,
-  such as a pause, registers a state ({{iana-states}}). A Mission in
-  such a state is neither active nor terminated, and is never reported
-  with a termination reason or `mission_error`; a refusal in it carries
-  `mission_refusal` with the state's name, except a refused first
-  issuance through an authorization code, which ends the Mission
-  ({{gating}}).
+  such as a pause, registers a state ({{iana-states}}) and the value a
+  refusal in it carries ({{iana-refusals}}). A Mission in such a state
+  is neither active nor terminated, and is never reported with a
+  termination reason or `mission_error`.
 
 A party that learns a Mission's state MUST treat every state other than
 `active`, including one it does not recognize, as permitting no issuance
@@ -1284,76 +1271,44 @@ obtains a Mission-bound token, rather than another of the same kind. A
 bare `invalid_token` is for a refusal where the resource server cannot
 establish that distinction.
 
-Denials distinguish four causes, because each calls for a different
+Denials distinguish two causes, because each calls for a different
 response from the client:
 
-- the Mission has ended: `invalid_token`, with a `mission_error`
-  attribute ({{challenge}}) carrying the Mission's termination reason
-  where the resource server has learned it; the client confirms the
-  Mission's state at the authorization server, for example by a
-  refresh, and then stops the work, since a resource server's
-  `mission_error` alone is advisory;
-- the Mission is in a state another specification registers:
-  `invalid_token`, with a `mission_refusal` attribute ({{challenge}})
-  carrying that state's name where the resource server has learned
-  it; the client keeps its grant and acts on the state only as the
-  authorization server reports it ({{gating}});
+- the credential failed or the Mission is not active: `invalid_token`;
+  the client learns which from the authorization server, for example
+  by a refresh, and acts on what it reports ({{gating}}); and
 - the operation is outside the carried authority:
   `insufficient_scope` ({{RFC6750}}); the client obtains a token for
   the operation by renewal ({{lineage}}) where the Approved Authority
-  covers it, and otherwise needs a new Mission; and
-- only the credential failed: `invalid_token`; the client can obtain
-  a new token while the Mission is active, where its form renews.
+  covers it, and otherwise needs a new Mission.
 
 A resource server validates the token, including its sender
 constraint, before it distinguishes these causes, so a party that
 cannot present the token learns nothing about the Mission. Where more
-than one applies, an ended Mission takes precedence. An
-inactive introspection response does not tell a resource server
-whether the credential or the Mission ended
-({{Section 2.2 of RFC7662}}); it then responds `invalid_token` without
-`mission_error`.
+than one applies, an ended Mission takes precedence.
 
 ## Challenge Attributes {#challenge}
 
 A resource server that refuses a request under this document adds
-these attributes to the `WWW-Authenticate` challenge of the `Bearer`
+`mission_denial` to the `WWW-Authenticate` challenge of the `Bearer`
 ({{Section 3 of RFC6750}}) or `DPoP` ({{Section 7.1 of RFC9449}})
-scheme: `mission_denial` as {{rs-enforcement}} requires, and
-`mission_error` or `mission_refusal` where it has learned the value
-from an authenticated response of the authorization server, such as a
-`GET` at the Mission Record endpoint under its own read authorization
-({{management}}). An inactive introspection response supplies neither
-value ({{rs-enforcement}}). The resource server adds an attribute only
-to a response to
-a token it has validated, including its sender constraint, and that
-is addressed to it, so a party that cannot present the token learns
-nothing from it:
+scheme as {{rs-enforcement}} requires. The resource server adds an
+attribute only to a response to a token it has validated, including
+its sender constraint, and that is addressed to it, so a party that
+cannot present the token learns nothing from it:
 
 `mission_denial`:
-: Why a token the resource server could otherwise accept is refused.
-  This document defines one value, `mission_required`: the token
-  carries no `mission` member and the operation is Mission-governed. A
-  client that receives it obtains a Mission-bound token. A client
-  treats a value it does not recognize as giving no remedy beyond the
-  error code's.
+: Why a token the resource server could otherwise accept is refused:
+  a value of the OAuth Mission Denial Values registry
+  ({{iana-denials}}). This document defines one value,
+  `mission_required`: the token carries no `mission` member and the
+  operation is Mission-governed. A client that receives it obtains a
+  Mission-bound token. A client treats a value it does not recognize
+  as giving no remedy beyond the error code's.
 
-`mission_error`:
-: The termination reason of the token's Mission, with
-  `invalid_token`, where the resource server has learned it from the
-  authorization server. A client confirms the Mission's state at the
-  authorization server, for example by a refresh, before it stops the
-  work, since the attribute alone is advisory.
-
-`mission_refusal`:
-: The state of the token's Mission, or a refusal value, with
-  `invalid_token`, where the resource server has learned it from the
-  authorization server. A client keeps its grant and acts only on what
-  the authorization server reports ({{gating}}).
-
-These attributes extend the auth-param space of the `Bearer` and
-`DPoP` schemes, for which no IANA registry exists, so this document
-requests no registration for them.
+The attribute extends the auth-param space of the `Bearer` and `DPoP`
+schemes, for which no IANA registry exists; {{iana-denials}} registers
+its values.
 
 # Authorization Server Metadata {#metadata}
 
@@ -1570,13 +1525,8 @@ revealing which Missions exist.
 
 # IANA Considerations {#iana}
 
-The token claim, response parameters, `mission_error`, and the
-Mission Lifecycle States and Mission Termination Reasons registries
-below keep the names and fields Mission-Bound Authorization for OAuth
-2.0 {{I-D.draft-mcguinness-oauth-mission}} gave them. This document is
-their one registration; that document uses them. The Change Controller
-for each registration and initial registry entry in this section is
-the IETF.
+The Change Controller for each registration and initial registry
+entry in this section is the IETF.
 
 ## OAuth Parameters {#iana-oauth-parameters}
 
@@ -1630,14 +1580,12 @@ the "OAuth Protected Resource Metadata" registry, with Reference
 
 This document requests a new "Mission Lifecycle States" registry,
 under Specification Required. Each registration gives a `Value`
-matching `^[a-z][a-z0-9_]*$` not already registered, a `Terminal`
-value, and a `Semantics` sentence that distinguishes the state from
-every registered state. The initial values are `active` and
-`terminated` ({{lifecycle}}); `terminated` is the one terminal state.
-A state registered later is not terminal: it is one a Mission can
-return to `active` from; {{lifecycle}} says how a party treats every
-state other than `active`. No state takes the name of a registered
-refusal value. A Designated Expert MUST reject a registration whose
+matching `^[a-z][a-z0-9_]*$` not already registered and a `Semantics`
+sentence that distinguishes the state from every registered state.
+The initial values are `active` and `terminated` ({{lifecycle}}). A
+state registered later is one a Mission can return to `active` from;
+{{lifecycle}} says how a party treats every state other than `active`.
+A Designated Expert MUST reject a registration whose
 governing specification attempts to redefine the rule that only
 `active` permits issuance or reliance ({{lifecycle}}), rather than
 adding a new value bound by it.
@@ -1646,11 +1594,9 @@ adding a new value bound by it.
 
 This document requests a new "Mission Termination Reasons" registry,
 under Specification Required. Each registration gives a `Value`
-matching `^[a-z][a-z0-9_]*$` not already registered, a `Semantics`
-sentence naming the event that ends a Mission with that reason, and a
-`Members` list naming each further `termination` member the reason
-defines, with its presence. The initial values are `revoked` and
-`expired` ({{lifecycle}}), which define no further members.
+matching `^[a-z][a-z0-9_]*$` not already registered and a `Semantics`
+sentence naming the event that ends a Mission with that reason. The
+initial values are `revoked` and `expired` ({{lifecycle}}).
 
 ## OAuth Mission Members {#iana-members}
 
@@ -1670,11 +1616,20 @@ where disclosed); `client_id`, `sub`, and `created_at`
 ## OAuth Mission Refusal Reasons {#iana-refusals}
 
 This document requests a new "OAuth Mission Refusal Reasons" registry,
-under Specification Required, with no initial values. Each
-registration names a condition of the Mission as a whole, other than
-a state, under which an issuance is refused while the Mission
-continues, and what lifts it. No value equals the name of a registered
-state.
+under Specification Required, with no initial values, for the values
+of `mission_refusal` ({{gating}}). Each registration names a state
+another specification registers ({{iana-states}}), or a condition of
+the Mission as a whole, under which an issuance is refused while the
+Mission continues, and what lifts it.
+
+## OAuth Mission Denial Values {#iana-denials}
+
+This document requests a new "OAuth Mission Denial Values" registry,
+under Specification Required, for values of the `mission_denial`
+attribute ({{challenge}}). Each registration gives a `Value` matching
+`^[a-z][a-z0-9_]*$` not already registered and a `Semantics` sentence
+saying why a token is refused and what the client does. The initial
+value is `mission_required` ({{rs-enforcement}}).
 
 --- back
 
@@ -1806,10 +1761,10 @@ HTTP/1.1 204 No Content
   issuance gating and refusal signals, the refusal of tokens for
   Mission-governed resources outside a Mission, a lifecycle, an
   acceptance window of at most 300 seconds, a Mission Record endpoint
-  with an operator path, one disclosure rule, challenge attributes, a
+  with an operator path, one disclosure rule, a challenge attribute, a
   hook for derived authority, and extension points bounded by limits
   no extension crosses, with registries for states, termination and
-  refusal reasons, and members.
+  refusal reasons, denial values, and members.
 - A Mission's grant lineage starts at its client's first token
   response under the Mission and renews in the form fixed when the
   Mission is created: by refresh tokens, by a renewal grant another
