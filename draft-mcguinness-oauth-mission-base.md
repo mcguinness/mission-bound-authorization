@@ -340,9 +340,13 @@ A Mission that a path creates from another Mission, such as a
 successor that replaces it or a child, or that a template dispatches,
 has its own lineage. The path decides its renewal form
 ({{lineage}}), and any ending authorization ({{lifecycle}}), for that
-Mission's client. A successor of a Mission that does not renew renews
-only under an authorization the path requires independently. No
-Mission receives another's renewal authorization.
+Mission's client. A successor is `refresh` only where the
+authorization server decides to issue that client refresh tokens
+({{Section 4.14.2 of RFC9700}}) and, after a predecessor that was not
+`refresh`, only under an authorization the path establishes
+independently for that form. It is `grant` only under a renewal
+authorization recorded for it, and `none` only where its client can
+end it. No Mission receives another's renewal authorization.
 
 ## Derived Authority {#derivation}
 
