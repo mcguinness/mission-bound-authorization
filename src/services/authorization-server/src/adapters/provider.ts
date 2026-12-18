@@ -465,6 +465,12 @@ export async function mintLineageRefreshToken(
  * it carries within each of `bounds` (the presented grant's authority and the
  * authority currently carried for that audience): true. Otherwise nothing is
  * answered (false), and the caller refuses with its own error.
+ *
+ * @spec mission-base#another-client, mission-base#lineage (#2095, D1415):
+ * the delivered token is replayed only where it expires no later than the
+ * presented grant's `exp`, as a token minted at this redemption would. A
+ * grant that expires earlier is answered nothing (false): the stored token's
+ * signed `exp` cannot be shortened, so nothing is minted and nothing counted.
  */
 export async function replayFirstDelivery(
   opts: AdapterOptions,
@@ -472,7 +478,7 @@ export async function replayFirstDelivery(
   ctx: KoaContextWithOIDC,
   missionId: string,
   first: { kind: "in-progress" } | { kind: "delivered"; response: Record<string, unknown>; jkt: string; exp: number },
-  presented: { jkt: string; audience: string; bounds: readonly (readonly unknown[])[] },
+  presented: { jkt: string; audience: string; bounds: readonly (readonly unknown[])[]; exp: number },
   refuseGate: (e: GateError) => unknown,
 ): Promise<boolean> {
   const { kernel } = opts;
@@ -484,6 +490,7 @@ export async function replayFirstDelivery(
   }
   const nowS = Math.floor(kernel.nowDate().getTime() / 1000);
   if (first.kind !== "delivered" || first.jkt !== presented.jkt || first.exp <= nowS) return false;
+  if (!(first.exp <= presented.exp)) return false;
   const lineage = kernel.get(missionId)?.grant_id;
   if (!lineage || !(await isGrantLive(opts, provider, lineage))) return false;
   const token = first.response.access_token;
@@ -4968,7 +4975,8 @@ async function handleChildJwtBearerGrant(
   // renew by refresh tokens renews by nothing. The child grant carries no
   // single-use identifier, so its first response is claimed in the kernel,
   // atomically: one presentation mints it; any other replays the delivered
-  // response while it is valid, under the key it is bound to, or is refused.
+  // response while it is valid, under the key it is bound to, and only where
+  // it expires no later than the presented grant (D1415), or is refused.
   // A first redemption that mints nothing releases the claim, and a lost
   // first response is recovered by replay.
   let claim: string | undefined;
@@ -4991,6 +4999,7 @@ async function handleChildJwtBearerGrant(
             audienceCarriedEntries(current, [audience], issuable),
             Array.isArray(claims.authorization_details) ? claims.authorization_details : [],
           ],
+          exp: claims.exp as number,
         },
         (e) => tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, kernel.observedRecord(record.id)), false),
       );

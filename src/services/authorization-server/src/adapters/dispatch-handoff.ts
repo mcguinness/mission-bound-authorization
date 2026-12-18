@@ -573,8 +573,9 @@ export async function handleDispatchHandoffRedemption(
   // claimed in the kernel, atomically, so of handoff grants redeemed at once
   // exactly one mints it; a self-dispatched instance's Dispatch claimed it
   // already. Any other grant replays the delivered response while it is
-  // valid, under the key it is bound to, or is refused as a grant that can no
-  // longer be redeemed.
+  // valid, under the key it is bound to, and only where it expires no later
+  // than that grant (D1415), or is refused as a grant that can no longer be
+  // redeemed.
   let firstClaim: string | undefined;
   if (kernel.renewalOf(record.id)?.form !== "refresh") {
     const first = kernel.claimFirstDelivery(record.id, "client");
@@ -589,7 +590,7 @@ export async function handleDispatchHandoffRedemption(
           ctx,
           record.id,
           first,
-          { jkt, audience, bounds: [carried] },
+          { jkt, audience, bounds: [carried], exp: grant.expMs / 1000 },
           (e) => gateRefusal(opts, e, record.id),
         );
       } catch (e) {
