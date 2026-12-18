@@ -20,8 +20,10 @@
  *   token and gets no new Mission. An operator still ends W's Mission.
  * - E, issued no refresh tokens and named with exclusive control, keeps
  *   `mission:end` and the client credentials grant after, but its entry no
- *   longer states exclusive control. The breadth recorded at its Mission's
- *   creation stands: E still ends that Mission. E gets no new Mission.
+ *   longer states exclusive control. The withdrawal is respected: a
+ *   client-wide DELETE needs that policy at the request, so E ends nothing,
+ *   though its Mission keeps the form and the ending authorization recorded
+ *   at creation. An operator still ends it, and E gets no new Mission.
  * - G, issued no refresh tokens and named, withdraws the client credentials
  *   grant from its registration, so the policy no longer names it either.
  *   Nothing re-adds the grant: G's endpoint token from before ends nothing
@@ -456,7 +458,7 @@ describe("a renewal form fixed at creation, across a later registration change (
     ).rejects.toThrow(`record access for client ${G} requires its registration to list the client_credentials grant type`);
   });
 
-  it("withdrawing exclusive control does not narrow the breadth recorded at creation: the client still ends its none Mission by the mechanism it keeps, and gets no new none Mission (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
+  it("withdrawing exclusive control is respected: the client, keeping mission:end and the client credentials grant, ends nothing, the uniform 404, its none Mission keeps the form and ending authorization recorded at creation, an operator still ends it, and the client gets no new none Mission (@spec mission-base#lifecycle, mission-base#management, #2095, D1411, D1413)", async () => {
     const kernel = (as as BuiltAs).kernel;
     expect(kernel.renewalOf(e1.missionId)).toEqual({ form: "none", ending: { client_id: E, breadth: "client-wide" } });
     const before = kernel.allMissions().length;
@@ -464,8 +466,18 @@ describe("a renewal form fixed at creation, across a later registration change (
     expect(pushed.status, JSON.stringify(pushed.body)).toBe(400);
     expect(pushed.body.error).toBe("unauthorized_client");
     expect(kernel.allMissions()).toHaveLength(before);
-    const ended = await end(e1.missionId, await endingToken(E));
-    expect(ended.status, await ended.clone().text()).toBe(204);
+    // The mechanism stays: the policy still gives E an endpoint token with mission:end.
+    const ending = await endingToken(E);
+    const refused = await end(e1.missionId, ending);
+    const unknown = await end("mission-that-does-not-exist", ending);
+    expect(refused.status, await refused.clone().text()).toBe(404);
+    expect(await refused.text()).toBe(await unknown.text());
+    expect(kernel.get(e1.missionId)?.state).toBe("active");
+    expect(kernel.renewalOf(e1.missionId)).toEqual({ form: "none", ending: { client_id: E, breadth: "client-wide" } });
+    // An operator the deployment authorizes still ends it.
+    const basic = `Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}`;
+    const stopped = await end(e1.missionId, basic);
+    expect(stopped.status, await stopped.clone().text()).toBe(204);
     expect(kernel.get(e1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 });

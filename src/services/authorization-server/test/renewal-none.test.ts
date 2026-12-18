@@ -23,6 +23,11 @@
  *   introspection or in metadata.
  * - An introspected Mission access token carries an `exp` no later than the
  *   Mission's `expires_at`.
+ * - A client-wide DELETE needs the exclusive-control policy under every
+ *   renewal form: a client issued refresh tokens that the policy lets end its
+ *   own Missions without stating its exclusive control ends none of them,
+ *   while an operator still does, and the same client under a policy stating
+ *   it ends its `refresh` Mission.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -69,6 +74,12 @@ const PUBLIC = "renewal-none-public";
 const BOUND = "renewal-none-bound";
 /** The shipped agent: refresh tokens, so its Missions are `refresh`. */
 const SHIPPED = "ap-agent";
+/**
+ * A confidential client issued refresh tokens, so its Missions are `refresh`,
+ * that the main policy lets read and end its own Missions without stating its
+ * exclusive control, and the `sole` policy names with it.
+ */
+const REFRESH_CLIENT = "renewal-none-refresh";
 
 type Json = Record<string, unknown>;
 type Keys = { privateKey: CryptoKey; publicKey: CryptoKey };
@@ -84,6 +95,8 @@ const keys = new Map<string, Signer>();
 let dpopKeys: Keys;
 let main: Harness;
 let noEndpoint: Harness;
+/** The same clients under a policy stating REFRESH_CLIENT's exclusive control. */
+let sole: Harness;
 
 async function registration(clientId: string, grantTypes: string[], extra: Json = {}): Promise<Json> {
   const pair = (await generateKeyPair("ES256", { extractable: true })) as Keys;
@@ -116,7 +129,9 @@ async function start(options: Record<string, unknown>): Promise<Harness> {
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) =>
-        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, UNNAMED, READ_ONLY, END_ONLY, PUBLIC, BOUND] } : e,
+        e.id === "acme-people"
+          ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, UNNAMED, READ_ONLY, END_ONLY, PUBLIC, BOUND, REFRESH_CLIENT] }
+          : e,
       ),
     },
     ...options,
@@ -136,6 +151,7 @@ beforeAll(async () => {
     await registration(READ_ONLY, ["authorization_code", "client_credentials"]),
     await registration(END_ONLY, ["authorization_code", "client_credentials"]),
     await registration(BOUND, ["authorization_code", "client_credentials"], { dpop_bound_access_tokens: true }),
+    await registration(REFRESH_CLIENT, ["authorization_code", "refresh_token", "client_credentials"]),
     {
       client_id: PUBLIC,
       client_name: PUBLIC,
@@ -161,17 +177,26 @@ beforeAll(async () => {
         { id: END_ONLY, scopes: ["mission:end"] },
         { id: READ_ONLY, scopes: ["mission:read"] },
         { id: BOUND, scopes: ["mission:end"], exclusiveControl: true },
+        { id: REFRESH_CLIENT, scopes: ["mission:read", "mission:end"] },
       ],
-      operators: [{ ...OPERATOR, owners: [AGENT, OTHER, READER] }],
+      operators: [{ ...OPERATOR, owners: [AGENT, OTHER, READER, REFRESH_CLIENT] }],
     },
     testClients,
   });
   noEndpoint = await start({ capabilities: new Set(), testClients });
+  sole = await start({
+    capabilities: new Set(),
+    missionRecords: {
+      clients: [{ id: REFRESH_CLIENT, scopes: ["mission:read", "mission:end"], exclusiveControl: true }],
+      operators: [{ ...OPERATOR, owners: [REFRESH_CLIENT] }],
+    },
+    testClients,
+  });
   keys.set(SHIPPED, { privateKey: (await importJWK(main.as.agentClientJwk as never, "ES256")) as CryptoKey });
 });
 
 afterAll(() => {
-  for (const h of [main, noEndpoint]) {
+  for (const h of [main, noEndpoint, sole]) {
     h?.server.closeAllConnections();
     h?.server.close();
   }
@@ -499,6 +524,48 @@ describe("ending a none Mission at the Mission Record endpoint under the explici
     namesNoRenewal(introspection);
     namesNoRenewal(await (await fetch(`${main.issuer}/.well-known/oauth-authorization-server`)).json());
     namesNoRenewal(decodeJwt(String(first.body.access_token)));
+  });
+});
+
+describe("a client-wide DELETE needs the exclusive-control policy under every renewal form (@spec mission-base#management, mission-base#lifecycle, #2095, D1413)", () => {
+  it("a client the policy lets read and end its own Missions without stating its exclusive control gets the uniform 404 on a DELETE of its own refresh Mission, which stays active and readable, while an operator ends it; the same client under a policy stating its exclusive control ends its refresh Mission, 204 (@spec mission-base#management, #2095, D1413)", async () => {
+    const shared = await approved(main, REFRESH_CLIENT);
+    const first = await redeem(main, REFRESH_CLIENT, shared.code);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(typeof first.body.refresh_token).toBe("string");
+    expect(main.as.kernel.renewalOf(shared.missionId)).toEqual({ form: "refresh" });
+    // The policy gives the client mission:end, but not exclusive control.
+    const end = await endpointToken(main, REFRESH_CLIENT, "mission:end");
+    expect(end.status, JSON.stringify(end.body)).toBe(200);
+    expect(end.body.scope).toBe("mission:end");
+    const refused = await record(main, shared.missionId, "DELETE", bearer(end.body));
+    const unknown = await record(main, "mission-that-does-not-exist", "DELETE", bearer(end.body));
+    expect(refused.status, await refused.clone().text()).toBe(404);
+    expect(unknown.status).toBe(404);
+    expect(await refused.text()).toBe(await unknown.text());
+    expect(main.as.kernel.get(shared.missionId)?.state).toBe("active");
+    // A read needs no exclusive control.
+    const read = await endpointToken(main, REFRESH_CLIENT, "mission:read");
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    const got = await record(main, shared.missionId, "GET", bearer(read.body));
+    expect(got.status, await got.clone().text()).toBe(200);
+    expect(await got.json()).toMatchObject({ id: shared.missionId, state: "active" });
+    // An operator's DELETE is authorized independently.
+    const basic = `Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}`;
+    const stopped = await record(main, shared.missionId, "DELETE", basic);
+    expect(stopped.status, await stopped.clone().text()).toBe(204);
+    expect(main.as.kernel.get(shared.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    // The same client, under a policy stating its exclusive control.
+    const owned = await approved(sole, REFRESH_CLIENT);
+    const issued = await redeem(sole, REFRESH_CLIENT, owned.code);
+    expect(issued.status, JSON.stringify(issued.body)).toBe(200);
+    expect(typeof issued.body.refresh_token).toBe("string");
+    expect(sole.as.kernel.renewalOf(owned.missionId)).toEqual({ form: "refresh" });
+    const soleEnd = await endpointToken(sole, REFRESH_CLIENT, "mission:end");
+    expect(soleEnd.status, JSON.stringify(soleEnd.body)).toBe(200);
+    const ended = await record(sole, owned.missionId, "DELETE", bearer(soleEnd.body));
+    expect(ended.status, await ended.clone().text()).toBe(204);
+    expect(sole.as.kernel.get(owned.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 });
 

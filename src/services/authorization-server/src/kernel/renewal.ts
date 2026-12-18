@@ -16,9 +16,11 @@ export type RenewalForm = "refresh" | "grant" | "none";
  * Mission, and its breadth. On this server the breadth is always client-wide:
  * an ending authorization is recorded only where the deployment's explicit
  * exclusive-control policy held for the client when the Mission was created,
- * and a later edit of that policy does not change it. The mechanism that
- * exercises it, the client credentials grant in the client's registration and
- * `mission:end` in the record policy, is read at each request instead.
+ * and a later edit of that policy does not change the record. Exercising it
+ * is read at each request instead (#2095, D1413): the client credentials
+ * grant in the client's registration, `mission:end` in the record policy, and
+ * the policy's exclusive control for the client now, so a later withdrawal of
+ * any of them stops the client ending the Mission.
  */
 export interface EndingAuthorization {
   client_id: string;

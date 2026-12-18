@@ -47,7 +47,10 @@ let agentKey: CryptoKey;
 beforeAll(async () => {
   as = await buildAuthorizationServer({
     missionRecords: {
-      clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] }],
+      // @spec mission-base#management (#2095, D1413): the client ends its own
+      // Missions with its endpoint token, a client-wide DELETE, so the policy
+      // states its exclusive control. Its Missions are `refresh`.
+      clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE], exclusiveControl: true }],
       operators: [{ id: "stop", secret: OPERATOR_SECRET, owners: [CLIENT] }],
     },
     issuer: ISSUER,

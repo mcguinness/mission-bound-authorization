@@ -15,13 +15,16 @@ export interface RecordPolicy {
     approvalEvent?: boolean;
     audiences?: readonly string[];
     /**
-     * @spec mission-base#lifecycle (#2095, D1411): the deployment's explicit
-     * policy that this client alone holds its credentials and may end the
-     * Missions of every resource owner it serves. Configuration, never
-     * metadata. A Mission of the client receives the `none` renewal form only
-     * where this holds, beside `mission:end`, when it is created, and records
-     * a client-wide ending authorization then; a later edit changes no
-     * recorded authorization.
+     * @spec mission-base#lifecycle, mission-base#management (#2095, D1411,
+     * D1413): the deployment's explicit policy that this client alone holds
+     * its credentials and may end the Missions of every resource owner it
+     * serves. Configuration, never metadata. A Mission of the client receives
+     * the `none` renewal form only where this holds, beside `mission:end`,
+     * when it is created, and records a client-wide ending authorization
+     * then. A client-wide `DELETE` needs it at the request, whatever the
+     * Mission's renewal form: `mission:end` alone ends no Mission, and a
+     * later withdrawal stops the client ending any, though it changes no
+     * recorded form or ending authorization.
      */
     exclusiveControl?: boolean;
   }[];
@@ -122,15 +125,16 @@ export async function serveRecord(
   let grant: RecordPolicy["clients"][number] | undefined;
   let op: RecordPolicy["operators"][number] | undefined;
   // @spec mission-base#lifecycle, mission-base#management (#2095, D1409,
-  // D1411): how the policy composes with a Mission's recorded ending
+  // D1411, D1413): how the policy composes with a Mission's recorded ending
   // authorization. The breadth is recorded at creation: this server records
   // an ending authorization only where the policy stated the client's
-  // exclusive control then, so it is client-wide, and a later edit of
-  // `exclusiveControl` does not narrow it; a DELETE of a Mission that does
-  // not renew by refresh tokens reads it (below). The mechanism is read at
-  // each request: an endpoint token by the client credentials grant and the
-  // policy's `mission:end` for the token's client. Withdrawing the mechanism
-  // restores nothing, even under an endpoint token issued before.
+  // exclusive control then, so it is client-wide; a DELETE of a Mission that
+  // does not renew by refresh tokens reads it (below). The authorization to
+  // exercise it is read at each request: an endpoint token by the client
+  // credentials grant, the policy's `mission:end` for the token's client,
+  // and, for a DELETE, the policy's exclusive control for that client now.
+  // Withdrawing any of them restores nothing, even under an endpoint token
+  // issued before.
   if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
   if (/^Basic /i.test(auth)) {
     if (read) return fail(401, "unauthorized", 'Bearer realm="missions"');
@@ -151,13 +155,20 @@ export async function serveRecord(
   try {
     const record = kernel.observedRecord(id);
     if (!record || !(op ? op.owners.includes(record.client_id) : grant?.id === record.client_id)) return fail(404, "not_found");
-    // @spec mission-base#lifecycle, mission-base#management (#2095, D1411):
-    // a client token ends a Mission that does not renew by refresh tokens
-    // only where that Mission's recorded ending authorization names the
-    // token's client with a breadth that covers a token issued for no
-    // resource owner: client-wide, as recorded at creation. The mechanism,
-    // the policy's `mission:end` for the token's client, was read above.
+    // @spec mission-base#management, mission-base#lifecycle (#2095, D1411,
+    // D1413): a client token is issued for no resource owner, so its DELETE
+    // is client-wide. It needs, beside the policy's `mission:end` read above,
+    // the policy under which an ending authorization holds client-wide: the
+    // client's exclusive control, whatever the Mission's renewal form,
+    // `refresh` included. Without it the uniform 404, as for an unknown
+    // identifier. An operator's DELETE is authorized independently, and a
+    // read needs no exclusive control.
     if (!read && grant) {
+      if (grant.exclusiveControl !== true) return fail(404, "not_found");
+      // A Mission that does not renew by refresh tokens is ended by a client
+      // token only where its recorded ending authorization names the token's
+      // client with a breadth that covers a token issued for no resource
+      // owner: client-wide, as recorded at creation.
       const renewal = kernel.renewalOf(id);
       if (renewal && renewal.form !== "refresh" && !(renewal.ending.client_id === grant.id && renewal.ending.breadth === "client-wide")) {
         return fail(404, "not_found");
