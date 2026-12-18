@@ -385,9 +385,13 @@ Table of Contents
    successor that replaces it or a child, or that a template dispatches,
    has its own lineage.  The path decides its renewal form
    (Section 6.2), and any ending authorization (Section 7), for that
-   Mission's client.  A successor of a Mission that does not renew
-   renews only under an authorization the path requires independently.
-   No Mission receives another's renewal authorization.
+   Mission's client.  A successor is refresh only where the
+   authorization server decides to issue that client refresh tokens
+   (Section 4.14.2 of [RFC9700]) and, after a predecessor that was not
+   refresh, only under an authorization the path establishes
+   independently for that form.  It is grant only under a renewal
+   authorization recorded for it, and none only where its client can end
+   it.  No Mission receives another's renewal authorization.
 
 4.3.  Derived Authority
 
@@ -1191,8 +1195,11 @@ Table of Contents
       client credentials grant (Section 4.4 of [RFC6749]), and the
       authorization server has explicitly granted that client the
       operation on its own Missions, for example in its registration, or
-      that Mission's ending authorization does (Section 7).  Being the
-      Mission's client is not by itself such a grant.
+      that Mission's ending authorization does (Section 7).  For DELETE,
+      such a grant also needs the policy under which an ending
+      authorization holds client-wide (Section 7), whatever the
+      Mission's renewal form.  Being the Mission's client is not by
+      itself such a grant.
 
    *  *Delegated.* For any other access token, including one issued to
       the Mission's client on behalf of a user, its policy authorizes
@@ -1208,7 +1215,10 @@ Table of Contents
       authorization server has explicitly granted the authenticated
       client the ending of that Mission, individually, through an ending
       authorization not limited to the resource owner (Section 7), or by
-      a policy that covers it.  Authorization to read never carries it.
+      a policy that covers it.  For the Mission's own client, such a
+      policy also needs the exclusive control under which an ending
+      authorization holds client-wide (Section 7).  Authorization to
+      read never carries it.
 
    Under an accepted access token or client authentication, an unknown
    Mission Identifier and one the caller is not authorized for both

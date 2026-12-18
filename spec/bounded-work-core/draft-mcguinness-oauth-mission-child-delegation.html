@@ -2155,14 +2155,22 @@ parent (<a href="#child-client-identity" class="auto internal xref">Section 5.1<
 and any independently expected local Subject through their authenticated
 task channel. The channel binds the task to the Child Mission's
 <code>mission_id</code>, the issuer and the child client. Each token response
-to the child on redemption includes a refresh token, <code>mission_intent_hash</code> and
-<code>mission_subject</code>, so a child that missed an earlier response confirms
-the Intent and Subject from a later one. The first such response is
-the first token response under the Child Mission to its client, so it
-starts the Child Mission's grant lineage
+to the child on redemption includes <code>mission_intent_hash</code> and
+<code>mission_subject</code>, and a refresh token when the Child Mission's
+renewal form is <code>refresh</code>, so a child that missed an earlier response
+confirms the Intent and Subject from a later one, a replay of the
+first included. The first such response is the first token response
+under the Child Mission to its client, so it starts the Child
+Mission's grant lineage
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Sections "Mission Grant
-Lineage" and "Other Creation Paths"); a later redemption issues another
-refresh token of that lineage, which replaces none.<a href="#section-5.7-7" class="pilcrow">¶</a></p>
+Lineage" and "Other Creation Paths"). Under <code>refresh</code>, a later
+redemption issues another refresh token of that lineage, which
+replaces none. Under another form, a later presentation of the grant
+replays the recorded first response while its token is unexpired, the
+Child Mission is active, the child actor proves the key the token is
+bound to, and the token's authority is within both the presented grant
+and the Child Mission's current authority, and is otherwise refused,
+so it issues nothing new and counts no derivation.<a href="#section-5.7-7" class="pilcrow">¶</a></p>
 <p id="section-5.7-8">The child client <span class="bcp14">MUST</span> verify <code>mission_intent_hash</code> against the submitted
 Intent and <code>mission_subject</code> against any independently expected local
 account (<code>iss</code>, <code>sub</code>). Relaying the issuer's confirmation establishes
@@ -2170,6 +2178,14 @@ no independent expectation. Only a flow that lets the Approver choose
 the account may use the returned pair when no account was expected.
 A missing confirmation, a lost expectation or a mismatch prevents
 use.<a href="#section-5.7-8" class="pilcrow">¶</a></p>
+<p id="section-5.7-9">The Mission Issuer decides the Child Mission's renewal form, and any
+ending authorization for the child actor as its client, as
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Other Creation
+Paths" requires. Under <code>none</code>, every token under the Child Mission
+expires no later than the child-bound grant the child actor redeems
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Sections "Mission Grant
+Lineage" and "Grants for Another Client"), so the Child Mission's
+working life is at most that grant's lifetime.<a href="#section-5.7-9" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="request-processing">
@@ -2293,8 +2309,10 @@ remains valid;<a href="#section-5.9-4.2.1" class="pilcrow">¶</a></p>
 original has expired (the assertion is deliberately short-lived,
 <span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>), provided
 the Child Mission remains <code>active</code> under the conditions of
-<a href="#child-state" class="auto internal xref">Section 9.1</a> and the requester re-establishes the recorded
-authorization context. Re-minting is a delivery event with
+<a href="#child-state" class="auto internal xref">Section 9.1</a>, the requester re-establishes the recorded
+authorization context and, when the Child Mission's renewal form is
+<code>none</code>, the child actor has not redeemed a grant (<a href="#grant-type" class="auto internal xref">Section 5.7</a>),
+and is otherwise refused. Re-minting is a delivery event with
 ordinary issuance accounting; it <span class="bcp14">MUST NOT</span> create a second Child
 Mission, count a second time against <code>max_children</code>
 (<a href="#fanout-accounting" class="auto internal xref">Section 8.1</a>), or record a second Child Evidence object

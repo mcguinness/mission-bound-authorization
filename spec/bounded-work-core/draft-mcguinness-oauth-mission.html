@@ -4670,9 +4670,10 @@ approval of its own. This rule governs grant selection for a new
 authorization request. It neither prohibits ordinary consent nor
 changes how a derivation resolves an existing binding.<a href="#section-6.4.1-2" class="pilcrow">¶</a></p>
 <p id="section-6.4.1-3">The code itself is not part of the lineage; only a successful
-redemption issues the lineage's first refresh token. That token
-inherits the code's binding atomically with its issuance, extending
-the same Mission grant binding rather than starting a second one.<a href="#section-6.4.1-3" class="pilcrow">¶</a></p>
+redemption starts the lineage, and under <code>refresh</code> issues its first
+refresh token. That token inherits the code's binding atomically with
+its issuance, extending the same Mission grant binding rather than
+starting a second one.<a href="#section-6.4.1-3" class="pilcrow">¶</a></p>
 <p id="section-6.4.1-4">At each subsequent derivation the AS resolves the Mission from the
 grant the client presents:<a href="#section-6.4.1-4" class="pilcrow">¶</a></p>
 <ul class="normal">
@@ -7051,8 +7052,9 @@ issuance (<a href="#refusing-a-derivation" class="auto internal xref">Section 7.
 already issued; an earlier execution cutoff depends on the
 deployment's enforcement mechanism.<a href="#section-10.2-3" class="pilcrow">¶</a></p>
 <p id="section-10.2-4">Revoking an access token alone leaves the Mission intact. Revoking
-its refresh lineage under <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> ends it. Rotation preserves
-the lineage. The base specifies how a client can end its Mission.<a href="#section-10.2-4" class="pilcrow">¶</a></p>
+a <code>refresh</code> Mission's refresh lineage under <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> ends it.
+Rotation preserves the lineage. The base specifies how a client can
+end its Mission.<a href="#section-10.2-4" class="pilcrow">¶</a></p>
 <p id="section-10.2-5">Token validity and Mission validity are distinct: a consumer that
 enforces from the token alone can honor an issued access token until
 it expires (<a href="#derived-token-lifetime" class="auto internal xref">Section 7.1.3</a>), and one that checks Mission
@@ -10194,7 +10196,8 @@ as well as the derived Authority Set (#2032).<a href="#appendix-E-4.11.1" class=
 </li>
         <li class="compact" id="appendix-E-4.12">
           <p id="appendix-E-4.12.1">Grant lineage and dependencies: a grant lineage is the Mission's
-refresh tokens to its client, and only a creation path starts one,
+refresh tokens or renewal authorization for its client, and only
+a creation path starts one,
 at its first token response to the Mission's client; a Token
 Exchange under the same Mission issues no refresh token, so
 the instance-context rule for an exchange that issues one is

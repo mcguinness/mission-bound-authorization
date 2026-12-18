@@ -5109,9 +5109,11 @@ the Mission Issuer while estate authorization servers redeem Mission
 Issuance Grants for Mission-bound tokens, restoring the token-layer
 chokepoint without moving approval. The MAS mints a grant only for an
 active Mission. A consuming AS with a Mission-state integration also
-checks the Mission at redemption and at every refresh. Without a
-Mission-state integration, the consuming AS issues no refresh tokens,
-and its revocation latency, the summed residual of <a href="#validity-model" class="auto internal xref">Section 10.4</a>,
+checks the Mission at redemption. No consuming AS issues a refresh
+token: renewal is a new MAS grant, the Mission's <code>grant</code> renewal form
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>, Section
+"Renewal"). Without a Mission-state integration, the consuming AS's
+revocation latency, the summed residual of <a href="#validity-model" class="auto internal xref">Section 10.4</a>,
 includes every interval during which the path can proceed without
 another state check, including pending authorization requests and
 authorization codes under PAR carriage, as Issuance Grant's Security
@@ -6089,9 +6091,9 @@ cell says so; "runtime profile" is
             <tr>
               <td class="text-left" rowspan="1" colspan="1">Baseline Issuance</td>
               <td class="text-left" rowspan="1" colspan="1">MAS as estate control plane, issuance join at each consuming AS</td>
-              <td class="text-left" rowspan="1" colspan="1">Baseline, from Derivation Gating at the Mission Issuer ("Derivation Gating") and, at a consuming AS with a Mission-state integration, from projecting each redemption and refresh through the Effective Authority Set (note 5)</td>
-              <td class="text-left" rowspan="1" colspan="1">New grant minting: the Mission Issuer's Derivation Gating evaluates the Effective Authority Set, so a grant minted after the transition excludes contained authority ("Derivation Gating"); and, at a consuming AS with a Mission-state integration, each redemption and refresh once its state source reflects the transition (issuance grant, "Effective Authority Set Projection")</td>
-              <td class="text-left" rowspan="1" colspan="1">An outstanding grant redeems once, within its 300-second lifetime, at a consuming AS without a Mission-state integration, which checks no Mission state at redemption and issues no refresh tokens; tokens already issued run to their own <code>exp</code> (issuance grant, "Redemption")</td>
+              <td class="text-left" rowspan="1" colspan="1">Baseline, from Derivation Gating at the Mission Issuer ("Derivation Gating") and, at a consuming AS with a Mission-state integration, from projecting each redemption through the Effective Authority Set (note 5)</td>
+              <td class="text-left" rowspan="1" colspan="1">New grant minting: the Mission Issuer's Derivation Gating evaluates the Effective Authority Set, so a grant minted after the transition excludes contained authority ("Derivation Gating"); and, at a consuming AS with a Mission-state integration, each redemption once its state source reflects the transition (issuance grant, "Effective Authority Set Projection")</td>
+              <td class="text-left" rowspan="1" colspan="1">An outstanding grant redeems once, within its 300-second lifetime, at a consuming AS without a Mission-state integration, which checks no Mission state at redemption; tokens already issued run to their own <code>exp</code> (issuance grant, "Redemption")</td>
             </tr>
             <tr>
               <td class="text-left" rowspan="1" colspan="1">Runtime-Enforced</td>
@@ -6141,16 +6143,19 @@ Baseline property, not the Runtime-Enforced one
 Mission-state integration or has none
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>, Section
 "Redemption"). One that has it projects
-every redemption and refresh through the Mission's current
+every redemption through the Mission's current
 Effective Authority Set, so its issuance excludes contained
 authority within its published staleness bound. A lifecycle-state
 check alone, under which a contained Mission still reads <code>active</code>,
 is not such an integration. One that has none checks no Mission
-state at redemption, issues no refresh tokens, and relies on the
+state at redemption and relies on the
 Mission Issuer's minting gate, so a grant minted before the
 transition can still redeem within its 300-second lifetime, and the
 token it yields then runs to its own <code>exp</code>: the residual is the two
-summed (<a href="#validity-model" class="auto internal xref">Section 10.4</a>).<a href="#section-11.6-5.5.1" class="pilcrow">¶</a></p>
+summed (<a href="#validity-model" class="auto internal xref">Section 10.4</a>). Neither issues a refresh token: renewal
+is a new MAS grant, the Mission's <code>grant</code> renewal form
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>, Section
+"Renewal").<a href="#section-11.6-5.5.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-11.6-5.6">
             <p id="section-11.6-5.6.1">Under the OAuth binding with offline attenuation, a consumer accepts
@@ -9025,9 +9030,9 @@ capabilities.<a href="#appendix-J-2.38.1" class="pilcrow">¶</a></p>
         <li class="normal" id="appendix-J-2.39">
           <p id="appendix-J-2.39.1">The issuance-join row of the composed kill-switch table and its note
 follow the Mission Issuance Grant's two consuming-AS modes: with a
-Mission-state integration, redemption and refresh are projected
-through the Effective Authority Set; without one, nothing is checked
-at redemption and no refresh tokens are issued. The earlier
+Mission-state integration, redemption is projected through the
+Effective Authority Set; without one, nothing is checked at
+redemption. Neither mode issues refresh tokens. The earlier
 "active-only" redemption check no longer exists there.<a href="#appendix-J-2.39.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-J-2.40">

@@ -407,9 +407,10 @@ Table of Contents
     |               | creation paths                                  |
     +---------------+-------------------------------------------------+
     | Revocation    | Base, "Lifecycle" and "Mission Record           |
-    | (8)           | Endpoint": revoking a refresh token ends the    |
-    |               | Mission, and an authorized operator ends one at |
-    |               | the record endpoint                             |
+    | (8)           | Endpoint": revoking a refresh token ends a      |
+    |               | refresh Mission, its client ends a Mission of   |
+    |               | another form at the record endpoint, and an     |
+    |               | authorized operator ends one there              |
     +---------------+-------------------------------------------------+
     | Binding the   | Base, "Mission Grant Lineage", in part: one     |
     | Mission to    | lineage per Mission, started at the Mission's   |

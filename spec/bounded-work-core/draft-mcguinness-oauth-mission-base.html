@@ -1665,9 +1665,13 @@ standing approval relates to it.<a href="#section-4.2-3" class="pilcrow">¶</a><
 successor that replaces it or a child, or that a template dispatches,
 has its own lineage. The path decides its renewal form
 (<a href="#lineage" class="auto internal xref">Section 6.2</a>), and any ending authorization (<a href="#lifecycle" class="auto internal xref">Section 7</a>), for that
-Mission's client. A successor of a Mission that does not renew renews
-only under an authorization the path requires independently. No
-Mission receives another's renewal authorization.<a href="#section-4.2-4" class="pilcrow">¶</a></p>
+Mission's client. A successor is <code>refresh</code> only where the
+authorization server decides to issue that client refresh tokens
+(<span><a href="https://rfc-editor.org/rfc/rfc9700#section-4.14.2" class="relref">Section 4.14.2</a> of [<a href="#RFC9700" class="cite xref">RFC9700</a>]</span>) and, after a predecessor that was not
+<code>refresh</code>, only under an authorization the path establishes
+independently for that form. It is <code>grant</code> only under a renewal
+authorization recorded for it, and <code>none</code> only where its client can
+end it. No Mission receives another's renewal authorization.<a href="#section-4.2-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="derivation">
@@ -2664,8 +2668,11 @@ acting for itself, with no resource owner, for example through the
 client credentials grant (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-4.4" class="relref">Section 4.4</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>), and the
 authorization server has explicitly granted that client the
 operation on its own Missions, for example in its registration, or
-that Mission's ending authorization does (<a href="#lifecycle" class="auto internal xref">Section 7</a>).
-Being the Mission's client is not by itself such a grant.<a href="#section-8-7.1.1" class="pilcrow">¶</a></p>
+that Mission's ending authorization does (<a href="#lifecycle" class="auto internal xref">Section 7</a>). For
+<code>DELETE</code>, such a grant also needs the policy under which an ending
+authorization holds client-wide (<a href="#lifecycle" class="auto internal xref">Section 7</a>), whatever the
+Mission's renewal form. Being the Mission's client is not by itself
+such a grant.<a href="#section-8-7.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-8-7.2">
           <p id="section-8-7.2.1"><strong>Delegated.</strong> For any other access token, including one issued to
@@ -2683,7 +2690,10 @@ authorizes the token's subject for that Mission.<a href="#section-8-7.2.1" class
 authorization server has explicitly granted the authenticated client
 the ending of that Mission, individually, through an ending
 authorization not limited to the resource owner (<a href="#lifecycle" class="auto internal xref">Section 7</a>), or
-by a policy that covers it. Authorization to read never carries it.<a href="#section-8-7.3.1" class="pilcrow">¶</a></p>
+by a policy that covers it. For the Mission's own client, such a
+policy also needs the exclusive control under which an ending
+authorization holds client-wide (<a href="#lifecycle" class="auto internal xref">Section 7</a>). Authorization to
+read never carries it.<a href="#section-8-7.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-8-8">Under an accepted access token or client authentication, an unknown

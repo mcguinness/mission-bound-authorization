@@ -1553,13 +1553,14 @@ queue.<a href="#section-4.2-1.3.1" class="pilcrow">¶</a></p>
           <li id="section-4.2-1.4">
             <p id="section-4.2-1.4.1"><strong>Redemption.</strong> The Agent redeems the handoff grant, authenticating
 as itself and proving its own key, and receives an access token for
-the instance and the first refresh token of the instance's grant
-lineage (<a href="#handoff-redemption" class="auto internal xref">Section 8.3</a>).<a href="#section-4.2-1.4.1" class="pilcrow">¶</a></p>
+the instance and, when the instance's renewal form is <code>refresh</code>, the
+first refresh token of its grant lineage (<a href="#handoff-redemption" class="auto internal xref">Section 8.3</a>).<a href="#section-4.2-1.4.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-4.2-1.5">
-            <p id="section-4.2-1.5.1"><strong>Work.</strong> The Agent calls resource servers with the access token and
-refreshes the lineage for later access tokens, naming each resource
-it needs (<span>[<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>); it narrows an access token by Token Exchange
+            <p id="section-4.2-1.5.1"><strong>Work.</strong> The Agent calls resource servers with the access token
+and, under <code>refresh</code>, refreshes the lineage for later access tokens,
+naming each resource it needs (<span>[<a href="#RFC8707" class="cite xref">RFC8707</a>]</span>); it narrows an access
+token by Token Exchange
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Token
 Exchange") where a call needs less authority.<a href="#section-4.2-1.5.1" class="pilcrow">¶</a></p>
 </li>
@@ -1571,7 +1572,8 @@ its most recent approval is older than <code>review_cadence</code>, until a
 human re-consents (<a href="#template-consent" class="auto internal xref">Section 6</a>).<a href="#section-4.2-1.6.1" class="pilcrow">¶</a></p>
 </li>
         </ol>
-<div class="alignLeft art-text artwork" id="section-4.2-2">
+<p id="section-4.2-2">The figure shows an instance whose renewal form is <code>refresh</code>.<a href="#section-4.2-2" class="pilcrow">¶</a></p>
+<div class="alignLeft art-text artwork" id="section-4.2-3">
 <pre>
 Approver   Dispatcher        Mission Issuer          Agent    Resource
    |            |                   |                  |       Server
@@ -1588,7 +1590,7 @@ Approver   Dispatcher        Mission Issuer          Agent    Resource
    |            |                   |                  |-(5) call&gt;|
    |            |                   |&lt;-- refresh ------|          |
    |            |                   |--- tokens ------&gt;|          |
-</pre><a href="#section-4.2-2" class="pilcrow">¶</a>
+</pre><a href="#section-4.2-3" class="pilcrow">¶</a>
 </div>
 </section>
 </div>
@@ -1614,9 +1616,9 @@ and 4 above).<a href="#section-4.3-3.1.1" class="pilcrow">¶</a></p>
             <p id="section-4.3-3.2.1"><strong>As its own Dispatcher.</strong> An Agent that is both an allowed
 Dispatcher and the instance's selected Agent dispatches and is the
 instance's client: the Dispatch response carries the instance's
-access token, bound to its own key, and the first refresh token of
-the instance's grant lineage, so it needs no handoff
-(<a href="#dispatcher-as-agent" class="auto internal xref">Section 8.4</a>).<a href="#section-4.3-3.2.1" class="pilcrow">¶</a></p>
+access token, bound to its own key, so it needs no handoff
+(<a href="#dispatcher-as-agent" class="auto internal xref">Section 8.4</a>). Under <code>refresh</code>, that response also
+carries the first refresh token of the instance's grant lineage.<a href="#section-4.3-3.2.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 <p id="section-4.3-4">Either way, the instance's authority is at most the Template Ceiling,
@@ -1644,7 +1646,8 @@ invoices, and the reconciliation agent, the client <code>s6BhdRkqt3</code>, work
 it. The Mission Issuer is <code>https://as.example.com</code>. The deployment's
 Mission Deployment Profile maps <code>invoices.read</code> to the consequential
 read class and <code>journal-entries.write</code> to the reversible consequential
-write class, so neither is prohibited (<a href="#prohibited-classes" class="auto internal xref">Section 9</a>).<a href="#section-4.4-1" class="pilcrow">¶</a></p>
+write class, so neither is prohibited (<a href="#prohibited-classes" class="auto internal xref">Section 9</a>). In
+this scenario, each instance's renewal form is <code>refresh</code> (<a href="#dispatch" class="auto internal xref">Section 7</a>).<a href="#section-4.4-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -1990,7 +1993,11 @@ by <code>id</code> and carries the dispatch intent, and it is answered in one
 round trip. This document defines no new endpoint and no new
 authorization server metadata: dispatch is a non-interactive Mission
 creation under the pre-consented template, at the token endpoint under
-the grant type this document defines (<a href="#grant-type" class="auto internal xref">Section 7.1</a>).<a href="#section-7-1" class="pilcrow">¶</a></p>
+the grant type this document defines (<a href="#grant-type" class="auto internal xref">Section 7.1</a>). The Dispatch
+path decides the instance's renewal form, and any ending
+authorization, for the instance's client, the selected Agent
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Other Creation
+Paths").<a href="#section-7-1" class="pilcrow">¶</a></p>
 <p id="section-7-2">Because the human decision was made once, at template creation, a
 Dispatch uses no Pushed Authorization Request, no front-channel
 authorization request, and no interactive consent surface, and the
@@ -2081,8 +2088,9 @@ adjudication order of <a href="#dispatch" class="auto internal xref">Section 7</
 a repeated identifier is gated to the previously committed instance
 rather than a fresh creation. A retry is recovery of that instance's
 delivery (<a href="#dispatch-idempotency" class="auto internal xref">Section 7.3</a>): returning the delivered access
-token counts nothing, and minting a replacement delivery counts once
-under ordinary issuance accounting. This is the single creation
+token counts nothing, and minting a replacement delivery, which only
+the <code>refresh</code> renewal form permits, counts once under ordinary
+issuance accounting. This is the single creation
 derivation the Dispatch performs per dispatch event; a Dispatch Handoff's
 exchange and its redemption (<a href="#dispatch-handoff" class="auto internal xref">Section 8</a>) are each a further
 derivation.<a href="#section-7.1-3" class="pilcrow">¶</a></p>
@@ -2113,7 +2121,8 @@ uses DPoP).<a href="#section-7.1-5.4.1" class="pilcrow">¶</a></p>
 <code>refresh_token</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-7.1-5.8">
             <p id="section-7.1-5.8.1"><span class="bcp14">REQUIRED</span> when the Dispatcher is the selected Agent
-(<a href="#dispatcher-as-agent" class="auto internal xref">Section 8.4</a>), and absent otherwise. A refresh token of
+(<a href="#dispatcher-as-agent" class="auto internal xref">Section 8.4</a>) and the instance's renewal form is
+<code>refresh</code>, and absent otherwise. A refresh token of
 the instance's grant lineage: its first on the Dispatch that creates
 the instance, and a fresh one on a recovered delivery
 (<a href="#dispatch-idempotency" class="auto internal xref">Section 7.3</a>).<a href="#section-7.1-5.8.1" class="pilcrow">¶</a></p>
@@ -2507,9 +2516,10 @@ all apply, since no Mission yet exists for the retry to recover
 second instantiation and never a second count against <code>max_active</code> or
 <code>dispatch_rate</code>. A retry recovered while the most recently recorded
 delivery token remains valid, and carries no authority the instance
-has since lost, returns that token and counts nothing. A retry
-recovered after that token has expired, or after the instance's
-authority has narrowed below what it carries, is answered by minting a
+has since lost, returns that token and counts nothing. When the
+instance's renewal form is <code>refresh</code>, a retry recovered after that
+token has expired, or after the instance's authority has narrowed
+below what it carries, is answered by minting a
 replacement access token for the same, still-<code>active</code> instance: an
 ordinary delivery event, counted once under ordinary issuance
 accounting, that repeats no creation accounting, as the expansion
@@ -2518,11 +2528,16 @@ profile's recovery defines for an expired delivery credential
 Is Delivery"). Recording a replacement makes it the delivery that
 subsequent retries recover. Concurrent retries recover the same
 replacement delivery: the Mission Issuer mints one replacement access
-token and returns it to each. A recovered delivery to a Dispatcher
-that is the selected Agent also carries a fresh refresh token of the
-instance's grant lineage, a distinct one for each retry: another token
-of that lineage, which replaces none. The operation's recorded outcome
-holds no refresh token. Tombstone retention follows the expansion
+token and returns it to each. Under <code>refresh</code>, a recovered delivery to
+a Dispatcher that is the selected Agent also carries a fresh refresh
+token of the instance's grant lineage, a distinct one for each retry:
+another token of that lineage, which replaces none. Under another
+renewal form, a retry replays the recorded first delivery while its
+token is unexpired, the instance is active, and the Dispatcher proves
+the key the token is bound to, and is otherwise refused; it mints no
+replacement or refresh token. The operation's recorded outcome holds
+no refresh
+token. Tombstone retention follows the expansion
 profile's rule, against the deployment's published retry horizon
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>, Section "Tombstone
 Retention"). This makes retry safe at machine speed and keeps
@@ -2711,12 +2726,11 @@ instance's Subject, <code>mission</code> is the instance's <code>mission</code> 
 and <code>exp</code> bound it. Its lifetime is short and never outlasts the
 subject token or the instance's <code>expires_at</code>. The handoff grant is
 not part of the
-instance's grant lineage (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
-Section "Binding the Mission to the Grant"), and neither is the state
-the Mission Issuer keeps to refuse the grant's replay. Unless the
-Dispatcher is the selected Agent (<a href="#dispatcher-as-agent" class="auto internal xref">Section 8.4</a>), the
-lineage starts with the refresh token issued at the first redemption
-of a handoff grant (<a href="#handoff-redemption" class="auto internal xref">Section 8.3</a>).<a href="#section-8.2-1" class="pilcrow">¶</a></p>
+instance's grant lineage (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Section "Mission Grant Lineage"), and neither is the state the Mission
+Issuer keeps to refuse the grant's replay. Unless the Dispatcher is
+the selected Agent (<a href="#dispatcher-as-agent" class="auto internal xref">Section 8.4</a>), the lineage starts at
+the first redemption of a handoff grant (<a href="#handoff-redemption" class="auto internal xref">Section 8.3</a>).<a href="#section-8.2-1" class="pilcrow">¶</a></p>
 <p id="section-8.2-2">The scenario's handoff response is:<a href="#section-8.2-2" class="pilcrow">¶</a></p>
 <div class="lang-json sourcecode" id="section-8.2-3">
 <pre>
@@ -2788,8 +2802,9 @@ redemption that issues no token leaves the grant unconsumed; and<a href="#sectio
           <li id="section-8.3-2.5">
             <p id="section-8.3-2.5.1">issue the Agent an access token for the instance whose authority is
 the grant's narrowed by the instance's current Effective Authority
-Set, and a refresh token of the instance's grant lineage, both bound
-to the key of its DPoP proof.<a href="#section-8.3-2.5.1" class="pilcrow">¶</a></p>
+Set, and, when the instance's renewal form is <code>refresh</code>, a refresh
+token of the instance's grant lineage, each bound to the key of the
+Agent's DPoP proof.<a href="#section-8.3-2.5.1" class="pilcrow">¶</a></p>
 </li>
         </ol>
 <p id="section-8.3-3">The Mission Issuer resolves the instance from the authenticated
@@ -2805,9 +2820,11 @@ Gating").<a href="#section-8.3-4" class="pilcrow">¶</a></p>
 <p id="section-8.3-5">The access token issued at redemption has an audience the Mission
 Issuer assigns from the handed-off authority, carries the entries
 approved for that audience, and is sender-constrained to the Agent's
-key. The grant's <code>exp</code> bounds only when the grant can be redeemed
+key. The grant's <code>exp</code> bounds when the grant can be redeemed
 (<span><a href="https://rfc-editor.org/rfc/rfc7523#section-3" class="relref">Section 3</a> of [<a href="#RFC7523" class="cite xref">RFC7523</a>]</span>); the tokens issued at redemption follow the
-instance's issuance rules, not the grant's lifetime. The Agent uses
+instance's issuance rules and, under the <code>none</code> renewal form, expire
+no later than the grant (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Section "Grants for Another Client"). The Agent uses
 the access token as the instance's approved agent. The
 redemption is a derivation from the instance, gated and counted as the
 issuance profile requires (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>).
@@ -2815,8 +2832,16 @@ Unless the Dispatcher is the selected Agent (<a href="#dispatcher-as-agent" clas
 the first redemption is the first token response under the instance
 to its client, the Agent, so it starts the instance's grant lineage
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Sections "Mission Grant
-Lineage" and "Other Creation Paths"); any other redemption issues
-another refresh token of the same lineage, which replaces none. The
+Lineage" and "Other Creation Paths"). When the instance's renewal form
+is <code>refresh</code>, any other redemption issues another refresh token of the
+same lineage, which replaces none. Under another renewal form, any
+other redemption replays the recorded first response, in place of
+step 5, while its token is unexpired, the instance is active, the
+Agent proves the key the token is bound to, and the token's authority
+is within both the presented grant and the instance's current
+authority, and is otherwise refused. A replay consumes the presented
+grant, counts no derivation, and mints no replacement or refresh
+token. The
 handed-off authority bounds the access token issued at redemption; a
 refresh is bounded by the instance's Approved Authority
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "The Subset
@@ -2891,9 +2916,9 @@ assertion=eyJ0eXAiOiJtaXNzaW9uLWRpc3BhdGNoLWhhbmRvZmYrand0Iiwi...
 </pre><a href="#section-8.3-13" class="pilcrow">¶</a>
 </div>
 <p id="section-8.3-14">The Agent calls the ERP with the access token and refreshes the
-instance's grant lineage for later ones, as for any Mission. On this
-Dispatch path the instance carries no grant lineage until the first
-redemption.<a href="#section-8.3-14" class="pilcrow">¶</a></p>
+instance's grant lineage for later ones, as for any Mission whose
+renewal form is <code>refresh</code>. On this Dispatch path the instance carries
+no grant lineage until the first redemption.<a href="#section-8.3-14" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="dispatcher-as-agent">
@@ -3685,7 +3710,8 @@ registered for the record and claim.<a href="#appendix-A-2.1.1" class="pilcrow">
           <p id="appendix-A-2.2.1">The handoff is requested by the <code>mission-dispatch-handoff</code> token
 type, which replaces the <code>mission_dispatch_handoff</code> parameter. The
 handoff grant is a grant for another client under the base, never
-outlasts its subject token, and its <code>exp</code> bounds only redemption. A
+outlasts its subject token, and its <code>exp</code> bounds redemption and,
+under <code>none</code>, the tokens issued at redemption. A
 handoff exchange refused at its first two steps, or for the subject
 token's own expiry or revocation, which it checks after the
 instance's state, answers <code>invalid_request</code> with neither Mission
@@ -3698,11 +3724,12 @@ provides over an authenticated channel.<a href="#appendix-A-2.2.1" class="pilcro
           <p id="appendix-A-2.3.1">The Dispatch Handoff redemption issues an access token for the
 instance, and the first redemption, the first token response under
 the instance to its client, the Agent, starts the instance's grant
-lineage; a Dispatcher that is the selected Agent receives the first
-refresh token in the Dispatch response, where <code>refresh_token</code> is
-<span class="bcp14">REQUIRED</span> for it and absent for any other Dispatcher. A later
-redemption or a recovered delivery issues another refresh token of
-the lineage and replaces none. A refresh is bounded by the
+lineage. Under <code>refresh</code>, a Dispatcher that is the selected Agent
+receives the first refresh token in the Dispatch response, where
+<code>refresh_token</code> is <span class="bcp14">REQUIRED</span> for it and absent for any other
+Dispatcher, and a later redemption or a recovered delivery issues
+another refresh token of the lineage and replaces none. A refresh is
+bounded by the
 instance's Approved Authority, the handed-off authority bounding
 only the token issued at redemption, and the handoff exchange
 refuses <code>request_refresh_token</code>. The Agent narrows its tokens by
@@ -3755,8 +3782,9 @@ normative reference.<a href="#appendix-A-2.8.1" class="pilcrow">¶</a></p>
 derivation per <code>dispatch_event_id</code>, and a retry is recovery of its
 delivery. Returning the delivered access token, while it is valid and
 carries no authority the instance has since lost, counts nothing;
-minting a replacement delivery, after expiry or narrowing, counts
-once under ordinary issuance accounting and repeats no creation
+minting a replacement delivery under <code>refresh</code>, after expiry or
+narrowing, counts once under ordinary issuance accounting and
+repeats no creation
 accounting; concurrent retries recover the same replacement.<a href="#appendix-A-2.9.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.10">

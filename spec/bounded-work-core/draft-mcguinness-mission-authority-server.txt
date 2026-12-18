@@ -2349,10 +2349,14 @@ Table of Contents
    ([I-D.draft-mcguinness-oauth-mission-issuance-grant]) defines the
    issuance join: a grant the MAS mints for an active Mission and an
    estate authorization server redeems at its token endpoint for
-   Mission-bound tokens, state-gated at minting and at refresh.  Where
-   deployed, it removes the credential and issuance-gating limitations
-   for the resources of each consuming Authorization Server, while
-   approval, the record, and the lifecycle remain with the MAS.
+   Mission-bound tokens, state-gated at minting and at redemption.
+   Where deployed, it removes the credential and issuance-gating
+   limitations for the resources of each consuming Authorization Server,
+   while approval, the record, and the lifecycle remain with the MAS.  A
+   consuming Authorization Server issues no refresh token: renewal is a
+   new grant, the Mission's grant renewal form
+   ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
+   Section "Renewal").
 
 12.  The Enterprise Mission Authority Profile
 
@@ -3852,16 +3856,16 @@ A.3.  Progressive Adoption
    |MAS plus |credential- | Issuance:      | The grant's   |Token-layer|
    |Issuance |mission-    | grants only    | sub to a      |bounds     |
    |Grant    |bound, with | for an active  | local         |only; an   |
-   |         |presenter-  | Mission;       | account, and  |issued     |
+   |         |presenter-  | Mission; each  | account, and  |issued     |
    |         |key-bound   | redemption     | its           |token can  |
-   |         |where its   | and every      | authorization |run to its |
-   |         |confirmation| refresh gated  | details to    |expiry     |
-   |         |binding is  | with a         | served        |after      |
-   |         |in force end| Mission-state  | resources, at |revocation,|
-   |         |to end      | integration,   | redemption    |and the    |
-   |         |            | otherwise no   |               |AS's other |
-   |         |            | refresh        |               |tokens stay|
-   |         |            | tokens.        |               |ordinary   |
+   |         |where its   | gated with a   | authorization |run to its |
+   |         |confirmation| Mission-state  | details to    |expiry     |
+   |         |binding is  | integration,   | served        |after      |
+   |         |in force end| and no         | resources, at |revocation,|
+   |         |to end      | refresh        | redemption    |and the    |
+   |         |            | tokens, since  |               |AS's other |
+   |         |            | renewal is a   |               |tokens stay|
+   |         |            | new grant.     |               |ordinary   |
    |         |            | Runtime:       |               |           |
    |         |            | credential-    |               |           |
    |         |            | carried        |               |           |

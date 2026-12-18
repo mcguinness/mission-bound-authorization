@@ -3061,7 +3061,8 @@ otherwise they remain valid until their own <code>exp</code>. The AS <span class
 additionally revoke specific outstanding tokens it knows by <code>jti</code>,
 with the same effect as <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> revocation of each token. An
 <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> revocation of an access token alone leaves a Mission
-intact. Revoking its refresh lineage ends it. No separate request or additional scope is needed.
+intact. Revoking a <code>refresh</code> Mission's refresh lineage ends it. No
+separate request or additional scope is needed.
 The AS commits one termination with the same version and event rules as a record
 DELETE. Repetition preserves the first committed termination.<a href="#section-5.8-1" class="pilcrow">¶</a></p>
 </section>

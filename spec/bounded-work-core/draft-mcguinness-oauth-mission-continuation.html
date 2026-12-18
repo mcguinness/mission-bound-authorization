@@ -16,7 +16,8 @@ continues across hops and over time without re-presenting the original
 credential and without widening authority. The Identity Continuation
 Assertion and cross-domain projection carry a Mission's authorization
 across hops. Over time, the work continues from the Mission's own grant
-lineage, and this profile refuses async delegation under a Mission.
+lineage as far as its renewal form allows, and this profile refuses
+async delegation under a Mission.
 The Mission binds both transports under one invariant: a continuation
 handle grants nothing. 
     " name="description">
@@ -1100,7 +1101,8 @@ continues across hops and over time without re-presenting the original
 credential and without widening authority. The Identity Continuation
 Assertion and cross-domain projection carry a Mission's authorization
 across hops. Over time, the work continues from the Mission's own grant
-lineage, and this profile refuses async delegation under a Mission.
+lineage as far as its renewal form allows, and this profile refuses
+async delegation under a Mission.
 The Mission binds both transports under one invariant: a continuation
 handle grants nothing.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
 </section>
@@ -1251,8 +1253,8 @@ continued action back to the Mission. It is transport-agnostic:
 it defines what a Mission requires of any identity-continuity transport,
 and it profiles the two transports above. It refuses async delegation
 (<span>[<a href="#I-D.draft-zhu-oauth-async-delegation" class="cite xref">I-D.draft-zhu-oauth-async-delegation</a>]</span>) under a Mission, whose
-over-time work continues from its own grant lineage
-(<a href="#transport-async" class="auto internal xref">Section 6.3</a>). It defines no new token type,
+over-time work continues from its own grant lineage as far as its
+renewal form allows (<a href="#transport-async" class="auto internal xref">Section 6.3</a>). It defines no new token type,
 grant type, or endpoint of its own; it constrains how the transports'
 existing mechanisms carry a Mission's authorization. Its place in the
 family is the Continue verb of the architecture
@@ -1481,7 +1483,8 @@ universal mandatory-to-implement capability: a binding realizes the
 transports its substrate supports (<a href="#substrate" class="auto internal xref">Section 8</a>). The two transports
 below carry cross-workload continuation. Under a Mission, over-time
 continuation uses no transport: it continues from the Mission's grant
-lineage, and async delegation is refused (<a href="#transport-async" class="auto internal xref">Section 6.3</a>).<a href="#section-6-3" class="pilcrow">¶</a></p>
+lineage as far as its renewal form allows, and async delegation is
+refused (<a href="#transport-async" class="auto internal xref">Section 6.3</a>).<a href="#section-6-3" class="pilcrow">¶</a></p>
 <div id="transport-ica">
 <section id="section-6.1">
         <h3 id="name-identity-continuation-trans">
@@ -1513,8 +1516,8 @@ issued on such an ID-JAG <span class="bcp14">MUST</span> preserve that <code>mis
 local token from which further credentials are issued <span class="bcp14">MUST</span> carry its
 <code>expires_at</code>.<a href="#section-6.1-2" class="pilcrow">¶</a></p>
 <p id="section-6.1-3">The IdP's hop record is continuation state, not an additional grant
-lineage (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Binding the
-Mission to the Grant"). A Resource Authorization Server's association
+lineage (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Mission
+Grant Lineage"). A Resource Authorization Server's association
 of a continuation handle with the authorization state it establishes is
 not a Mission grant binding. For this transport the receiving issuer
 issues no refresh token.
@@ -1615,7 +1618,7 @@ either side of the boundary.<a href="#section-6.2-1" class="pilcrow">¶</a></p>
 <p id="section-6.3-1">Async delegation (<span>[<a href="#I-D.draft-zhu-oauth-async-delegation" class="cite xref">I-D.draft-zhu-oauth-async-delegation</a>]</span>) carries
 disconnected, over-time work through a delegated refresh-token family.
 This profile refuses it under a Mission, whose grant lineage is its
-only refresh path (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+only renewal path (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
 Sections "Mission Grant Lineage", "Token Exchange" and "Extension
 Points"). A Mission Issuer <span class="bcp14">MUST</span> refuse with <code>invalid_request</code>, and
 with neither <code>mission_error</code> nor <code>mission_refusal</code>, a Token Exchange
@@ -1625,7 +1628,9 @@ before it issues anything.<a href="#section-6.3-1" class="pilcrow">¶</a></p>
 <p id="section-6.3-2">Over-time work continues from the Mission's grant lineage or an
 authenticated session bound to it (<a href="#authorization-continuity" class="auto internal xref">Section 4</a>),
 without a continuation transport. Each run obtains an access token
-from that lineage or session and narrows it by Token Exchange
+from that lineage or session, as the Mission's renewal form allows
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Mission Grant
+Lineage"), and narrows it by Token Exchange
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Token
 Exchange"), each issuance gated on the Mission's state.<a href="#section-6.3-2" class="pilcrow">¶</a></p>
 </section>

@@ -1319,8 +1319,11 @@ Table of Contents
    issuance join is deployed
    ([I-D.draft-mcguinness-oauth-mission-issuance-grant]), the further-
    issuance column returns for consuming Authorization Servers: new
-   grants stop at the MAS commit, and refresh is gated within each
-   server's published staleness bound.
+   grants stop at the MAS commit, as does a redemption a consuming
+   server releases after it, and no consuming server issues a refresh
+   token; renewal is a new grant, the Mission's grant renewal form
+   ([I-D.draft-mcguinness-oauth-mission-issuance-grant], Sections
+   "Single Use" and "Renewal").
 
    Revocation does not prohibit equivalent authority under a separately
    approved Mission.  Under the OAuth binding, it prevents further

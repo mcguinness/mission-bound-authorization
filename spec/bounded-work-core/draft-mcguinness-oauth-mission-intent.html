@@ -1249,7 +1249,7 @@ without relaxing any.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
 <p id="section-1-1">OAuth 2.0 Mission <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, the Mission base this
 document extends, records one approval of authorization details
 <span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span> as a Mission and governs every token issued under it
-through a refresh token lineage and a Mission Record endpoint. It records
+through a grant lineage and a Mission Record endpoint. It records
 what was approved, not what the work is.<a href="#section-1-1" class="pilcrow">¶</a></p>
 <p id="section-1-2">This document adds that description, a Mission Intent, to the base:<a href="#section-1-2" class="pilcrow">¶</a></p>
 <ul class="normal">
@@ -1708,8 +1708,10 @@ with the authorization server's issuer identifier (<a href="#intent-hash" class=
 and compares. A client that
 submitted an Intent and receives a token response without
 <code>mission_intent_hash</code>, or with a different value, <span class="bcp14">MUST NOT</span> use the
-issued tokens for the work, and <span class="bcp14">SHOULD</span> end the Mission by revoking its
-refresh token <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span>.<a href="#section-5-3" class="pilcrow">¶</a></p>
+issued tokens for the work, and <span class="bcp14">SHOULD</span> end the Mission: by revoking
+its refresh token <span>[<a href="#RFC7009" class="cite xref">RFC7009</a>]</span> under the <code>refresh</code> renewal form, and
+otherwise at the Mission Record endpoint
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Lifecycle").<a href="#section-5-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="disclosure">

@@ -2617,8 +2617,11 @@ column is the runtime layer's state re-check. Where the issuance
 join is deployed
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>), the
 further-issuance column returns for consuming Authorization
-Servers: new grants stop at the MAS commit, and refresh is gated
-within each server's published staleness bound.<a href="#section-10-1" class="pilcrow">¶</a></p>
+Servers: new grants stop at the MAS commit, as does a redemption a
+consuming server releases after it, and no consuming server issues a
+refresh token; renewal is a new grant, the Mission's <code>grant</code> renewal
+form (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>, Sections
+"Single Use" and "Renewal").<a href="#section-10-1" class="pilcrow">¶</a></p>
 <p id="section-10-2">Revocation does not prohibit equivalent authority under a separately
 approved Mission. Under the OAuth binding, it prevents further issuance
 and drawdown under the revoked Mission, prevents pending Expansion from

@@ -4097,10 +4097,14 @@ for tokens issued after the upgrade, which carry the <code>mission</code> claim.
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>) defines the
 issuance join: a grant the MAS mints for an active Mission and an
 estate authorization server redeems at its token endpoint for
-Mission-bound tokens, state-gated at minting and at refresh. Where
+Mission-bound tokens, state-gated at minting and at redemption. Where
 deployed, it removes the credential and issuance-gating limitations
 for the resources of each consuming Authorization Server, while
-approval, the record, and the lifecycle remain with the MAS.<a href="#section-11-11" class="pilcrow">¶</a></p>
+approval, the record, and the lifecycle remain with the MAS. A
+consuming Authorization Server issues no refresh token: renewal is a
+new grant, the Mission's <code>grant</code> renewal form
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-issuance-grant" class="cite xref">I-D.draft-mcguinness-oauth-mission-issuance-grant</a>]</span>, Section
+"Renewal").<a href="#section-11-11" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="enterprise-profile">
@@ -5823,7 +5827,7 @@ subject and client mappings (<a href="#mapping-contract" class="auto internal xr
               <td class="text-left" rowspan="1" colspan="1">MAS plus Issuance Grant</td>
               <td class="text-left" rowspan="1" colspan="1">
                 <code>credential-mission-bound</code>, with <code>presenter-key-bound</code> where its confirmation binding is in force end to end</td>
-              <td class="text-left" rowspan="1" colspan="1">Issuance: grants only for an <code>active</code> Mission; redemption and every refresh gated with a Mission-state integration, otherwise no refresh tokens. Runtime: credential-carried establishment</td>
+              <td class="text-left" rowspan="1" colspan="1">Issuance: grants only for an <code>active</code> Mission; each redemption gated with a Mission-state integration, and no refresh tokens, since renewal is a new grant. Runtime: credential-carried establishment</td>
               <td class="text-left" rowspan="1" colspan="1">The grant's <code>sub</code> to a local account, and its authorization details to served resources, at redemption</td>
               <td class="text-left" rowspan="1" colspan="1">Token-layer bounds only; an issued token can run to its expiry after revocation, and the AS's other tokens stay ordinary</td>
             </tr>

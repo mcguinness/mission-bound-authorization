@@ -697,15 +697,19 @@ Table of Contents
    A drawdown request that passes every policy-adjudication guard of
    Section 3.1 completes synchronously in the token-exchange response
    ([I-D.draft-mcguinness-oauth-mission-expansion], Section "The
-   Expansion Request"), which returns the successor's access token and
-   the first refresh token of its grant lineage.  The successor is still
-   created through the full approval-event machinery of the expansion
-   profile, under the ceiling_drawdown basis (Section 3.1.7); only the
-   interactive prompt is skipped.  The Mission Issuer MUST commit the
-   successor's activation, the predecessor's supersession, and the
-   creation reservation, applying the expansion profile's activation
-   checks in that same atomic step, before it delivers the response.  A
-   lost response is recovered through creation_request_id
+   Expansion Request"), which returns the successor's access token and,
+   when the successor's renewal form is refresh, the first refresh token
+   of its grant lineage.  The Mission Issuer decides that form, and any
+   ending authorization for the successor's client, as
+   [I-D.draft-mcguinness-oauth-mission-base], Section "Other Creation
+   Paths" requires.  The successor is still created through the full
+   approval-event machinery of the expansion profile, under the
+   ceiling_drawdown basis (Section 3.1.7); only the interactive prompt
+   is skipped.  The Mission Issuer MUST commit the successor's
+   activation, the predecessor's supersession, and the creation
+   reservation, applying the expansion profile's activation checks in
+   that same atomic step, before it delivers the response.  A lost
+   response is recovered through creation_request_id
    ([I-D.draft-mcguinness-oauth-mission-expansion], Section "Creation
    Idempotency").
 
@@ -741,9 +745,9 @@ Table of Contents
    minutes old against a 30-day review cadence, and the policy snapshot
    matches its digest and authorizes the widening.  The drawdown policy
    therefore adjudicates the request.  The following is an example of
-   the response, which carries the successor's access token, the first
-   refresh token of its grant lineage, and its granted
-   authorization_details:
+   the response for a successor whose renewal form is refresh; it
+   carries the successor's access token, the first refresh token of its
+   grant lineage, and its granted authorization_details:
 
    {
      "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
@@ -960,13 +964,18 @@ Table of Contents
 
    *  An exact creation retry MUST return the recorded result without
       repeating its accounting; returning the existing access token adds
-      no derivation, and neither does the fresh refresh token of the
-      successor's grant lineage that the retry carries, another token of
-      that lineage, which replaces none.  A fresh delivery token minted
-      on recovery is ordinary issuance
-      ([I-D.draft-mcguinness-oauth-mission-expansion], Section "Recovery
-      Is Delivery"), counted against and gated by the successor's
-      derivation_limit.
+      no derivation and, when the successor's renewal form is refresh,
+      neither does the fresh refresh token of the successor's grant
+      lineage that the retry carries, another token of that lineage,
+      which replaces none.  A fresh delivery token minted on recovery is
+      ordinary issuance ([I-D.draft-mcguinness-oauth-mission-expansion],
+      Section "Recovery Is Delivery"), counted against and gated by the
+      successor's derivation_limit.  Under another form, a retry returns
+      only the recorded first delivery while its token is unexpired, the
+      successor is active, the client proves the key the token is bound
+      to, and the token's authority is within the successor's current
+      authority, and is otherwise refused; it mints no replacement token
+      or refresh token and counts nothing.
 
    The ceiling consent's disclosure (Section 3) MUST state this
    inheritance, as Mission Derivation Limits requires of a standing
@@ -1515,9 +1524,10 @@ Appendix A.  Document History
 
    *  Registered the ceiling and drawdown record members.
 
-   *  A drawdown response starts the successor's grant lineage and
-      carries its first refresh token; an exact retry carries a fresh
-      one, which adds no derivation and replaces none.
+   *  A drawdown response starts the successor's grant lineage and,
+      under refresh, carries its first refresh token; there an exact
+      retry carries a fresh one, which adds no derivation and replaces
+      none.
 
    *  A drawdown past the successor's derivation_limit is refused with
       invalid_request and mission_refusal derivations_exhausted, the

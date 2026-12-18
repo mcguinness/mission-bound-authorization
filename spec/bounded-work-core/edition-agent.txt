@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: agent
-Generated: 2026-12-18T20:06:06Z
-Source repository commit: d8c118a629a0c6974f03c084c1978af9183f5de7
+Generated: 2026-12-18T21:36:18Z
+Source repository commit: 09d784b3a6fa12c4a3df09889b9d77e28043ab4c
 Member count: 9
 
 Reading order:
@@ -3146,13 +3146,16 @@ Table of Contents
    Mission Issuance Grants for Mission-bound tokens, restoring the
    token-layer chokepoint without moving approval.  The MAS mints a
    grant only for an active Mission.  A consuming AS with a Mission-
-   state integration also checks the Mission at redemption and at every
-   refresh.  Without a Mission-state integration, the consuming AS
-   issues no refresh tokens, and its revocation latency, the summed
-   residual of Section 10.4, includes every interval during which the
-   path can proceed without another state check, including pending
-   authorization requests and authorization codes under PAR carriage, as
-   Issuance Grant's Security Considerations specifies.
+   state integration also checks the Mission at redemption.  No
+   consuming AS issues a refresh token: renewal is a new MAS grant, the
+   Mission's grant renewal form
+   ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
+   Section "Renewal").  Without a Mission-state integration, the
+   consuming AS's revocation latency, the summed residual of
+   Section 10.4, includes every interval during which the path can
+   proceed without another state check, including pending authorization
+   requests and authorization codes under PAR carriage, as Issuance
+   Grant's Security Considerations specifies.
 
 11.  Mission Assurance Levels
 
@@ -4051,17 +4054,16 @@ Table of Contents
    |        |            |Mission-state| the transition  |which checks |
    |        |            |integration, | excludes        |no Mission   |
    |        |            |from         | contained       |state at     |
-   |        |            |projecting   | authority       |redemption   |
-   |        |            |each         | ("Derivation    |and issues no|
-   |        |            |redemption   | Gating"); and,  |refresh      |
-   |        |            |and refresh  | at a consuming  |tokens;      |
-   |        |            |through the  | AS with a       |tokens       |
-   |        |            |Effective    | Mission-state   |already      |
-   |        |            |Authority Set| integration,    |issued run to|
-   |        |            |(note 5)     | each            |their own exp|
-   |        |            |             | redemption and  |(issuance    |
-   |        |            |             | refresh once    |grant,       |
-   |        |            |             | its state       |"Redemption")|
+   |        |            |projecting   | authority       |redemption;  |
+   |        |            |each         | ("Derivation    |tokens       |
+   |        |            |redemption   | Gating"); and,  |already      |
+   |        |            |through the  | at a consuming  |issued run to|
+   |        |            |Effective    | AS with a       |their own exp|
+   |        |            |Authority Set| Mission-state   |(issuance    |
+   |        |            |(note 5)     | integration,    |grant,       |
+   |        |            |             | each            |"Redemption")|
+   |        |            |             | redemption      |             |
+   |        |            |             | once its state  |             |
    |        |            |             | source          |             |
    |        |            |             | reflects the    |             |
    |        |            |             | transition      |             |
@@ -4120,16 +4122,19 @@ Table of Contents
        a Mission-state integration or has none
        ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
        Section "Redemption").  One that has it projects every redemption
-       and refresh through the Mission's current Effective Authority
-       Set, so its issuance excludes contained authority within its
-       published staleness bound.  A lifecycle-state check alone, under
-       which a contained Mission still reads active, is not such an
-       integration.  One that has none checks no Mission state at
-       redemption, issues no refresh tokens, and relies on the Mission
-       Issuer's minting gate, so a grant minted before the transition
-       can still redeem within its 300-second lifetime, and the token it
-       yields then runs to its own exp: the residual is the two summed
-       (Section 10.4).
+       through the Mission's current Effective Authority Set, so its
+       issuance excludes contained authority within its published
+       staleness bound.  A lifecycle-state check alone, under which a
+       contained Mission still reads active, is not such an integration.
+       One that has none checks no Mission state at redemption and
+       relies on the Mission Issuer's minting gate, so a grant minted
+       before the transition can still redeem within its 300-second
+       lifetime, and the token it yields then runs to its own exp: the
+       residual is the two summed (Section 10.4).  Neither issues a
+       refresh token: renewal is a new MAS grant, the Mission's grant
+       renewal form
+       ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
+       Section "Renewal").
 
    6.  Under the OAuth binding with offline attenuation, a consumer
        accepts a chain only under runtime enforcement, with a fresh
@@ -6749,10 +6754,10 @@ Appendix J.  Document History
 
    *  The issuance-join row of the composed kill-switch table and its
       note follow the Mission Issuance Grant's two consuming-AS modes:
-      with a Mission-state integration, redemption and refresh are
-      projected through the Effective Authority Set; without one,
-      nothing is checked at redemption and no refresh tokens are issued.
-      The earlier "active-only" redemption check no longer exists there.
+      with a Mission-state integration, redemption is projected through
+      the Effective Authority Set; without one, nothing is checked at
+      redemption.  Neither mode issues refresh tokens.  The earlier
+      "active-only" redemption check no longer exists there.
 
    *  AAuth alignment, with no change to any profile's requirements.
       The AAuth and R3 references cite the published revisions -11 and
@@ -11037,9 +11042,10 @@ Table of Contents
    changes how a derivation resolves an existing binding.
 
    The code itself is not part of the lineage; only a successful
-   redemption issues the lineage's first refresh token.  That token
-   inherits the code's binding atomically with its issuance, extending
-   the same Mission grant binding rather than starting a second one.
+   redemption starts the lineage, and under refresh issues its first
+   refresh token.  That token inherits the code's binding atomically
+   with its issuance, extending the same Mission grant binding rather
+   than starting a second one.
 
    At each subsequent derivation the AS resolves the Mission from the
    grant the client presents:
@@ -13022,9 +13028,10 @@ Table of Contents
    itself recall tokens already issued; an earlier execution cutoff
    depends on the deployment's enforcement mechanism.
 
-   Revoking an access token alone leaves the Mission intact.  Revoking
-   its refresh lineage under [RFC7009] ends it.  Rotation preserves the
-   lineage.  The base specifies how a client can end its Mission.
+   Revoking an access token alone leaves the Mission intact.  Revoking a
+   refresh Mission's refresh lineage under [RFC7009] ends it.  Rotation
+   preserves the lineage.  The base specifies how a client can end its
+   Mission.
 
    Token validity and Mission validity are distinct: a consumer that
    enforces from the token alone can honor an issued access token until
@@ -15819,15 +15826,15 @@ Appendix E.  Document History
       authority the Mission Intent carries, a cumulative consumption
       bound, as well as the derived Authority Set (#2032).
    *  Grant lineage and dependencies: a grant lineage is the Mission's
-      refresh tokens to its client, and only a creation path starts one,
-      at its first token response to the Mission's client; a Token
-      Exchange under the same Mission issues no refresh token, so the
-      instance-context rule for an exchange that issues one is removed.
-      A refusal because a required authority dependency does not hold is
-      503 temporarily_unavailable when it cannot be established and
-      invalid_grant (invalid_request at Token Exchange) when it is known
-      withdrawn, with neither Mission member, the grant kept and the
-      Mission unchanged (#2095).
+      refresh tokens or renewal authorization for its client, and only a
+      creation path starts one, at its first token response to the
+      Mission's client; a Token Exchange under the same Mission issues
+      no refresh token, so the instance-context rule for an exchange
+      that issues one is removed.  A refusal because a required
+      authority dependency does not hold is 503 temporarily_unavailable
+      when it cannot be established and invalid_grant (invalid_request
+      at Token Exchange) when it is known withdrawn, with neither
+      Mission member, the grant kept and the Mission unchanged (#2095).
    *  Delegation by token type: a designation is a grant for another
       client of the mission-designation token type, which selects it at
       request (requested_token_type) and at redemption
@@ -17600,10 +17607,11 @@ Table of Contents
    their own exp.  The AS MAY additionally revoke specific outstanding
    tokens it knows by jti, with the same effect as [RFC7009] revocation
    of each token.  An [RFC7009] revocation of an access token alone
-   leaves a Mission intact.  Revoking its refresh lineage ends it.  No
-   separate request or additional scope is needed.  The AS commits one
-   termination with the same version and event rules as a record DELETE.
-   Repetition preserves the first committed termination.
+   leaves a Mission intact.  Revoking a refresh Mission's refresh
+   lineage ends it.  No separate request or additional scope is needed.
+   The AS commits one termination with the same version and event rules
+   as a record DELETE.  Repetition preserves the first committed
+   termination.
 
 5.9.  Deferred Lifecycle Capabilities
 

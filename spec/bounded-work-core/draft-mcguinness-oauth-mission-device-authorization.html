@@ -1620,8 +1620,9 @@ carrying the Mission-bound access token, the granted
 <code>authorization_details</code> (<span><a href="https://rfc-editor.org/rfc/rfc9396#section-7" class="relref">Section 7</a> of [<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>), <code>mission_id</code>, and
 <code>mission_expires_at</code>. It is the Mission-creating success response of
 the OAuth binding, and the AS <span class="bcp14">MUST</span> include <code>mission_id</code> in it beside
-the <code>mission_expires_at</code> that binding requires. It also carries the
-refresh token, <code>mission_intent_hash</code> and <code>mission_subject</code>. The client
+the <code>mission_expires_at</code> that binding requires. It also carries
+<code>mission_intent_hash</code> and <code>mission_subject</code>, and the refresh token
+when the Mission's renewal form is <code>refresh</code>. The client
 checks both confirmations before using the tokens.<a href="#section-8.2-2" class="pilcrow">¶</a></p>
 <p id="section-8.2-3">A <code>device_code</code> yields at most one successful token response. The AS
 <span class="bcp14">MUST</span> refuse every later device access token request presenting that
@@ -1632,8 +1633,13 @@ request concurrent with one not yet answered are not.<a href="#section-8.2-3" cl
 <p id="section-8.2-4">At the creation commit the AS binds the Mission to the session's
 device grant: the accepted <code>device_code</code> is a profile-defined reusable
 grant in the OAuth binding's sense, its redemption starts the
-Mission's grant lineage, and the lineage's first refresh token
-inherits that binding atomically with its issuance. Issuance gating applies to
+Mission's grant lineage, and, under the <code>refresh</code> renewal form, the
+lineage's first refresh token inherits that binding atomically with
+its issuance. At that commit the AS also decides the Mission's
+renewal form, and any ending authorization, for its client, as
+OAuth 2.0 Mission, which the OAuth binding applies, requires of a
+creation path (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section
+"Binding the Mission to the Grant"). Issuance gating applies to
 the first redemption as to any later derivation. The OAuth binding's
 token rules apply unchanged (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
 Section "Mission-Bound Token Issuance"); they require a public client's
