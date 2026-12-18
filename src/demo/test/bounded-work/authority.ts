@@ -206,7 +206,8 @@ export async function authority(
     refreshless: new Set<string>(),
     // The explicit policy that a client alone holds its credentials and may end
     // the Missions of every resource owner it serves. Confidential client
-    // authentication does not imply it. Read once, when a Mission is created.
+    // authentication does not imply it. Read when a Mission is created, to fix
+    // its form and ending authorization, and again at each client-wide DELETE.
     clientWide: new Set<string>(),
     // Missions in `suspended`, a state another specification registers, which a
     // Mission can return from. The test sets and clears it.
@@ -280,14 +281,20 @@ export async function authority(
     const grant = control.policy[who]?.[op];
     return grant === '*' || (grant?.includes(id) ?? false);
   };
+  // The Mission's client acting for itself: its own client authentication or a
+  // token issued to it for no resource owner. Its DELETE is client-wide.
+  const itself = (e: Caller, m: Mission) =>
+    e.client === m.record.client_id && (e.token ? e.user : undefined) === undefined;
   // The ending authorization of this Mission: a token issued to its client for
-  // its resource owner, or, only where the explicit client-wide policy held at
-  // creation, its client acting for itself. A token for another user never.
+  // its resource owner, or its client acting for itself where the explicit
+  // client-wide policy held at creation and still holds. Adding the policy later
+  // never widens a resource-owner-bound authorization; withdrawing it stops the
+  // client's own credentials. A token for another user never.
   const endingAuthorized = (e: Caller, m: Mission) => {
     const a = m.ending;
     if (!a || e.client !== a.client) return false;
     const user = e.token ? e.user : undefined;
-    return user === undefined ? a.wide : user === a.owner;
+    return user === undefined ? a.wide && control.clientWide.has(a.client) : user === a.owner;
   };
   // One credential per request: an endpoint access token, or for DELETE
   // client authentication in the Authorization header or the form body.
@@ -984,8 +991,13 @@ export async function authority(
     if (ender instanceof Response) return ender;
     if (ender.token && !ender.scope.includes('mission:end')) return scopeDenied(c, 'mission:end');
     const m = missions.get(c.req.param('id'));
-    if (!m || !(allowed(ender.who, 'end', m.record.id) || endingAuthorized(ender, m)))
-      return c.body(null, 404);
+    // A policy grant of ending lets the Mission's own client end it, whatever
+    // the renewal form, only while the client-wide policy holds for it too.
+    const granted =
+      m !== undefined &&
+      allowed(ender.who, 'end', m.record.id) &&
+      (!itself(ender, m) || control.clientWide.has(ender.client));
+    if (!m || !(granted || endingAuthorized(ender, m))) return c.body(null, 404);
     end(m, 'terminated', ender.who);
     return c.body(null, 204);
   });

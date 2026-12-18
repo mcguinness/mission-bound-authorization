@@ -178,8 +178,13 @@ client obtains through PAR with the endpoint as `resource` and
 holds for the client acting for itself (client authentication, or a
 client credentials token carrying `mission:end`) only where the
 fixture's explicit client-wide policy named the client when the
-Mission was created; a later policy change neither widens nor narrows
-it. A token for another user never ends the Mission. The AS gives a
+Mission was created and still names it at the request. Adding the
+policy later never widens an authorization recorded for the owner;
+withdrawing it stops the client's own credentials, while the owner's
+token, the operator and expiry still end the Mission. The same policy
+gates a client's own `DELETE` of a `refresh` Mission that the Mission
+Record policy lets it end. A token for another user never ends the
+Mission. The AS gives a
 form other than `refresh` only where the client can already exercise
 that authorization: through its registered `mission:end`, or through
 client authentication under the policy; in the schema case only the

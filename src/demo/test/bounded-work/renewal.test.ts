@@ -605,22 +605,48 @@ it('two resource owners sharing one confidential client each end only their own 
   }
 });
 
-it('the client-wide policy is recorded at creation: adding it later does not widen an ending authorization and removing it does not narrow one (@spec mission-base#lifecycle, #2095, D1411)', async () => {
+it('adding the client-wide policy later does not widen a resource-owner-bound ending authorization, and withdrawing it stops the client\'s own credentials while the resource owner\'s token still ends the Mission (@spec mission-base#lifecycle, #management, #2095, D1411, D1413)', async () => {
   const f = await setup();
   try {
     f.as.control.forms.kiosk = 'none';
     const before = await f.create('kiosk');
     f.as.control.clientWide.add('kiosk');
-    const during = await f.create('kiosk');
+    const ended = await f.create('kiosk');
+    const kept = await f.create('kiosk');
     const own = [basic('kiosk'), await f.credential('kiosk', 'mission:end')];
+    // While the policy holds, it does not reach a Mission created without it.
     for (const credential of own)
       expect(await f.end(before.mission_id, credential)).toEqual({ status: 404 });
     expect((await f.get(before.mission_id)).state).toBe('active');
+    expect(await f.end(ended.mission_id, basic('kiosk'))).toEqual({ status: 204 });
+    // Withdrawn, it no longer lets the client's own credentials end anything.
     f.as.control.clientWide.delete('kiosk');
-    expect(await f.end(during.mission_id, basic('kiosk'))).toEqual({ status: 204 });
-    expect(await f.end(before.mission_id, await f.delegated('kiosk', 'alice'))).toEqual({
-      status: 204,
-    });
+    for (const credential of own)
+      expect(await f.end(kept.mission_id, credential)).toEqual({ status: 404 });
+    expect((await f.get(kept.mission_id)).state).toBe('active');
+    // The resource-owner-bound authorization survives, for both Missions.
+    const forAlice = await f.delegated('kiosk', 'alice');
+    expect(await f.end(kept.mission_id, forAlice)).toEqual({ status: 204 });
+    expect(await f.end(before.mission_id, forAlice)).toEqual({ status: 204 });
+  } finally {
+    await f.close();
+  }
+});
+
+it('a refresh Mission\'s client ends it with its own credentials only while the client-wide policy holds, even where the Mission Record policy grants it the ending (@spec mission-base#management, #2095, D1413)', async () => {
+  const f = await setup();
+  try {
+    const refresh = await f.create('worker');
+    expect(refresh.refresh_token).toEqual(expect.any(String));
+    const id = refresh.mission_id;
+    // The Mission Record policy explicitly grants worker the ending of this Mission.
+    f.as.control.policy.worker = { end: [id] };
+    const own = [basic('worker'), await f.credential('worker', 'mission:end')];
+    for (const credential of own) expect(await f.end(id, credential)).toEqual({ status: 404 });
+    expect((await f.get(id)).state).toBe('active');
+    f.as.control.clientWide.add('worker');
+    expect(await f.end(id, basic('worker'))).toEqual({ status: 204 });
+    expect((await f.get(id)).termination).toMatchObject({ reason: 'revoked' });
   } finally {
     await f.close();
   }
