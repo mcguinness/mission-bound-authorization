@@ -213,8 +213,8 @@ async function handoffGrant(dispatcher: string, keys: DpopKeys, instanceToken: s
   return h.body.access_token as string;
 }
 
-const redeemHandoff = async (agent: string, grant: string) =>
-  tokenAs(agent, await newKeys(), { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant });
+const redeemHandoff = async (agent: string, grant: string, keys?: DpopKeys) =>
+  tokenAs(agent, keys ?? (await newKeys()), { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant });
 
 // ---- The authorization code path ---------------------------------------------
 
@@ -443,6 +443,22 @@ describe("a none Mission's creating credential presented again never mints a tok
         refusedWith(second, "invalid_grant");
       }
     }
+  });
+
+  it("five handoff grants of a none instance redeemed at once by its Agent mint exactly one token: every other answer replays that token or is refused, and one derivation is counted for them (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const keys = await newKeys();
+    const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, NONE_AGENT), `renewal-redelivery-${seq++}`);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    const instance = delivered.body.mission_id as string;
+    const grants: string[] = [];
+    for (let i = 0; i < 5; i++) grants.push(await handoffGrant(SHIPPED, keys, delivered.body.access_token as string));
+    const counted = as.kernel.get(instance)?.derivation_count as number;
+    const agentKeys = await newKeys();
+    const replies = await Promise.all(grants.map((g) => redeemHandoff(NONE_AGENT, g, agentKeys)));
+    const minted = new Set(replies.filter((r) => r.status === 200).map((r) => r.body.access_token));
+    expect(minted.size, JSON.stringify(replies.map((r) => r.status))).toBe(1);
+    for (const r of replies) if (r.status !== 200) refusedWith(r, "invalid_grant");
+    expect(as.kernel.get(instance)?.derivation_count).toBe(counted + 1);
   });
 
   it("a none deferred Mission approval: the resolving poll delivers once with no refresh token, and a poll after the delivery is refused invalid_grant (@spec mission-base#lineage, #2095, D1411)", async () => {

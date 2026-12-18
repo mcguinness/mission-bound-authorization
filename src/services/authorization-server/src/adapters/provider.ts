@@ -450,6 +450,27 @@ export async function mintLineageRefreshToken(
 }
 
 /**
+ * @spec mission-base#lineage (#2095, D1411): answer a presentation of a
+ * creating credential under a Mission that does not renew by refresh tokens
+ * whose first response another presentation claimed. The delivered response
+ * is replayed, unchanged but for its remaining lifetime, to a presenter
+ * holding the key it is bound to while it has not expired: true. Otherwise
+ * nothing is answered (false), and the caller refuses with its own error.
+ */
+export function replayFirstDelivery(
+  ctx: KoaContextWithOIDC,
+  first: { kind: "in-progress" } | { kind: "delivered"; response: Record<string, unknown>; jkt: string; exp: number },
+  jkt: string,
+): boolean {
+  const nowS = Math.floor(Date.now() / 1000);
+  if (first.kind !== "delivered" || first.jkt !== jkt || first.exp <= nowS) return false;
+  ctx.status = 200;
+  ctx.body = { ...first.response, expires_in: first.exp - nowS };
+  ctx.set("cache-control", "no-store");
+  return true;
+}
+
+/**
  * @spec mission#scope-projection, mission-base#token-response (#2095,
  * design-q2 L6): the scope a lineage's refresh token records. A request that
  * names resource scope values is granted the scope the access token was
@@ -4762,16 +4783,6 @@ async function handleChildJwtBearerGrant(
   ) {
     throw new errors.InvalidGrant("child grant assertion does not match the mission record");
   }
-  // @spec mission-base#lineage (#2095, D1411): a Child Mission that does not
-  // renew by refresh tokens renews by nothing. Once a token was issued under
-  // it (a counted derivation: its first response, and every token derived
-  // from one), its child grant presented again issues nothing. A first
-  // redemption the gate refused issued nothing and counted nothing, so its
-  // retry still redeems.
-  if ((record.derivation_count ?? 0) > 0 && kernel.renewalOf(record.id)?.form !== "refresh") {
-    throw new errors.InvalidGrant("the Child Mission renews by nothing: its first token response was delivered");
-  }
-
   // 5. DPoP-bind — mirror mintDeferredToken EXACTLY. This proof is the CHILD's own
   //    key; its thumbprint becomes the token's cnf.jkt.
   const proofJws = ctx.get("DPoP");
@@ -4785,6 +4796,53 @@ async function handleChildJwtBearerGrant(
   }
   const { jkt } = verified.proof;
 
+  // @spec mission-base#lineage (#2095, D1411): a Child Mission that does not
+  // renew by refresh tokens renews by nothing. The child grant carries no
+  // single-use identifier, so its first response is claimed in the kernel,
+  // atomically: one presentation mints it; any other replays the delivered
+  // response while it is valid, under the key it is bound to, or is refused.
+  // A first redemption that mints nothing releases the claim, and a lost
+  // first response is recovered by replay.
+  let claim: string | undefined;
+  if (kernel.renewalOf(record.id)?.form !== "refresh") {
+    const first = kernel.claimFirstDelivery(record.id);
+    if (first.kind !== "claimed") {
+      if (replayFirstDelivery(ctx, first, jkt)) return;
+      throw new errors.InvalidGrant("the Child Mission renews by nothing: its first token response was delivered");
+    }
+    claim = first.claim;
+  }
+  try {
+    const body = await mintChildRedemption(opts, provider, ctx, record, client, jkt);
+    if (claim) {
+      kernel.recordFirstDelivery(record.id, claim, {
+        response: body,
+        jkt,
+        exp: Math.floor(Date.now() / 1000) + (body.expires_in as number),
+      });
+    }
+    ctx.status = 200;
+    ctx.body = body;
+    ctx.set("cache-control", "no-store");
+  } catch (e) {
+    if (claim) kernel.releaseFirstDelivery(record.id, claim);
+    throw e;
+  }
+}
+
+/**
+ * Steps 6 to 10 of a child grant's redemption: the Child Mission's token
+ * response, minted and counted, under the child's key `jkt`.
+ */
+async function mintChildRedemption(
+  opts: AdapterOptions,
+  provider: Provider,
+  ctx: KoaContextWithOIDC,
+  record: MissionRecord,
+  client: NonNullable<KoaContextWithOIDC["oidc"]["client"]>,
+  jkt: string,
+): Promise<Record<string, unknown>> {
+  const { kernel } = opts;
   // 6. Bind an oidc Grant to the child LAZILY (mirror the `decide` path). Do NOT
   //    call gateDerivation here: extraTokenClaims runs it during save() and a
   //    second call would double-increment derivation_count. Binding the grant is
@@ -4851,8 +4909,7 @@ async function handleChildJwtBearerGrant(
   });
 
   // 10. Response — mirror mintDeferredToken.
-  ctx.status = 200;
-  ctx.body = {
+  return {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
@@ -4869,7 +4926,6 @@ async function handleChildJwtBearerGrant(
     // from a later one.
     ...firstIssuanceConfirmations(record),
   };
-  ctx.set("cache-control", "no-store");
 }
 
 /**

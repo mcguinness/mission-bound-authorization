@@ -297,8 +297,8 @@ const createChild = (creator: string, parent: Issued, actor: string) =>
   });
 
 /** The child actor's redemption of its child grant, under a key of its own. */
-async function redeemChild(actor: string, assertion: string): Promise<Reply> {
-  return tokenAs(actor, await newKeys(), { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion });
+async function redeemChild(actor: string, assertion: string, keys?: DpopKeys): Promise<Reply> {
+  return tokenAs(actor, keys ?? (await newKeys()), { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion });
 }
 
 /** A refresh_token grant presenting `value` as `clientId`: a Mission that does not renew issues nothing. */
@@ -369,19 +369,47 @@ describe("a Child Mission is evaluated for the child's own client (@spec mission
 });
 
 describe("a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411)", () => {
-  it("a none child's grant presented again, a minute later, issues nothing: invalid_grant with no access token, while a refresh child's grant still redeems again (@spec mission-base#lineage, #2095, D1411)", async () => {
+  it("a none child's grant presented again a minute later replays its first response under the same key, with no fresh token and nothing counted, and is refused invalid_grant under another key, while a refresh child's grant mints again (@spec mission-base#lineage, #2095, D1411)", async () => {
     const parent = await issueMission(SHIPPED);
     const none = await createChild(SHIPPED, parent, NONE_CHILD);
     const refresh = await createChild(SHIPPED, parent, CHILD);
-    expect((await redeemChild(NONE_CHILD, none.body.access_token as string)).status).toBe(200);
-    expect((await redeemChild(CHILD, refresh.body.access_token as string)).status).toBe(200);
+    const childKeys = await newKeys();
+    const first = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const refreshFirst = await redeemChild(CHILD, refresh.body.access_token as string);
+    expect(refreshFirst.status).toBe(200);
     controlledClock.advance(60_000);
-    const again = await redeemChild(NONE_CHILD, none.body.access_token as string);
-    expect(again.status, JSON.stringify(again.body)).toBe(400);
-    expect(again.body.error).toBe("invalid_grant");
-    expect(again.body).not.toHaveProperty("access_token");
+    // The first response, lost to the child, is recovered: the same token.
+    const replayed = await redeemChild(NONE_CHILD, none.body.access_token as string, childKeys);
+    expect(replayed.status, JSON.stringify(replayed.body)).toBe(200);
+    expect(replayed.body.access_token).toBe(first.body.access_token);
+    expect(replayed.body.expires_in).toBe((first.body.expires_in as number) - 60);
+    expect(as.kernel.get(none.body.mission_id as string)?.derivation_count).toBe(1);
+    const otherKey = await redeemChild(NONE_CHILD, none.body.access_token as string);
+    expect(otherKey.status, JSON.stringify(otherKey.body)).toBe(400);
+    expect(otherKey.body.error).toBe("invalid_grant");
+    expect(otherKey.body).not.toHaveProperty("access_token");
     const refreshAgain = await redeemChild(CHILD, refresh.body.access_token as string);
     expect(refreshAgain.status, JSON.stringify(refreshAgain.body)).toBe(200);
+    expect(refreshAgain.body.access_token).not.toBe(refreshFirst.body.access_token);
+  });
+
+  it("five presentations of a none child's grant at once mint exactly one token: every other answer replays that token or is refused, and one derivation is counted (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const parent = await issueMission(SHIPPED);
+    const none = await createChild(SHIPPED, parent, NONE_CHILD);
+    const childKeys = await newKeys();
+    const replies = await Promise.all(
+      Array.from({ length: 5 }, () => redeemChild(NONE_CHILD, none.body.access_token as string, childKeys)),
+    );
+    const minted = new Set(replies.filter((r) => r.status === 200).map((r) => r.body.access_token));
+    expect(minted.size, JSON.stringify(replies.map((r) => r.status))).toBe(1);
+    for (const r of replies) {
+      if (r.status !== 200) {
+        expect(r.status, JSON.stringify(r.body)).toBe(400);
+        expect(r.body.error).toBe("invalid_grant");
+      }
+    }
+    expect(as.kernel.get(none.body.mission_id as string)?.derivation_count).toBe(1);
   });
 
   it("a none child's first redemption refused while its parent is suspended issues nothing, so its retry once the parent resumes still redeems, 200 with no refresh token (@spec mission-base#lineage, #2095, D1411)", async () => {

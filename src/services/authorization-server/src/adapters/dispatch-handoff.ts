@@ -47,6 +47,7 @@ import {
   missionGrantExp,
   mintLineageRefreshToken,
   newResourceServer,
+  replayFirstDelivery,
   noteReservedDerivation,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
@@ -553,15 +554,6 @@ export async function handleDispatchHandoffRedemption(
   const audience = (authority[0] as AuthorityEntry).resource;
   const carried = audienceCarriedEntries(record, [audience], authority);
 
-  // @spec mission-base#lineage (#2095, D1411): an instance that does not
-  // renew by refresh tokens renews by nothing. Its lineage is bound only once
-  // a redemption issued the Agent its first token, so a later handoff grant
-  // issues nothing: refused as a grant that can no longer be redeemed.
-  if (record.grant_id && kernel.renewalOf(record.id)?.form !== "refresh") {
-    refuse(ctx, "invalid_grant", "the instance renews by nothing: its first token response was delivered");
-    return;
-  }
-
   // 4. Single use: the jti is taken atomically, then confirmed once the token
   //    exists; a redemption that issues no token releases it, so the grant
   //    stays redeemable within its lifetime.
@@ -573,6 +565,29 @@ export async function handleDispatchHandoffRedemption(
   if (taken === "in-progress") {
     txError(ctx, 400, "invalid_request", "a redemption of this dispatch handoff grant is in progress; retry with the same grant");
     return;
+  }
+  // @spec mission-base#lineage (#2095, D1411): an instance that does not
+  // renew by refresh tokens renews by nothing. Its Agent's first response is
+  // claimed in the kernel, atomically, so of handoff grants redeemed at once
+  // exactly one mints it. Any other grant replays the delivered response
+  // while it is valid, under the key it is bound to, or is refused as a grant
+  // that can no longer be redeemed, as is any grant once the instance's
+  // lineage was started by its Dispatch.
+  let firstClaim: string | undefined;
+  if (kernel.renewalOf(record.id)?.form !== "refresh") {
+    const first = kernel.claimFirstDelivery(record.id);
+    if (first.kind === "claimed" && !kernel.get(record.id)?.grant_id) {
+      firstClaim = first.claim;
+    } else {
+      if (first.kind === "claimed") kernel.releaseFirstDelivery(record.id, first.claim);
+      else if (replayFirstDelivery(ctx, first, jkt)) {
+        kernel.dispatchHandoffs.confirm(grant.jti);
+        return;
+      }
+      kernel.dispatchHandoffs.release(grant.jti);
+      refuse(ctx, "invalid_grant", "the instance renews by nothing: its first token response was delivered");
+      return;
+    }
   }
 
   // 3 and 5. The Agent's token, under a provider Grant owned by the Agent and
@@ -652,6 +667,7 @@ export async function handleDispatchHandoffRedemption(
     // Grant. A derivation already reserved stays pending under the grant's
     // operation identity, so the retry mints against it. A lineage Grant this
     // attempt bound stays bound, so the retry reuses it.
+    if (firstClaim) kernel.releaseFirstDelivery(record.id, firstClaim);
     kernel.dispatchHandoffs.release(grant.jti);
     await oidcGrant?.destroy();
     if (e instanceof SourceUnavailableError) {
@@ -672,8 +688,7 @@ export async function handleDispatchHandoffRedemption(
   }
   kernel.dispatchHandoffs.confirm(grant.jti);
 
-  ctx.status = 200;
-  ctx.body = {
+  const body = {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
@@ -688,6 +703,11 @@ export async function handleDispatchHandoffRedemption(
     // verifies against what the Dispatcher provided.
     ...firstIssuanceConfirmations(record),
   };
+  if (firstClaim) {
+    kernel.recordFirstDelivery(record.id, firstClaim, { response: body, jkt, exp: Math.floor(Date.now() / 1000) + at.expiration });
+  }
+  ctx.status = 200;
+  ctx.body = body;
   ctx.set("cache-control", "no-store");
 }
 

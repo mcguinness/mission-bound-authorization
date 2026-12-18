@@ -441,6 +441,13 @@ CREATE TABLE IF NOT EXISTS missions (
   renewal_form TEXT,
   ending_authorization_json TEXT
 ) STRICT;
+CREATE TABLE IF NOT EXISTS none_first_deliveries (
+  mission_id TEXT PRIMARY KEY,
+  claim TEXT NOT NULL,
+  response_json TEXT,
+  jkt TEXT,
+  exp INTEGER
+) STRICT;
 CREATE TABLE IF NOT EXISTS approval_reservations (
   approval_event_id TEXT PRIMARY KEY,
   approver_iss TEXT NOT NULL,
@@ -5417,6 +5424,47 @@ export class MissionKernel {
       | { renewal_form: string | null; ending_authorization_json: string | null }
       | undefined;
     return row ? renewalFromColumns(row.renewal_form, row.ending_authorization_json) : undefined;
+  }
+
+  /**
+   * @spec mission-base#lineage (#2095, D1411): claim the first token response
+   * of Mission `missionId`, whose renewal form is not `refresh`, for a
+   * presentation of a creating credential that redeems it (a child grant, a
+   * Dispatch Handoff grant). The claim is one insert, so of any presentations
+   * racing, exactly one claims and mints; every other one learns that the
+   * first response is being minted, or receives the delivered one to replay.
+   * A claim whose minting fails is released ({@link releaseFirstDelivery}),
+   * so a refused first presentation strands nothing.
+   */
+  claimFirstDelivery(
+    missionId: string,
+  ):
+    | { kind: "claimed"; claim: string }
+    | { kind: "in-progress" }
+    | { kind: "delivered"; response: Record<string, unknown>; jkt: string; exp: number } {
+    const claim = randomBytes(16).toString("base64url");
+    const inserted = this.db
+      .prepare("INSERT INTO none_first_deliveries (mission_id, claim) VALUES (?, ?) ON CONFLICT (mission_id) DO NOTHING")
+      .run(missionId, claim).changes;
+    if (inserted === 1) return { kind: "claimed", claim };
+    const row = this.db
+      .prepare("SELECT response_json, jkt, exp FROM none_first_deliveries WHERE mission_id = ?")
+      .get(missionId) as { response_json: string | null; jkt: string | null; exp: number | null } | undefined;
+    if (!row || row.response_json === null || row.jkt === null || row.exp === null) return { kind: "in-progress" };
+    return { kind: "delivered", response: JSON.parse(row.response_json) as Record<string, unknown>, jkt: row.jkt, exp: row.exp };
+  }
+
+  /** Record the first response the claim `claim` delivered: what a later presentation replays while `exp` has not passed. */
+  recordFirstDelivery(missionId: string, claim: string, delivered: { response: Record<string, unknown>; jkt: string; exp: number }): void {
+    const changed = this.db
+      .prepare("UPDATE none_first_deliveries SET response_json = ?, jkt = ?, exp = ? WHERE mission_id = ? AND claim = ? AND response_json IS NULL")
+      .run(JSON.stringify(delivered.response), delivered.jkt, delivered.exp, missionId, claim).changes;
+    if (changed !== 1) throw new Error(`mission ${missionId}: the first response's claim is not held`);
+  }
+
+  /** Release the claim `claim` that minted nothing, so a later presentation may claim the first response. */
+  releaseFirstDelivery(missionId: string, claim: string): void {
+    this.db.prepare("DELETE FROM none_first_deliveries WHERE mission_id = ? AND claim = ? AND response_json IS NULL").run(missionId, claim);
   }
 
   /**
