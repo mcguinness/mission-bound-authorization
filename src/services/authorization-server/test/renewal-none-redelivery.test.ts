@@ -502,6 +502,32 @@ describe("a none Mission's creating credential presented again never mints a tok
     expect(as.kernel.get(instance)?.derivation_count).toBe(1);
   });
 
+  it("a none instance's handoff redemption that fails after its mint, before its first response is recorded, releases its claim at once: the Agent's next grant mints, and one derivation stands (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const keys = await newKeys();
+    const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, NONE_AGENT), `renewal-redelivery-${seq++}`);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    const first = await handoffGrant(SHIPPED, keys, delivered.body.access_token as string);
+    const second = await handoffGrant(SHIPPED, keys, delivered.body.access_token as string);
+    const agentKeys = await newKeys();
+    const instance = delivered.body.mission_id as string;
+    const counted = as.kernel.get(instance)?.derivation_count as number;
+    const confirm = vi.spyOn(as.kernel.dispatchHandoffs, "confirm").mockImplementationOnce(() => {
+      throw new Error("a store fault after the mint");
+    });
+    try {
+      const failed = await redeemHandoff(NONE_AGENT, first, agentKeys);
+      expect(failed.status, JSON.stringify(failed.body)).toBe(500);
+      expect(failed.body).not.toHaveProperty("access_token");
+    } finally {
+      confirm.mockRestore();
+    }
+    const next = await redeemHandoff(NONE_AGENT, second, agentKeys);
+    expect(next.status, JSON.stringify(next.body)).toBe(200);
+    expect(typeof next.body.access_token).toBe("string");
+    // The failed attempt's count was settled as not accepted: one derivation stands for the delivered token.
+    expect(as.kernel.get(instance)?.derivation_count).toBe(counted + 1);
+  });
+
   it("five handoff grants of a none instance redeemed at once by its Agent mint exactly one token: every other answer replays that token or is refused, and one derivation is counted for them (@spec mission-base#lineage, #2095, D1411)", async () => {
     const keys = await newKeys();
     const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, NONE_AGENT), `renewal-redelivery-${seq++}`);

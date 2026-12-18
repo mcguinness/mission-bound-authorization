@@ -569,44 +569,39 @@ export async function handleDispatchHandoffRedemption(
     return;
   }
   // @spec mission-base#lineage (#2095, D1411): an instance that does not
-  // renew by refresh tokens renews by nothing. Its Agent's first response is
+  // renew by refresh tokens renews by nothing. Its client's first response is
   // claimed in the kernel, atomically, so of handoff grants redeemed at once
-  // exactly one mints it. Any other grant replays the delivered response
-  // while it is valid, under the key it is bound to, or is refused as a grant
-  // that can no longer be redeemed, as is any grant once the instance's
-  // lineage was started by its Dispatch.
+  // exactly one mints it; a self-dispatched instance's Dispatch claimed it
+  // already. Any other grant replays the delivered response while it is
+  // valid, under the key it is bound to, or is refused as a grant that can no
+  // longer be redeemed.
   let firstClaim: string | undefined;
   if (kernel.renewalOf(record.id)?.form !== "refresh") {
     const first = kernel.claimFirstDelivery(record.id, "client");
-    if (first.kind === "claimed" && !kernel.get(record.id)?.grant_id) {
+    if (first.kind === "claimed") {
       firstClaim = first.claim;
     } else {
-      let refusal = "the instance renews by nothing: its lineage was started by its Dispatch";
-      if (first.kind === "claimed") kernel.releaseFirstDelivery(record.id, "client", first.claim);
-      else {
-        refusal = firstResponseRefusal("the instance", first);
-        let replayed: boolean;
-        try {
-          replayed = await replayFirstDelivery(
-            opts,
-            provider,
-            ctx,
-            record.id,
-            first,
-            { jkt, audience, bounds: [carried] },
-            (e) => gateRefusal(opts, e, record.id),
-          );
-        } catch (e) {
-          kernel.dispatchHandoffs.release(grant.jti);
-          throw e;
-        }
-        if (replayed) {
-          kernel.dispatchHandoffs.confirm(grant.jti);
-          return;
-        }
+      let replayed: boolean;
+      try {
+        replayed = await replayFirstDelivery(
+          opts,
+          provider,
+          ctx,
+          record.id,
+          first,
+          { jkt, audience, bounds: [carried] },
+          (e) => gateRefusal(opts, e, record.id),
+        );
+      } catch (e) {
+        kernel.dispatchHandoffs.release(grant.jti);
+        throw e;
+      }
+      if (replayed) {
+        kernel.dispatchHandoffs.confirm(grant.jti);
+        return;
       }
       kernel.dispatchHandoffs.release(grant.jti);
-      refuse(ctx, "invalid_grant", refusal);
+      refuse(ctx, "invalid_grant", firstResponseRefusal("the instance", first));
       return;
     }
   }
