@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "27e8e4286b88162ef92df855a63d93955f5a64c2",
-    "content_sha256": "f8772b3a1d78dda3ec13a2811ddca6186f86e20bcca47ec9d3b3dadcb9ab0b2e"
+    "revision": "6007310c0f30de483884dfabce3f4883832fe01f",
+    "content_sha256": "6e5b0c7697ee40c047eed2d587abb224b0826594e189f102f0231224d81ffb8f"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -171,12 +171,12 @@
     "content_sha256": "8fa58ddaeba1cdace35b5ec5f3443a3581eec959614875d7c2c4bf86b9741a30"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "096f7e7a5355b2b510c359808247591da0d59793",
-    "content_sha256": "0a18f8de3192ac6e84f211107e55eb0c37a0274bfe9a979b20325b1dd1d314e0"
+    "revision": "6007310c0f30de483884dfabce3f4883832fe01f",
+    "content_sha256": "61ab7fb49f912bc7e099aa020402679ca765aeaffcd7cbe25bea88747a2862ab"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
-    "revision": "a2e92746957ea3ab0ee7731d71b9662977d25d76",
-    "content_sha256": "a19ea61a1207cf29ee6469bd5f9cc6fc7dc78cde6910fc3ed3a0ee9153a19a4d"
+    "revision": "6007310c0f30de483884dfabce3f4883832fe01f",
+    "content_sha256": "7d1b9c9ea694fbd1abe1526cc18378d4c111fd2a35ed1d909ca2d5a332f1b21d"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
     "revision": "60629b02157b9366a13d51034b376260f0a8e907",
@@ -13449,9 +13449,27 @@
      "name": "the default configuration stays as strict (@spec mission-base#requesting, binding-profile#conformance, #2095, D1415) > advertises Mission Intent, the Approval Ceremony, Commitments and the Binding Profile, and not mission_supported (@spec mission-base#metadata, binding-profile#conformance, #2095, D1415)",
      "level": "endpoint",
      "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only.test.ts",
+     "name": "the base-only configuration over HTTP (@spec mission-base#requesting, #2095, D1415) > runs a Mission from a pushed request of ordinary OAuth parameters, mission_expires_in and authorization_details through approval, code redemption, the mission claim, introspection, the record read and refresh, and no request, response, claim, introspection response or record carries a member of a layer (@spec mission-base#requesting, mission-base#token-response, mission-base#mission-claim, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only.test.ts",
+     "name": "the default configuration stays as strict (@spec mission-base#requesting, binding-profile#conformance, #2095, D1415) > refuses invalid_request a pushed request with mission_expires_in and authorization_details and no mission_intent, creating no Mission (@spec mission-base#requesting, binding-profile#conformance, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
     }
    ],
-   "notes": "Stage 2 round 4 (D1415). Witnessed on the main authorization server (Stage 2 round 4, D1415)."
+   "notes": "Stage 2 round 4 (D1415). Witnessed on the main authorization server (Stage 2 round 4, D1415). Round 4 review fixes (D1415). Acceptance and refusal of a base-only request are witnessed beside the metadata."
   },
   {
    "id": "derivation-limits.enforcement.derivation-cap-exhaustion",
@@ -26753,7 +26771,7 @@
    "surface": "token-endpoint",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "A suspension preserves the otherwise valid member of the lineage in either order."
+    "normative": "If suspension takes effect before a refresh, the refresh is refused `mission_refused` with `mission_refusal` `suspended`, consuming, rotating and revoking nothing, and the same token works once the suspension clears."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -26777,7 +26795,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376. HTTP races force both orders at the issuance gate in a single provider process. Shared-store recovery is outside this adapter. Stage 2 round 4 (D1415). Moved from the base (registry simplification B)."
+   "notes": "D1376. HTTP races force both orders at the issuance gate in a single provider process. Shared-store recovery is outside this adapter. Stage 2 round 4 (D1415). Moved from the base (registry simplification B). Round 4 review fixes (D1415)."
   },
   {
    "id": "status.lifecycle.refresh-first-preserves-issued",
@@ -66258,12 +66276,6 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
-     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none carryover replacement's child grant retrieved 180 seconds before the one its child actor redeemed, presented under the same key, is refused invalid_grant with no token and nothing counted, while the redeemed grant replays its token; once the replacement ended, it is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
      "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none instance's Agent token from a handoff grant expires at T+300; a later handoff grant for the instance that expires at T+120, presented under the Agent's key, is refused invalid_grant with no token and nothing counted, while another grant expiring with the token replays it; once the instance ended, the shorter grant is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
      "level": "endpoint",
      "surface": "token-endpoint"
@@ -92061,12 +92073,6 @@
     {
      "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
      "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none carryover replacement's child grant retrieved 180 seconds before the one its child actor redeemed, presented under the same key, is refused invalid_grant with no token and nothing counted, while the redeemed grant replays its token; once the replacement ended, it is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
-     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none instance's Agent token from a handoff grant expires at T+300; a later handoff grant for the instance that expires at T+120, presented under the Agent's key, is refused invalid_grant with no token and nothing counted, while another grant expiring with the token replays it; once the instance ended, the shorter grant is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -120600,12 +120606,12 @@
     },
     {
      "file": "src/services/authorization-server/test/base-only.test.ts",
-     "name": "the base-only configuration over HTTP (@spec mission-base#requesting, #2095, D1415) > runs a Mission from a pushed request of ordinary OAuth parameters, mission_expires_in and authorization_details through approval, code redemption, the mission claim, introspection, the record read and refresh, and no request, response, claim, introspection response or record carries a member of a layer (@spec mission-base#requesting, mission-base#token-response, mission-base#mission-claim, #2095, D1415)",
+     "name": "the base-only configuration over HTTP (@spec mission-base#requesting, #2095, D1415) > refuses invalid_request a Mission request without authorization_details, since it implements no derivation specification, and one whose mission_expires_in is not a positive integer (@spec mission-base#requesting, #2095, D1415)",
      "level": "endpoint",
      "surface": "par"
     }
    ],
-   "notes": "The signed external request includes the payment details and the base-only AS enforces their presence. Other entry types are outside this example. Witnessed on the main authorization server (Stage 2 round 4, D1415). The base-only configuration runs the whole lifecycle with no layer member."
+   "notes": "The signed external request includes the payment details and the base-only AS enforces their presence. Other entry types are outside this example. Witnessed on the main authorization server (Stage 2 round 4, D1415). The base-only configuration runs the whole lifecycle with no layer member. Round 4 review fixes (D1415)."
   },
   {
    "id": "base.requesting.invalid-request",
@@ -120646,12 +120652,12 @@
     },
     {
      "file": "src/services/authorization-server/test/base-only.test.ts",
-     "name": "the base-only configuration over HTTP (@spec mission-base#requesting, #2095, D1415) > runs a Mission from a pushed request of ordinary OAuth parameters, mission_expires_in and authorization_details through approval, code redemption, the mission claim, introspection, the record read and refresh, and no request, response, claim, introspection response or record carries a member of a layer (@spec mission-base#requesting, mission-base#token-response, mission-base#mission-claim, #2095, D1415)",
+     "name": "the base-only configuration over HTTP (@spec mission-base#requesting, #2095, D1415) > refuses invalid_request a Mission request without authorization_details, since it implements no derivation specification, and one whose mission_expires_in is not a positive integer (@spec mission-base#requesting, #2095, D1415)",
      "level": "endpoint",
      "surface": "par"
     }
    ],
-   "notes": "PAR refuses invalid form and signed lifetimes, a split request and missing inputs. The independent AS requires authorization details without a derivation layer. D1404: a Request Object's mission_expires_in written as a fraction binary64 reads as an integer (600.00000000000001, 599.99999999999999) is refused invalid_request, as the form refuses it; 600.0, 6e2 and 6.0E2 are accepted. Proved by dropping the text check (accepted 201). The form keeps its digit-string rule, so it refuses 600.0. Witnessed on the main authorization server (Stage 2 round 4, D1415). The base-only configuration runs the whole lifecycle with no layer member."
+   "notes": "PAR refuses invalid form and signed lifetimes, a split request and missing inputs. The independent AS requires authorization details without a derivation layer. D1404: a Request Object's mission_expires_in written as a fraction binary64 reads as an integer (600.00000000000001, 599.99999999999999) is refused invalid_request, as the form refuses it; 600.0, 6e2 and 6.0E2 are accepted. Proved by dropping the text check (accepted 201). The form keeps its digit-string rule, so it refuses 600.0. Witnessed on the main authorization server (Stage 2 round 4, D1415). The base-only configuration runs the whole lifecycle with no layer member. Round 4 review fixes (D1415)."
   },
   {
    "id": "base.requesting.par",
@@ -123045,7 +123051,7 @@
    "notes": "#2095 (D1386)."
   },
   {
-   "id": "base.another-client.ended-refusal",
+   "id": "base.gating.ended-refusal-non-exchange",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
    "text": "For an ended Mission the authorization server refuses with `invalid_grant` ({{Section 5.2 of RFC6749}}) at any grant type other than Token Exchange.",
@@ -123074,7 +123080,7 @@
    "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal). Stage 2 round 4 (D1415). Folded from Grants for Another Client into Issuance Gating."
   },
   {
-   "id": "base.another-client.continuing-refusal",
+   "id": "base.gating.refused-keeps-expiry",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
    "text": "It MUST leave an otherwise usable grant with its original expiry.",
@@ -125395,7 +125401,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "Metadata with `mission_supported` `true` carries `mission_record_endpoint`."
+    "normative": "Metadata with `mission_supported` `true` carries `mission_record_endpoint`; and wherever an advertised extension or profile that issues Missions requires it, `mission_supported` or not."
    },
    "level": "endpoint",
    "coverage": "tested",
