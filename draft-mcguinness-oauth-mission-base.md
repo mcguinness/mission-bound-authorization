@@ -1153,8 +1153,11 @@ operation on a Mission unless:
   client credentials grant ({{Section 4.4 of RFC6749}}), and the
   authorization server has explicitly granted that client the
   operation on its own Missions, for example in its registration, or
-  that Mission's ending authorization does ({{lifecycle}}).
-  Being the Mission's client is not by itself such a grant.
+  that Mission's ending authorization does ({{lifecycle}}). For
+  `DELETE`, such a grant also needs the policy under which an ending
+  authorization holds client-wide ({{lifecycle}}), whatever the
+  Mission's renewal form. Being the Mission's client is not by itself
+  such a grant.
 - **Delegated.** For any other access token, including one issued to
   the Mission's client on behalf of a user, its policy authorizes the
   token's subject, such as the Mission's resource owner or an
