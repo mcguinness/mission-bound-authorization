@@ -18,12 +18,15 @@ export interface RecordPolicy {
   operators: readonly { id: string; secret: string; owners: readonly string[] }[];
 }
 
+/** The token endpoint authentication methods of a registered confidential client. */
+export const CONFIDENTIAL_AUTH_METHODS = ["private_key_jwt", "client_secret_basic"] as const;
+
 export function validateRecordPolicy(policy: RecordPolicy, clients: Record<string, unknown>[]): void {
   if (!policy.operators.length) throw new Error("record access requires a bodyless DELETE operator");
   const ids = new Set<string>();
   for (const grant of policy.clients) {
     const client = clients.find((c) => c.client_id === grant.id);
-    if (!grant.id || !grant.scopes.length || ids.has(grant.id) || !client || !["private_key_jwt", "client_secret_basic"].includes(String(client.token_endpoint_auth_method))) {
+    if (!grant.id || !grant.scopes.length || ids.has(grant.id) || !client || !(CONFIDENTIAL_AUTH_METHODS as readonly string[]).includes(String(client.token_endpoint_auth_method))) {
       throw new Error("record access requires a unique registered confidential client");
     }
     ids.add(grant.id);
@@ -51,6 +54,21 @@ function operator(value: string, policy: RecordPolicy) {
   } catch {
     return;
   }
+}
+
+/**
+ * @spec mission-base#lifecycle (#2095, D1409): whether the ending grant
+ * recorded at Mission `id`'s creation covers a client-credentials endpoint
+ * token of `caller`: the grant names the caller, which is the Mission's own
+ * client, and holds client-wide. A token for itself is issued for no resource
+ * owner, so it never satisfies a grant that holds only for one. Client
+ * identity alone, and a Mission recorded without a grant, end nothing.
+ */
+function endingGrantCovers(kernel: MissionKernel, id: string, client: string, caller: string | undefined): boolean {
+  if (caller === undefined || caller !== client) return false;
+  const renewal = kernel.renewalOf(id);
+  return renewal !== undefined && renewal.form !== "refresh" &&
+    renewal.ending.client_id === caller && renewal.ending.resource_owner === undefined;
 }
 
 /** The media ranges a request accepts, without parameters; a range with
@@ -102,6 +120,10 @@ export async function serveRecord(
   const auth = ctx.get("authorization");
   let grant: RecordPolicy["clients"][number] | undefined;
   let op: RecordPolicy["operators"][number] | undefined;
+  // @spec mission-base#lifecycle, mission-base#management (#2095, D1409): a
+  // DELETE whose token no static grant covers is authorized only by the
+  // ending grant recorded on that Mission for this client.
+  let ender: string | undefined;
   if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
   if (/^Basic /i.test(auth)) {
     if (read) return fail(401, "unauthorized", 'Bearer realm="missions"');
@@ -116,12 +138,15 @@ export async function serveRecord(
     const scope = read ? "mission:read" : "mission:end";
     if (!token.scopes.has(scope)) return fail(403, "insufficient_scope", `Bearer error="insufficient_scope", scope="${scope}"`);
     grant = policy.clients.find((c) => c.id === token.clientId && c.scopes.includes(scope));
+    if (!grant && !read && token.clientId) ender = token.clientId;
     if (signed && validNonce && token.clientId && rateLimited(token.clientId, nonce)) return;
-    if (!grant || (typeof audience === "string" && !grant.audiences?.includes(audience))) return fail(404, "not_found");
+    if ((!grant && !ender) || (typeof audience === "string" && !grant?.audiences?.includes(audience))) return fail(404, "not_found");
   }
   try {
     const record = kernel.observedRecord(id);
-    if (!record || !(op ? op.owners.includes(record.client_id) : grant?.id === record.client_id)) return fail(404, "not_found");
+    if (!record || !(op ? op.owners.includes(record.client_id) : grant ? grant.id === record.client_id : endingGrantCovers(kernel, id, record.client_id, ender))) {
+      return fail(404, "not_found");
+    }
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
     if (!read) {
       if (record.state !== "terminated") kernel.transition(id, "revoke");

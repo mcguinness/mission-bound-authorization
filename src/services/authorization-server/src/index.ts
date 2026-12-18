@@ -116,6 +116,7 @@ import {
   type ServiceTokenPrincipal,
   type TxnArs,
 } from "./adapters/provider.js";
+import { renewalNoneReachable } from "./adapters/renewal-form.js";
 import { VerifyOnlySigningKey } from "./adapters/verify-only-signing-key.js";
 import type { CrossOrgOptions } from "./adapters/cross-org-grant.js";
 import { bindAuthoritySourceCatalog } from "./kernel/authority-source.js";
@@ -1084,6 +1085,14 @@ export interface BuiltAs {
   issuer: string;
   /** @spec #831: whether this AS signs with a key ring's durable keys or with keys generated at this boot. */
   signingKeyMode: "ring" | "ephemeral";
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
+   * whether this assembly can give a Mission the `none` renewal form: the
+   * Mission Record endpoint is served and a client registered for a creating
+   * grant receives no refresh tokens but can exercise an ending grant. The
+   * ledger capability `base.renewal-none` applies exactly where this is true.
+   */
+  renewalNoneReachable: boolean;
   agentClientJwk: Record<string, unknown>;
   /**
    * @spec device-authorization#outcomes (#1202, D1121): the trusted,
@@ -2529,6 +2538,7 @@ export async function buildAuthorizationServer(opts: {
     creationIdempotency,
     issuer: opts.issuer,
     signingKeyMode: "ring" in keySource ? "ring" : "ephemeral",
+    renewalNoneReachable: renewalNoneReachable(clientRegistrations, opts.missionRecords !== undefined),
     agentClientJwk: agent.privateJwk,
     cancelDeviceSession: (userCode: string, description?: string) => cancelDeviceSession(provider, userCode, description),
     childClientJwk: child.privateJwk,

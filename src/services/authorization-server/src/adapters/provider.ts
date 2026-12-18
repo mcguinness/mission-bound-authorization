@@ -5,6 +5,7 @@
  */
 
 import { serveRecord, validateRecordPolicy } from "./mission-record.js";
+import { canExerciseEndingGrant, renewalFor } from "./renewal-form.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
   type MissionStatusRateLimit,
@@ -417,6 +418,14 @@ export async function mintLineageRefreshToken(
   ctx: KoaContextWithOIDC,
   d: { record: MissionRecord; grantId: string; jkt: string; gty: string; scope?: string },
 ): Promise<string> {
+  // @spec mission-base#token-response (#2095, D1409): no token response under
+  // a Mission whose renewal form is not `refresh` carries a refresh token.
+  // Every path that mints here creates `refresh` Missions, so this refuses
+  // only a defect.
+  const form = opts.kernel.renewalOf(d.record.id)?.form;
+  if (form !== undefined && form !== "refresh") {
+    throw new Error(`mission ${d.record.id} has no refresh-token lineage`);
+  }
   const rar = opts.kernel.issuableAuthoritySet(d.record);
   const resources = [
     ...new Set(rar.map((entry) => (entry as { resource?: unknown }).resource).filter((r): r is string => typeof r === "string")),
@@ -1839,7 +1848,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
     return Array.isArray(grantTypes)
       ? { ...c, grant_types: [...new Set([
           ...grantTypes.filter((g) => grantEnabled.get(String(g)) !== false),
-          ...(opts.missionRecords?.clients.some((entry) => entry.id === c.client_id) ? ["client_credentials"] : []),
+          // @spec mission-base#management, mission-base#lifecycle (#2095,
+          // D1409): an endpoint token by the client credentials grant, for a
+          // client the record policy names, and for one that can exercise an
+          // ending grant recorded on its Missions.
+          ...(opts.missionRecords?.clients.some((entry) => entry.id === c.client_id) ||
+          canExerciseEndingGrant(c, opts.missionRecords !== undefined)
+            ? ["client_credentials"]
+            : []),
         ])] }
       : c;
   });
@@ -2814,7 +2830,21 @@ export function buildProvider(opts: AdapterOptions): Provider {
     claims: { profile: ["name", "preferred_username"], email: ["email"] },
     conformIdTokenClaims: false,
     issueRefreshToken: async (ctx, client, source) => {
-      if (!client.grantTypeAllowed("refresh_token")) return false;
+      // @spec mission-base#token-response, mission-base#lineage (#2095,
+      // D1409): under a Mission the form recorded at its creation decides,
+      // never the client's current registration. A `refresh` Mission's first
+      // response carries a refresh token; a Mission of any other form gets
+      // none. A grant that resolves no Mission keeps the registration's rule.
+      const grantId = (source as { grantId?: unknown }).grantId;
+      let missionId: string | undefined;
+      try {
+        missionId = typeof grantId === "string" ? missionGateTarget(grantId)?.record.id : undefined;
+      } catch {
+        return false;
+      }
+      if (missionId !== undefined ? kernel.renewalOf(missionId)?.form !== "refresh" : !client.grantTypeAllowed("refresh_token")) {
+        return false;
+      }
       // @spec mission#scope-projection — the refresh token records the scope
       // actually granted (the code's OIDC values plus the projected ones), so
       // a later refresh naming a subset is checked against it, and one
@@ -3041,10 +3071,16 @@ export function buildProvider(opts: AdapterOptions): Provider {
           if (opts.missionRecords && resourceIndicator === `${opts.issuer}/missions`) {
             const id = ctx.oidc.client?.clientId;
             const grant = opts.missionRecords.clients.find((c) => c.id === id);
-            if (!grant || oidc?.params?.grant_type !== "client_credentials") throw new errors.InvalidTarget();
+            // @spec mission-base#lifecycle (#2095, D1409): a client holding an
+            // ending grant recorded on one of its Missions may obtain
+            // `mission:end`, which authorizes only the DELETE that grant
+            // covers. It never obtains `mission:read` this way.
+            const ends = id !== undefined && kernel.holdsEndingGrant(id);
+            const scopes = [...new Set([...(grant?.scopes ?? []), ...(ends ? ["mission:end"] : [])])];
+            if (!scopes.length || oidc?.params?.grant_type !== "client_credentials") throw new errors.InvalidTarget();
             // This local resource accepts opaque bearer tokens only.
             if (ctx.get("dpop")) throw new errors.InvalidRequest("record tokens use bearer authentication");
-            return { audience: resourceIndicator, scope: grant.scopes.join(" "), accessTokenTTL: 300, accessTokenFormat: "opaque" } as ResourceServer;
+            return { audience: resourceIndicator, scope: scopes.join(" "), accessTokenTTL: 300, accessTokenFormat: "opaque" } as ResourceServer;
           }
           if (opts.missionRecords && oidc?.params?.grant_type === "client_credentials" && !opts.testClientCredentials) {
             throw new errors.InvalidTarget();
@@ -3226,6 +3262,20 @@ export function buildProvider(opts: AdapterOptions): Provider {
             ...(admission ? { admission } : {}),
             ...(typeof pushedJti === "string" ? { accepted: { ref: `par:${pushedJti}` } } : {}),
           });
+          // @spec mission-base#lineage, mission-base#lifecycle (#2095,
+          // D1409): a client this server issues no refresh tokens and that
+          // cannot exercise an ending grant at the Mission Record endpoint
+          // gets no Mission. The request is refused here, at PAR and at the
+          // authorization endpoint, after every check of its content and
+          // before any approval: `unauthorized_client`, since the client is
+          // not authorized to obtain a Mission by this grant (RFC 6749
+          // Sections 4.1.2.1 and 5.2).
+          const registration = opts.clients.find((c) => c.client_id === clientId);
+          if (!renewalFor(registration, opts.missionRecords !== undefined)) {
+            throw new errors.UnauthorizedClient(
+              "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
+            );
+          }
         } catch (e) {
           if (e instanceof IntentError) {
             throw intentErrorToOidc(e);
@@ -9434,6 +9484,21 @@ async function decide(
       return;
     }
   }
+  // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
+  // renewal form, from the client's registration as this decision reads it,
+  // recorded with the Mission and never read from a registration again. A
+  // client that can be given no form gets no Mission.
+  const renewal = renewalFor(
+    opts.clients.find((c) => c.client_id === String(params.client_id)),
+    opts.missionRecords !== undefined,
+  );
+  if (!renewal && !committedEarlier) {
+    await finish({
+      error: "unauthorized_client",
+      error_description: "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
+    });
+    return;
+  }
   const grantId = approvalGrantId(details.uid);
   const approveInput: ApproveInput = {
     intent: intent as MissionIntent,
@@ -9454,6 +9519,7 @@ async function decide(
     // kept with the Mission; the record names only the Approver and Subject.
     ...(interactive || service === undefined ? {} : { decisionService: service }),
     clientId: String(params.client_id),
+    ...(renewal ? { renewal } : {}),
     approvalEventId,
     ...lifetimeCeiling(params),
     ...(rendered ? { renderedExpiresAt: rendered.context.expires_at } : {}),

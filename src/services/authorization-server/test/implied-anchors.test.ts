@@ -576,8 +576,8 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
     }
   };
   const notnull = (facts: ReturnType<typeof inspect>, name: string) => facts.columns.find((c) => c.name === name)?.notnull;
-  /** The additive columns a later open adds in place (#2026, #2095), set aside where the rebuild alone is compared. */
-  const ADDED = ["child_derivation_maxima_json", "approver_authentication_json"];
+  /** The additive columns a later open adds in place (#2026, #2095, D1409), set aside where the rebuild alone is compared. */
+  const ADDED = ["child_derivation_maxima_json", "approver_authentication_json", "renewal_form", "ending_grant_json"];
 
   it("rebuilds a store whose anchor columns are NOT NULL once, keeping every record byte-identical with its anchors present", () => {
     const { file, ids, records } = preRebuildStore();

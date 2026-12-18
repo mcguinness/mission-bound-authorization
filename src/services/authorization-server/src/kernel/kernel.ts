@@ -193,6 +193,13 @@ import {
   witnessSharesStoreTree,
 } from "./recovery-witness.js";
 import { newMissionId } from "./mission-id.js";
+import {
+  assertRenewalFor,
+  type MissionRenewal,
+  REFRESH_RENEWAL,
+  renewalColumns,
+  renewalFromColumns,
+} from "./renewal.js";
 import { resolvedAnchors } from "./anchors.js";
 import {
   assertDirectAdjudicationHuman,
@@ -429,7 +436,9 @@ CREATE TABLE IF NOT EXISTS missions (
   approved_audiences_json TEXT,
   extensions_json TEXT,
   child_derivation_maxima_json TEXT,
-  approver_authentication_json TEXT
+  approver_authentication_json TEXT,
+  renewal_form TEXT,
+  ending_grant_json TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS approval_reservations (
   approval_event_id TEXT PRIMARY KEY,
@@ -644,6 +653,16 @@ function migrateMissions(db: Database): void {
   if (!columns.has("approver_authentication_json")) {
     db.exec("ALTER TABLE missions ADD COLUMN approver_authentication_json TEXT");
   }
+  // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
+  // renewal form and the ending grant, written once at creation. Nullable
+  // with no backfill: a row that predates them was created `refresh`, which
+  // is how it reads back.
+  if (!columns.has("renewal_form")) {
+    db.exec("ALTER TABLE missions ADD COLUMN renewal_form TEXT");
+  }
+  if (!columns.has("ending_grant_json")) {
+    db.exec("ALTER TABLE missions ADD COLUMN ending_grant_json TEXT");
+  }
   // @spec mission#record-content-members, mission#integrity-anchors (#1917,
   // D1061): after every additive step, so the rebuilt table has every column.
   rebuildMissionsWithNullableAnchors(db);
@@ -841,6 +860,12 @@ export interface ApproveInput {
    */
   decisionService?: string;
   clientId: string;
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
+   * renewal form the creating path gives the Mission and, for `none`, the
+   * ending grant it records. Absent: `refresh`.
+   */
+  renewal?: MissionRenewal;
   approvalEventId: string;
   /**
    * @spec mission#intent-submission-evidence — the VERIFIED evidence facts to
@@ -2817,6 +2842,7 @@ export class MissionKernel {
     const insert = {
       source: resolvedSource,
       audiences: "fresh" as const,
+      ...(input.renewal ? { renewal: input.renewal } : {}),
       // @spec progressive#sec-drawdown-policy (#1017, D1162): a ceiling consent pins its policy version.
       ...(ceiling?.drawdown_policy ? { drawdownPolicyConsent: ceiling.drawdown_policy } : {}),
     };
@@ -3027,10 +3053,20 @@ export class MissionKernel {
        * never resets an inherited association.
        */
       audiences: "fresh" | { inherited: readonly (readonly string[])[] };
+      /**
+       * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
+       * the renewal form the creating path gives the Mission, with the ending
+       * grant a form other than `refresh` records. Absent: `refresh`.
+       */
+      renewal?: MissionRenewal;
     },
   ): void {
     // @spec control-plane#isolation — one issuer owns a kernel store.
     if (record.issuer !== this.opts.issuer) throw new Error("record issuer does not own this kernel");
+    // @spec mission-base#lifecycle (#2095, D1409): a form other than
+    // `refresh` records the ending grant to the Mission's own client.
+    assertRenewalFor(record, options.renewal ?? REFRESH_RENEWAL);
+    const renewal = renewalColumns(options.renewal ?? REFRESH_RENEWAL);
     // @spec derivation-limits#introduction (#2018): every creator funnels
     // through here, so where this AS does not implement Derivation Limits no
     // record commits its members, whatever path built it.
@@ -3193,8 +3229,9 @@ export class MissionKernel {
            derivation_count, grant_id, predecessor, related_to, parent_id, parent_json, template_id,
            template_json, projected_from, submission_evidence_json, ceiling_json,
            eligibility_provenance_json, child_actor_provenance_json, approved_audiences_json,
-           extensions_json, child_derivation_maxima_json, approver_authentication_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           extensions_json, child_derivation_maxima_json, approver_authentication_json,
+           renewal_form, ending_grant_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           record.id,
@@ -3284,6 +3321,11 @@ export class MissionKernel {
           // surface verified it, immutable after creation, written only here
           // (null when the creating path relied on no ceremony it retains).
           record.approver_authentication ? JSON.stringify(record.approver_authentication) : null,
+          // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
+          // the renewal form and any ending grant, fixed at creation and
+          // written only here.
+          renewal.form,
+          renewal.ending,
         );
       // @spec mission#authority-sources (#827): the committed root, in the
       // SAME transaction as the record: a Mission never exists without the
@@ -5342,6 +5384,30 @@ export class MissionKernel {
    */
   get keptAcrossRestarts(): boolean {
     return Boolean(this.opts.store?.file);
+  }
+
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
+   * renewal form Mission `missionId` was created with, and for a form other
+   * than `refresh` the ending grant recorded for its client. Fixed at
+   * creation; no member of the record. Undefined for an unknown Mission.
+   */
+  renewalOf(missionId: string): MissionRenewal | undefined {
+    const row = this.db.prepare("SELECT renewal_form, ending_grant_json FROM missions WHERE id = ?").get(missionId) as
+      | { renewal_form: string | null; ending_grant_json: string | null }
+      | undefined;
+    return row ? renewalFromColumns(row.renewal_form, row.ending_grant_json) : undefined;
+  }
+
+  /**
+   * @spec mission-base#lifecycle (#2095, D1409): whether `clientId` holds a
+   * recorded ending grant for any Mission, so it may obtain an endpoint
+   * token that can exercise one.
+   */
+  holdsEndingGrant(clientId: string): boolean {
+    return this.db
+      .prepare("SELECT 1 FROM missions WHERE client_id = ? AND ending_grant_json IS NOT NULL LIMIT 1")
+      .get(clientId) !== undefined;
   }
 
   /**
