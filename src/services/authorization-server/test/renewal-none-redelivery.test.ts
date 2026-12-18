@@ -369,7 +369,7 @@ async function expanded(clientId: string, pred: Issued, creationRequestId: strin
 }
 
 describe("a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411)", () => {
-  it("a none Expansion successor narrowed after its delivery: a recovery is refused invalid_grant, since the delivered token no longer replays, while a refresh successor's recovery mints again (@spec mission-base#lineage, #2095, D1411)", async () => {
+  it("a none Expansion successor narrowed after its delivery: a recovery is refused invalid_request with neither Mission member, since the delivered token no longer replays, and with mission_error revoked once the successor ended, while a refresh successor's recovery mints again (@spec mission-base#lineage, expansion#creation-recovery, #2095, D1411, D1415)", async () => {
     for (const [clientId, renews] of [
       [NONE_CLIENT, false],
       [SHIPPED, true],
@@ -398,8 +398,53 @@ describe("a none Mission's creating credential presented again never mints a tok
         expect(recovery.body.access_token).not.toBe(completed.body.access_token);
       } else {
         expect(completed.body).not.toHaveProperty("refresh_token");
-        refusedWith(recovery, "invalid_grant");
+        // A Token Exchange refusal (RFC 8693 Section 2.2.2, D1415).
+        refusedWith(recovery, "invalid_request");
+        expect(recovery.body).not.toHaveProperty("mission_error");
+        expect(recovery.body).not.toHaveProperty("mission_refusal");
+        // Ended: the successor's state is answered first.
+        as.kernel.transition(successor, "revoke");
+        const ended = await tokenAs(clientId, pred.keys, expansionRequest(pred, request));
+        refusedWith(ended, "invalid_request");
+        expect(ended.body.mission_error).toBe("revoked");
       }
+    }
+  });
+
+  it("a none Expansion successor's recovery that arrives while the completing poll mints its first token mints nothing: refused invalid_request with neither Mission member, and the poll delivers the one token (@spec mission-base#lineage, expansion#creation-recovery, #2095, D1415)", async () => {
+    const pred = await issueMission(NONE_CLIENT);
+    const request = crypto.randomUUID();
+    const opened = await tokenAs(NONE_CLIENT, pred.keys, expansionRequest(pred, request));
+    const code = opened.body.deferral_code as string;
+    expect(typeof code, JSON.stringify(opened.body)).toBe("string");
+    as.expansionDeferrals.approve(code, {
+      approver: { iss: issuer, sub: "bob" },
+      authentication: FIXTURE_BROWSER_LOGIN,
+      approvalEventId: `apev-renewal-redelivery-${seq++}`,
+      approvedUntil: FAR_EXP,
+    });
+    // The poll sends the recovery as it saves the successor's provider Grant,
+    // after it claimed the successor's first response and before it recorded
+    // the delivery, and waits for the recovery's answer there.
+    let recovery: Reply | undefined;
+    const save = as.provider.Grant.prototype.save;
+    const pause = vi.spyOn(as.provider.Grant.prototype, "save").mockImplementationOnce(async function (this: unknown) {
+      const pending = tokenAs(NONE_CLIENT, pred.keys, expansionRequest(pred, request));
+      recovery = await Promise.race([pending, new Promise<undefined>((r) => setTimeout(() => r(undefined), 5000))]);
+      return save.call(this as never);
+    });
+    try {
+      const completed = await tokenAs(NONE_CLIENT, pred.keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
+      expect(completed.status, JSON.stringify(completed.body)).toBe(200);
+      expect(recovery, "the recovery answered while the poll was minting").toBeDefined();
+      refusedWith(recovery as Reply, "invalid_request");
+      expect(recovery?.body).not.toHaveProperty("mission_error");
+      expect(recovery?.body).not.toHaveProperty("mission_refusal");
+      const successor = completed.body.mission_id as string;
+      expect(as.kernel.renewalOf(successor)?.form).toBe("none");
+      expect(as.kernel.get(successor)?.derivation_count).toBe(1);
+    } finally {
+      pause.mockRestore();
     }
   });
 

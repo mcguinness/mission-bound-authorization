@@ -393,7 +393,7 @@ describe("a Child Mission is evaluated for the child's own client (@spec mission
 });
 
 describe("a carryover replacement's retrieval mints a none replacement's child grant only while its child actor has redeemed none (@spec child-delegation#carryover-commit, child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)", () => {
-  it("a none replacement's retrieval mints a fresh child grant each time before its child actor redeems one, and once it has, is refused invalid_grant with no grant; a refresh replacement's retrieval keeps minting one after its redemption (@spec child-delegation#carryover-commit, mission-base#lineage, #2095, D1413)", async () => {
+  it("a none replacement's retrieval mints a fresh child grant each time before its child actor redeems one, and once it has, is refused invalid_request with no grant and neither Mission member, and with mission_error revoked once the replacement ended; a refresh replacement's retrieval keeps minting one after its redemption (@spec child-delegation#carryover-commit, mission-base#lineage, #2095, D1413, D1415)", async () => {
     const parent = await issueMission(SHIPPED, readOnly());
     const olds = new Map<string, string>();
     for (const actor of [NONE_CARRY, CHILD]) {
@@ -429,12 +429,14 @@ describe("a carryover replacement's retrieval mints a none replacement's child g
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     expect(redeemed.body).not.toHaveProperty("refresh_token");
 
-    // Once it has redeemed one: refused, with no grant.
+    // Once it has redeemed one: refused, with no grant, as a Token Exchange
+    // refuses (RFC 8693 Section 2.2.2, D1415).
     const refused = await retrieve(NONE_CARRY, none);
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_grant");
+    expect(refused.body.error).toBe("invalid_request");
     expect(refused.body).not.toHaveProperty("access_token");
     expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
     expect(as.kernel.get(none)?.state).toBe("active");
 
     // A refresh replacement keeps receiving a fresh grant after its redemption.
@@ -448,6 +450,14 @@ describe("a carryover replacement's retrieval mints a none replacement's child g
     expect(again.body.access_token).not.toBe(refreshGrant.body.access_token);
     const redeemedAgain = await redeemChild(CHILD, again.body.access_token as string);
     expect(redeemedAgain.status, JSON.stringify(redeemedAgain.body)).toBe(200);
+
+    // Ended: the replacement's state is answered first.
+    as.kernel.transition(none, "revoke");
+    const ended = await retrieve(NONE_CARRY, none);
+    expect(ended.status, JSON.stringify(ended.body)).toBe(400);
+    expect(ended.body.error).toBe("invalid_request");
+    expect(ended.body.mission_error).toBe("revoked");
+    expect(ended.body).not.toHaveProperty("access_token");
   });
 });
 
@@ -594,7 +604,7 @@ describe("a none Child Mission renews by nothing once its first token response i
 
 // Last in the file: it moves the controlled clock past the child grant's lifetime.
 describe("a child creation's recovery re-mints a none Child Mission's grant only while its child actor has redeemed none (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)", () => {
-  it("once the original grants expired, a recovery re-mints the grant of a none child whose actor redeemed none, and the re-minted grant redeems; a recovery of a none child whose actor redeemed is refused invalid_grant and mints nothing; a refresh child's recovery re-mints after its redemption (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)", async () => {
+  it("once the original grants expired, a recovery re-mints the grant of a none child whose actor redeemed none, and the re-minted grant redeems; a recovery of a none child whose actor redeemed is refused invalid_request with neither Mission member and mints nothing, and with mission_error revoked once that child ended; a refresh child's recovery re-mints after its redemption (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413, D1415)", async () => {
     const parent = await issueMission(SHIPPED);
     expect(typeof parent.body.refresh_token).toBe("string");
     const children = [];
@@ -638,9 +648,11 @@ describe("a child creation's recovery re-mints a none Child Mission's grant only
     const recorded = as.creationIdempotency.find(SHIPPED, redeemed.creationRequestId)?.delivery;
     const refused = await recover(redeemed);
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_grant");
+    // A Token Exchange refusal (RFC 8693 Section 2.2.2, D1415).
+    expect(refused.body.error).toBe("invalid_request");
     expect(refused.body).not.toHaveProperty("access_token");
     expect(refused.body).not.toHaveProperty("mission_error");
+    expect(refused.body).not.toHaveProperty("mission_refusal");
     expect(as.creationIdempotency.find(SHIPPED, redeemed.creationRequestId)?.delivery).toEqual(recorded);
     expect(as.kernel.get(redeemed.missionId)?.state).toBe("active");
 
@@ -651,5 +663,13 @@ describe("a child creation's recovery re-mints a none Child Mission's grant only
     const renewed = await redeemChild(CHILD, again.body.access_token as string);
     expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
     expect(typeof renewed.body.refresh_token).toBe("string");
+
+    // Ended: the child's state is answered first.
+    as.kernel.transition(redeemed.missionId, "revoke");
+    const ended = await recover(redeemed);
+    expect(ended.status, JSON.stringify(ended.body)).toBe(400);
+    expect(ended.body.error).toBe("invalid_request");
+    expect(ended.body.mission_error).toBe("revoked");
+    expect(ended.body).not.toHaveProperty("access_token");
   });
 });

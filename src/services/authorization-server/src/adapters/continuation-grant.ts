@@ -1537,7 +1537,12 @@ async function mintMissionAccessToken(
   if (opts.kernel.renewalOf(mission.id)?.form !== "refresh") {
     const first = opts.kernel.claimFirstDelivery(mission.id, "client");
     if (first.kind !== "claimed") {
-      txError(ctx, 400, "invalid_grant", firstResponseRefusal("the successor", first));
+      // @spec expansion#creation-recovery, progressive#in-ceiling-expansion
+      // (#2095, D1415): a recovery by Token Exchange answers invalid_request
+      // (RFC 8693 Section 2.2.2); a deferred poll, whose deferral code is
+      // the grant, keeps invalid_grant.
+      const tokenExchange = (ctx.oidc.params as Record<string, unknown> | undefined)?.grant_type === TOKEN_EXCHANGE_GRANT_TYPE;
+      txError(ctx, 400, tokenExchange ? "invalid_request" : "invalid_grant", firstResponseRefusal("the successor", first));
       return false;
     }
     firstClaim = first.claim;
@@ -1809,7 +1814,9 @@ async function retrieveCarryoverResult(
     opts.kernel.renewalOf(retrieved.replacement.id)?.form !== "refresh" &&
     opts.kernel.firstDeliveryClaimed(retrieved.replacement.id, "client")
   ) {
-    txError(ctx, 400, "invalid_grant", "the replacement renews by nothing: its child actor has redeemed a grant, so none is minted again");
+    // @spec child-delegation#creation-idempotency (#2095, D1415): a Token
+    // Exchange refusal, invalid_request (RFC 8693 Section 2.2.2).
+    txError(ctx, 400, "invalid_request", "the replacement renews by nothing: its child actor has redeemed a grant, so none is minted again");
     return;
   }
   if (!opts.childGrantKey || !opts.childGrantKid || !opts.childGrantAlg) {
@@ -2268,7 +2275,9 @@ async function recoverChildCreation(
     // counts as redeemed; the recovery is then refused as one that can no
     // longer deliver, minting nothing. A `refresh` child keeps re-minting.
     if (opts.kernel.renewalOf(child.id)?.form !== "refresh" && opts.kernel.firstDeliveryClaimed(child.id, "client")) {
-      txError(ctx, 400, "invalid_grant", "the child renews by nothing: its child actor has redeemed a grant, so none is minted again");
+      // @spec child-delegation#creation-idempotency (#2095, D1415): a Token
+      // Exchange refusal, invalid_request (RFC 8693 Section 2.2.2).
+      txError(ctx, 400, "invalid_request", "the child renews by nothing: its child actor has redeemed a grant, so none is minted again");
       return;
     }
     if (!opts.childGrantKey || !opts.childGrantKid || !opts.childGrantAlg) {
@@ -3292,7 +3301,9 @@ async function recoverExpansion(
   // delivery no longer replays issues no fresh token: refused as a grant
   // that is no longer valid.
   if (stored?.access_token && opts.kernel.renewalOf(successor.id)?.form !== "refresh") {
-    txError(ctx, 400, "invalid_grant", "the successor renews by nothing: its delivered token no longer replays");
+    // @spec expansion#creation-recovery (#2095, D1415): a Token Exchange
+    // refusal, invalid_request (RFC 8693 Section 2.2.2).
+    txError(ctx, 400, "invalid_request", "the successor renews by nothing: its delivered token no longer replays");
     return;
   }
   const minted = await mintMissionAccessToken(opts, provider, ctx, successor, tokenRar, presenterJkt, target);
