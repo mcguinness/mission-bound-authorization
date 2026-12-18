@@ -454,6 +454,13 @@ This document defines one authorization server metadata parameter
 A client sends `mission_intent` only to an authorization server that
 advertises it, and still confirms each Mission ({{confirming}}).
 
+An authorization server that advertises `mission_intent_supported`
+applies its base to each Intent-bound Mission, including the Mission
+Record endpoint, which it advertises as `mission_record_endpoint`
+whether or not it advertises `mission_supported`
+({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Authorization Server Metadata").
+
 # Security Considerations {#security}
 
 **The Intent is not authority.** Before approval the Intent is
