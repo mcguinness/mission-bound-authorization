@@ -1416,7 +1416,7 @@ describe("a template instance's renewal form is decided for its own client, the 
     withRenewal(new SwitchableRenewal({ worker: "none", orchestrator: "neither" }));
     const { mission } = dispatch(mkTemplate().id);
     expect(mission.client_id).toBe("worker");
-    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "worker" } });
+    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "worker", breadth: "client-wide" } });
   });
 
   it("an Agent issued refresh tokens gets a refresh instance, and an Agent that can be given no form gets none: the Dispatch is refused unauthorized_client and creates nothing, whatever the Dispatcher's registration (@spec mission-base#creation-paths, #2095, D1411)", () => {

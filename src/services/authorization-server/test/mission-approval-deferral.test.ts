@@ -521,7 +521,7 @@ describe("a deferred approval's renewal form is decided for its client by the or
   it("a direct approval gives a client the policy lets end its own Missions a none Mission, and refuses a client that can be given no form unauthorized_client, the deferral staying pending and no Mission created (@spec mission-base#creation-paths, #2095, D1411)", () => {
     const none = deciding({ "svc-agent": "none" });
     const mission = none.store.approveDirect(open(none.store), { approver: DANA, subject: SUBJECT });
-    expect(none.kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent" } });
+    expect(none.kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent", breadth: "client-wide" } });
     const refusing = deciding({ "svc-agent": "neither" });
     const code = open(refusing.store);
     let refusal: unknown;
@@ -541,7 +541,7 @@ describe("a deferred approval's renewal form is decided for its client by the or
     const approved = await none.store.completeByPolicy(open(none.store));
     expect(approved.outcome).toBe("approved");
     if (approved.outcome !== "approved") throw new Error("approved");
-    expect(none.kernel.renewalOf(approved.mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent" } });
+    expect(none.kernel.renewalOf(approved.mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent", breadth: "client-wide" } });
     const refusing = deciding({ "svc-agent": "neither" });
     const refused = await refusing.store.completeByPolicy(open(refusing.store));
     expect(refused).toMatchObject({ outcome: "not_authorized", reason: "unauthorized_client" });

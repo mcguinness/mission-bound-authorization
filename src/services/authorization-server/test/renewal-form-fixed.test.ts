@@ -18,6 +18,10 @@
  *   policy is withdrawn. Nothing is restored: an endpoint token W obtained
  *   before ends nothing, W obtains no new one, still receives no refresh
  *   token and gets no new Mission. An operator still ends W's Mission.
+ * - E, issued no refresh tokens and named with exclusive control, keeps
+ *   `mission:end` and the client credentials grant after, but its entry no
+ *   longer states exclusive control. The breadth recorded at its Mission's
+ *   creation stands: E still ends that Mission. E gets no new Mission.
  * - G, issued no refresh tokens and named, withdraws the client credentials
  *   grant from its registration, so the policy no longer names it either.
  *   Nothing re-adds the grant: G's endpoint token from before ends nothing
@@ -59,6 +63,7 @@ const R = "renewal-fixed-r";
 const W = "renewal-fixed-w";
 const K = "renewal-fixed-k";
 const G = "renewal-fixed-g";
+const E = "renewal-fixed-e";
 const WITH_REFRESH = ["authorization_code", "refresh_token"];
 const WITHOUT_REFRESH = ["authorization_code"];
 /** The grant that obtains an endpoint token: a client the policy names lists it itself. */
@@ -67,7 +72,12 @@ const OPERATOR = { id: "renewal-fixed-stop", secret: crypto.randomUUID() };
 
 type Json = Record<string, unknown>;
 /** One client as a boot registers it: its grant types, its signing key's id, and whether the policy names it with mission:end. */
-type Setup = { grantTypes: string[]; kid: string; ends: boolean };
+/**
+ * One client as a boot registers it: its grant types, its signing key's id,
+ * whether the policy names it with mission:end, and whether that entry states
+ * its exclusive control (by default wherever it is named).
+ */
+type Setup = { grantTypes: string[]; kid: string; ends: boolean; exclusive?: boolean };
 
 const root = mkdtempSync(join(tmpdir(), "renewal-form-fixed-"));
 const file = join(root, "kernel.db");
@@ -110,7 +120,7 @@ async function boot(setups: Record<string, Setup>): Promise<BuiltAs> {
     missionRecords: {
       clients: Object.entries(setups)
         .filter(([, setup]) => setup.ends)
-        .map(([id]) => ({ id, scopes: ["mission:end" as const] })),
+        .map(([id, setup]) => ({ id, scopes: ["mission:end" as const], exclusiveControl: setup.exclusive ?? true })),
       operators: [{ ...OPERATOR, owners: Object.keys(setups) }],
     },
     kernelStore: { file },
@@ -246,6 +256,7 @@ let r1: { missionId: string; code: string };
 let w1: { missionId: string; code: string };
 let k1: { missionId: string; code: string };
 let g1: { missionId: string; code: string };
+let e1: { missionId: string; code: string };
 let x2: { missionId: string; code: string };
 /** First token responses: X's and R's redeemed after the change, W's and K's before it. */
 let x1First: { status: number; body: Json };
@@ -257,7 +268,7 @@ let wEnds: string;
 let gEnds: string;
 
 beforeAll(async () => {
-  for (const kid of [`${X}-1`, `${R}-1`, `${W}-1`, `${K}-1`, `${K}-2`, `${G}-1`]) await newKey(kid);
+  for (const kid of [`${X}-1`, `${R}-1`, `${W}-1`, `${K}-1`, `${K}-2`, `${G}-1`, `${E}-1`]) await newKey(kid);
   setStorage(memory);
   server = createServer((req, res) => {
     if (handler) handler(req, res);
@@ -279,6 +290,7 @@ beforeAll(async () => {
     [W]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${W}-1`, ends: true },
     [K]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${K}-1`, ends: true },
     [G]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${G}-1`, ends: true },
+    [E]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${E}-1`, ends: true },
   });
   x1 = await approved(X);
   r1 = await approved(R);
@@ -289,6 +301,7 @@ beforeAll(async () => {
   k1First = await redeem(K, k1.code);
   g1 = await approved(G);
   gEnds = await endingToken(G);
+  e1 = await approved(E);
   shutdown();
   // After it, on the same kernel and provider memory.
   await boot({
@@ -297,6 +310,7 @@ beforeAll(async () => {
     [W]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${W}-1`, ends: false },
     [K]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${K}-2`, ends: true },
     [G]: { grantTypes: WITHOUT_REFRESH, kid: `${G}-1`, ends: false },
+    [E]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${E}-1`, ends: true, exclusive: false },
   });
   x1First = await redeem(X, x1.code);
   r1First = await redeem(R, r1.code);
@@ -316,7 +330,7 @@ describe("a renewal form fixed at creation, across a later registration change (
     expect(x1First.status, JSON.stringify(x1First.body)).toBe(200);
     expect(x1First.body.mission_id).toBe(x1.missionId);
     expect(x1First.body).not.toHaveProperty("refresh_token");
-    expect(kernel.renewalOf(x1.missionId)).toEqual({ form: "none", ending: { client_id: X } });
+    expect(kernel.renewalOf(x1.missionId)).toEqual({ form: "none", ending: { client_id: X, breadth: "client-wide" } });
     // No refresh token of its own: a refresh naming its access token issues nothing.
     const renewal = await token(X, { grant_type: "refresh_token", refresh_token: String(x1First.body.access_token) });
     expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
@@ -385,7 +399,7 @@ describe("a renewal form fixed at creation, across a later registration change (
     const renewal = await token(W, { grant_type: "refresh_token", refresh_token: String(w1First.body.access_token) });
     expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
     expect(renewal.body).toEqual(GRANT_TYPE_NOT_ALLOWED);
-    expect(kernel.renewalOf(w1.missionId)).toEqual({ form: "none", ending: { client_id: W } });
+    expect(kernel.renewalOf(w1.missionId)).toEqual({ form: "none", ending: { client_id: W, breadth: "client-wide" } });
     // No new Mission.
     const pushed = await push(W);
     expect(pushed.status, JSON.stringify(pushed.body)).toBe(400);
@@ -412,7 +426,7 @@ describe("a renewal form fixed at creation, across a later registration change (
 
   it("withdrawing the client credentials grant from a registration is not undone: the endpoint token from before ends nothing, the token request is refused as a grant type the registration does not permit, and a policy that still named the client refuses the build (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
     const kernel = (as as BuiltAs).kernel;
-    expect(kernel.renewalOf(g1.missionId)).toEqual({ form: "none", ending: { client_id: G } });
+    expect(kernel.renewalOf(g1.missionId)).toEqual({ form: "none", ending: { client_id: G, breadth: "client-wide" } });
     const refused = await end(g1.missionId, gEnds);
     expect(refused.status, await refused.clone().text()).toBe(404);
     expect(kernel.get(g1.missionId)?.state).toBe("active");
@@ -426,7 +440,7 @@ describe("a renewal form fixed at creation, across a later registration change (
         issuer: "http://127.0.0.1:1",
         capabilities: new Set(),
         serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
-        missionRecords: { clients: [{ id: G, scopes: ["mission:end"] }], operators: [{ ...OPERATOR, owners: [G] }] },
+        missionRecords: { clients: [{ id: G, scopes: ["mission:end"], exclusiveControl: true }], operators: [{ ...OPERATOR, owners: [G] }] },
         testClients: [
           {
             client_id: G,
@@ -440,5 +454,18 @@ describe("a renewal form fixed at creation, across a later registration change (
         ],
       } as never),
     ).rejects.toThrow(`record access for client ${G} requires its registration to list the client_credentials grant type`);
+  });
+
+  it("withdrawing exclusive control does not narrow the breadth recorded at creation: the client still ends its none Mission by the mechanism it keeps, and gets no new none Mission (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
+    const kernel = (as as BuiltAs).kernel;
+    expect(kernel.renewalOf(e1.missionId)).toEqual({ form: "none", ending: { client_id: E, breadth: "client-wide" } });
+    const before = kernel.allMissions().length;
+    const pushed = await push(E);
+    expect(pushed.status, JSON.stringify(pushed.body)).toBe(400);
+    expect(pushed.body.error).toBe("unauthorized_client");
+    expect(kernel.allMissions()).toHaveLength(before);
+    const ended = await end(e1.missionId, await endingToken(E));
+    expect(ended.status, await ended.clone().text()).toBe(204);
+    expect(kernel.get(e1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 });

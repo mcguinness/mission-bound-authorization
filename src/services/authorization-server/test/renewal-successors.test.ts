@@ -117,12 +117,13 @@ beforeAll(async () => {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_AGENT] } : e)),
     },
-    // The explicit client-wide policy: each client named with mission:end
-    // may end the Missions of every resource owner it serves.
+    // The explicit client-wide policy: each client named with exclusive
+    // control alone holds its credentials and may end the Missions of every
+    // resource owner it serves, by mission:end.
     missionRecords: {
       clients: [
-        { id: NONE_AGENT, scopes: ["mission:end"] },
-        { id: NONE_CHILD, scopes: ["mission:end"] },
+        { id: NONE_AGENT, scopes: ["mission:end"], exclusiveControl: true },
+        { id: NONE_CHILD, scopes: ["mission:end"], exclusiveControl: true },
       ],
       operators: [{ id: "renewal-successors-stop", secret: crypto.randomUUID(), owners: [NONE_AGENT, NONE_CHILD] }],
     },
@@ -318,7 +319,7 @@ describe("an Expansion successor keeps its predecessor's renewal constraints (@s
     const renewal = await refreshWith(NONE_AGENT, pred.keys, completed.body.access_token as string);
     expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
     expect(renewal.body).not.toHaveProperty("access_token");
-    expect(as.kernel.renewalOf(successor)).toEqual({ form: "none", ending: { client_id: NONE_AGENT } });
+    expect(as.kernel.renewalOf(successor)).toEqual({ form: "none", ending: { client_id: NONE_AGENT, breadth: "client-wide" } });
   });
 
   it("a successor of a refresh Mission is evaluated for its client now: a client issued refresh tokens completes 200 with a refresh token (@spec mission-base#creation-paths, #2095, D1411)", async () => {
@@ -341,7 +342,7 @@ describe("a Child Mission is evaluated for the child's own client (@spec mission
     expect(typeof redeemed.body.access_token).toBe("string");
     expect(redeemed.body.mission_id).toBe(created.body.mission_id);
     expect(redeemed.body).not.toHaveProperty("refresh_token");
-    expect(as.kernel.renewalOf(created.body.mission_id as string)).toEqual({ form: "none", ending: { client_id: NONE_CHILD } });
+    expect(as.kernel.renewalOf(created.body.mission_id as string)).toEqual({ form: "none", ending: { client_id: NONE_CHILD, breadth: "client-wide" } });
   });
 
   it("a child client issued refresh tokens redeems with a refresh token, under a none parent too: the parent's form is not the child's (@spec mission-base#creation-paths, #2095, D1411)", async () => {

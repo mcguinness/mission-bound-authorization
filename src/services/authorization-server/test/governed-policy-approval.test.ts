@@ -1675,7 +1675,7 @@ describe("a governed activation's renewal form is decided for its client by the 
     const c = consent(kernel);
     clockMs = T0 + 60_000;
     const { mission } = activate(kernel, c.consent_id);
-    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent" } });
+    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent", breadth: "client-wide" } });
 
     const refusing = makeKernel({ renewal: new SwitchableRenewal({ "svc-agent": "neither" }) });
     const r = consent(refusing);

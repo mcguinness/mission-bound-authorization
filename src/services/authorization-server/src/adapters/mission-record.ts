@@ -14,6 +14,16 @@ export interface RecordPolicy {
      * client to read its own Missions' `approval_event_id` on the JSON read. */
     approvalEvent?: boolean;
     audiences?: readonly string[];
+    /**
+     * @spec mission-base#lifecycle (#2095, D1411): the deployment's explicit
+     * policy that this client alone holds its credentials and may end the
+     * Missions of every resource owner it serves. Configuration, never
+     * metadata. A Mission of the client receives the `none` renewal form only
+     * where this holds, beside `mission:end`, when it is created, and records
+     * a client-wide ending authorization then; a later edit changes no
+     * recorded authorization.
+     */
+    exclusiveControl?: boolean;
   }[];
   operators: readonly { id: string; secret: string; owners: readonly string[] }[];
 }
@@ -113,12 +123,13 @@ export async function serveRecord(
   let op: RecordPolicy["operators"][number] | undefined;
   // @spec mission-base#lifecycle, mission-base#management (#2095, D1409,
   // D1411): how the policy composes with a Mission's recorded ending
-  // authorization. This server records one only for a client the policy
-  // names with `mission:end`, the explicit client-wide grant that makes it
-  // hold for every resource owner, and that grant already covers every
-  // Mission of the client. So the policy, read at each request, decides
-  // alone: a recorded ending authorization never authorizes beyond it, and
-  // once the policy is withdrawn it authorizes nothing, even under an
+  // authorization. The breadth is recorded at creation: this server records
+  // an ending authorization only where the policy stated the client's
+  // exclusive control then, so it is client-wide, and a later edit of
+  // `exclusiveControl` does not narrow it. The mechanism is read here, at
+  // each request: an endpoint token by the client credentials grant and the
+  // policy's `mission:end` for the token's client, which covers every Mission
+  // of that client. Withdrawing the mechanism restores nothing, even under an
   // endpoint token issued before.
   if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
   if (/^Basic /i.test(auth)) {

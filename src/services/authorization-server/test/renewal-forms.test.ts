@@ -45,7 +45,7 @@ describe("the renewal decision (@spec mission-base#lineage, mission-base#creatio
   it("decides a new Mission from the registration and the explicit policy: refresh where refresh tokens are issued, none only under the policy's mission:end, and nothing for a client that can be given no form or is not registered (@spec mission-base#lineage, #2095, D1411)", () => {
     expect(renewalFor(registrationOf("c-refresh"), policy)).toEqual({ form: "refresh" });
     expect(renewalFor(registrationOf("c-both"), policy)).toEqual({ form: "refresh" });
-    expect(renewalFor(registrationOf("c-none"), policy)).toEqual({ form: "none", ending: { client_id: "c-none" } });
+    expect(renewalFor(registrationOf("c-none"), policy)).toEqual({ form: "none", ending: { client_id: "c-none", breadth: "client-wide" } });
     expect(renewalFor(registrationOf("c-neither"), policy)).toBeUndefined();
     expect(renewalFor(undefined, policy)).toBeUndefined();
     // Without a Mission Record policy no client can end a Mission without a refresh token.
@@ -58,8 +58,8 @@ describe("the renewal decision (@spec mission-base#lineage, mission-base#creatio
 
   it("never gives a successor of a none Mission the refresh form: none where its client can end it, even when issued refresh tokens, otherwise nothing; a successor of a refresh Mission is decided as a new one (@spec mission-base#creation-paths, #2095, D1411)", () => {
     for (const prior of ["none", "grant"] as const) {
-      expect(renewalFor(registrationOf("c-both"), policy, prior)).toEqual({ form: "none", ending: { client_id: "c-both" } });
-      expect(renewalFor(registrationOf("c-none"), policy, prior)).toEqual({ form: "none", ending: { client_id: "c-none" } });
+      expect(renewalFor(registrationOf("c-both"), policy, prior)).toEqual({ form: "none", ending: { client_id: "c-both", breadth: "client-wide" } });
+      expect(renewalFor(registrationOf("c-none"), policy, prior)).toEqual({ form: "none", ending: { client_id: "c-none", breadth: "client-wide" } });
       expect(renewalFor(registrationOf("c-refresh"), policy, prior)).toBeUndefined();
       expect(renewalFor(registrationOf("c-neither"), policy, prior)).toBeUndefined();
     }
@@ -92,12 +92,12 @@ describe("a repeated approval event (@spec mission-base#creation-paths, #2095, D
       approvalEventId: "apev-renewal-repeat",
     };
     const first = kernel.approve(input);
-    expect(kernel.renewalOf(first.id)).toEqual({ form: "none", ending: { client_id: "ap-agent" } });
+    expect(kernel.renewalOf(first.id)).toEqual({ form: "none", ending: { client_id: "ap-agent", breadth: "client-wide" } });
     renewal.set({ "ap-agent": "neither" });
     expect(() => kernel.approve({ ...input, approvalEventId: "apev-renewal-new" })).toThrow(/receives no refresh token/);
     const again = kernel.approve(input);
     expect(again.id).toBe(first.id);
     expect(kernel.allMissions()).toHaveLength(1);
-    expect(kernel.renewalOf(first.id)).toEqual({ form: "none", ending: { client_id: "ap-agent" } });
+    expect(kernel.renewalOf(first.id)).toEqual({ form: "none", ending: { client_id: "ap-agent", breadth: "client-wide" } });
   });
 });

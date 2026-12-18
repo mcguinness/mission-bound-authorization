@@ -5,9 +5,10 @@
  * it. Each client is one of:
  *
  * - `refresh`: issued refresh tokens, not named by the policy.
- * - `none`: issued no refresh tokens, named with `mission:end`: it ends its
- *   own Missions under the explicit client-wide policy.
- * - `refresh+ends`: issued refresh tokens and named with `mission:end`.
+ * - `none`: issued no refresh tokens, named with `mission:end` and exclusive
+ *   control: it ends its own Missions under the explicit client-wide policy.
+ * - `refresh+ends`: issued refresh tokens, named with `mission:end` and
+ *   exclusive control.
  * - `neither`: issued no refresh tokens and not named: it can be given no form.
  *
  * The decision can change between creations, as a registration or the policy
@@ -39,7 +40,7 @@ export function renewalSetup(clients: Record<string, ClientRenewal>): {
     policy: {
       clients: entries
         .filter(([, kind]) => kind === "none" || kind === "refresh+ends")
-        .map(([id]) => ({ id, scopes: ["mission:end"] as const })),
+        .map(([id]) => ({ id, scopes: ["mission:end"] as const, exclusiveControl: true })),
       operators: [{ id: "renewal-forms-stop", secret: "renewal-forms-operator-secret-0123456789", owners: entries.map(([id]) => id) }],
     },
   };

@@ -11,15 +11,18 @@ import type { MissionRecord } from "./types.js";
 
 export type RenewalForm = "refresh" | "grant" | "none";
 
-/** The authorization, recorded at creation, of the Mission's client to end that Mission. */
+/**
+ * The authorization, recorded at creation, of the Mission's client to end that
+ * Mission, and its breadth. On this server the breadth is always client-wide:
+ * an ending authorization is recorded only where the deployment's explicit
+ * exclusive-control policy held for the client when the Mission was created,
+ * and a later edit of that policy does not change it. The mechanism that
+ * exercises it, the client credentials grant in the client's registration and
+ * `mission:end` in the record policy, is read at each request instead.
+ */
 export interface EndingAuthorization {
   client_id: string;
-  /**
-   * Set where users other than the Mission's resource owner can obtain the
-   * client's credentials: the authorization then holds only for an endpoint access
-   * token issued to the client for this resource owner.
-   */
-  resource_owner?: { iss: string; sub: string };
+  breadth: "client-wide";
 }
 
 export type MissionRenewal = { form: "refresh" } | { form: "grant" | "none"; ending: EndingAuthorization };
@@ -40,8 +43,8 @@ export function assertRenewalFor(record: Pick<MissionRecord, "id" | "client_id">
   if (renewal.form !== "none" && renewal.form !== "grant") {
     throw new Error(`mission ${record.id}: unknown renewal form`);
   }
-  if (renewal.ending?.client_id !== record.client_id) {
-    throw new Error(`mission ${record.id}: a ${renewal.form} Mission records an ending authorization to its own client`);
+  if (renewal.ending?.client_id !== record.client_id || renewal.ending.breadth !== "client-wide") {
+    throw new Error(`mission ${record.id}: a ${renewal.form} Mission records a client-wide ending authorization to its own client`);
   }
 }
 
@@ -57,6 +60,8 @@ export function renewalFromColumns(form: unknown, ending: unknown): MissionRenew
     throw new Error("a stored renewal form is not readable");
   }
   const parsed = JSON.parse(ending) as EndingAuthorization;
-  if (typeof parsed?.client_id !== "string") throw new Error("a stored ending authorization is not readable");
+  if (typeof parsed?.client_id !== "string" || parsed.breadth !== "client-wide") {
+    throw new Error("a stored ending authorization is not readable");
+  }
   return { form, ending: parsed };
 }

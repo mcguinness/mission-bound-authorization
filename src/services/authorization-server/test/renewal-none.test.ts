@@ -4,18 +4,20 @@
  * (#2095, D1409, D1411): the `none` renewal form on the authorization code
  * path, over HTTP.
  *
- * - A client the server issues no refresh tokens, that the Mission Record
- *   policy names with `mission:end`, gets a `none` Mission: no refresh token in
- *   any response, and a narrowing exchange that cannot outlast its subject
- *   token. That policy is this server's explicit grant that the client may end
+ * - A client the server issues no refresh tokens, whose Mission Record policy
+ *   entry states its exclusive control and grants `mission:end`, gets a `none`
+ *   Mission: no refresh token in any response, and a narrowing exchange that
+ *   cannot outlast its subject token. Exclusive control is this server's
+ *   explicit policy that the client alone holds its credentials and may end
  *   the Missions of every resource owner it serves.
  * - The client ends such a Mission at the Mission Record endpoint with the
  *   endpoint token the policy gives it; another client gets the uniform 404,
  *   and `mission:end` authorizes no read.
  * - Without that policy a client issued no refresh tokens gets no Mission:
- *   confidential client authentication alone, a policy to read only, a public
- *   client, a client whose tokens are all DPoP-bound, and a server with no
- *   Mission Record endpoint are each refused. Creating a Mission gives no
+ *   confidential client authentication alone, a policy to read only, a policy
+ *   to end without exclusive control, a public client, a client whose tokens
+ *   are all DPoP-bound, and a server with no Mission Record endpoint are each
+ *   refused. Creating a Mission gives no
  *   client a grant type or an endpoint token.
  * - Neither the form nor the ending authorization is on a read, in
  *   introspection or in metadata.
@@ -59,9 +61,11 @@ const READER = "renewal-none-reader";
 const UNNAMED = "renewal-none-unnamed";
 /** A confidential client with no refresh tokens that the policy lets read its Missions, not end them. */
 const READ_ONLY = "renewal-none-read-only";
+/** A confidential client with no refresh tokens that the policy lets end its Missions without stating its exclusive control. */
+const END_ONLY = "renewal-none-end-only";
 /** A public client with no refresh tokens: the policy names only confidential clients. */
 const PUBLIC = "renewal-none-public";
-/** A client the policy names with `mission:end` whose every token is DPoP-bound: the endpoint takes bearer tokens only. */
+/** A client the policy names with exclusive control and `mission:end` whose every token is DPoP-bound: the endpoint takes bearer tokens only. */
 const BOUND = "renewal-none-bound";
 /** The shipped agent: refresh tokens, so its Missions are `refresh`. */
 const SHIPPED = "ap-agent";
@@ -112,7 +116,7 @@ async function start(options: Record<string, unknown>): Promise<Harness> {
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) =>
-        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, UNNAMED, READ_ONLY, PUBLIC, BOUND] } : e,
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, UNNAMED, READ_ONLY, END_ONLY, PUBLIC, BOUND] } : e,
       ),
     },
     ...options,
@@ -130,6 +134,7 @@ beforeAll(async () => {
     await registration(READER, ["authorization_code", "client_credentials"]),
     await registration(UNNAMED, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE]),
     await registration(READ_ONLY, ["authorization_code", "client_credentials"]),
+    await registration(END_ONLY, ["authorization_code", "client_credentials"]),
     await registration(BOUND, ["authorization_code", "client_credentials"], { dpop_bound_access_tokens: true }),
     {
       client_id: PUBLIC,
@@ -145,15 +150,17 @@ beforeAll(async () => {
     // Token Exchange (the delegation capability serves the exchange grant),
     // introspection and the signed Mission Status read.
     capabilities: new Set(["delegation", "introspection", "status"]),
-    // The explicit client-wide policy: each client named with mission:end
-    // may end the Missions of every resource owner it serves.
+    // The explicit client-wide policy: each client named with exclusive
+    // control alone holds its credentials and may end the Missions of every
+    // resource owner it serves, by mission:end.
     missionRecords: {
       clients: [
-        { id: AGENT, scopes: ["mission:end"] },
-        { id: OTHER, scopes: ["mission:end"] },
-        { id: READER, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] },
+        { id: AGENT, scopes: ["mission:end"], exclusiveControl: true },
+        { id: OTHER, scopes: ["mission:end"], exclusiveControl: true },
+        { id: READER, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE], exclusiveControl: true },
+        { id: END_ONLY, scopes: ["mission:end"] },
         { id: READ_ONLY, scopes: ["mission:read"] },
-        { id: BOUND, scopes: ["mission:end"] },
+        { id: BOUND, scopes: ["mission:end"], exclusiveControl: true },
       ],
       operators: [{ ...OPERATOR, owners: [AGENT, OTHER, READER] }],
     },
@@ -333,7 +340,7 @@ describe("the renewal form on the authorization code path (@spec mission-base#li
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     expect(first.body.mission_id).toBe(none.missionId);
     expect(first.body).not.toHaveProperty("refresh_token");
-    expect(main.as.kernel.renewalOf(none.missionId)).toEqual({ form: "none", ending: { client_id: AGENT } });
+    expect(main.as.kernel.renewalOf(none.missionId)).toEqual({ form: "none", ending: { client_id: AGENT, breadth: "client-wide" } });
     const renewal = await token(main, AGENT, { grant_type: "refresh_token", refresh_token: String(first.body.access_token) });
     expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
     expect(renewal.body).toEqual({ error: "invalid_request", error_description: "requested grant type is not allowed for this client" });
@@ -479,10 +486,11 @@ describe("ending a none Mission at the Mission Record endpoint under the explici
 });
 
 describe("without the explicit policy, a client issued no refresh tokens gets no Mission (@spec mission-base#lifecycle, #2095, D1411)", () => {
-  it("a confidential client the policy does not name, one it lets read only, a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1411)", async () => {
+  it("a confidential client the policy does not name, one it lets read only, one it lets end its Missions without stating its exclusive control, a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1411)", async () => {
     for (const [h, clientId] of [
       [main, UNNAMED],
       [main, READ_ONLY],
+      [main, END_ONLY],
       [main, PUBLIC],
       [main, BOUND],
       [noEndpoint, AGENT],

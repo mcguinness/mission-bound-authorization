@@ -104,13 +104,14 @@ beforeAll(async () => {
         e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_SELF, NONE_AGENT, NONE_CLIENT] } : e,
       ),
     },
-    // The explicit client-wide policy: each client named with mission:end may
-    // end the Missions of every resource owner it serves.
+    // The explicit client-wide policy: each client named with exclusive
+    // control alone holds its credentials and may end the Missions of every
+    // resource owner it serves, by mission:end.
     missionRecords: {
       clients: [
-        { id: NONE_SELF, scopes: ["mission:end"] },
-        { id: NONE_AGENT, scopes: ["mission:end"] },
-        { id: NONE_CLIENT, scopes: ["mission:end"] },
+        { id: NONE_SELF, scopes: ["mission:end"], exclusiveControl: true },
+        { id: NONE_AGENT, scopes: ["mission:end"], exclusiveControl: true },
+        { id: NONE_CLIENT, scopes: ["mission:end"], exclusiveControl: true },
       ],
       operators: [{ id: "renewal-redelivery-stop", secret: crypto.randomUUID(), owners: [NONE_SELF, NONE_AGENT, NONE_CLIENT] }],
     },

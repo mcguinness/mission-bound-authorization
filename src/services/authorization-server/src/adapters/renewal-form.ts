@@ -5,17 +5,15 @@
  *
  * - `refresh` where the registration lets the authorization server issue the
  *   client refresh tokens.
- * - Otherwise `none`, recording the Mission's ending authorization for its
- *   client, only where the client can already end its Missions at the Mission
- *   Record endpoint by a mechanism the deployment authorized for it: the
- *   Mission Record policy (`missionRecords.clients`) names the client with
- *   `mission:end`. That entry is this server's explicit policy that the client
- *   alone holds its credentials and may end the Missions of every resource
- *   owner it serves, so the ending authorization holds client-wide. The client
- *   obtains its endpoint token by the client credentials grant its own
- *   registration permits. Confidential client authentication alone
- *   establishes none of this, and neither the policy nor creating a Mission
- *   adds a grant type or a scope.
+ * - Otherwise `none`, recording a client-wide ending authorization for its
+ *   client, only where the deployment states exclusive control for the client
+ *   (`exclusiveControl` on its Mission Record policy entry: the client alone
+ *   holds its credentials and may end the Missions of every resource owner it
+ *   serves) and the client can already end its Missions at the Mission Record
+ *   endpoint by a mechanism authorized for it: `mission:end` in that entry and
+ *   the client credentials grant its own registration permits. Confidential
+ *   client authentication alone establishes none of this, and neither the
+ *   policy nor creating a Mission adds a grant type or a scope.
  * - Otherwise no form: this server issues no endpoint token to a client for a
  *   user, so it cannot exercise an ending authorization held only for the
  *   Mission's resource owner, and the Mission request is refused before
@@ -37,16 +35,18 @@ const grantTypesOf = (registration: Registration): unknown[] =>
 
 /**
  * Whether the client of `registration` can end its own Missions at the Mission
- * Record endpoint under an explicit client-wide policy: the Mission Record
- * policy names it with `mission:end`, it is confidential, its own registration
- * permits the client credentials grant that obtains the endpoint token, and
- * not every access token of it is sender-constrained, since the endpoint
- * accepts bearer tokens only.
+ * Record endpoint under an explicit client-wide policy: its Mission Record
+ * policy entry states exclusive control and grants `mission:end`, it is
+ * confidential, its own registration permits the client credentials grant
+ * that obtains the endpoint token, and not every access token of it is
+ * sender-constrained, since the endpoint accepts bearer tokens only.
  */
 export function endsOwnMissions(registration: Registration | undefined, policy: RecordPolicy | undefined): boolean {
   if (!registration || typeof registration.client_id !== "string" || !policy) return false;
   return (
-    policy.clients.some((entry) => entry.id === registration.client_id && entry.scopes.includes("mission:end")) &&
+    policy.clients.some(
+      (entry) => entry.id === registration.client_id && entry.exclusiveControl === true && entry.scopes.includes("mission:end"),
+    ) &&
     (CONFIDENTIAL_AUTH_METHODS as readonly unknown[]).includes(registration.token_endpoint_auth_method) &&
     grantTypesOf(registration).includes("client_credentials") &&
     registration.dpop_bound_access_tokens !== true &&
@@ -57,7 +57,7 @@ export function endsOwnMissions(registration: Registration | undefined, policy: 
 /** The `none` form with the ending authorization built for this client alone, or undefined. */
 function noneFor(registration: Registration | undefined, policy: RecordPolicy | undefined): MissionRenewal | undefined {
   if (!registration || typeof registration.client_id !== "string" || !endsOwnMissions(registration, policy)) return undefined;
-  return { form: "none", ending: { client_id: registration.client_id } };
+  return { form: "none", ending: { client_id: registration.client_id, breadth: "client-wide" } };
 }
 
 /**

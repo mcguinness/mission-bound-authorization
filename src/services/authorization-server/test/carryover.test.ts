@@ -1915,8 +1915,8 @@ describe("an Expansion successor and a carryover replacement keep their predeces
     renewal.set({ "parent-agent": "refresh+ends", "child-a": "refresh+ends" });
     const out = redeem(run);
     expect("error" in out, JSON.stringify(out)).toBe(false);
-    expect(kernel.renewalOf(successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent" } });
-    expect(kernel.renewalOf(replacementId)).toEqual({ form: "none", ending: { client_id: "child-a" } });
+    expect(kernel.renewalOf(successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent", breadth: "client-wide" } });
+    expect(kernel.renewalOf(replacementId)).toEqual({ form: "none", ending: { client_id: "child-a", breadth: "client-wide" } });
   });
 
   it("a successor of a none Mission whose client can no longer end it is refused: the completion answers access_denied, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)", () => {
@@ -1942,8 +1942,8 @@ describe("an Expansion successor and a carryover replacement keep their predeces
     const first = setUp({ "parent-agent": "refresh", "child-a": "refresh" });
     first.renewal.set({ "parent-agent": "none", "child-a": "none" });
     expect("error" in redeem(first.run)).toBe(false);
-    expect(kernel.renewalOf(first.successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent" } });
-    expect(kernel.renewalOf(first.replacementId)).toEqual({ form: "none", ending: { client_id: "child-a" } });
+    expect(kernel.renewalOf(first.successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent", breadth: "client-wide" } });
+    expect(kernel.renewalOf(first.replacementId)).toEqual({ form: "none", ending: { client_id: "child-a", breadth: "client-wide" } });
     const second = setUp({ "parent-agent": "refresh", "child-a": "refresh" });
     second.renewal.set({ "parent-agent": "neither", "child-a": "refresh" });
     expect(redeem(second.run)).toEqual({ error: "access_denied" });
