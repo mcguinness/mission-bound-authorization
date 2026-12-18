@@ -11,7 +11,7 @@
  * endpoint, after which refresh is refused. No Mission Intent travels and
  * none is recorded.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PLAIN_RS_AUDIENCE, runWalkthrough, startIssuanceOnly, type WalkthroughStep } from "../src/issuance-only.js";
 import { missionMetadata } from "../src/mission-confirmation.js";
 
@@ -28,7 +28,14 @@ const LAYER_MEMBERS = [
 
 describe("the issuance-only walkthrough against a base-only authorization server (@spec mission-base#requesting, #2095, D1415)", () => {
   it("discovers mission_supported and no layer, requests a Mission with the base's members only, is approved, confirms it by mission_id, uses it and ends it at the Mission Record endpoint, after which refresh is refused; the Mission records no Intent (@spec mission-base#requesting, mission-base#metadata, mission-base#token-response, mission-base#management, #2095, D1415)", async () => {
-    const deployment = await startIssuanceOnly({ introspection: false, asPort: 14669, rsPort: 14670, missionLayers: "base-only" });
+    const deployment = await startIssuanceOnly({ introspection: false, asPort: 14693, rsPort: 14694, missionLayers: "base-only" });
+    // The forms the walkthrough pushes, captured on their way to the AS.
+    const original = globalThis.fetch;
+    const pushed: URLSearchParams[] = [];
+    const capture = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === `${deployment.credentials.asUrl}/request`) pushed.push(new URLSearchParams(String(init?.body)));
+      return original(input, init);
+    });
     try {
       const { asUrl } = deployment.credentials;
       const meta = await missionMetadata(asUrl);
@@ -37,8 +44,13 @@ describe("the issuance-only walkthrough against a base-only authorization server
       for (const member of LAYER_MEMBERS) expect(meta, member).not.toHaveProperty(member);
 
       const s = byStep(await runWalkthrough(deployment.credentials));
-      // The pushed request carries the base's members only.
+      // The pushed request carries the base's members only: no mission_intent.
       expect(s["1."]?.status, JSON.stringify(s["1."]?.result)).toBe(201);
+      expect(pushed).toHaveLength(1);
+      const form = pushed[0] as URLSearchParams;
+      expect(form.has("mission_intent")).toBe(false);
+      expect(form.get("mission_expires_in")).toBe("86400");
+      expect(JSON.parse(form.get("authorization_details") as string)).toHaveLength(1);
       expect(s["2."]?.status, JSON.stringify(s["2."]?.result)).toBe(200);
       // The code exchange: confirmed by mission_id (the walkthrough throws otherwise).
       expect(s["3."]?.status, JSON.stringify(s["3."]?.result)).toBe(200);
@@ -60,6 +72,7 @@ describe("the issuance-only walkthrough against a base-only authorization server
       expect(s["6a."]?.status).toBe(400);
       expect(s["6a."]?.result.error).toBe("invalid_grant");
     } finally {
+      capture.mockRestore();
       await deployment.close();
     }
   });
