@@ -336,6 +336,14 @@ Mission: each activation is its own approval decision under this
 document and creates one Mission, which the specification defining the
 standing approval relates to it.
 
+A Mission that a path creates from another Mission, such as a
+successor that replaces it or a child, has its own lineage and ending
+authorization ({{lifecycle}}), and the path decides its renewal form
+({{lineage}}) for that Mission's client. A successor keeps its
+predecessor's renewal constraints: it renews where its predecessor did
+not only under an authorization the path requires independently. No
+Mission receives another's renewal authorization.
+
 ## Derived Authority {#derivation}
 
 A derivation specification can supply candidate entries before
@@ -1784,7 +1792,9 @@ HTTP/1.1 204 No Content
   specification defines, or not at all. A lineage can hold several
   refresh tokens, and the refresh check refuses a replaced one. A
   client without a refresh token ends its Mission through the ending
-  authorization recorded at creation.
+  authorization recorded at creation, which holds client-wide only
+  under explicit policy. A `none` Mission gives no direct grant, and a
+  Mission created from another decides its own form.
 - A refresh token that resolves to a Mission but does not belong to
   its grant lineage is refused `invalid_grant` with neither Mission
   member.
