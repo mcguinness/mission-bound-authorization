@@ -238,9 +238,10 @@ can also carry `scope`, as {{Section 3.1 of RFC9396}} allows, but a
 Mission-bound access token conveys no authority through it
 ({{subset}}).
 
-A client learns that it will not get a Mission from the absence of
-`mission_supported` ({{metadata}}) before it sends the request,
-and from the absence of `mission_id` in the token response after it.
+A client using only this document learns whether the authorization
+server accepts its request from `mission_supported` ({{metadata}})
+before it sends the request, and whether it got a Mission from
+`mission_id` in the token response after it.
 An authorization server that does not implement this document can
 ignore `mission_expires_in` as an unrecognized parameter
 ({{Section 3.1 of RFC6749}}), or refuse a pushed request that carries
@@ -1360,12 +1361,22 @@ This document defines these authorization server metadata parameters
 {{RFC8414}}:
 
 `mission_supported`:
-: A boolean. `true` declares that the authorization server implements
-  this document. Absent means `false`.
+: A boolean. `true` declares that the authorization server accepts a
+  Mission request that uses only this document's members from a
+  client it authorizes for Missions. Its absence declares nothing
+  about Missions issued under an extension or profile.
 
 `mission_record_endpoint`:
 : A URL: the Mission Record endpoint ({{management}}). REQUIRED when
-  `mission_supported` is `true`.
+  `mission_supported` is `true`, and wherever an advertised extension
+  or profile that issues Missions requires the endpoint.
+
+An extension or profile declares its support through the member its
+specification defines, without becoming mandatory by that
+declaration; a requirement for particular clients is part of their
+registration or of a deployment agreement. An authorization server
+that requires an extension or profile for every Mission advertises
+that member and not `mission_supported`.
 
 The authorization server lists the authorization details types it
 accepts in a Mission request in `authorization_details_types_supported`
