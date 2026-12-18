@@ -1171,9 +1171,11 @@ token and returns it to each. Under `refresh`, a recovered delivery to
 a Dispatcher that is the selected Agent also carries a fresh refresh
 token of the instance's grant lineage, a distinct one for each retry:
 another token of that lineage, which replaces none. Under another
-renewal form, a retry replays the recorded first delivery while a
-token could issue, and is otherwise refused; it mints no replacement
-or refresh token. The operation's recorded outcome holds no refresh
+renewal form, a retry replays the recorded first delivery while its
+token is unexpired, the instance is active, and the Dispatcher proves
+the key the token is bound to, and is otherwise refused; it mints no
+replacement or refresh token. The operation's recorded outcome holds
+no refresh
 token. Tombstone retention follows the expansion
 profile's rule, against the deployment's published retry horizon
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Tombstone
@@ -1432,8 +1434,12 @@ Lineage" and "Other Creation Paths"). When the instance's renewal form
 is `refresh`, any other redemption issues another refresh token of the
 same lineage, which replaces none. Under another renewal form, any
 other redemption replays the recorded first response, in place of
-step 5, while a token could issue, and is otherwise refused; it mints
-no replacement or refresh token. The
+step 5, while its token is unexpired, the instance is active, the
+Agent proves the key the token is bound to, and the token's authority
+is within both the presented grant and the instance's current
+authority, and is otherwise refused. A replay consumes the presented
+grant, counts no derivation, and mints no replacement or refresh
+token. The
 handed-off authority bounds the access token issued at redemption; a
 refresh is bounded by the instance's Approved Authority
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "The Subset

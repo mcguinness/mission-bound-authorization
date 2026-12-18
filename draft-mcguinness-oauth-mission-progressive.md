@@ -1011,9 +1011,11 @@ derivations:
   issuance ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section
   "Recovery Is Delivery"), counted against and gated by the
   successor's `derivation_limit`. Under another form, a retry returns
-  only the recorded first delivery while a token could issue, and is
-  otherwise refused; it mints no replacement token or refresh token
-  and counts nothing.
+  only the recorded first delivery while its token is unexpired, the
+  successor is active, the client proves the key the token is bound
+  to, and the token's authority is within the successor's current
+  authority, and is otherwise refused; it mints no replacement token
+  or refresh token and counts nothing.
 
 The ceiling consent's disclosure ({{progressive-authorization}}) MUST
 state this inheritance, as Mission Derivation Limits requires of a
@@ -1424,8 +1426,8 @@ Denial Reasons Registry"):
 - Registered the ceiling and drawdown record members.
 
 - A drawdown response starts the successor's grant lineage and, under
-  `refresh`, carries its first refresh token; an exact retry carries a
-  fresh one, which adds no derivation and replaces none.
+  `refresh`, carries its first refresh token; there an exact retry
+  carries a fresh one, which adds no derivation and replaces none.
 
 - A drawdown past the successor's `derivation_limit` is refused with
   `invalid_request` and `mission_refusal` `derivations_exhausted`, the

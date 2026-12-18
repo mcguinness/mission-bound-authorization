@@ -853,8 +853,11 @@ Mission's grant lineage
 Lineage" and "Other Creation Paths"). Under `refresh`, a later
 redemption issues another refresh token of that lineage, which
 replaces none. Under another form, a later presentation of the grant
-replays the recorded first response while a token could issue, and is
-otherwise refused, so it issues nothing new.
+replays the recorded first response while its token is unexpired, the
+Child Mission is active, the child actor proves the key the token is
+bound to, and the token's authority is within both the presented grant
+and the Child Mission's current authority, and is otherwise refused,
+so it issues nothing new and counts no derivation.
 
 The child client MUST verify `mission_intent_hash` against the submitted
 Intent and `mission_subject` against any independently expected local

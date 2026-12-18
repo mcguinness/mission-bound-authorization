@@ -1828,9 +1828,11 @@ delivery-artifact metadata. A revalidated retry
   it MUST NOT repeat creation accounting: no second creation
   lifecycle event, no second evidence emission, no second count
   against any creation budget. Under another form, recovery returns
-  only the recorded first delivery while a token could issue and mints
-  no replacement token and no refresh token, so a retry of such an
-  operation is refused.
+  only the recorded first delivery while its token is unexpired, the
+  successor is active, the client proves the key the token is bound
+  to, and the token's authority is within the successor's current
+  authority, and mints no replacement token and no refresh token, so
+  a retry of such an operation is otherwise refused.
 
 Recovery of an access token MUST preserve its original audience.
 If no authority remains for that audience, the issuer refuses with
@@ -2528,8 +2530,8 @@ approved, not the predecessor's authority plus a delta.
 - Completion Modes says where the successor's own grant lineage starts
   in each mode: at the code redemption of an interactive completion,
   otherwise at the completing response, which carries the lineage's
-  first refresh token under `refresh`; a recovered delivery to the
-  successor's client carries a fresh one, which replaces none and
+  first refresh token under `refresh`; there a recovered delivery to
+  the successor's client carries a fresh one, which replaces none and
   which the recorded outcome does not hold. The deferred poll and an
   in-ceiling drawdown response carry that first refresh token.
   Recovery returns a still valid delivery credential only while it
