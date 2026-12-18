@@ -2333,9 +2333,9 @@ Termination Reasons registry of OAuth 2.0 Mission
 ({{I-D.draft-mcguinness-oauth-mission-base}}), under that registry's
 Specification Required policy:
 
-| Value | Semantics | Members | Change Controller | Reference |
-|---|---|---|---|---|
-| `superseded` | A successor Mission replaced the predecessor through a replacement expansion. | `successor` (REQUIRED) | IETF | this document, {{superseded-state}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `superseded` | A successor Mission replaced the predecessor through a replacement expansion. | IETF | this document, {{superseded-state}} |
 
 ## Mission Denial Reasons Registry {#iana-denial-reasons}
 
@@ -2354,15 +2354,17 @@ A Designated Expert reviews a submission for the discipline
 - a `Reference` that fixes which specification defines it.
 
 The registry covers values of the `mission_denial_reason` parameter
-only ({{denial-reasons}}). The resource server `WWW-Authenticate`
-`mission_denial` attribute ({{I-D.draft-mcguinness-oauth-mission}},
-Section "Resource Server Enforcement") and AuthZEN decision-context
-denial reasons ({{I-D.draft-mcguinness-mission-authzen}}) are separate
-specification-defined value spaces, outside this registry's scope. A
-companion that adds a denial value states whether it adds a row to
-this carrier's registry or defines a value in a separate space. A
-shared spelling across carriers is a coincidence, never shared
-semantics, unless the defining documents state the mapping.
+only ({{denial-reasons}}). The values of the resource server's
+`mission_denial` attribute, which the OAuth Mission Denial Values
+registry of OAuth 2.0 Mission holds
+({{I-D.draft-mcguinness-oauth-mission-base}}), and AuthZEN
+decision-context denial reasons
+({{I-D.draft-mcguinness-mission-authzen}}) are separate value spaces,
+outside this registry's scope. A companion that adds a denial value
+states whether it adds a row to this carrier's registry or defines a
+value in a separate space. A shared spelling across carriers is a
+coincidence, never shared semantics, unless the defining documents
+state the mapping.
 
 Consumers treat an unrecognized value as a denial with no further
 semantics ({{denial-reasons}}). A Designated Expert MUST reject a
