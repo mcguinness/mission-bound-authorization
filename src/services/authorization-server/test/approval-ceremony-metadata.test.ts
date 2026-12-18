@@ -95,7 +95,10 @@ describe("the Approval Ceremony member on the Mission Record configuration (@spe
 
   it("is withheld where a headless approval service decides, whose acr and auth_time are its registration's and not the Approver's achieved authentication", async () => {
     const meta = await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: true });
-    expect(meta.mission_supported).toBe(true);
+    // @spec mission-base#metadata (#2095, D1415): Mission Intent stays
+    // advertised; this configuration requires it, so it never advertises the base.
+    expect(meta.mission_intent_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
     expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
   });
 

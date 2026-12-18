@@ -573,17 +573,23 @@ export function deriveAuthoritySetWithProvenance(
   // their lesser-value calculation, and the equality that retains an entry
   // where narrowing is not permitted. Index-aligned with `policy.ceiling`.
   const ceilingEntries = policy.ceiling.map(withoutChildlessGrant);
-  // @spec intent#ceiling, mission-base#requesting (#2095, D1415): only a
-  // Mission Intent's target_resources bound the entries a request without a
-  // proposal derives; a request with neither derives none.
-  const targets: readonly string[] = intent?.target_resources ?? [];
+  // @spec intent#ceiling, derivation#mapping, mission-base#requesting
+  // (#2095, D1415): a Mission Intent's target_resources bound the entries a
+  // request without a proposal derives. A request without an Intent is keyed
+  // on its own `scope` and `resource` values alone, whose mapping already
+  // names the audience, and derives nothing in template mode, which only an
+  // Intent's resources key.
   const proposals = hasProposal
     ? (proposal as readonly AuthorityEntry[])
     : scopeKeyed
-      ? (requestedScope as readonly AuthorityEntry[]).filter((c) => targets.includes(c.resource))
+      ? intent !== undefined
+        ? (requestedScope as readonly AuthorityEntry[]).filter((c) => intent.target_resources.includes(c.resource))
+        : (requestedScope as readonly AuthorityEntry[])
       : // Template mode / configured-mapping: no concrete proposal derives the
         // full policy ceiling narrowed to the Intent's target_resources.
-        ceilingEntries.filter((c) => targets.includes(c.resource));
+        intent !== undefined
+        ? ceilingEntries.filter((c) => intent.target_resources.includes(c.resource))
+        : [];
 
   // @spec mission#authorization-derivation (#743, review #745 P2) — a
   // SUBMITTED proposal element is intersected against EVERY ceiling entry

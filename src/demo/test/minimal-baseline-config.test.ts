@@ -451,9 +451,9 @@ describe("what this configuration does not implement is refused as the binding s
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
-  it("the metadata declares the base, Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)", async () => {
+  it("the metadata declares Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, not mission_supported, since a profile server refuses a request without a Mission Intent, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance, binding-profile#conformance, #2095, D1415)", async () => {
     const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
-    expect(meta.mission_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
     expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);
     // Each layer member declares the whole document, and stays unadvertised
     // while any of its authorization server requirements is unverified (#2095).

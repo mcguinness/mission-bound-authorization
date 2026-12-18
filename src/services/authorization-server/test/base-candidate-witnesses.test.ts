@@ -838,7 +838,11 @@ describe("a refusal because of a Mission that continues, on the issuance-only as
 
   it("refuses a refresh at the Mission's exhausted derivation limit with mission_refused, mission_refusal derivations_exhausted and no mission_error, and keeps the refresh token: presented again it is refused the same way, counting nothing (@spec mission-base#gating, #2095)", async () => {
     const meta = (await (await fetch(`${issuer}/.well-known/oauth-authorization-server`)).json()) as Json;
-    expect(meta.mission_supported).toBe(true);
+    // @spec mission-base#metadata, binding-profile#conformance (#2095,
+    // D1415): the verified configuration, which requires a Mission Intent,
+    // so it advertises the profile and not mission_supported.
+    expect(meta.mission_binding_profile_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
     const mission = await issued(missionRequest({ derivationLimit: 1 }));
     expect(as.kernel.get(mission.missionId)?.derivation_count).toBe(1);
     for (let attempt = 0; attempt < 2; attempt++) {

@@ -379,9 +379,13 @@ describe("a decision delivered again within one process after the Approver's ses
   }, 20_000);
 });
 
-/** The Mission metadata members the base and its layers advertise. */
+/**
+ * The Mission metadata members the layers and the Binding Profile advertise.
+ * This configuration requires a Mission Intent for every Mission, so it
+ * advertises them without `mission_supported` (@spec mission-base#metadata,
+ * binding-profile#conformance, #2095, D1415).
+ */
 const MISSION_FLAGS = [
-  "mission_supported",
   "mission_derivation_supported",
   "mission_intent_supported",
   "mission_approval_ceremony_supported",
@@ -392,16 +396,18 @@ const MISSION_FLAGS = [
 const metadata = async () => (await (await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)).json()) as Record<string, unknown>;
 
 describe("an assembly whose kernel is kept across restarts withholds the Mission metadata, as a decision delivered again after a restart receives a code the restarted provider never held (@spec mission-base#metadata, mission-base#approval, #2095)", () => {
-  it("the same Mission Record assembly advertises the base and every layer in memory, and none of them with its kernel kept in a file and the provider's cookie-signing keys kept with it; both serve the Mission Record endpoint", async () => {
+  it("the same Mission Record assembly advertises every layer and the Binding Profile, and not mission_supported, in memory, and none of them with its kernel kept in a file and the provider's cookie-signing keys kept with it; both serve the Mission Record endpoint", async () => {
     await boot(undefined, new ApprovalSessionStore());
     const inMemory = await metadata();
     for (const flag of MISSION_FLAGS) expect(inMemory[flag], flag).toBe(true);
+    expect(inMemory).not.toHaveProperty("mission_supported");
     expect(inMemory.mission_record_endpoint).toBe(`${ISSUER}/missions`);
     await shutdown();
 
     await boot(join(root, "kept-metadata.db"), new ApprovalSessionStore(), [`${crypto.randomUUID()}${crypto.randomUUID()}`]);
     const kept = await metadata();
     for (const flag of MISSION_FLAGS) expect(kept[flag], flag).toBeUndefined();
+    expect(kept).not.toHaveProperty("mission_supported");
     expect(kept.mission_record_endpoint).toBe(`${ISSUER}/missions`);
   }, 20_000);
 });

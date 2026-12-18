@@ -1,15 +1,33 @@
 /**
- * @spec mission-base#metadata, #2095: on the Mission Record configuration the
- * authorization server advertises `mission_supported`, and every layer member
- * that adds requirements to the base, only where the base's rows are
- * verified: every enabled capability is one of
- * MISSION_BASE_VERIFIED_CAPABILITIES (so the authorization-code approval is
- * the only creation path) and the approval page offers no Progressive
- * ceiling. Each other capability, a Progressive ceiling and a declared
- * authority dependency withhold the base and every layer member; the record
- * endpoint is still advertised,
- * since it is served. No assembly advertises a layer member without the
- * base, and the Binding Profile member only with the four it composes.
+ * @spec mission-base#metadata, binding-profile#conformance (#2095, D1415): on
+ * the Mission Record configuration each member declares its own document,
+ * independently of the others. `mission_supported` declares that a base-only
+ * Mission request is accepted; each layer's member that the layer is
+ * implemented; `mission_binding_profile_supported` that the profile applies
+ * to every Mission. One test per deployment row:
+ *
+ * - base only (`base-only`): `mission_supported`, and no layer or profile
+ *   member;
+ * - base with optional Intent (`intent-optional`): `mission_supported`,
+ *   `mission_intent_supported` and each other layer, and no profile member;
+ * - Intent required for every Mission (`intent-required` where a headless
+ *   approval service may decide): `mission_intent_supported` with
+ *   Commitments and Derivation, and neither `mission_supported` nor the
+ *   profile member;
+ * - Binding Profile required for every Mission (`intent-required`, the
+ *   default): the profile member with the three layers it requires, and not
+ *   `mission_supported`.
+ *
+ * An independent external profile required for every Mission has no member
+ * on this server, so that row is not exercised here.
+ *
+ * Every member is still advertised only where its rows are verified: every
+ * enabled capability is one of MISSION_BASE_VERIFIED_CAPABILITIES (so the
+ * authorization-code approval is the only creation path), the approval page
+ * offers no Progressive ceiling, no declared authority dependency is
+ * configured, no client receives the `none` form, and the kernel is not
+ * kept. Anywhere else each configuration withholds every member, and the
+ * record endpoint, which is served, is still advertised.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -28,7 +46,7 @@ import {
   OPT_IN_PROVIDER_CAPABILITIES,
   type ProviderCapability,
 } from "../src/adapters/capabilities.js";
-import { buildAuthorizationServer } from "../src/index.js";
+import { buildAuthorizationServer, type MissionLayers } from "../src/index.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
 /** The issuance-only capability set (src/demo/src/issuance-only.ts). */
@@ -60,13 +78,21 @@ const LAYER_MEMBERS = [
   "mission_binding_profile_supported",
 ];
 
-/** The members the Binding Profile composes: the base and the three layers it requires. */
+/** The layers the Binding Profile requires for every Mission. */
 const PROFILE_REQUIRES = [
-  "mission_supported",
   "mission_intent_supported",
   "mission_approval_ceremony_supported",
   "mission_commitments_supported",
 ];
+
+/** Every Mission member a configuration can advertise: the base's, each layer's and the profile's. */
+const ALL_MEMBERS = ["mission_supported", ...LAYER_MEMBERS];
+
+/** The three configurations of the Mission Record assembly. */
+const LAYERS: MissionLayers[] = ["base-only", "intent-optional", "intent-required"];
+
+/** The configurations that construct beside a capability adding a creation path, or a Progressive ceiling. */
+const WITH_LAYERS: MissionLayers[] = ["intent-optional", "intent-required"];
 
 const PROGRESSIVE = {
   progressive: {
@@ -110,33 +136,75 @@ async function metadata(
   return (await res.json()) as Record<string, unknown>;
 }
 
-/** Withheld: neither the base nor any layer member, and still the record endpoint. */
-function expectWithheld(meta: Record<string, unknown>): void {
-  expect(meta).not.toHaveProperty("mission_supported");
-  for (const member of LAYER_MEMBERS) expect(meta).not.toHaveProperty(member);
+/** Withheld: no Mission member, and still the record endpoint. */
+function expectWithheld(meta: Record<string, unknown>, label = ""): void {
+  for (const member of ALL_MEMBERS) expect(meta, `${label} ${member}`).not.toHaveProperty(member);
   expect(meta.mission_record_endpoint).toBe(`${meta.issuer as string}/missions`);
 }
 
-describe("the base member on the Mission Record configuration (@spec mission-base#metadata, #2095)", () => {
-  it("is advertised with Derivation and the record endpoint with no optional capability and with the issuance-only set, with or without a headless approval service", async () => {
+/** Exactly `members` among the Mission members, each `true`, and the record endpoint. */
+function expectExactly(meta: Record<string, unknown>, members: readonly string[], label = ""): void {
+  expect(ALL_MEMBERS.filter((m) => meta[m] !== undefined).sort(), label).toEqual([...members].sort());
+  for (const member of members) expect(meta[member], `${label} ${member}`).toBe(true);
+  expect(meta.mission_record_endpoint).toBe(`${meta.issuer as string}/missions`);
+}
+
+/** The options selecting `layers`; the default selects `intent-required`. */
+const layered = (layers: MissionLayers, extra: Record<string, unknown> = {}) =>
+  layers === "intent-required" ? extra : { missionLayers: layers, ...extra };
+
+describe("each deployment row's members on the Mission Record configuration (@spec mission-base#metadata, binding-profile#conformance, #2095, D1415)", { timeout: 30_000 }, () => {
+  it("base only: mission_supported and the record endpoint, and no layer or profile member, with no optional capability and with the issuance-only set (@spec mission-base#metadata, #2095, D1415)", async () => {
     expect([...ISSUANCE_ONLY].sort()).toEqual([...MISSION_BASE_VERIFIED_CAPABILITIES].sort());
-    for (const [capabilities, extra] of [[[], {}], [ISSUANCE_ONLY, {}], [ISSUANCE_ONLY, { allowHeadlessAdjudication: true }]] as const) {
-      const meta = await metadata([...capabilities], extra);
-      expect(meta.mission_supported).toBe(true);
-      expect(meta.mission_derivation_supported).toBe(true);
-      expect(meta.mission_record_endpoint).toBe(`${meta.issuer as string}/missions`);
+    for (const capabilities of [[], ISSUANCE_ONLY]) {
+      expectExactly(await metadata([...capabilities], layered("base-only")), ["mission_supported"], String(capabilities));
     }
   });
 
-  it("is withheld, with every layer member, where template dispatch, child creation, Expansion, device authorization or Deferred Mission Approval adds another creation path, and the record endpoint is still advertised", async () => {
+  it("base with optional Intent: mission_supported with mission_intent_supported, the Approval Ceremony, Commitments and Derivation, and no Binding Profile member, which would apply to every Mission (@spec mission-base#metadata, intent#metadata, binding-profile#conformance, #2095, D1415)", async () => {
+    for (const capabilities of [[], ISSUANCE_ONLY]) {
+      expectExactly(
+        await metadata([...capabilities], layered("intent-optional")),
+        ["mission_supported", "mission_derivation_supported", ...PROFILE_REQUIRES],
+        String(capabilities),
+      );
+    }
+  });
+
+  it("Intent required for every Mission, where a headless approval service may decide: mission_intent_supported with Commitments and Derivation, and neither mission_supported nor the Approval Ceremony nor the Binding Profile member (@spec mission-base#metadata, intent#metadata, #2095, D1415)", async () => {
+    expectExactly(
+      await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: true }),
+      ["mission_intent_supported", "mission_commitments_supported", "mission_derivation_supported"],
+    );
+  });
+
+  it("Binding Profile required for every Mission: mission_binding_profile_supported with the three layers it requires and Derivation, and not mission_supported, with no optional capability and with the issuance-only set (@spec binding-profile#conformance, mission-base#metadata, #2095, D1415)", async () => {
+    for (const capabilities of [[], ISSUANCE_ONLY]) {
+      expectExactly(
+        await metadata([...capabilities]),
+        ["mission_binding_profile_supported", "mission_derivation_supported", ...PROFILE_REQUIRES],
+        String(capabilities),
+      );
+    }
+  });
+});
+
+describe("each configuration's members are withheld where their rows are not verified (@spec mission-base#metadata, #2095, D1415)", { timeout: 120_000 }, () => {
+  it("is withheld, with every layer member, where template dispatch, child creation, Expansion, device authorization or Deferred Mission Approval adds another creation path, and the record endpoint is still advertised; the base-only configuration, which implements no Mission Intent, refuses to start beside them", async () => {
     expect(BUILT_ALONE.length).toBe(5);
     for (const capability of BUILT_ALONE) {
-      expectWithheld(await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])]));
+      for (const layers of WITH_LAYERS) {
+        expectWithheld(await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])], layered(layers)), `${layers} ${capability}`);
+      }
+      await expect(metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])], layered("base-only"))).rejects.toThrow(
+        /base-only implements no Mission Intent/,
+      );
     }
   });
 
-  it("is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised", async () => {
-    expectWithheld(await metadata(ISSUANCE_ONLY, PROGRESSIVE));
+  it("is withheld, with every layer member, where the approval page offers a Progressive ceiling, and the record endpoint is still advertised; the base-only configuration refuses to start with one", async () => {
+    for (const layers of WITH_LAYERS) expectWithheld(await metadata(ISSUANCE_ONLY, layered(layers, PROGRESSIVE)), layers);
+    await expect(metadata(ISSUANCE_ONLY, layered("base-only", PROGRESSIVE))).rejects.toThrow(/offers no Progressive ceiling/);
   });
 
   it("is withheld, with every layer member, where a declared authority dependency is configured, whose reconciler can suspend a Mission outside every capability, and the record endpoint is still advertised", async () => {
@@ -148,14 +216,18 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
       parse: (raw) => parseIdentityState(raw),
     });
     for (const capabilities of [[], ISSUANCE_ONLY]) {
-      expectWithheld(await metadata([...capabilities], { authorityDependency: { declaration, resolver } }));
+      for (const layers of LAYERS) {
+        expectWithheld(await metadata([...capabilities], layered(layers, { authorityDependency: { declaration, resolver } })), layers);
+      }
     }
   });
 
   it("is withheld, with every layer member, beside each capability that adds no creation path but whose base rows this server does not verify, and the record endpoint is still advertised", async () => {
     expect(UNVERIFIED.length).toBeGreaterThan(0);
     for (const capability of UNVERIFIED) {
-      expectWithheld(await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])]));
+      for (const layers of LAYERS) {
+        expectWithheld(await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])], layered(layers)), `${layers} ${capability}`);
+      }
     }
   });
 
@@ -176,57 +248,64 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
         operators: [{ id: "stop", secret: crypto.randomUUID(), owners: ["ap-agent", "none-eligible"] }],
       },
     });
-    for (const capabilities of [[], ISSUANCE_ONLY]) {
-      const none = { testClients: [client(["authorization_code"])], ...policy(["mission:read", "mission:end"]) };
-      expectWithheld(await metadata([...capabilities], none));
-      const refresh = { testClients: [client(["authorization_code", "refresh_token"])], ...policy(["mission:read", "mission:end"]) };
-      expect((await metadata([...capabilities], refresh)).mission_supported).toBe(true);
-      // Confidential client authentication alone, a policy to read, or a
-      // policy to end that states no exclusive control, gives no client the none form.
-      for (const scopes of [undefined, ["mission:read"] as ("mission:read" | "mission:end")[]]) {
-        const refused = { testClients: [client(["authorization_code"])], ...policy(scopes) };
-        expect((await metadata([...capabilities], refused)).mission_supported, String(scopes)).toBe(true);
+    /** Each configuration's own advertisement, where it is not withheld. */
+    const advertised: Record<MissionLayers, string> = {
+      "base-only": "mission_supported",
+      "intent-optional": "mission_supported",
+      "intent-required": "mission_binding_profile_supported",
+    };
+    for (const layers of LAYERS) {
+      for (const capabilities of [[], ISSUANCE_ONLY]) {
+        const none = { testClients: [client(["authorization_code"])], ...policy(["mission:read", "mission:end"]) };
+        expectWithheld(await metadata([...capabilities], layered(layers, none)), layers);
+        const refresh = { testClients: [client(["authorization_code", "refresh_token"])], ...policy(["mission:read", "mission:end"]) };
+        expect((await metadata([...capabilities], layered(layers, refresh)))[advertised[layers]], layers).toBe(true);
+        // Confidential client authentication alone, a policy to read, or a
+        // policy to end that states no exclusive control, gives no client the none form.
+        for (const scopes of [undefined, ["mission:read"] as ("mission:read" | "mission:end")[]]) {
+          const refused = { testClients: [client(["authorization_code"])], ...policy(scopes) };
+          expect((await metadata([...capabilities], layered(layers, refused)))[advertised[layers]], `${layers} ${String(scopes)}`).toBe(true);
+        }
+        const endOnly = { testClients: [client(["authorization_code"])], ...policy(["mission:read", "mission:end"], false) };
+        expect((await metadata([...capabilities], layered(layers, endOnly)))[advertised[layers]], layers).toBe(true);
       }
-      const endOnly = { testClients: [client(["authorization_code"])], ...policy(["mission:read", "mission:end"], false) };
-      expect((await metadata([...capabilities], endOnly)).mission_supported).toBe(true);
     }
   });
 
-  it("no assembly advertises a layer member without the base, and none outside the Mission Record configuration advertises either", async () => {
-    const assemblies: Record<string, unknown>[] = [
-      await metadata([]),
-      await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: true }),
-      await metadata(ISSUANCE_ONLY, PROGRESSIVE),
-      await metadata([...ISSUANCE_ONLY, "device-authorization"]),
-      await metadata([...ISSUANCE_ONLY, "templates"], { allowHeadlessAdjudication: true }),
-      await metadata([...ISSUANCE_ONLY, ...OTHERS]),
-    ];
+  it("no assembly advertises the Binding Profile member beside mission_supported or without the three layers it requires, and none outside the Mission Record configuration advertises any Mission member (@spec binding-profile#conformance, mission-base#metadata, #2095, D1415)", async () => {
+    const assemblies: Record<string, unknown>[] = [];
+    for (const layers of LAYERS) {
+      assemblies.push(
+        await metadata([], layered(layers)),
+        await metadata(ISSUANCE_ONLY, layered(layers, { allowHeadlessAdjudication: true })),
+        await metadata([...ISSUANCE_ONLY, ...UNVERIFIED], layered(layers)),
+      );
+    }
+    for (const layers of WITH_LAYERS) {
+      assemblies.push(
+        await metadata(ISSUANCE_ONLY, layered(layers, PROGRESSIVE)),
+        await metadata([...ISSUANCE_ONLY, "device-authorization"], layered(layers)),
+        await metadata([...ISSUANCE_ONLY, "templates"], layered(layers, { allowHeadlessAdjudication: true })),
+        await metadata([...ISSUANCE_ONLY, ...OTHERS], layered(layers)),
+      );
+    }
     for (const meta of assemblies) {
-      const layers = LAYER_MEMBERS.filter((m) => meta[m] === true);
-      if (layers.length > 0) expect(meta.mission_supported).toBe(true);
       if (meta.mission_binding_profile_supported === true) {
+        expect(meta).not.toHaveProperty("mission_supported");
         for (const member of PROFILE_REQUIRES) expect(meta[member], member).toBe(true);
       }
     }
+    expect(assemblies.some((meta) => meta.mission_binding_profile_supported === true)).toBe(true);
     const outside = await metadata(ISSUANCE_ONLY, {}, false);
-    expect(outside).not.toHaveProperty("mission_supported");
-    for (const member of LAYER_MEMBERS) expect(outside).not.toHaveProperty(member);
+    for (const member of ALL_MEMBERS) expect(outside).not.toHaveProperty(member);
   });
-});
 
-describe("the Binding Profile member on the Mission Record configuration (@spec binding-profile#conformance, #2095)", () => {
-  it("is advertised, with the base, Mission Intent, the Approval Ceremony and Commitments, with no optional capability and with the issuance-only set, where no headless approval service decides", async () => {
-    for (const capabilities of [[], ISSUANCE_ONLY]) {
-      const meta = await metadata(capabilities);
-      expect(meta.mission_binding_profile_supported).toBe(true);
-      for (const member of PROFILE_REQUIRES) expect(meta[member], member).toBe(true);
+  it("refuses to start a configuration that accepts base-only requests without the Mission Record endpoint, or beside direct approval recording, whose record commits an intent anchor (@spec mission-base#requesting, #2095, D1415)", async () => {
+    for (const layers of ["base-only", "intent-optional"] as const) {
+      await expect(metadata(ISSUANCE_ONLY, { missionLayers: layers }, false)).rejects.toThrow(/needs missionRecords/);
+      await expect(metadata(ISSUANCE_ONLY, layered(layers, { directApprovalRecording: true }))).rejects.toThrow(
+        /directApprovalRecording cannot be combined with base-only Mission requests/,
+      );
     }
-  });
-
-  it("is withheld where a headless approval service may decide, which withholds the Approval Ceremony while the base stays advertised", async () => {
-    const meta = await metadata(ISSUANCE_ONLY, { allowHeadlessAdjudication: true });
-    expect(meta.mission_supported).toBe(true);
-    expect(meta).not.toHaveProperty("mission_approval_ceremony_supported");
-    expect(meta).not.toHaveProperty("mission_binding_profile_supported");
   });
 });
