@@ -6523,9 +6523,15 @@
      "name": "the Mission-governed client rule at the authorization endpoint and its resume (@spec mission#mission-governed, #1448, D585) > control: a governed client's request with mission_intent passes the rule at the authorization endpoint and completes through its resume",
      "level": "endpoint",
      "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only.test.ts",
+     "name": "the configuration that accepts a request with or without a Mission Intent (@spec mission-base#requesting, intent#record, #2095, D1415) > refuses invalid_request a Mission-governed client's request without mission_intent, carrying authorization_details with mission_expires_in or without it, or a base-only request keyed on scope and resource alone, and accepts its request that carries a Submission envelope; the base-only configuration, which cannot bind the Intent, refuses it even with one (@spec mission#mission-governed, mission#downgrade-by-omission, mission-base#requesting, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "The missing Intent case is covered. The lifetime case still needs a service witness."
+   "notes": "The missing Intent case is covered. The lifetime case still needs a service witness. Round 4 review (B1): the base-only and intent-optional configurations keep the rule."
   },
   {
    "id": "core.authority-proposal.governed-client-token-request-not-reached",
@@ -13467,9 +13473,15 @@
      "name": "advertises mission_supported exactly where a request using only the base's members is accepted, each profile required for every Mission by its own members instead, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
      "level": "endpoint",
      "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only.test.ts",
+     "name": "the configuration that accepts a request with or without a Mission Intent (@spec mission-base#requesting, intent#record, #2095, D1415) > refuses invalid_request a Mission-governed client's request without mission_intent, carrying authorization_details with mission_expires_in or without it, or a base-only request keyed on scope and resource alone, and accepts its request that carries a Submission envelope; the base-only configuration, which cannot bind the Intent, refuses it even with one (@spec mission#mission-governed, mission#downgrade-by-omission, mission-base#requesting, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
     }
    ],
-   "notes": "Stage 2 round 4 (D1415). Witnessed on the main authorization server (Stage 2 round 4, D1415). Round 4 review fixes (D1415). Acceptance and refusal of a base-only request are witnessed beside the metadata."
+   "notes": "Stage 2 round 4 (D1415). Witnessed on the main authorization server (Stage 2 round 4, D1415). Round 4 review fixes (D1415). Acceptance and refusal of a base-only request are witnessed beside the metadata. Under every configuration a governed client cannot drop its Intent."
   },
   {
    "id": "derivation-limits.enforcement.derivation-cap-exhaustion",
@@ -14505,7 +14517,7 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > the recovery of a completed operation whose successor's stored lifecycle cannot be read is refused 503 temporarily_unavailable to the successor's own client with neither Mission member and no token; a successor recorded under another client is refused invalid_grant before its lifecycle is read, never the 503; once restored, the recovery delivers (@spec mission-base#gating, expansion#creation-recovery, #2095, D1378)",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > the recovery of a completed operation whose successor's stored lifecycle cannot be read is refused 503 temporarily_unavailable to the successor's own client with neither Mission member and no token; a successor recorded under another client is refused invalid_request before its lifecycle is read, never the 503; once restored, the recovery delivers (@spec mission-base#gating, expansion#creation-recovery, #2095, D1378, D1415)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -73590,9 +73602,15 @@
      "name": "continuation under the none renewal form (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415) > an ended none Mission's chain is refused as an ended chain first: invalid_continuation for its terminal handle, and with mission_error revoked where the store has not yet ended the hop (@spec continuation#transport-ica, mission-base#gating, #2095, D1415)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "continuation under the none renewal form (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415) > a suspended none Mission's chain is refused by the gate first, with mission_refusal suspended and no mission_error, and once it is resumed by the none refusal, recording no hop and counting no derivation either time (@spec continuation#transport-ica, mission-base#gating, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 round 4 (D1415). Round 4: the main server refuses Continuation for a `none` Mission (it roots chains at approval, with no originating token); the carried bound is not implemented."
+   "notes": "Stage 2 round 4 (D1415). Round 4: the main server refuses Continuation for a `none` Mission (it roots chains at approval, with no originating token); the carried bound is not implemented. Round 4 review: Mission state takes precedence over the none refusal."
   },
   {
    "id": "continuation.ica-transport.assertion-expiry",
@@ -125511,9 +125529,15 @@
      "name": "the default configuration stays as strict (@spec mission-base#requesting, binding-profile#conformance, #2095, D1415) > advertises Mission Intent, the Approval Ceremony, Commitments and the Binding Profile, and not mission_supported (@spec mission-base#metadata, binding-profile#conformance, #2095, D1415)",
      "level": "endpoint",
      "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/demo/test/issuance-only-base-only.test.ts",
+     "name": "the issuance-only walkthrough against a base-only authorization server (@spec mission-base#requesting, #2095, D1415) > discovers mission_supported and no layer, requests a Mission with the base's members only, is approved, confirms it by mission_id, uses it and ends it at the Mission Record endpoint, after which refresh is refused; the Mission records no Intent (@spec mission-base#requesting, mission-base#metadata, mission-base#token-response, mission-base#management, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
     }
    ],
-   "notes": "Stage 2 round 4 (D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415). Partial until the main server witnesses it. Witnessed on the main authorization server (Stage 2 round 4, D1415)."
+   "notes": "Stage 2 round 4 (D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415). Partial until the main server witnesses it. Witnessed on the main authorization server (Stage 2 round 4, D1415). A demo client runs against a real base-only server."
   },
   {
    "id": "base.extension-points.issuer-limits",
