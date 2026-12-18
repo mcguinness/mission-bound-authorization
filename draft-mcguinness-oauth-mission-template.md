@@ -1173,8 +1173,10 @@ token of the instance's grant lineage, a distinct one for each retry:
 another token of that lineage, which replaces none. Under another
 renewal form, a retry replays the recorded first delivery while its
 token is unexpired, the instance is active, and the Dispatcher proves
-the key the token is bound to, and is otherwise refused; it mints no
-replacement or refresh token. The operation's recorded outcome holds
+the key the token is bound to, and is otherwise refused with
+`invalid_grant` and neither Mission member, or as above for an
+instance that is not active; it mints no replacement or refresh
+token. The operation's recorded outcome holds
 no refresh
 token. Tombstone retention follows the expansion
 profile's rule, against the deployment's published retry horizon
@@ -1437,7 +1439,9 @@ other redemption replays the recorded first response, in place of
 step 5, while its token is unexpired, the instance is active, the
 Agent proves the key the token is bound to, and the token's authority
 is within both the presented grant and the instance's current
-authority, and is otherwise refused. A replay consumes the presented
+authority, and is otherwise refused with `invalid_grant`
+({{Section 3.1 of RFC7523}}) and neither Mission member, or as above
+for an instance that is not active. A replay consumes the presented
 grant, counts no derivation, and mints no replacement or refresh
 token. The
 handed-off authority bounds the access token issued at redemption; a
