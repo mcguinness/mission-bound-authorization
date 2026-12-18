@@ -12,6 +12,8 @@
  *   and that is issued no refresh tokens redeems with none; a child client
  *   issued refresh tokens redeems with one, under a `none` parent too; a
  *   child client that can be given no form gets no child.
+ * - A `none` Child Mission renews by nothing: once its first token response
+ *   is delivered, its child grant redeemed again issues no fresh token.
  *
  * One authorization server, its record policy naming the `none` clients with
  * `mission:end`. The file runs on a controlled clock (D1091).
@@ -247,10 +249,10 @@ async function issueMission(clientId: string, authority = parentAuthority()): Pr
   return { missionId: redeemed.body.mission_id as string, accessToken: redeemed.body.access_token as string, body: redeemed.body, keys };
 }
 
-/** A deferred Expansion of `pred` (read only) by its own client, widened to remittance, approved by Bob, then polled: the completing response. */
-async function expanded(clientId: string, pred: Issued): Promise<Reply> {
+/** The exchange that opens a deferred Expansion of `pred` (read only), widened to remittance, under `creationRequestId`. */
+function expansionRequest(pred: Issued, creationRequestId: string): Record<string, string> {
   const wide = ["payments:invoice.read", "payments:remittance.send"];
-  const opened = await tokenAs(clientId, pred.keys, {
+  return {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: pred.accessToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
@@ -258,9 +260,14 @@ async function expanded(clientId: string, pred: Issued): Promise<Reply> {
     login_hint: "alice",
     mission_intent: JSON.stringify({ intent: { goal: "Read and pay Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
     authorization_details: JSON.stringify([{ ...parentAuthority()[0], actions: wide }]),
-    creation_request_id: crypto.randomUUID(),
+    creation_request_id: creationRequestId,
     completion_mode: "deferred",
-  });
+  };
+}
+
+/** A deferred Expansion of `pred` by its own client, approved by Bob, then polled: the completing response. */
+async function expanded(clientId: string, pred: Issued, creationRequestId: string = crypto.randomUUID()): Promise<Reply> {
+  const opened = await tokenAs(clientId, pred.keys, expansionRequest(pred, creationRequestId));
   const code = opened.body.deferral_code as string;
   expect(typeof code, JSON.stringify(opened.body)).toBe("string");
   as.expansionDeferrals.approve(code, {
@@ -356,5 +363,22 @@ describe("a Child Mission is evaluated for the child's own client (@spec mission
     expect(created.body).not.toHaveProperty("access_token");
     expect(as.kernel.allMissions()).toHaveLength(before);
     expect(as.kernel.allMissions().filter((m) => m.client_id === UNNAMED_CHILD)).toEqual([]);
+  });
+});
+
+describe("a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411)", () => {
+  it("a none child's grant presented again, a minute later, issues nothing: invalid_grant with no access token, while a refresh child's grant still redeems again (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const parent = await issueMission(SHIPPED);
+    const none = await createChild(SHIPPED, parent, NONE_CHILD);
+    const refresh = await createChild(SHIPPED, parent, CHILD);
+    expect((await redeemChild(NONE_CHILD, none.body.access_token as string)).status).toBe(200);
+    expect((await redeemChild(CHILD, refresh.body.access_token as string)).status).toBe(200);
+    controlledClock.advance(60_000);
+    const again = await redeemChild(NONE_CHILD, none.body.access_token as string);
+    expect(again.status, JSON.stringify(again.body)).toBe(400);
+    expect(again.body.error).toBe("invalid_grant");
+    expect(again.body).not.toHaveProperty("access_token");
+    const refreshAgain = await redeemChild(CHILD, refresh.body.access_token as string);
+    expect(refreshAgain.status, JSON.stringify(refreshAgain.body)).toBe(200);
   });
 });
