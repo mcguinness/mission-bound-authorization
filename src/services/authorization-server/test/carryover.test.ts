@@ -1919,10 +1919,10 @@ describe("an Expansion successor and a carryover replacement keep their predeces
     expect(kernel.renewalOf(replacementId)).toEqual({ form: "none", ending: { client_id: "child-a", breadth: "client-wide" } });
   });
 
-  it("a successor of a none Mission whose client can no longer end it is refused: the completion answers access_denied, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)", () => {
+  it("a successor of a none Mission whose client can no longer end it is refused: the completion answers unauthorized_client, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)", () => {
     const { renewal, pred, run, successorId, replacementId } = setUp({ "parent-agent": "none", "child-a": "refresh" });
     renewal.set({ "parent-agent": "refresh", "child-a": "refresh" });
-    expect(redeem(run)).toEqual({ error: "access_denied" });
+    expect(redeem(run)).toEqual({ error: "unauthorized_client" });
     expect(kernel.get(successorId)).toBeUndefined();
     expect(kernel.get(replacementId)).toBeUndefined();
     expect(kernel.get(pred.id)?.state).toBe("active");
@@ -1931,7 +1931,7 @@ describe("an Expansion successor and a carryover replacement keep their predeces
   it("a replacement of a none child whose client can no longer end it refuses the whole completion, though the successor of a refresh predecessor would be refresh (@spec mission-base#creation-paths, #2095, D1411)", () => {
     const { renewal, pred, child, run, successorId, replacementId } = setUp({ "parent-agent": "refresh", "child-a": "none" });
     renewal.set({ "parent-agent": "refresh", "child-a": "refresh" });
-    expect(redeem(run)).toEqual({ error: "access_denied" });
+    expect(redeem(run)).toEqual({ error: "unauthorized_client" });
     expect(kernel.get(successorId)).toBeUndefined();
     expect(kernel.get(replacementId)).toBeUndefined();
     expect(kernel.get(child.id)?.state).toBe("active");
@@ -1946,7 +1946,7 @@ describe("an Expansion successor and a carryover replacement keep their predeces
     expect(kernel.renewalOf(first.replacementId)).toEqual({ form: "none", ending: { client_id: "child-a", breadth: "client-wide" } });
     const second = setUp({ "parent-agent": "refresh", "child-a": "refresh" });
     second.renewal.set({ "parent-agent": "neither", "child-a": "refresh" });
-    expect(redeem(second.run)).toEqual({ error: "access_denied" });
+    expect(redeem(second.run)).toEqual({ error: "unauthorized_client" });
     expect(kernel.get(second.successorId)).toBeUndefined();
   });
 });

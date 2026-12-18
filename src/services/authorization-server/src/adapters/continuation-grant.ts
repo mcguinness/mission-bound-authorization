@@ -2830,6 +2830,11 @@ export async function pollDeferredExpansion(
           return;
         }
         throw new errors.AccessDenied();
+      case "unauthorized_client":
+        // @spec mission-base#lineage, mission-base#creation-paths (#2095,
+        // D1411): the successor's client can be given no renewal form; the
+        // deferral is refused, so every later poll answers access_denied.
+        throw new errors.UnauthorizedClient("the successor's client can be given no renewal form");
       default:
         throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
     }

@@ -1485,6 +1485,7 @@ export class ExpansionDeferralStore {
     | DeferralSlowDown
     | { error: "expired_token" }
     | { error: "access_denied"; status?: ReconciliationStatus }
+    | { error: "unauthorized_client" }
     | { error: "invalid_grant" }
     | ExpansionDeferredResult {
     const row = this.db
@@ -1663,6 +1664,10 @@ export class ExpansionDeferralStore {
     // predecessor stopped being effectively active between check and commit.
     let predecessorRefused = false;
     let restricted = false;
+    // @spec mission-base#lineage, mission-base#creation-paths (#2095, D1411):
+    // a successor whose client can be given no renewal form is refused as the
+    // other creation paths refuse it.
+    let noRenewalForm = false;
     try {
       txOut = this.redeemInTransaction(row, intent, recorded, approver, submissionEvidence, creationRequestId);
       predecessorRefused = txOut === undefined;
@@ -1675,6 +1680,7 @@ export class ExpansionDeferralStore {
         txOut = undefined;
       } else if (e instanceof IntentError) {
         txOut = undefined;
+        noRenewalForm = e.code === "unauthorized_client";
       } else if (e instanceof RestrictedSinceApprovalError) {
         restricted = true;
         txOut = undefined;
@@ -1684,6 +1690,10 @@ export class ExpansionDeferralStore {
     }
     if (!txOut) {
       if (restricted) return refuse("authority_restricted_since_approval");
+      if (noRenewalForm) {
+        refuse();
+        return { error: "unauthorized_client" };
+      }
       // An expiry or carryover refusal is not a reconciliation failure and
       // carries no status (@spec expansion#successor-expiry).
       if (!predecessorRefused) return refuse();
