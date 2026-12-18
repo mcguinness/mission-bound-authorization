@@ -568,9 +568,8 @@ the refresh cycle gated on live Mission state conform to the runtime
 core's Credential-lifetime freshness rule as its two forms, each at
 the token lifetime as its revocation latency floor. Where a path
 mints from an earlier observation without a fresh check, such as an
-issuance grant redeemed at a consuming AS without a Mission-state
-integration ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}),
-the observation's age adds to the token lifetime. Either form
+attenuated root accepted on an active-state check alone, the
+observation's age adds to the token lifetime. Either form
 conforms only while, on every issuance, refresh, and exchange path,
 the age of the observation a token is minted from plus the token
 lifetime stays within the published staleness bound

@@ -450,9 +450,9 @@ Section "Issuance Gating"). The AS adds `mission_refusal` with the value
 `derivations_exhausted` to the token error response
 ({{Section 5.2 of RFC6749}}) with the error code of the path:
 `mission_refused` at refresh and `invalid_request` at Token Exchange,
-unless the specification that defines the path or its issuer
-relationship names another code, such as
-`mission_refused` at a Template handoff redemption
+as the base assigns them, unless the specification that defines the
+path or its issuer relationship names another code; a Template
+handoff redemption uses `mission_refused`
 ({{I-D.draft-mcguinness-oauth-mission-template}}, Section
 "Redemption"). The refusal preserves a usable grant and is not
 counted ({{counted-operations}}). A refused first issuance through an
