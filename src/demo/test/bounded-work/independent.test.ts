@@ -55,10 +55,6 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
       mission_commitments_supported: true,
       mission_binding_profile_supported: true,
     });
-  // The schema case and the signed external input rest on the client's
-  // registration, for which this fixture defines no metadata member.
-  if (!schema && !external && !declares(meta, profile ? 'profile' : 'base'))
-    throw Error('Mission request not declared');
   expect(rm).toMatchObject({
     resource: rs.url,
     mission_required: true,
@@ -1048,6 +1044,12 @@ it('advertises mission_supported exactly where a request using only the base\'s 
       if (external) expect(await request('agent')).toEqual({ status: 400, error: 'invalid_request' });
       expect(declares(f.meta, 'profile'), name).toBe(profile);
       for (const member of layers) expect(f.meta[member], `${name} ${member}`).toBe(profile || undefined);
+      // A base-only server advertises no other Mission member.
+      if (accepted)
+        expect(Object.keys(f.meta).filter((k) => k.startsWith('mission_')).sort(), name).toEqual([
+          'mission_record_endpoint',
+          'mission_supported',
+        ]);
       if (profile) expect(await f.par({ code_challenge: digest('verifier') })).toMatchObject({ status: 201 });
     } finally {
       await f.close();
