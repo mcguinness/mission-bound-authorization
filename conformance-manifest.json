@@ -63,8 +63,8 @@
     "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
    },
    "draft-mcguinness-oauth-mission-template.md": {
-    "revision": "f60044d65ac8113efd8aea71617b265b77a67d29",
-    "content_sha256": "2ab67c530921086b9382bac891d6c1a957cd5ad00819ce623b80e6fe3886804d"
+    "revision": "90d5fc5294273c09c51a061506014332cc48e4cb",
+    "content_sha256": "eb65b48a374e2b67a8f358bd5764cf5442b9cfd28e0d617b6e33054d7d402b6a"
    },
    "draft-mcguinness-oauth-mission-transaction-authorization.md": {
     "revision": "b7c28f65dae86c9d9810630597e0ca0575520181",
@@ -111,8 +111,8 @@
     "content_sha256": "fc686f5f5c8911967e95a865b3b074db0d400b384282d85054d1539b488be78c"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "3ed7376ad09cc8f0663cbb1bfd16fc5b5c9eb8e0",
-    "content_sha256": "c25e75210473dc9727dd08a7453c480e9cd64858be8a79cf7542cd035144559d"
+    "revision": "90d5fc5294273c09c51a061506014332cc48e4cb",
+    "content_sha256": "b5e98ed5f7b993733d82823c507ae9e7902dc1d8f1800068c2813840f73aef5f"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "44fc2a4d13864d8c9834d531823659c6c89a58c4",
@@ -66254,9 +66254,22 @@
     "normative": "Under a form other than `refresh`, a later handoff redemption replays the recorded first response only while its token is unexpired, the instance active, the key proved and the authority within the grant; the replay consumes the presented grant, counts no derivation and mints nothing."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
+     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none carryover replacement's child grant retrieved 180 seconds before the one its child actor redeemed, presented under the same key, is refused invalid_grant with no token and nothing counted, while the redeemed grant replays its token; once the replacement ended, it is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
+     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none instance's Agent token from a handoff grant expires at T+300; a later handoff grant for the instance that expires at T+120, presented under the Agent's key, is refused invalid_grant with no token and nothing counted, while another grant expiring with the token replays it; once the instance ended, the shorter grant is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413). Round 4: the replayed token expires no later than the presented grant, witnessed on the main server."
   },
   {
    "id": "template.handoff.lineage-bound",
@@ -73552,9 +73565,22 @@
     "normative": "Under `none`, every continued credential expires no later than the originating Mission token and each credential in its chain, and an issuer that cannot establish the chain and its expiries refuses with `invalid_request` and neither Mission member, before reserving, recording or counting."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 4 (D1415)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "continuation under the none renewal form (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415) > a none Mission's chain is refused invalid_request with neither Mission member, recording no hop and counting no derivation, while a refresh Mission's chain on the same AS continues (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "continuation under the none renewal form (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415) > an ended none Mission's chain is refused as an ended chain first: invalid_continuation for its terminal handle, and with mission_error revoked where the store has not yet ended the hop (@spec continuation#transport-ica, mission-base#gating, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 4 (D1415). Round 4: the main server refuses Continuation for a `none` Mission (it roots chains at approval, with no originating token); the carried bound is not implemented."
   },
   {
    "id": "continuation.ica-transport.assertion-expiry",
@@ -91958,13 +91984,13 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/renewal-successors.test.ts",
-     "name": "a child creation's recovery re-mints a none Child Mission's grant only while its child actor has redeemed none (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413) > once the original grants expired, a recovery re-mints the grant of a none child whose actor redeemed none, and the re-minted grant redeems; a recovery of a none child whose actor redeemed is refused invalid_grant and mints nothing; a refresh child's recovery re-mints after its redemption (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)",
+     "name": "a child creation's recovery re-mints a none Child Mission's grant only while its child actor has redeemed none (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413) > once the original grants expired, a recovery re-mints the grant of a none child whose actor redeemed none, and the re-minted grant redeems; a recovery of a none child whose actor redeemed is refused invalid_request with neither Mission member and mints nothing, and with mission_error revoked once that child ended; a refresh child's recovery re-mints after its redemption (@spec child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413, D1415)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/renewal-successors.test.ts",
-     "name": "a carryover replacement's retrieval mints a none replacement's child grant only while its child actor has redeemed none (@spec child-delegation#carryover-commit, child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413) > a none replacement's retrieval mints a fresh child grant each time before its child actor redeems one, and once it has, is refused invalid_grant with no grant; a refresh replacement's retrieval keeps minting one after its redemption (@spec child-delegation#carryover-commit, mission-base#lineage, #2095, D1413)",
+     "name": "a carryover replacement's retrieval mints a none replacement's child grant only while its child actor has redeemed none (@spec child-delegation#carryover-commit, child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413) > a none replacement's retrieval mints a fresh child grant each time before its child actor redeems one, and once it has, is refused invalid_request with no grant and neither Mission member, and with mission_error revoked once the replacement ended; a refresh replacement's retrieval keeps minting one after its redemption (@spec child-delegation#carryover-commit, mission-base#lineage, #2095, D1413, D1415)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -92017,7 +92043,7 @@
    "id": "child-delegation.grant-type.other-form-replays",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "grant-type",
-   "text": "replays the recorded first response while its token is unexpired, the Child Mission is active, the child actor proves the key the token is bound to, and the token's authority is within both the presented grant and the Child Mission's current authority, and is otherwise refused with `invalid_grant` ({{Section 3.1 of RFC7523}}) and neither Mission member, or as {{child-state}} requires where the Child Mission is not active, so it issues nothing new and counts no derivation.",
+   "text": "replays the recorded first response while its token is unexpired and expires no later than the presented grant, the Child Mission is active, the child actor proves the key the token is bound to, and the token's authority is within both the presented grant and the Child Mission's current authority, and is otherwise refused with `invalid_grant` ({{Section 3.1 of RFC7523}}) and neither Mission member, or as {{child-state}} requires where the Child Mission is not active, so it issues nothing new and counts no derivation.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -92030,9 +92056,22 @@
     "normative": "Under a form other than `refresh`, a later presentation of the child grant replays the recorded first response while a token could issue and is otherwise refused; it issues no new token."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413). Stage 2 round 4 (D1415). The refusal names its code: `invalid_grant` for a JWT-bearer grant, `invalid_request` (or `invalid_target`) at Token Exchange, a Mission member only where the Mission is not active."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
+     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none carryover replacement's child grant retrieved 180 seconds before the one its child actor redeemed, presented under the same key, is refused invalid_grant with no token and nothing counted, while the redeemed grant replays its token; once the replacement ended, it is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
+     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none instance's Agent token from a handoff grant expires at T+300; a later handoff grant for the instance that expires at T+120, presented under the Agent's key, is refused invalid_grant with no token and nothing counted, while another grant expiring with the token replays it; once the instance ended, the shorter grant is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 round 3 companion consistency (D1413). Stage 2 round 3 review fixes (D1413). Stage 2 round 4 (D1415). The refusal names its code: `invalid_grant` for a JWT-bearer grant, `invalid_request` (or `invalid_target`) at Token Exchange, a Mission member only where the Mission is not active. Round 4: the replayed token expires no later than the presented grant, witnessed on the main server."
   },
   {
    "id": "child-delegation.carryover.expansion-disclosure",
@@ -121678,7 +121717,7 @@
     },
     {
      "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
-     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none Expansion successor narrowed after its delivery: a recovery is refused invalid_grant, since the delivered token no longer replays, while a refresh successor's recovery mints again (@spec mission-base#lineage, #2095, D1411)",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none Expansion successor narrowed after its delivery: a recovery is refused invalid_request with neither Mission member, since the delivered token no longer replays, and with mission_error revoked once the successor ended, while a refresh successor's recovery mints again (@spec mission-base#lineage, expansion#creation-recovery, #2095, D1411, D1415)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -121741,9 +121780,21 @@
      "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a duplicate Dispatch of a none instance sent while the first is between the instance's creation and its delivery's record waits for the first, in this process, and replays its delivery: one token, one derivation, to the Agent's Dispatcher and to any other (@spec mission-base#lineage, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
+     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none carryover replacement's child grant retrieved 180 seconds before the one its child actor redeemed, presented under the same key, is refused invalid_grant with no token and nothing counted, while the redeemed grant replays its token; once the replacement ended, it is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-replay-expiry.test.ts",
+     "name": "a none Mission's delivered first response replays to a later grant only where it expires no later than that grant (@spec mission-base#another-client, mission-base#lineage, #2095, D1415) > a none instance's Agent token from a handoff grant expires at T+300; a later handoff grant for the instance that expires at T+120, presented under the Agent's key, is refused invalid_grant with no token and nothing counted, while another grant expiring with the token replays it; once the instance ended, the shorter grant is refused with mission_error revoked (@spec mission-base#another-client, mission-base#lineage, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). A recovery or repeated delivery under a `none` Mission replays the stored response or is refused; it never mints a fresh token. Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). Concurrent presentations: one mint; the rest replay the first response or are refused. Round 2c: one token and one derivation for concurrent Dispatches to a Dispatcher that is not the Agent; a failed handoff mint releases its claim; a slow claim holder's fenced count fails."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). A recovery or repeated delivery under a `none` Mission replays the stored response or is refused; it never mints a fresh token. Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). Concurrent presentations: one mint; the rest replay the first response or are refused. Round 2c: one token and one derivation for concurrent Dispatches to a Dispatcher that is not the Agent; a failed handoff mint releases its claim; a slow claim holder's fenced count fails. Round 4: a replay through a later grant never outlasts it."
   },
   {
    "id": "base.lineage.none-no-direct-grant",
@@ -127451,14 +127502,8 @@
      "surface": "par"
     },
     {
-     "file": "src/demo/test/issuance-only-walkthrough.test.ts",
-     "name": "stops before PAR where the issuer does not advertise Mission Intent, and pushes where it does (@spec intent#metadata)",
-     "level": "endpoint",
-     "surface": "par"
-    },
-    {
      "file": "src/demo/test/approval-resolution-identity.test.ts",
-     "name": "in its default mode, verifies Mission Intent support before PAR at every issuer, and skips that check only for an issuer the deployment configures as legacy that advertises no mission_supported member (@spec intent#metadata, #2095)",
+     "name": "in its default mode, verifies Mission Intent support before PAR at every issuer, and skips that check only for an issuer the deployment configures as legacy that advertises none of the Mission members the client reads (@spec intent#metadata, mission-base#metadata, #2095, D1415)",
      "level": "endpoint",
      "surface": "par"
     },
@@ -127467,9 +127512,27 @@
      "name": "the shipped deployment configuration names as legacy issuers exactly the shared demo's authorization server and the MAS pilot's MAS (@spec intent#metadata, #2095)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/demo/test/mission-discovery-rows.test.ts",
+     "name": "the issuance-only walkthrough discovers each Mission layer from its own member (@spec mission-base#metadata, intent#metadata, #2095, D1415) > the base only: pushes a base-only request, with no mission_intent (@spec mission-base#metadata, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/demo/test/mission-discovery-rows.test.ts",
+     "name": "the issuance-only walkthrough discovers each Mission layer from its own member (@spec mission-base#metadata, intent#metadata, #2095, D1415) > the base with Mission Intent optional: pushes a request carrying mission_intent (@spec mission-base#metadata, intent#metadata, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/demo/test/mission-discovery-rows.test.ts",
+     "name": "the issuance-only walkthrough discovers each Mission layer from its own member (@spec mission-base#metadata, intent#metadata, #2095, D1415) > Mission Intent required for every Mission, with no mission_supported: pushes a request carrying mission_intent (@spec mission-base#metadata, intent#metadata, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client discovers before every PAR and requires the member, with Mission Authority Derivation where it omits authorization_details, at every issuer (#2095). The one exception is legacy mode, set by the deployment (legacyIssuers in config/topology.json, or MISSION_LEGACY_ISSUERS): toward an issuer named there that advertises no mission_supported member, the reference's default configuration, the demo client sends mission_intent without the member. A missing member never skips the check, and an issuer that advertises the base without Mission Intent stops before PAR even when named. Migrating the default-mode callers to the Mission Record configuration retires legacy mode; it is a prerequisite of the Binding Profile round. Confirmation of each Mission is witnessed."
+   "notes": "The issuance-only client checks mission_intent_supported before sending mission_intent, and the demo client discovers before every PAR and requires the member, with Mission Authority Derivation where it omits authorization_details, at every issuer (#2095). The one exception is legacy mode, set by the deployment (legacyIssuers in config/topology.json, or MISSION_LEGACY_ISSUERS): toward an issuer named there that advertises no mission_supported member, the reference's default configuration, the demo client sends mission_intent without the member. A missing member never skips the check, and an issuer that advertises the base without Mission Intent stops before PAR even when named. Migrating the default-mode callers to the Mission Record configuration retires legacy mode; it is a prerequisite of the Binding Profile round. Confirmation of each Mission is witnessed. Stage 2 round 4 (D1415): the walkthrough test it cited is superseded by the per-row client discovery tests."
   },
   {
    "id": "intent.metadata.record-endpoint",
