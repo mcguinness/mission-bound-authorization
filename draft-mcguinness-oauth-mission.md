@@ -4623,9 +4623,11 @@ specifies.
 
 # Authorization Server Metadata {#discovery}
 
-The AS advertises `mission_supported` and `mission_record_endpoint`
-as defined in {{I-D.draft-mcguinness-oauth-mission-base}}. The
-issuer-wide declaration `mission_binding_profile_supported` and
+The AS advertises `mission_record_endpoint`, and advertises
+`mission_supported` only where it also accepts a Mission request that
+uses only the base, each as defined in
+{{I-D.draft-mcguinness-oauth-mission-base}}. The issuer-wide
+declaration `mission_binding_profile_supported` and
 the individual layer declarations have the meanings in
 {{I-D.draft-mcguinness-oauth-mission-binding-profile}}. If any
 creation path omits the profile guarantees the AS withholds the
