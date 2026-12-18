@@ -860,6 +860,23 @@ export async function handleTokenExchangeGrant(
     );
     return;
   }
+  // @spec continuation#transport-ica, mission-base#lineage (#2095, D1415):
+  // under the `none` form a continued credential expires no later than the
+  // originating Mission token and each credential in its chain from that
+  // token, and the issuer establishes that chain. This AS roots a chain at
+  // the Mission's approval, with no originating token, so it cannot
+  // establish one for a `none` Mission: refused invalid_request with neither
+  // Mission member, before any limit, reservation, hop record or count. An
+  // ended Mission is refused above, with its mission_error.
+  if (opts.kernel.renewalOf(record.id)?.form === "none") {
+    txError(
+      ctx,
+      400,
+      "invalid_request",
+      "the Mission renews by nothing, and this continuation is not established from its originating Mission token",
+    );
+    return;
+  }
   // Limits come after a permanently unusable hop: the chain's finite hop-count
   // limit (ICA -02 6.3; checked again where the hop is recorded) and the
   // Mission's derivation cap (enforced atomically by the gate), both

@@ -2387,6 +2387,130 @@ describe("continuation hop-count limit (@spec id-continuation-assertion)", () =>
 });
 
 /**
+ * @spec continuation#transport-ica, mission-base#lineage (#2095, D1415):
+ * under the `none` renewal form a continued credential expires no later than
+ * the originating Mission token and each credential in its chain, and the
+ * issuer establishes that chain. This AS roots every chain at the Mission's
+ * approval, with no originating token, so it continues no `none` Mission:
+ * the exchange is refused invalid_request with neither Mission member,
+ * before any reservation, hop record or count, while a `refresh` Mission on
+ * the same AS continues. An ended `none` Mission is refused with its
+ * termination first.
+ */
+describe("continuation under the none renewal form (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415)", () => {
+  const PORT5 = 14491;
+  const ISSUER5 = `http://localhost:${PORT5}`;
+  /** A client issued no refresh tokens that the record policy lets end its own Missions: its Missions are `none`. */
+  const NONE_CONT = "continuation-none-client";
+  let as5: BuiltAs;
+  let server5: Server;
+  let refreshTarget: Target;
+  let noneTarget: Target;
+  let noneJkt: string;
+
+  beforeAll(async () => {
+    const caiPub = { ...(await exportJWK(caiKeys.publicKey)), kid: "cai-key", alg: "ES256", use: "sig" };
+    const noneKeys = await generateKeyPair("ES256", { extractable: true });
+    const noneDpop = await generateKeyPair("ES256", { extractable: true });
+    noneJkt = await calculateJwkThumbprint(await exportJWK(noneDpop.publicKey));
+    as5 = await buildAuthorizationServer({
+      issuer: ISSUER5,
+      allowHeadlessAdjudication: true,
+      continuationAssertionIssuers: [{ iss: CAI, jwks: { keys: [caiPub] }, attestsFor: [ISSUER5, RAS_AUD] }],
+      resourceToAs: (r: string) => (r === RESOURCE ? RAS_AUD : ISSUER5),
+      authoritySources: {
+        ...AUTHORITY_SOURCES,
+        entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_CONT] } : e)),
+      },
+      testClients: [
+        {
+          client_id: NONE_CONT,
+          grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, "client_credentials"],
+          response_types: [],
+          redirect_uris: [],
+          token_endpoint_auth_method: "private_key_jwt",
+          token_endpoint_auth_signing_alg: "ES256",
+          jwks: { keys: [{ ...(await exportJWK(noneKeys.publicKey)), kid: `${NONE_CONT}-auth`, alg: "ES256" }] },
+        },
+      ],
+      // The explicit client-wide policy: the client alone holds its
+      // credentials and may end the Missions of every resource owner it
+      // serves, by mission:end.
+      missionRecords: {
+        clients: [{ id: NONE_CONT, scopes: ["mission:end"], exclusiveControl: true }],
+        operators: [{ id: "continuation-none-stop", secret: crypto.randomUUID(), owners: [NONE_CONT] }],
+      },
+    } as never);
+    server5 = as5.provider.listen(PORT5);
+    refreshTarget = { issuer: ISSUER5, clientKey: (await importJWK(as5.agentClientJwk as never, "ES256")) as CryptoKey };
+    noneTarget = { issuer: ISSUER5, clientKey: noneKeys.privateKey, clientId: NONE_CONT, dpopKeys: noneDpop };
+  });
+
+  afterAll(() => {
+    server5?.close();
+  });
+
+  /** A Mission of `clientId` approved on as5, and the handle its approval rooted. */
+  function rooted(clientId: string, eventId: string): { missionId: string; handle: string } {
+    const mission = as5.kernel.approve({
+      intent: validateMissionIntent(
+        JSON.stringify({ goal: "Continue a Mission across an intra-domain hop", target_resources: [RESOURCE], expires_at: MISSION_EXP }),
+      ),
+      proposedAuthority: [READ_ENTRY],
+      subject: { iss: ISSUER5, sub: "alice" },
+      approver: { iss: ISSUER5, sub: "bob" },
+      clientId,
+      approvalEventId: eventId,
+    });
+    return { missionId: mission.id, handle: as5.continuationStore.handlesForMission(mission.id)[0] as string };
+  }
+
+  /** The continuation exchange of `handle` by `clientId`'s actor under its own key. */
+  async function continueAs(handle: string, clientId: string): Promise<{ status: number; body: Record<string, unknown> }> {
+    const none = clientId === NONE_CONT;
+    const ica = await mintICA(handle, { aud: ISSUER5, act: { iss: ISSUER5, sub: clientId }, ...(none ? { cnfJkt: noneJkt } : {}) });
+    const res = await tokenExchange({ subjectToken: ica }, none ? noneTarget : refreshTarget);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  }
+
+  it("a none Mission's chain is refused invalid_request with neither Mission member, recording no hop and counting no derivation, while a refresh Mission's chain on the same AS continues (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415)", async () => {
+    const refresh = rooted("ap-agent", "apev-continuation-refresh");
+    const none = rooted(NONE_CONT, "apev-continuation-none");
+    expect(as5.kernel.renewalOf(refresh.missionId)?.form).toBe("refresh");
+    expect(as5.kernel.renewalOf(none.missionId)?.form).toBe("none");
+
+    const continued = await continueAs(refresh.handle, "ap-agent");
+    expect(continued.status, JSON.stringify(continued.body)).toBe(200);
+    expect(continued.body.issued_token_type).toBe(ID_JAG_TOKEN_TYPE);
+
+    const handles = as5.continuationStore.handlesForMission(none.missionId).length;
+    const counted = as5.kernel.get(none.missionId)?.derivation_count;
+    const refused = await continueAs(none.handle, NONE_CONT);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_request");
+    expect(Object.keys(refused.body).sort()).toEqual(["error", "error_description"]);
+    expect(as5.continuationStore.handlesForMission(none.missionId)).toHaveLength(handles);
+    expect(as5.kernel.get(none.missionId)).toMatchObject({ state: "active", derivation_count: counted });
+  });
+
+  it("an ended none Mission's chain is refused as an ended chain first: invalid_continuation for its terminal handle, and with mission_error revoked where the store has not yet ended the hop (@spec continuation#transport-ica, mission-base#gating, #2095, D1415)", async () => {
+    const none = rooted(NONE_CONT, "apev-continuation-none-ended");
+    as5.kernel.transition(none.missionId, "revoke");
+    const terminal = await continueAs(none.handle, NONE_CONT);
+    expect(terminal.status, JSON.stringify(terminal.body)).toBe(400);
+    expect(terminal.body.error).toBe("invalid_continuation");
+    // A store that lags the lifecycle: the hop still resolves, and the gate,
+    // reading the ended Mission, refuses with its termination.
+    as5.continuationStore.db.prepare("UPDATE continuation_anchors SET state = 'active' WHERE mission_id = ?").run(none.missionId);
+    as5.continuationStore.db.prepare("UPDATE continuation_handles SET state = 'active' WHERE mission_id = ?").run(none.missionId);
+    const lagging = await continueAs(none.handle, NONE_CONT);
+    expect(lagging.status, JSON.stringify(lagging.body)).toBe(400);
+    expect(lagging.body.error).toBe("invalid_continuation");
+    expect(lagging.body.mission_error).toBe("revoked");
+  });
+});
+
+/**
  * @spec id-continuation-assertion, resource-access#resource-matching (#1440):
  * each requested resource is authorized, and the grant carries the entries
  * for it, by the overlap of an entry's resource tree with it through the
