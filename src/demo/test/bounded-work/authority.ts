@@ -80,7 +80,7 @@ type Mission = {
   source?: Source;
   record: RecordData;
   deadline: number;
-  decision: { approver: string; work: string; completion: string };
+  decision: { approver: string; work: string; completion: string; input?: string };
   end?: { reason: string; terminated_at: string; cause: string; reporter: string };
   form: Form;
   // Local principals the AS authorized at creation to renew this Mission.
@@ -212,6 +212,9 @@ export async function authority(
     // Missions in `suspended`, a state another specification registers, which a
     // Mission can return from. The test sets and clears it.
     suspended: new Set<string>(),
+    // Clients whose registration requires the signed external input in every
+    // Mission request. Another Mission client can send a base-only request.
+    inputRequired: new Set<string>(trust ? ['agent'] : []),
   };
   // Each client's current secret ('test' until rotated).
   const secrets: Record<string, string> = {};
@@ -373,10 +376,14 @@ export async function authority(
       400,
     );
   }
+  // `mission_supported` declares that a Mission request using only the base's
+  // members is accepted. The profile and the schema case apply to every
+  // Mission, so their servers do not advertise it; the profile advertises its
+  // own members. The external input is required of a client by registration.
   app.get('/.well-known/oauth-authorization-server', (c) =>
     c.json({
       issuer: iss,
-      mission_supported: true,
+      ...(profile || schema ? {} : { mission_supported: true }),
       ...(profile
         ? {
             mission_binding_profile_supported: true,
@@ -418,7 +425,7 @@ export async function authority(
       return c.json({ request_uri: uri, expires_in: 60 }, 201);
     }
     let input: Awaited<ReturnType<typeof unpack>> | undefined;
-    if (trust || p?.request !== undefined) {
+    if (control.inputRequired.has(who) || p?.request !== undefined) {
       if (!p?.request || p.client_id !== who || Object.keys(p).length !== 2)
         return c.json({ error: 'invalid_request' }, 400);
       try {
@@ -590,7 +597,14 @@ export async function authority(
       ...(req.source ? { source: req.source } : {}),
       record,
       deadline,
-      decision: { approver: who, work: req.description, completion: req.completion },
+      // What decided: the approver, what was disclosed, and the digest of the
+      // signed external input the approver confirmed.
+      decision: {
+        approver: who,
+        work: req.description,
+        completion: req.completion,
+        ...(req.source ? { input: req.source.digest } : {}),
+      },
       form,
       renewers: new Set(form === 'grant' ? [client] : []),
       ...(form === 'refresh' ? {} : { ending: { client, owner, wide } }),

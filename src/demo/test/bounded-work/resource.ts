@@ -13,8 +13,8 @@ export async function payments(
 ) {
   const app = new Hono();
   const resource = await listen(app);
-  // Endings the issuer reported over an authenticated channel, with any reason.
-  const ended = new Map<string, string | undefined>();
+  // Missions whose ending the issuer reported over an authenticated channel.
+  const ended = new Set<string>();
   const metadata = '/.well-known/oauth-protected-resource';
   app.get(metadata, (c) =>
     c.json({ resource: resource.url, mission_required: true, authorization_servers: [issuer] }),
@@ -51,7 +51,9 @@ export async function payments(
     };
     const invalid = 'error="invalid_token"';
     const token = c.req.header('authorization')?.match(/^Bearer (\S+)$/)?.[1];
-    // No credentials: a challenge without an error code (RFC 6750 Section 3.1).
+    // RFC 6750 Section 3.1 error codes and `mission_denial` only. The client
+    // learns why a Mission ended, or that it is refused, from the issuer.
+    // No credentials: a challenge without an error code.
     if (!token) return deny(401);
     const claims = await validate(token);
     if (
@@ -67,10 +69,7 @@ export async function payments(
     if (!ref) return deny(401, invalid, 'mission_denial="mission_required"');
     if (ref.issuer !== issuer || typeof ref.id !== 'string' || !ref.id) return deny(401, invalid);
     // An ended Mission takes precedence over every other refusal.
-    if (ended.has(ref.id)) {
-      const reason = ended.get(ref.id);
-      return deny(401, invalid, ...(reason ? [`mission_error="${reason}"`] : []));
-    }
+    if (ended.has(ref.id)) return deny(401, invalid);
     const t = await c.req.json().catch(() => null);
     if (!t || typeof t !== 'object') return c.body(null, 400);
     const scope = 'error="insufficient_scope"';
@@ -103,8 +102,8 @@ export async function payments(
   });
   return {
     ...resource,
-    notify: (iss: string, id: string, reason?: string) => {
-      if (iss === issuer) ended.set(id, reason);
+    notify: (iss: string, id: string) => {
+      if (iss === issuer) ended.add(id);
     },
   };
 }

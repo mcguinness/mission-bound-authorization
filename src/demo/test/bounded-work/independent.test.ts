@@ -10,6 +10,11 @@ const access = 'urn:ietf:params:oauth:token-type:access_token';
 const exchange = 'urn:ietf:params:oauth:grant-type:token-exchange';
 // A fixed instant well before the run date. Every party reads the test clock.
 const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
+// The client's check before it sends a Mission request: `mission_supported`
+// for a request using only the base's members, and the profile's own member
+// for a profile request.
+const declares = (meta: Record<string, unknown>, request: 'base' | 'profile') =>
+  request === 'profile' ? meta.mission_binding_profile_supported === true : meta.mission_supported === true;
 async function wire(
   url: string,
   authorization: string,
@@ -38,8 +43,11 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     r.json(),
   );
   const rm = await fetch(`${rs.url}/.well-known/oauth-protected-resource`).then((r) => r.json());
-  expect(meta).toMatchObject({ issuer: as.url, mission_supported: true });
-  expect(meta.mission_binding_profile_supported).toBe(profile || undefined);
+  expect(meta.issuer).toBe(as.url);
+  // The schema case and the signed external input rest on the client's
+  // registration, for which this fixture defines no metadata member.
+  if (!schema && !external && !declares(meta, profile ? 'profile' : 'base'))
+    throw Error('Mission request not declared');
   expect(rm).toMatchObject({
     resource: rs.url,
     mission_required: true,
@@ -750,11 +758,12 @@ it('keeps the recorded reason of an ended Mission when its code or replaced refr
     await f.close();
   }
 });
-it('challenges each resource refusal with the error code the base assigns and the metadata location', async () => {
+it('challenges each resource refusal with an RFC 6750 error code or mission_denial and the metadata location, and the client learns a refused or ended Mission from the authorization server (@spec mission-base#challenge, mission-base#rs-enforcement, mission-base#gating, #2095, D1415)', async () => {
   for (const mode of ['local', 'introspect'] as const) {
     const f = await setup(mode, false);
     try {
       const location = `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`;
+      const invalid = `Bearer error="invalid_token", ${location}`;
       const challenge = async (request: Promise<Response>) => {
         const res = await request;
         return [res.status, res.headers.get('www-authenticate')];
@@ -763,31 +772,40 @@ it('challenges each resource refusal with the error code the base assigns and th
         401,
         `Bearer ${location}`,
       ]);
-      expect(await challenge(f.call('not-a-token', 1))).toEqual([
-        401,
-        `Bearer error="invalid_token", ${location}`,
-      ]);
+      expect(await challenge(f.call('not-a-token', 1))).toEqual([401, invalid]);
       const w = await f.start();
       expect(await challenge(f.call(w.access_token, 50001))).toEqual([
         403,
         `Bearer error="insufficient_scope", ${location}`,
       ]);
-      expect((await f.end(w.mission_id)).status).toBe(204);
-      if (mode === 'local') {
-        f.rs.notify(f.as.url, w.mission_id, 'revoked');
-        // An ended Mission takes precedence over the authority check.
-        for (const amount of [1, 50001])
-          expect(await challenge(f.call(w.access_token, amount))).toEqual([
-            401,
-            `Bearer error="invalid_token", mission_error="revoked", ${location}`,
-          ]);
-      } else {
-        // An inactive response cannot say whether the credential or the Mission ended.
-        expect(await challenge(f.call(w.access_token, 1))).toEqual([
-          401,
-          `Bearer error="invalid_token", ${location}`,
-        ]);
+      if (mode === 'introspect') {
+        // A refused Mission: the resource server answers invalid_token alone. The
+        // authorization server reports the refusal, and the grant stays usable.
+        f.as.control.suspended.add(w.mission_id);
+        expect(await challenge(f.call(w.access_token, 1))).toEqual([401, invalid]);
+        expect(await f.refresh(w.refresh_token)).toEqual({
+          status: 400,
+          error: 'mission_refused',
+          mission_refusal: 'suspended',
+        });
+        f.as.control.suspended.delete(w.mission_id);
+        expect(await f.refresh(w.refresh_token)).toMatchObject({ status: 200, mission_id: w.mission_id });
       }
+      expect((await f.end(w.mission_id)).status).toBe(204);
+      // Under local validation the resource server learns the ending from the
+      // issuer's notification; an inactive introspection response cannot say
+      // whether the credential or the Mission ended.
+      if (mode === 'local') f.rs.notify(f.as.url, w.mission_id);
+      // An ended Mission takes precedence over the authority check, and the
+      // challenge carries no Mission attribute.
+      for (const amount of [1, 50001])
+        expect(await challenge(f.call(w.access_token, amount))).toEqual([401, invalid]);
+      // The client learns the ending and its reason from the authorization server.
+      expect(await f.refresh(w.refresh_token)).toEqual({
+        status: 400,
+        error: 'invalid_grant',
+        mission_error: 'revoked',
+      });
     } finally {
       await f.close();
     }
@@ -799,7 +817,7 @@ it('refuses only the Mission an ending notification names', async () => {
     const one = await f.start(),
       two = await f.start();
     expect((await f.end(one.mission_id)).status).toBe(204);
-    f.rs.notify(f.as.url, one.mission_id, 'revoked');
+    f.rs.notify(f.as.url, one.mission_id);
     expect((await f.call(one.access_token, 1)).status).toBe(401);
     expect((await f.call(two.access_token, 1)).status).toBe(200);
   } finally {
@@ -979,6 +997,47 @@ it('applies the profile to every Mission by refusing a request without mission_i
       expect(await f.par(challenge, ['mission_intent'])).toMatchObject(
         profile ? { status: 400, error: 'invalid_request' } : { status: 201 },
       );
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('advertises mission_supported exactly where a request using only the base\'s members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)', async () => {
+  const layers = [
+    'mission_intent_supported',
+    'mission_approval_ceremony_supported',
+    'mission_commitments_supported',
+    'mission_binding_profile_supported',
+  ];
+  const configurations = [
+    { name: 'base', schema: false, profile: false, external: false },
+    { name: 'external input', schema: false, profile: false, external: true },
+    { name: 'schema', schema: true, profile: false, external: false },
+    { name: 'profile', schema: false, profile: true, external: false },
+  ];
+  for (const { name, schema, profile, external } of configurations) {
+    const f = await setup('local', schema, profile, external);
+    try {
+      expect(f.meta.mission_record_endpoint, name).toBe(`${f.as.url}/missions`);
+      // Ordinary OAuth parameters, mission_expires_in and authorization_details only.
+      const request = (client: string) =>
+        wire(f.meta.pushed_authorization_request_endpoint, basic(client), {
+          response_type: 'code',
+          client_id: client,
+          resource: f.rs.url,
+          code_challenge_method: 'S256',
+          code_challenge: digest(randomBytes(32).toString('base64url')),
+          mission_expires_in: '600',
+          authorization_details: f.detail(50000),
+        });
+      const accepted = (await request('worker')).status === 201;
+      expect(declares(f.meta, 'base'), name).toBe(accepted);
+      expect(accepted, name).toBe(!schema && !profile);
+      // A requirement for one client is part of its registration, not discovery.
+      if (external) expect(await request('agent')).toEqual({ status: 400, error: 'invalid_request' });
+      expect(declares(f.meta, 'profile'), name).toBe(profile);
+      for (const member of layers) expect(f.meta[member], `${name} ${member}`).toBe(profile || undefined);
+      if (profile) expect(await f.par({ code_challenge: digest('verifier') })).toMatchObject({ status: 201 });
     } finally {
       await f.close();
     }

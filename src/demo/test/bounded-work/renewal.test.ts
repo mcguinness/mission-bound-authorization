@@ -17,6 +17,8 @@ const WIP = 'https://wip.example';
 const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
 // The uniform refusal of a renewal grant: no Mission member.
 const bare = { status: 400, error: 'invalid_grant' };
+// Every response body the test client reads, in order.
+const seen: Record<string, unknown>[] = [];
 async function wire(
   url: string,
   authorization: string | undefined,
@@ -30,7 +32,9 @@ async function wire(
     ...(fields ? { body: new URLSearchParams(fields) } : {}),
   });
   const text = await res.text();
-  return { status: res.status, ...(text ? JSON.parse(text) : {}) };
+  const body = { status: res.status, ...(text ? JSON.parse(text) : {}) };
+  seen.push(body);
+  return body;
 }
 async function setup(external = false) {
   let now = T0;
@@ -123,14 +127,15 @@ async function setup(external = false) {
       client_id: 'agent',
       request,
     });
-    return { request_uri: par.request_uri as string, instance };
+    return { request_uri: par.request_uri as string, instance, input: digest(input) };
   }
   type Options = { lifetime?: number; limit?: number; user?: string };
   // PAR by the client and the user's approval: the approving user is the
-  // Mission's resource owner. The Mission exists from here.
+  // Mission's resource owner. The Mission exists from here. In the external
+  // case agent's registration requires the signed input.
   async function request(client: string, { lifetime = 600, limit = 50000, user = 'alice' }: Options = {}) {
     const verifier = randomBytes(32).toString('base64url');
-    const signed = external ? await signedPar(digest(verifier), lifetime, limit) : undefined;
+    const signed = external && client === 'agent' ? await signedPar(digest(verifier), lifetime, limit) : undefined;
     const par =
       signed ??
       (await wire(meta.pushed_authorization_request_endpoint, basic(client), {
@@ -142,10 +147,10 @@ async function setup(external = false) {
         mission_expires_in: String(lifetime),
         authorization_details: detail(limit),
       }));
-    return { approved: await open(par.request_uri, user), verifier, instance: signed?.instance };
+    return { approved: await open(par.request_uri, user), verifier, instance: signed?.instance, input: signed?.input };
   }
   async function approve(client: string, options?: Options) {
-    const { approved, verifier, instance } = await request(client, options);
+    const { approved, verifier, instance, input } = await request(client, options);
     expect(approved).toMatchObject({ status: 200, id: expect.any(String), code: expect.any(String) });
     const redeem = () =>
       token(basic(client), {
@@ -153,7 +158,7 @@ async function setup(external = false) {
         code: approved.code,
         code_verifier: verifier,
       });
-    return { id: approved.id as string, instance, redeem };
+    return { id: approved.id as string, instance, input, approved, redeem };
   }
   async function create(client: string, options?: Options) {
     const { id, redeem } = await approve(client, options);
@@ -850,5 +855,97 @@ it('an opaque token\'s active introspection response carries an exp no later tha
     expect(await f.introspect(renewed.access_token)).toEqual({ status: 200, active: false });
   } finally {
     await f.close();
+  }
+});
+
+// The members Mission Intent, the Approval Ceremony, Commitments and the
+// Binding Profile define: request and token response parameters, metadata,
+// and Mission members of the record, the claim and introspection.
+const layerMembers = [
+  'mission_intent',
+  'mission_intent_hash',
+  'mission_subject',
+  'mission_intent_supported',
+  'mission_approval_ceremony_supported',
+  'mission_commitments_supported',
+  'mission_binding_profile_supported',
+  'intent',
+  'intent_hash',
+  'submission_evidence',
+  'authority_hash',
+  'approval_event_id',
+  'approver',
+  'subject',
+  'authority_source',
+  'approver_authentication',
+];
+
+it('an external specification builds on the base through its extension points alone: an authorization request parameter carrying a signed instruction, a record member preserving it with the decision, a renewal grant carrying a workload assertion and an ending on withdrawal, with no member of Mission Intent, the Approval Ceremony, Commitments or the Binding Profile in any response (@spec mission-base#extension-points, mission-base#decision, mission-base#lineage, mission-base#lifecycle, #2095, D1415)', async () => {
+  seen.length = 0;
+  const g = await setup(true);
+  try {
+    const meta = await wire(`${g.as.url}/.well-known/oauth-authorization-server`, undefined);
+    expect(meta).toMatchObject({ status: 200, mission_supported: true, mission_record_endpoint: `${g.as.url}/missions` });
+    // agent's registration: the signed input in every request, the `grant`
+    // form, renewal by its workload identity agent-0 and an endpoint token
+    // carrying mission:end for its resource owner.
+    g.as.control.forms.agent = 'grant';
+    g.as.control.scopes.agent = ['mission:read', 'mission:end'];
+    const one = await g.approve('agent');
+    const two = await g.approve('agent');
+    const claims: Record<string, unknown>[] = [];
+    // Issuance follows the base: the first token response starts the lineage.
+    const issue = async (m: typeof one) => {
+      const t = await m.redeem();
+      expect(t).toMatchObject({ status: 200, mission_id: m.id, authorization_details: JSON.parse(g.detail(50000)) });
+      expect(t.mission_expires_at).toBe((await g.get(m.id)).expires_at);
+      expect(t).not.toHaveProperty('refresh_token');
+      claims.push(decodeJwt(t.access_token));
+      return t;
+    };
+    const first = await issue(one);
+    await issue(two);
+    expect(claims[0]).toMatchObject({ mission: { id: one.id, issuer: g.as.url }, client_id: 'agent', sub: 'alice' });
+    expect((await g.pay(first.access_token, 100)).status).toBe(200);
+    // The authenticated resource owner decided, on the signed input she confirmed;
+    // the input alone decided nothing.
+    expect(one.approved.input).toBe(one.input);
+    expect(await g.get(one.id)).toMatchObject({
+      status: 200,
+      client_id: 'agent',
+      sub: 'alice',
+      state: 'active',
+      decision: { approver: 'alice', input: one.input },
+    });
+    expect((await g.get(two.id)).decision.input).toBe(two.input);
+    // Renewal follows the base: the workload assertion renews the same Mission
+    // within the Approved Authority and carries no refresh token.
+    g.advance(50);
+    const renewed = await g.renew(await g.assertion('agent-0', one.id));
+    expect(renewed).toMatchObject({ status: 200, mission_id: one.id, authorization_details: JSON.parse(g.detail(50000)) });
+    expect(renewed).not.toHaveProperty('refresh_token');
+    claims.push(decodeJwt(renewed.access_token));
+    expect((await g.pay(renewed.access_token, 100)).status).toBe(200);
+    const active = await g.introspect(renewed.access_token);
+    expect(active).toMatchObject({ active: true, mission: { id: one.id, issuer: g.as.url } });
+    // Withdrawing one input ends its Mission only.
+    g.trust.withdrawn.add(one.instance ?? '');
+    expect(await g.renew(await g.assertion('agent-0', one.id))).toEqual({ ...bare, mission_error: 'revoked' });
+    expect(await g.introspect(renewed.access_token)).toEqual({ status: 200, active: false });
+    expect((await g.get(one.id)).termination).toMatchObject({ reason: 'revoked', cause: 'withdrawn' });
+    expect(await g.renew(await g.assertion('agent-0', two.id))).toMatchObject({ status: 200, mission_id: two.id });
+    // Ending follows the base: the ending authorization recorded for agent and Alice.
+    expect(await g.end(two.id, await g.delegated('agent', 'alice'))).toEqual({ status: 204 });
+    expect(await g.renew(await g.assertion('agent-0', two.id))).toEqual({ ...bare, mission_error: 'revoked' });
+    expect((await g.get(two.id)).termination).toMatchObject({ reason: 'revoked', cause: 'terminated' });
+    // No layer member at any position the layers define it.
+    const missions = [...claims, active].map((x) => x.mission as Record<string, unknown>);
+    for (const body of [...seen, ...claims, ...missions]) {
+      for (const member of layerMembers) expect(body, member).not.toHaveProperty(member);
+      expect(body.error).not.toBe('invalid_mission_intent_evidence');
+    }
+    expect(seen.length).toBeGreaterThan(20);
+  } finally {
+    await g.close();
   }
 });

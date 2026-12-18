@@ -47,6 +47,21 @@ only to mint a credential issued before it. A labelled hook rewrites
 the first token response to inject a downgrade. These choices and the
 sample type are public fixture parameters.
 
+## Discovery
+
+`mission_supported` declares that the AS accepts a Mission request
+using only the base's members. The base server advertises it and
+`mission_record_endpoint`, and no member of Mission Intent, the
+Approval Ceremony, Commitments or the Binding Profile. The profile and
+schema servers apply their choices to every Mission, so they do not
+advertise it; the profile server advertises its own members instead.
+In the external case `agent`'s registration requires the signed input
+and another Mission client can send a base-only request, so that
+server advertises `mission_supported`. The client sends a base-only
+request only where `mission_supported` declares it, and a profile
+request only where `mission_binding_profile_supported` does. Every
+configuration advertises `mission_record_endpoint`.
+
 ## Redacted trace
 
 The paths below identify the corresponding calls in `independent.test.ts`.
@@ -66,7 +81,7 @@ The client fetches issuer and protected resource metadata before PAR.
 | Redeem a code twice, or present a replaced refresh token (rotation on) | The lineage is revoked and the Mission ends `revoked`, or keeps an earlier reason. The replaying request gets `invalid_grant` with neither `mission_error` nor `mission_refusal`. Every credential of the lineage is then refused. |
 | Refresh or exchange W1 after ending | No token. The authenticated caller gets the terminal reason. A separate run ends before code redemption. |
 | POST /pay immediately after ending and at the cutoff | Introspection refuses immediately. Local acceptance stops on notification or at expiration. A notification for W1 leaves W2 accepted. Introspection reports a token past its own `exp` inactive while its Mission is active. W2 can still refresh and pay. |
-| POST /pay with no token, a bad token, an excess amount, or after a reported ending | A challenge without an error code, `invalid_token`, 403 `insufficient_scope`, and `invalid_token` with `mission_error`, which outranks the amount check. |
+| POST /pay with no token, a bad token, an excess amount, under a suspension, or after a reported ending | A challenge without an error code, `invalid_token`, 403 `insufficient_scope`, and `invalid_token` alone for the last two, an ending outranking the amount check. A refresh then reports the suspension as `mission_refused` and keeps the refresh token usable, and the ending as `mission_error`. |
 | Request an ordinary token, then present one issued before classification | The AS refuses it with `invalid_target`. The RS answers 401 `invalid_token` with the resource metadata location and `mission_required`. |
 
 The AS revokes the lineage on replay of a redeemed authorization code
@@ -91,7 +106,7 @@ It exercises this type, not every feature of the external draft.
 |---|---|---|
 | Client | Distinct approvals, expiry, downscope, refresh, a response without `mission_id` refused, and ending by revoking its refresh token | Profile first delivery confirms the submitted Intent and local subject |
 | Issuer | Frozen approved entries and refusal after ending | Schema binds the manager, work, completion and first cause. A profile server refuses a request without `mission_intent` |
-| Resource | JWT and introspection checks enforce audience, amount, deadline and earlier knowledge, with the base's challenges | Schema rejects the wrong task even if the charge would fit |
+| Resource | JWT and introspection checks enforce audience, amount, deadline and earlier knowledge. Challenges carry RFC 6750 error codes and `mission_denial` only | Schema rejects the wrong task even if the charge would fit |
 | Reader and operator | Read and end need `mission:read` and `mission:end` and a per-Mission grant. Ending W1 preserves W2 | Signed GET after DELETE proves current state and first reason. It cannot attribute the ending to that DELETE |
 | Auditor | A protected lookup links a credential digest to one issuer and approval | Retention and cross-organization verification remain deployment choices |
 
@@ -117,8 +132,9 @@ These interaction fields introduce no OAuth response members.
 Two concurrent approvals run through narrowing and withdrawal under
 both local and introspected validation. The AS checks a strict payment
 ceiling, rejects repeated input instances and checks withdrawal by
-instance or mandate at issuance. The ordinary base deployment rejects
-the extra input. `intent-token.test.ts` also exercises provenance and
+instance or mandate at issuance. The Mission Record's decision view
+keeps the digest of the input the approver confirmed. The ordinary
+base deployment rejects the extra input. `intent-token.test.ts` also exercises provenance and
 confirmation failures. This example uses fixed trust and a local
 withdrawal set. It does not implement a general Intent Token issuer,
 Pattern A, delegated inputs or cumulative limits across instances.
@@ -215,3 +231,18 @@ binds exactly one prepared result. These are protocol witnesses.
 They do not replace a production provider, TLS, a browser ceremony,
 durable key management, full PAR reservation or the deployed MAS and
 RAS implementation tests.
+
+## Building on the base without our layers
+
+The external case is another specification building on the base. It
+uses neither our code nor any member of Mission Intent, the Approval
+Ceremony, Commitments or the Binding Profile: the profile case alone
+emits those members. One test in `renewal.test.ts` runs it end to end
+through the base's extension points: an authorization request
+parameter (the signed instruction in a Request Object), a record
+member (the input digest kept with the decision), a renewal grant (the
+workload assertion) and an ending (withdrawal of the input). Alice
+approves each Mission, and the record names her as its approver.
+Issuance, renewal and ending by the ending authorization follow the
+base. No response, access token claim or introspection `mission`
+member carries a member of those layers.
