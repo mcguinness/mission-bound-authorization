@@ -14,8 +14,15 @@
  * - an Expansion successor: a recovery whose recorded delivery no longer
  *   replays because containment narrowed the successor.
  *
- * Each beside a `refresh` control on the same path. The file runs on a
- * controlled clock (D1091).
+ * Each beside a `refresh` control on the same path.
+ *
+ * And the grant-expiry chain on the Dispatch Handoff path under `none`: the
+ * Agent's token expires no later than the handoff grant it redeems, which
+ * expires no later than its subject token, which expires no later than the
+ * Mission, at a redemption a second before the grant expires; a redemption a
+ * second after it is refused.
+ *
+ * The file runs on a controlled clock (D1091).
  */
 const controlledClock = await vi.hoisted(async () => {
   const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
@@ -589,5 +596,57 @@ describe("a none Mission's creating credential presented again never mints a tok
     expect(as.kernel.renewalOf(delivered.body.mission_id as string)?.form).toBe("none");
     controlledClock.advance(60_000);
     refusedWith(await tokenAs(NONE_CLIENT, keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code }), "invalid_grant");
+  });
+});
+
+describe("the grant-expiry chain on the Dispatch Handoff path under none (@spec mission-base#another-client, mission-base#exchange, #2095, D1413)", () => {
+  it("a none instance's Agent token redeemed a second before its handoff grant expires expires no later than the grant, which expires no later than its subject token, which expires no later than the Mission; a grant of another none instance redeemed a second after it expires is refused invalid_grant, claiming and counting nothing (@spec mission-base#another-client, mission-base#exchange, #2095, D1413)", async () => {
+    const runs = [];
+    for (let i = 0; i < 2; i++) {
+      const keys = await newKeys();
+      const delivered = await dispatch(SHIPPED, keys, await newTemplate(SHIPPED, NONE_AGENT), `renewal-redelivery-${seq++}`);
+      expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+      const instance = delivered.body.mission_id as string;
+      expect(as.kernel.renewalOf(instance)?.form).toBe("none");
+      runs.push({ keys, instance, subject: delivered.body.access_token as string });
+    }
+    // Later than the Dispatch, so the handoff grant's own lifetime would
+    // outlast its subject token.
+    controlledClock.advance(60_000);
+    const chains = [];
+    for (const run of runs) {
+      const grant = await handoffGrant(SHIPPED, run.keys, run.subject);
+      const grantExp = decodeJwt(grant).exp as number;
+      const subjectExp = decodeJwt(run.subject).exp as number;
+      const missionExp = Date.parse(as.kernel.get(run.instance)?.expires_at as string) / 1000;
+      expect(grantExp).toBeLessThanOrEqual(subjectExp);
+      expect(subjectExp).toBeLessThanOrEqual(missionExp);
+      chains.push({ ...run, grant, grantExp, missionExp });
+    }
+    const [early, late] = chains as [(typeof chains)[number], (typeof chains)[number]];
+
+    // A second before the grant expires.
+    controlledClock.advance(early.grantExp * 1000 - 1000 - Date.now());
+    const redeemed = await redeemHandoff(NONE_AGENT, early.grant);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(redeemed.body).not.toHaveProperty("refresh_token");
+    expect(redeemed.body.mission_id).toBe(early.instance);
+    const tokenExp = decodeJwt(redeemed.body.access_token as string).exp as number;
+    expect(tokenExp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+    expect(tokenExp).toBeLessThanOrEqual(early.grantExp);
+
+    // A second after the other grant expires, its instance still active and
+    // its Agent never delivered a token.
+    controlledClock.advance(late.grantExp * 1000 + 1000 - Date.now());
+    expect(Date.now()).toBeLessThan(late.missionExp * 1000);
+    const counted = as.kernel.get(late.instance)?.derivation_count;
+    const refused = await redeemHandoff(NONE_AGENT, late.grant);
+    refusedWith(refused, "invalid_grant");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(as.kernel.get(late.instance)).toMatchObject({ state: "active", derivation_count: counted });
+    const claims = as.kernel.db
+      .prepare("SELECT COUNT(*) AS n FROM none_first_deliveries WHERE mission_id = ? AND channel = 'client'")
+      .get(late.instance) as { n: number };
+    expect(claims.n).toBe(0);
   });
 });
