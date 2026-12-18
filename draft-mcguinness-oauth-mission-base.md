@@ -477,7 +477,7 @@ changes. The form is not a member of the Mission Record:
 - `none`: no renewal. After the first response, every token issued
   under the Mission derives from one of its tokens and expires no
   later than that token ({{exchange}}, {{another-client}}), and no
-  credential issued from the Mission's record gives a fresh period
+  direct grant is issued from the Mission's record
   ({{other-issuers}}). Further work needs a new Mission.
 
 On the authorization code path the form is `refresh`, `none` where the
