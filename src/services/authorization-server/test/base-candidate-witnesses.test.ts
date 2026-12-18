@@ -802,7 +802,7 @@ describe("Mission members on token error responses, on the candidate configurati
   });
 });
 
-describe("a refusal because of a Mission that continues, on the issuance-only assembly that advertises the base (@spec mission-base#gating, #2095)", () => {
+describe("a refusal because of a Mission that continues, on the issuance-only assembly that advertises its layers and the Binding Profile (@spec mission-base#gating, #2095)", () => {
   /** The candidate assembly, restored once these witnesses have run on the issuance-only one. */
   let candidate: { as: BuiltAs; server: Server; issuer: string; records: string; signer: { key: CryptoKey; kid: string } } | undefined;
 
