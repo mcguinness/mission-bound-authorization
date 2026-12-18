@@ -321,6 +321,8 @@ describe("the renewal form on the authorization code path (@spec mission-base#li
     const first = await redeem(main, AGENT, none.code);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     const subject = decodeJwt(String(first.body.access_token));
+    // Later than the code's redemption, so a fresh token's own lifetime would outlast the subject token.
+    controlledClock.advance(30_000);
     const narrowed = await narrow(main, AGENT, String(first.body.access_token));
     expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
     expect(narrowed.body).not.toHaveProperty("refresh_token");
