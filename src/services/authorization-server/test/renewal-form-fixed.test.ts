@@ -1,7 +1,7 @@
 /**
  * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): a
  * Mission's renewal form is fixed when it is created and never changes, and
- * the ending grant recorded for its client belongs to that Mission only.
+ * the ending authorization recorded for its client belongs to that Mission only.
  *
  * The authorization server is rebuilt on the same file-backed kernel and the
  * same provider memory, with two client registrations changed: X, issued no
@@ -9,14 +9,14 @@
  * Mission approved before the change redeems its code after it:
  *
  * - X's Mission was created `none`: its first token response carries no
- *   refresh token, and X still ends it with its recorded ending grant.
+ *   refresh token, and X still ends it with its recorded ending authorization.
  * - Y's Mission was created `refresh`: its first token response carries a
- *   refresh token, which ends it by revocation, and it holds no ending grant.
+ *   refresh token, which ends it by revocation, and it holds no ending authorization.
  *   Y's registration no longer admits the refresh grant, so the token
  *   endpoint refuses a refresh with it.
  *
  * Missions created after the change take the new registrations, so each
- * client then holds Missions of both forms, and its ending grant ends only
+ * client then holds Missions of both forms, and its ending authorization ends only
  * the Mission it was recorded for.
  *
  * The file runs on a controlled clock (D1091).
@@ -249,9 +249,9 @@ afterAll(() => {
 });
 
 describe("a renewal form fixed at creation, across a change of the client's registration (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409)", () => {
-  it("a client's ending grant ends only the Mission it was recorded for: the same client's Mission with no recorded grant gets the uniform 404 and stays active (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+  it("a client's ending authorization ends only the Mission it was recorded for: the same client's Mission with none recorded gets the uniform 404 and stays active (@spec mission-base#lifecycle, #2095, D1409)", async () => {
     const kernel = (as as BuiltAs).kernel;
-    // Y holds an ending grant for y2, none for y1; X holds one for x1, none for x2.
+    // Y holds an ending authorization for y2, none for y1; X holds one for x1, none for x2.
     for (const [clientId, other, own] of [
       [Y, y1.missionId, y2.missionId],
       [X, x2.missionId, x1.missionId],
@@ -268,7 +268,7 @@ describe("a renewal form fixed at creation, across a change of the client's regi
     }
   });
 
-  it("a later registration change gives a none Mission no refresh token and leaves its ending grant, and leaves a refresh Mission its refresh token and no ending grant (@spec mission-base#lineage, #2095, D1409)", async () => {
+  it("a later registration change gives a none Mission no refresh token and leaves its ending authorization, and leaves a refresh Mission its refresh token and no ending authorization (@spec mission-base#lineage, #2095, D1409)", async () => {
     const kernel = (as as BuiltAs).kernel;
     // X's Mission, created `none`, now under a registration issued refresh tokens.
     expect(x1First.status, JSON.stringify(x1First.body)).toBe(200);
@@ -293,7 +293,7 @@ describe("a renewal form fixed at creation, across a change of the client's regi
     const ended = await end(x1.missionId, xEnds);
     expect(ended.status, await ended.clone().text()).toBe(204);
     expect(kernel.get(x1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
-    // Y's `refresh` Mission gained no ending grant: Y's token for its later Mission does not end it.
+    // Y's `refresh` Mission gained no ending authorization: Y's token for its later Mission does not end it.
     const yEnds = await endingToken(Y);
     const refused = await end(y1.missionId, yEnds);
     expect(refused.status).toBe(404);

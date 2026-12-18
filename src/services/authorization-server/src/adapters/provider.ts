@@ -5,7 +5,7 @@
  */
 
 import { serveRecord, validateRecordPolicy } from "./mission-record.js";
-import { canExerciseEndingGrant, renewalFor } from "./renewal-form.js";
+import { canExerciseEndingAuthorization, renewalFor } from "./renewal-form.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
   type MissionStatusRateLimit,
@@ -1851,9 +1851,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
           // @spec mission-base#management, mission-base#lifecycle (#2095,
           // D1409): an endpoint token by the client credentials grant, for a
           // client the record policy names, and for one that can exercise an
-          // ending grant recorded on its Missions.
+          // ending authorization recorded on its Missions, whatever its
+          // registration now says of refresh tokens.
           ...(opts.missionRecords?.clients.some((entry) => entry.id === c.client_id) ||
-          canExerciseEndingGrant(c, opts.missionRecords !== undefined)
+          canExerciseEndingAuthorization(c, opts.missionRecords !== undefined)
             ? ["client_credentials"]
             : []),
         ])] }
@@ -3072,10 +3073,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
             const id = ctx.oidc.client?.clientId;
             const grant = opts.missionRecords.clients.find((c) => c.id === id);
             // @spec mission-base#lifecycle (#2095, D1409): a client holding an
-            // ending grant recorded on one of its Missions may obtain
+            // ending authorization recorded on one of its Missions may obtain
             // `mission:end`, which authorizes only the DELETE that grant
             // covers. It never obtains `mission:read` this way.
-            const ends = id !== undefined && kernel.holdsEndingGrant(id);
+            const ends = id !== undefined && kernel.holdsEndingAuthorization(id);
             const scopes = [...new Set([...(grant?.scopes ?? []), ...(ends ? ["mission:end"] : [])])];
             if (!scopes.length || oidc?.params?.grant_type !== "client_credentials") throw new errors.InvalidTarget();
             // This local resource accepts opaque bearer tokens only.
@@ -3264,7 +3265,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
           });
           // @spec mission-base#lineage, mission-base#lifecycle (#2095,
           // D1409): a client this server issues no refresh tokens and that
-          // cannot exercise an ending grant at the Mission Record endpoint
+          // cannot exercise an ending authorization at the Mission Record endpoint
           // gets no Mission. The request is refused here, at PAR and at the
           // authorization endpoint, after every check of its content and
           // before any approval: `unauthorized_client`, since the client is

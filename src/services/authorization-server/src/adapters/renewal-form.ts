@@ -5,16 +5,18 @@
  *
  * - `refresh` where the registration lets the authorization server issue the
  *   client refresh tokens.
- * - Otherwise `none`, with an ending grant to the client for that Mission,
+ * - Otherwise `none`, with an ending authorization to the client for that Mission,
  *   where the client can exercise it: a confidential client registered for a
  *   creating grant, where the Mission Record endpoint is served. It obtains
  *   an endpoint token by the client credentials grant. No user can obtain a
- *   confidential client's credentials, so the grant holds client-wide.
+ *   confidential client's credentials, so the authorization holds client-wide.
  * - Otherwise no form: the Mission request is refused before anything is
  *   created.
  *
- * Never `grant` on these paths. The form is recorded with the Mission and
- * read from the record afterwards, never from a later registration.
+ * This server defines no renewal grant, so it gives no Mission `grant` here,
+ * although the base admits it on this path. The form is recorded with the
+ * Mission and read from the record afterwards, never from a later
+ * registration.
  */
 import type { MissionRenewal } from "../kernel/renewal.js";
 import { CONFIDENTIAL_AUTH_METHODS } from "./mission-record.js";
@@ -29,12 +31,12 @@ const grantTypesOf = (registration: Registration): unknown[] =>
   Array.isArray(registration.grant_types) ? registration.grant_types : ["authorization_code"];
 
 /**
- * Whether the client of `registration` can exercise an ending grant at the
+ * Whether the client of `registration` can exercise an ending authorization at the
  * Mission Record endpoint: a confidential client registered for a creating
  * grant, where the endpoint is served. The endpoint accepts bearer tokens
  * only, so a client whose every access token is sender-constrained cannot.
  */
-export function canExerciseEndingGrant(registration: Registration, endpointServed: boolean): boolean {
+export function canExerciseEndingAuthorization(registration: Registration, endpointServed: boolean): boolean {
   const method = registration.token_endpoint_auth_method ?? "client_secret_basic";
   return (
     endpointServed &&
@@ -49,7 +51,7 @@ export function canExerciseEndingGrant(registration: Registration, endpointServe
 export function renewalFor(registration: Registration | undefined, endpointServed: boolean): MissionRenewal | undefined {
   if (!registration || typeof registration.client_id !== "string") return undefined;
   if (grantTypesOf(registration).includes("refresh_token")) return { form: "refresh" };
-  if (!canExerciseEndingGrant(registration, endpointServed)) return undefined;
+  if (!canExerciseEndingAuthorization(registration, endpointServed)) return undefined;
   return { form: "none", ending: { client_id: registration.client_id } };
 }
 

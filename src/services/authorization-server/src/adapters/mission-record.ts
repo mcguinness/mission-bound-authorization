@@ -57,14 +57,14 @@ function operator(value: string, policy: RecordPolicy) {
 }
 
 /**
- * @spec mission-base#lifecycle (#2095, D1409): whether the ending grant
+ * @spec mission-base#lifecycle (#2095, D1409): whether the ending authorization
  * recorded at Mission `id`'s creation covers a client-credentials endpoint
- * token of `caller`: the grant names the caller, which is the Mission's own
+ * token of `caller`: the authorization names the caller, which is the Mission's own
  * client, and holds client-wide. A token for itself is issued for no resource
- * owner, so it never satisfies a grant that holds only for one. Client
- * identity alone, and a Mission recorded without a grant, end nothing.
+ * owner, so it never satisfies an authorization that holds only for one. Client
+ * identity alone, and a Mission recorded without one, end nothing.
  */
-function endingGrantCovers(kernel: MissionKernel, id: string, client: string, caller: string | undefined): boolean {
+function endingAuthorizationCovers(kernel: MissionKernel, id: string, client: string, caller: string | undefined): boolean {
   if (caller === undefined || caller !== client) return false;
   const renewal = kernel.renewalOf(id);
   return renewal !== undefined && renewal.form !== "refresh" &&
@@ -122,7 +122,7 @@ export async function serveRecord(
   let op: RecordPolicy["operators"][number] | undefined;
   // @spec mission-base#lifecycle, mission-base#management (#2095, D1409): a
   // DELETE whose token no static grant covers is authorized only by the
-  // ending grant recorded on that Mission for this client.
+  // ending authorization recorded on that Mission for this client.
   let ender: string | undefined;
   if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
   if (/^Basic /i.test(auth)) {
@@ -144,7 +144,7 @@ export async function serveRecord(
   }
   try {
     const record = kernel.observedRecord(id);
-    if (!record || !(op ? op.owners.includes(record.client_id) : grant ? grant.id === record.client_id : endingGrantCovers(kernel, id, record.client_id, ender))) {
+    if (!record || !(op ? op.owners.includes(record.client_id) : grant ? grant.id === record.client_id : endingAuthorizationCovers(kernel, id, record.client_id, ender))) {
       return fail(404, "not_found");
     }
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");

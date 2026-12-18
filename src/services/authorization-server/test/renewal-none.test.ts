@@ -5,9 +5,9 @@
  * over HTTP.
  *
  * - A client the server issues no refresh tokens, that can exercise an
- *   ending grant, gets a `none` Mission: no refresh token in any response,
+ *   ending authorization, gets a `none` Mission: no refresh token in any response,
  *   and a narrowing exchange that cannot outlast its subject token.
- * - The ending grant recorded at creation lets the Mission's own client end
+ * - The ending authorization recorded at creation lets the Mission's own client end
  *   that Mission at the Mission Record endpoint; another client gets the
  *   uniform 404, and the grant authorizes no read.
  * - A client that cannot exercise the grant gets no Mission.
@@ -49,7 +49,7 @@ const AGENT = "renewal-none-agent";
 const OTHER = "renewal-none-other";
 /** A `none` client the record policy lets read its own Missions. */
 const READER = "renewal-none-reader";
-/** A public client with no refresh tokens: it cannot exercise an ending grant. */
+/** A public client with no refresh tokens: it cannot exercise an ending authorization. */
 const PUBLIC = "renewal-none-public";
 /** A confidential client with no refresh tokens whose every token is DPoP-bound: the endpoint takes bearer tokens only. */
 const BOUND = "renewal-none-bound";
@@ -292,7 +292,7 @@ function memberNames(value: unknown): string[] {
   return [];
 }
 
-/** No member of `value`, at any depth, names the renewal form or the ending grant. */
+/** No member of `value`, at any depth, names the renewal form or the ending authorization. */
 function namesNoRenewal(value: unknown): void {
   const names = memberNames(value);
   expect(names.length).toBeGreaterThan(0);
@@ -337,7 +337,7 @@ describe("the renewal form on the authorization code path (@spec mission-base#li
   });
 });
 
-describe("the ending grant at the Mission Record endpoint (@spec mission-base#lifecycle, mission-base#management, #2095, D1409)", () => {
+describe("the ending authorization at the Mission Record endpoint (@spec mission-base#lifecycle, mission-base#management, #2095, D1409)", () => {
   it("the Mission's own client ends it by DELETE with a client credentials endpoint token, 204, and the Mission then issues nothing (@spec mission-base#lifecycle, #2095, D1409)", async () => {
     const none = await approved(main, AGENT);
     const first = await redeem(main, AGENT, none.code);
@@ -354,9 +354,9 @@ describe("the ending grant at the Mission Record endpoint (@spec mission-base#li
     expect(after.body).not.toHaveProperty("access_token");
   });
 
-  it("another client gets the uniform 404 for the Mission, as for an unknown identifier, and the Mission stays active; a client holding no ending grant obtains no endpoint token (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+  it("another client gets the uniform 404 for the Mission, as for an unknown identifier, and the Mission stays active; a client holding no ending authorization obtains no endpoint token (@spec mission-base#lifecycle, #2095, D1409)", async () => {
     const mine = await approved(main, AGENT);
-    // The other client holds an ending grant for a Mission of its own.
+    // The other client holds an ending authorization for a Mission of its own.
     await approved(main, OTHER);
     const theirs = await endpointToken(main, OTHER, "mission:end");
     expect(theirs.status, JSON.stringify(theirs.body)).toBe(200);
@@ -366,14 +366,14 @@ describe("the ending grant at the Mission Record endpoint (@spec mission-base#li
     expect(unknown.status).toBe(404);
     expect(await refused.text()).toBe(await unknown.text());
     expect(main.as.kernel.get(mine.missionId)?.state).toBe("active");
-    // A client whose Missions are `refresh` holds no ending grant: client identity alone ends nothing.
+    // A client whose Missions are `refresh` holds no ending authorization: client identity alone ends nothing.
     const shipped = await endpointToken(main, SHIPPED, "mission:end");
     expect(shipped.status, JSON.stringify(shipped.body)).toBe(400);
     expect(shipped.body.error).toBe("invalid_target");
     expect(shipped.body).not.toHaveProperty("access_token");
   });
 
-  it("the ending grant authorizes no read: the endpoint token carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1409)", async () => {
+  it("the ending authorization authorizes no read: the endpoint token carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1409)", async () => {
     const none = await approved(main, AGENT);
     const end = await endpointToken(main, AGENT, "mission:read mission:end");
     expect(end.status, JSON.stringify(end.body)).toBe(200);
@@ -384,7 +384,7 @@ describe("the ending grant at the Mission Record endpoint (@spec mission-base#li
     expect(main.as.kernel.get(none.missionId)?.state).toBe("active");
   });
 
-  it("neither the renewal form nor the ending grant is on a read, the signed Status, introspection or metadata (@spec mission-base#lineage, #2095, D1409)", async () => {
+  it("neither the renewal form nor the ending authorization is on a read, the signed Status, introspection or metadata (@spec mission-base#lineage, #2095, D1409)", async () => {
     const none = await approved(main, READER);
     const first = await redeem(main, READER, none.code);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
@@ -413,7 +413,7 @@ describe("the ending grant at the Mission Record endpoint (@spec mission-base#li
   });
 });
 
-describe("a client that cannot exercise an ending grant gets no none Mission (@spec mission-base#lifecycle, #2095, D1409)", () => {
+describe("a client that cannot exercise an ending authorization gets no none Mission (@spec mission-base#lifecycle, #2095, D1409)", () => {
   it("a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1409)", async () => {
     for (const [h, clientId] of [
       [main, PUBLIC],

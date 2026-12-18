@@ -1089,7 +1089,7 @@ export interface BuiltAs {
    * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
    * whether this assembly can give a Mission the `none` renewal form: the
    * Mission Record endpoint is served and a client registered for a creating
-   * grant receives no refresh tokens but can exercise an ending grant. The
+   * grant receives no refresh tokens but can exercise an ending authorization. The
    * ledger capability `base.renewal-none` applies exactly where this is true.
    */
   renewalNoneReachable: boolean;
