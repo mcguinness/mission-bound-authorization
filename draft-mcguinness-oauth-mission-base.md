@@ -1175,7 +1175,10 @@ operation on a Mission unless:
   authorization server has explicitly granted the authenticated client
   the ending of that Mission, individually, through an ending
   authorization not limited to the resource owner ({{lifecycle}}), or
-  by a policy that covers it. Authorization to read never carries it.
+  by a policy that covers it. For the Mission's own client, such a
+  policy also needs the exclusive control under which an ending
+  authorization holds client-wide ({{lifecycle}}). Authorization to
+  read never carries it.
 
 Under an accepted access token or client authentication, an unknown
 Mission Identifier and one the caller is not authorized for both
