@@ -2494,6 +2494,26 @@ describe("continuation under the none renewal form (@spec continuation#transport
     expect(as5.kernel.get(none.missionId)).toMatchObject({ state: "active", derivation_count: counted });
   });
 
+  it("a suspended none Mission's chain is refused by the gate first, with mission_refusal suspended and no mission_error, and once it is resumed by the none refusal, recording no hop and counting no derivation either time (@spec continuation#transport-ica, mission-base#gating, mission-base#lineage, #2095, D1415)", async () => {
+    const none = rooted(NONE_CONT, "apev-continuation-none-suspended");
+    const handles = as5.continuationStore.handlesForMission(none.missionId).length;
+    const counted = as5.kernel.get(none.missionId)?.derivation_count;
+    as5.kernel.transition(none.missionId, "suspend");
+    const suspended = await continueAs(none.handle, NONE_CONT);
+    expect(suspended.status, JSON.stringify(suspended.body)).toBe(400);
+    // The gate's own code for a suspended Mission, with the base's member.
+    expect(suspended.body.error).toBe("unauthorized_client");
+    expect(suspended.body.mission_refusal).toBe("suspended");
+    expect(suspended.body).not.toHaveProperty("mission_error");
+    as5.kernel.transition(none.missionId, "resume");
+    const resumed = await continueAs(none.handle, NONE_CONT);
+    expect(resumed.status, JSON.stringify(resumed.body)).toBe(400);
+    expect(resumed.body.error).toBe("invalid_request");
+    expect(Object.keys(resumed.body).sort()).toEqual(["error", "error_description"]);
+    expect(as5.continuationStore.handlesForMission(none.missionId)).toHaveLength(handles);
+    expect(as5.kernel.get(none.missionId)).toMatchObject({ state: "active", derivation_count: counted });
+  });
+
   it("an ended none Mission's chain is refused as an ended chain first: invalid_continuation for its terminal handle, and with mission_error revoked where the store has not yet ended the hop (@spec continuation#transport-ica, mission-base#gating, #2095, D1415)", async () => {
     const none = rooted(NONE_CONT, "apev-continuation-none-ended");
     as5.kernel.transition(none.missionId, "revoke");
