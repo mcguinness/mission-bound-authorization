@@ -435,9 +435,8 @@ The token response that starts the Mission's grant lineage
 ({{lineage}}) MUST carry a refresh token when the Mission's renewal
 form is `refresh`. Under another form, the authorization server MUST
 NOT issue a refresh token under the Mission. Besides the tokens and the
-granted
-`authorization_details` ({{Section 7 of RFC9396}}), the response that
-starts the lineage MUST carry:
+granted `authorization_details` ({{Section 7 of RFC9396}}), the response
+that starts the lineage MUST carry:
 
 `mission_id`:
 : A string: the Mission Identifier. It is a reference only; presenting
