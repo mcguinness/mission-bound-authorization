@@ -519,8 +519,9 @@ MUST NOT be later than the Mission's `expires_at`, and its lifetime
 ({{window}}), since the authorization server cannot know whether a
 resource server validates the token locally. An introspection
 response {{RFC7662}} for an opaque Mission-bound access
-token carries the same `mission` member and `authorization_details`
-when the token is active. A Mission-bound token is active only while
+token carries the same `mission` member and `authorization_details`,
+and an `exp` no later than the Mission's `expires_at`, when the token
+is active. A Mission-bound token is active only while
 its Mission is active.
 
 The `mission` claim and the introspection `mission` member are open
@@ -1390,8 +1391,9 @@ including another issuer under {{other-issuers}}:
   Mission is not active, or reactivate an ended Mission;
 - issue a refresh token, or renew a Mission, outside the Mission's
   grant lineage;
-- issue a token from another token, by exchange or by redemption at
-  another issuer, that expires later than that token or exceeds the
+- issue a token under a Mission from another token under that Mission,
+  by exchange or by redemption at another issuer, that expires later
+  than that token or exceeds the
   bound the subset rule sets against it, or to a party that has not
   shown, as this document or that specification defines, that it
   holds that token;
