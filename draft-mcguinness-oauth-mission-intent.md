@@ -97,7 +97,7 @@ without relaxing any.
 OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}, the Mission base this
 document extends, records one approval of authorization details
 {{RFC9396}} as a Mission and governs every token issued under it
-through a refresh token lineage and a Mission Record endpoint. It records
+through a grant lineage and a Mission Record endpoint. It records
 what was approved, not what the work is.
 
 This document adds that description, a Mission Intent, to the base:
@@ -424,8 +424,10 @@ with the authorization server's issuer identifier ({{intent-hash}}),
 and compares. A client that
 submitted an Intent and receives a token response without
 `mission_intent_hash`, or with a different value, MUST NOT use the
-issued tokens for the work, and SHOULD end the Mission by revoking its
-refresh token {{RFC7009}}.
+issued tokens for the work, and SHOULD end the Mission: by revoking
+its refresh token {{RFC7009}} under the `refresh` renewal form, and
+otherwise at the Mission Record endpoint
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Lifecycle").
 
 # Disclosure {#disclosure}
 
