@@ -120960,9 +120960,28 @@
     "normative": "No token response under a Mission whose renewal form is `none` or `grant` carries a refresh token, the first included."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a none Mission narrows by exchange to no later than its subject token and gets no refresh token (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a grant Mission renews under the same Mission on a fresh assertion with no refresh token (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lineage.outside-refresh-refused",
@@ -121082,9 +121101,16 @@
     "normative": "A Mission keeps the renewal form fixed at its creation: a later configuration change neither gives an existing `none` Mission a refresh token nor withdraws one from a `refresh` Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lineage.form-not-record-member",
@@ -121104,12 +121130,19 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A Mission Record read carries no member naming the renewal form or the ending grant."
+    "normative": "A Mission Record read carries no member naming the renewal form, the renewal authorization or the ending authorization."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a grant Mission renews under the same Mission on a fresh assertion with no refresh token (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lineage.none-no-renewal",
@@ -121129,9 +121162,22 @@
     "normative": "Under the `none` form no request renews the Mission, while an otherwise authorized narrowing exchange succeeds with an expiry no later than its subject token's."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a none Mission narrows by exchange to no later than its subject token and gets no refresh token (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a none Mission refuses a refresh and a renewal assertion and issues no token (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lineage.none-no-fresh-period",
@@ -121176,9 +121222,16 @@
     "normative": "A Mission created through an authorization code is `refresh` when the authorization server issues the client refresh tokens, `grant` where a renewal grant applies to the client, and `none` otherwise."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lineage.renewal-authorization-one-mission",
@@ -121198,9 +121251,22 @@
     "normative": "A renewal grant renews only a Mission whose recorded renewal authorization covers the authenticated party; one party with two Missions renews each only under its own authorization, and ending one leaves the other renewable."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "ending one of a principal's two Missions leaves the other renewable (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lineage.identification-authorizes-nothing",
@@ -121220,9 +121286,16 @@
     "normative": "A valid renewal grant that identifies a Mission whose renewal authorization does not cover the authenticated party is refused with `invalid_grant` and neither Mission member, as for an unknown Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lineage.client-learns-form",
@@ -121356,6 +121429,35 @@
     }
    ],
    "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): of entries approved for two resources, each token (code, refresh defaulted and named) carries only its audience's entries, within the Approved Authority and the request. Proved by carrying every entry with the save-time backstop disabled."
+  },
+  {
+   "id": "base.subset.renewal-grant-bound",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "subset",
+   "text": "At the first issuance, at refresh and at a renewal grant, the bound is the Approved Authority",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "base.renewal-grant"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "A renewal grant asking for more than the Approved Authority is refused `invalid_authorization_details`; one asking for less is granted that; a later renewal draws on the Approved Authority, not on the last token issued."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal asking for more than the Approved Authority is refused (@spec mission-base#gating, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409). Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.subset.invalid-authorization-details",
@@ -122973,9 +123075,34 @@
     "normative": "An expired, replayed or otherwise invalid renewal grant, or one naming a Mission its party may not renew, gets `invalid_grant` and neither Mission member even when the Mission has ended; a valid grant under an ended Mission gets `mission_error`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a replayed renewal assertion is refused and two concurrent presentations yield one token (@spec mission-base#gating, #2095, D1409)",
+     "level": "concurrency",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "an assertion naming another principal's Mission gets the same bare invalid_grant as an unknown Mission (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal after termination or withdrawal gets invalid_grant with mission_error (@spec mission-base#gating, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "an expired assertion gets no mission_error while a valid one under the same ended Mission does (@spec mission-base#gating, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.gating.refused-grant-kept",
@@ -123580,9 +123707,34 @@
     "normative": "The client of a Mission created without a refresh token ends that Mission at the Mission Record endpoint under the ending authorization recorded at creation; another client, and the same client for another Mission, gets 404."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "ending one of a principal's two Missions leaves the other renewable (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a client without the ending authorization gets 404 and the Mission stays active (@spec mission-base#lifecycle, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a later configuration change keeps each Mission's form and ending authorization (@spec mission-base#lineage, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "with shared client credentials only a token for the resource owner ends the Mission (@spec mission-base#lifecycle, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lifecycle.no-form-without-ending",
@@ -123630,9 +123782,16 @@
     "normative": "Where the authorization server has not established that only the client holds its credentials, only an endpoint token issued to the client for the Mission's resource owner ends the Mission; one for another user gets 404."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "with shared client credentials only a token for the resource owner ends the Mission (@spec mission-base#lifecycle, #2095, D1409)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409)."
   },
   {
    "id": "base.lifecycle.non-active-no-reliance",
