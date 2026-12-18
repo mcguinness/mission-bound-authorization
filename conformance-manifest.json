@@ -121342,9 +121342,27 @@
      "name": "a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411) > a none child's grant presented again a minute later replays its first response under the same key, with no fresh token and nothing counted, and is refused invalid_grant under another key, while a refresh child's grant mints again (@spec mission-base#lineage, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > five identical Dispatches of a none template to a Dispatcher that is not its Agent at once deliver exactly one token to the Dispatcher: every other answer replays that token or is refused, and one derivation is counted (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none instance's handoff redemption that fails after its mint, before its first response is recorded, releases its claim at once: the Agent's next grant mints, and one derivation stands (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
+     "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a duplicate Dispatch of a none instance sent while the first is between the instance's creation and its delivery's record waits for the first, in this process, and replays its delivery: one token, one derivation, to the Agent's Dispatcher and to any other (@spec mission-base#lineage, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). A recovery or repeated delivery under a `none` Mission replays the stored response or is refused; it never mints a fresh token. Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). Concurrent presentations: one mint; the rest replay the first response or are refused."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). A recovery or repeated delivery under a `none` Mission replays the stored response or is refused; it never mints a fresh token. Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). Concurrent presentations: one mint; the rest replay the first response or are refused. Round 2c: one token and one derivation for concurrent Dispatches to a Dispatcher that is not the Agent; a failed handoff mint releases its claim; a slow claim holder's fenced count fails."
   },
   {
    "id": "base.lineage.none-no-direct-grant",
@@ -124222,9 +124240,15 @@
      "name": "a rotated client secret still ends the client's Missions and the old secret authenticates nothing (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > a DELETE of a none Mission reads its recorded ending authorization: one that names another client ends nothing, the uniform 404, though the policy grants the caller mission:end, while the Mission as recorded is ended (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Main-server citations dropped: its endpoint decides by the Mission Record policy, so its tests do not exercise the recorded authorization. The main server's citation is withdrawn: its endpoint decides by the Mission Record policy and does not read the recorded authorization (re-review S7)."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Main-server citations dropped: its endpoint decides by the Mission Record policy, so its tests do not exercise the recorded authorization. The main server's citation is withdrawn: its endpoint decides by the Mission Record policy and does not read the recorded authorization (re-review S7). Main server again (round 2c): a client-token DELETE of a non-`refresh` Mission also requires the recorded ending authorization to name that client with client-wide breadth."
   },
   {
    "id": "base.lifecycle.no-form-without-ending",
