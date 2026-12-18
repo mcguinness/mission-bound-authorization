@@ -260,27 +260,31 @@ it("stops before PAR where the issuer advertises the profile without Mission Int
   }
 });
 
-it("in its default mode, verifies Mission Intent support before PAR at every issuer, and skips that check only for an issuer the deployment configures as legacy that advertises no mission_supported member (@spec intent#metadata, #2095)", async () => {
+it("in its default mode, verifies Mission Intent support before PAR at every issuer, and skips that check only for an issuer the deployment configures as legacy that advertises none of the Mission members the client reads (@spec intent#metadata, mission-base#metadata, #2095, D1415)", async () => {
   const base = {
     issuer: ISSUER, mission_supported: true, mission_record_endpoint: `${ISSUER}/missions`,
     pushed_authorization_request_endpoint: `${ISSUER}/request`, token_endpoint: `${ISSUER}/token`,
   };
   // The legacy setting in force for each case: unset leaves topology.json's
   // list, which does not name ISSUER.
-  const cases: [label: string, legacy: string | undefined, metadata: Record<string, unknown>, outcome: string][] = [
+  const cases: [label: string, legacy: string | undefined, metadata: Record<string, unknown>, outcome: string, opts?: Partial<IssueOpts>][] = [
     ["the base without Intent, no legacy setting", undefined, base, "Mission Intent unsupported"],
     ["the base with Intent, no legacy setting", undefined, { ...base, mission_intent_supported: true }, "PAR failed"],
     ["no base member, no legacy setting", undefined, { issuer: ISSUER }, "Mission Intent unsupported"],
     ["no base member, a legacy setting for another issuer", "http://localhost:14961", { issuer: ISSUER }, "Mission Intent unsupported"],
     ["no base member, a legacy setting for this issuer", ISSUER, { issuer: ISSUER }, "PAR failed"],
     ["the base without Intent, a legacy setting for this issuer", ISSUER, base, "Mission Intent unsupported"],
+    // Mission Intent required, so no base member: the issuer declares
+    // Missions, so legacy mode does not apply, and a request without a
+    // proposal still needs Mission Authority Derivation.
+    ["the Intent member alone, a legacy setting for this issuer, no proposal", ISSUER, { ...base, mission_supported: undefined, mission_intent_supported: true }, "Mission Authority Derivation unsupported", { authorizationDetails: undefined }],
   ];
-  for (const [label, legacy, metadata, outcome] of cases) {
+  for (const [label, legacy, metadata, outcome, opts = {}] of cases) {
     if (legacy === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
     else process.env.MISSION_LEGACY_ISSUERS = legacy;
     const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(metadata));
     try {
-      await expect(pending({}), label).rejects.toThrow(outcome);
+      await expect(pending(opts), label).rejects.toThrow(outcome);
       const pushed = outcome === "PAR failed" ? [`${ISSUER}/request`] : [];
       expect(spy.mock.calls.map(([url]) => url), label).toEqual([`${ISSUER}/.well-known/oauth-authorization-server`, ...pushed]);
     } finally {

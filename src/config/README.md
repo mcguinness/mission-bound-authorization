@@ -593,12 +593,16 @@ each budget naming its committed policies by `id` and `version`.
 
 This section covers one member. `legacyIssuers` (#2095) lists the issuer
 identifiers the demo client drives in legacy mode: toward a listed issuer that
-advertises no `mission_supported` member (the reference's default
-configuration), the client sends `mission_intent` without verifying Mission
+advertises none of the Mission members the client reads (`mission_supported`,
+`mission_intent_supported`, `mission_derivation_supported` and
+`mission_binding_profile_supported`), which is the reference's default
+configuration, the client sends `mission_intent` without verifying Mission
 Intent support. Toward every other issuer, the client verifies support from the
 issuer's metadata before PAR. A missing `mission_supported` member alone never
-skips that check. A listed issuer that advertises `mission_supported` gets the
-check. The migration to the Mission Record configuration retires legacy mode.
+skips that check: an issuer that requires Mission Intent for every Mission
+advertises `mission_intent_supported` without it. A listed issuer that
+advertises any of those members gets the check. The migration to the Mission
+Record configuration retires legacy mode.
 
 The shipped list names the shared demo's authorization server
 (`http://localhost:4400`, from `ports.as`). It is used by `pnpm demo:serve`,

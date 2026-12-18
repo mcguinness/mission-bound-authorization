@@ -10,7 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from "jose";
-import { confirmMission, discoverMissionProfile, missionMetadata, requireMissionIntent } from "./mission-confirmation.js";
+import { confirmMission, declaresMissionRequests, discoverMissionProfile, missionMetadata, requireMissionIntent } from "./mission-confirmation.js";
 import { CANONICAL_RESOURCE, legacyIssuers } from "@mission/demo-data";
 
 const REDIRECT_URI = "http://localhost:9999/cb";
@@ -144,13 +144,17 @@ export async function submitMissionApproval(
   // issuer that advertises Mission Intent, and a request without
   // authorization_details only to one that advertises Mission Authority
   // Derivation. Every request discovers first, with or without the profile.
+  // @spec mission-base#metadata (#2095, D1415): each layer and profile is
+  // discovered from its own member, never from `mission_supported`, whose
+  // absence declares only that base-only requests are not accepted.
   // Legacy mode (#2095) skips these checks for an issuer the deployment
   // configures as legacy (`legacyIssuers`), and only where that issuer
-  // advertises no `mission_supported` member: the reference's default
-  // configuration. A missing member alone never skips them. The migration to
-  // the Mission Record configuration retires legacy mode.
+  // advertises none of the Mission members this client reads: the
+  // reference's default configuration. A missing `mission_supported` alone
+  // never skips them. The migration to the Mission Record configuration
+  // retires legacy mode.
   const metadata = opts.requireBindingProfile ? (await discoverMissionProfile(asUrl)).metadata : await missionMetadata(asUrl);
-  const legacy = legacyIssuers().has(asUrl) && !Object.hasOwn(metadata, "mission_supported");
+  const legacy = legacyIssuers().has(asUrl) && !declaresMissionRequests(metadata);
   if (!legacy) requireMissionIntent(metadata, { derived: !opts.authorizationDetails });
   const seconds = opts.lifetimeSeconds ?? 86400;
   if (!Number.isSafeInteger(seconds) || seconds <= 0) throw new Error("Invalid Mission lifetime");

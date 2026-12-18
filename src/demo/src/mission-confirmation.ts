@@ -7,31 +7,50 @@ export async function missionMetadata(issuer: string): Promise<Record<string, un
   return await response.json() as Record<string, unknown>;
 }
 
-/** The reference deployment pins the issuer and its endpoint paths. */
-export async function discoverMission(issuer: string) {
-  const response = await fetch(`${issuer}/.well-known/oauth-authorization-server`, { redirect: "error" });
-  if (!response.ok) throw new Error("Mission discovery failed");
-  const metadata = await response.json() as Record<string, unknown>;
-  if (metadata.issuer !== issuer || metadata.mission_supported !== true ||
+/**
+ * The issuer's metadata, with the issuer identifier and the endpoint paths
+ * the reference deployment pins, the Mission Record endpoint included. It
+ * reads no Mission member: the client discovers each layer and profile from
+ * its own member, and the absence of `mission_supported` declares only that
+ * the issuer does not accept base-only requests, never that it issues no
+ * Missions.
+ * @spec mission-base#metadata
+ */
+export async function discoverMissionIssuer(issuer: string) {
+  const metadata = await missionMetadata(issuer);
+  if (metadata.issuer !== issuer ||
       metadata.mission_record_endpoint !== `${issuer}/missions` ||
       metadata.pushed_authorization_request_endpoint !== `${issuer}/request` ||
-      metadata.token_endpoint !== `${issuer}/token`) throw new Error("Mission base unavailable");
+      metadata.token_endpoint !== `${issuer}/token`) throw new Error("Mission issuer unavailable");
   return { records: metadata.mission_record_endpoint as string, metadata };
 }
 
 /**
- * Base discovery, and the layers a request relies on: Mission Intent for any
- * request that carries `mission_intent`, and Mission Authority Derivation for
- * one that omits `authorization_details`.
- * @spec intent#metadata, derivation#metadata
+ * Discovery for a request that uses only the base's members: only where the
+ * issuer advertises `mission_supported`.
+ * @spec mission-base#metadata
  */
-export async function discoverMissionIntent(issuer: string, opts: { derived?: boolean } = {}) {
-  const found = await discoverMission(issuer);
-  requireMissionIntent(found.metadata, opts);
+export async function discoverMission(issuer: string) {
+  const found = await discoverMissionIssuer(issuer);
+  if (found.metadata.mission_supported !== true) throw new Error("Mission base unavailable");
   return found;
 }
 
-/** The layer checks of {@link discoverMissionIntent}, over metadata already discovered. */
+/**
+ * The request the client sends: one carrying `mission_intent` where the
+ * issuer advertises Mission Intent, with or without `mission_supported`;
+ * otherwise one that uses only the base's members where it advertises
+ * `mission_supported`. An issuer that advertises neither gets no request.
+ * @spec mission-base#metadata, intent#metadata
+ */
+export async function discoverMissionRequest(issuer: string) {
+  const found = await discoverMissionIssuer(issuer);
+  if (found.metadata.mission_intent_supported === true) return { ...found, intent: true };
+  if (found.metadata.mission_supported === true) return { ...found, intent: false };
+  throw new Error("Mission request unsupported");
+}
+
+/** The layer checks a request carrying `mission_intent` relies on, over metadata already discovered. */
 export function requireMissionIntent(metadata: Record<string, unknown>, opts: { derived?: boolean } = {}): void {
   if (metadata.mission_intent_supported !== true) throw new Error("Mission Intent unsupported");
   if (opts.derived && metadata.mission_derivation_supported !== true) {
@@ -39,15 +58,36 @@ export function requireMissionIntent(metadata: Record<string, unknown>, opts: { 
   }
 }
 
-/** Base discovery, and the Binding Profile's issuer-wide declaration. */
+/**
+ * The Binding Profile's issuer-wide declaration, from its own member, with
+ * or without `mission_supported`.
+ * @spec binding-profile#conformance
+ */
 export async function discoverMissionProfile(issuer: string) {
-  const found = await discoverMission(issuer);
+  const found = await discoverMissionIssuer(issuer);
   if (found.metadata.mission_binding_profile_supported !== true) throw new Error("Mission profile unavailable");
   return found;
 }
 
+/** The members through which an issuer declares a Mission request this client reads. */
+const MISSION_REQUEST_MEMBERS = [
+  "mission_supported",
+  "mission_intent_supported",
+  "mission_derivation_supported",
+  "mission_binding_profile_supported",
+] as const;
+
+/** Whether the issuer declares any Mission request this client reads. */
+export function declaresMissionRequests(metadata: Record<string, unknown>): boolean {
+  return MISSION_REQUEST_MEMBERS.some((member) => Object.hasOwn(metadata, member));
+}
+
 // The client keeps these expectations independently of the token response.
 // @spec mission-base#requesting, binding-profile#conformance
+// A request that used only the base's members (`intent` undefined) is
+// confirmed by the base's members alone, and one that carried an Intent by
+// its hash and the Subject as well.
+// @spec mission-base#token-response, intent#confirming
 export function confirmMission(
   issuer: string, intent: unknown, response: Record<string, unknown>, expectedAccount?: string,
 ): string {
@@ -56,9 +96,10 @@ export function confirmMission(
   const until = response.mission_expires_at;
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]+$/.test(id) ||
       typeof until !== "string" || !(Date.parse(until) > Date.now()) ||
-      response.mission_intent_hash !== intentHash(issuer, intent as never) ||
-      subject?.iss !== issuer || typeof subject.sub !== "string" || !subject.sub ||
-      (expectedAccount !== undefined && subject.sub !== expectedAccount) ||
+      (intent !== undefined && (
+        response.mission_intent_hash !== intentHash(issuer, intent as never) ||
+        subject?.iss !== issuer || typeof subject.sub !== "string" || !subject.sub ||
+        (expectedAccount !== undefined && subject.sub !== expectedAccount))) ||
       typeof response.access_token !== "string" || !response.access_token ||
       typeof response.refresh_token !== "string" || !response.refresh_token) {
     throw new Error("Unconfirmed Mission response");

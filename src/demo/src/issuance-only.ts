@@ -30,7 +30,7 @@ import { IssuerKeys } from "@mission/core";
 import { DEV_SERVICE_TOKEN, INTROSPECTION_PRINCIPALS, readTopologyKeys, TOPOLOGY, type Topology, trustedKids } from "@mission/demo-data";
 import { startPlainResourceServer } from "@mission/plain-rs";
 import { renderApproval } from "./approval-console.js";
-import { confirmMission, deleteMission, discoverMissionIntent } from "./mission-confirmation.js";
+import { confirmMission, deleteMission, discoverMissionRequest } from "./mission-confirmation.js";
 import {
   type CryptoKey,
   decodeJwt,
@@ -234,8 +234,10 @@ const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-b
 
 /**
  * Drive the `reports.read` path against a running deployment, over real HTTP:
- * PAR with a `mission_intent` proposing `reports:report.read` for the plain RS
- * (no `scope` parameter), approval by the approver console, code exchange with
+ * PAR proposing `reports:report.read` for the plain RS (no `scope`
+ * parameter), with a `mission_intent` where the issuer advertises Mission
+ * Intent and as a base-only request where it advertises only
+ * `mission_supported`, approval by the approver console, code exchange with
  * PKCE and DPoP, `GET /api/reports` (200), `POST /api/reports` (403
  * `insufficient_scope`), revocation through the record endpoint, then a
  * refresh (`invalid_grant`) and the same access token at plain-rs again.
@@ -279,13 +281,16 @@ export async function runWalkthrough(
     }
   };
 
-  // 1. PAR: the Mission Intent and the authority proposal for the plain RS.
+  // 1. PAR: the authority proposal for the plain RS, and the Mission Intent.
   const challenge = Buffer.from(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PKCE_VERIFIER)),
   ).toString("base64url");
   const proposal = [{ type: "mission_resource_access", resource: audience, actions: ["reports:report.read"] }];
-  // @spec intent#metadata: mission_intent goes only to an issuer that advertises Mission Intent.
-  const { records } = await discoverMissionIntent(asUrl);
+  // @spec mission-base#metadata, intent#metadata (#2095, D1415): each layer
+  // is discovered from its own member. mission_intent goes only to an issuer
+  // that advertises Mission Intent; otherwise a request that uses only the
+  // base's members goes only to one that advertises mission_supported.
+  const { records, intent: withIntent } = await discoverMissionRequest(asUrl);
   const intent = {
     goal: "Read the quarterly reports",
     target_resources: [audience],
@@ -302,7 +307,7 @@ export async function runWalkthrough(
       code_challenge: challenge,
       code_challenge_method: "S256",
       mission_expires_in: "86400",
-      mission_intent: JSON.stringify({ intent }),
+      ...(withIntent ? { mission_intent: JSON.stringify({ intent }) } : {}),
       authorization_details: JSON.stringify(proposal),
       client_assertion: await clientAssertion(),
       client_assertion_type: CLIENT_ASSERTION_TYPE,
@@ -390,7 +395,7 @@ export async function runWalkthrough(
     resource: audience,
   });
   // The walkthrough knows the expected account through the task setup.
-  const missionId = exchanged.status === 200 ? confirmMission(asUrl, intent, exchanged.body, "alice") : "";
+  const missionId = exchanged.status === 200 ? confirmMission(asUrl, withIntent ? intent : undefined, exchanged.body, "alice") : "";
   const accessToken = String(exchanged.body.access_token ?? "");
   const refreshToken = String(exchanged.body.refresh_token ?? "");
   const claims = accessToken ? decodeJwt(accessToken) : {};

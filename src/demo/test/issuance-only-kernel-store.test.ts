@@ -75,7 +75,7 @@ describe("issuance-only with a kernel store (#250)", () => {
       expect(metadata.mission_supported).toBeUndefined();
       expect(metadata.mission_intent_supported).toBeUndefined();
       expect(metadata.mission_record_endpoint).toBe(`http://localhost:${AS_PORT}/missions`);
-      await expect(runWalkthrough(deployment.credentials)).rejects.toThrow(/Mission base unavailable/);
+      await expect(runWalkthrough(deployment.credentials)).rejects.toThrow(/Mission request unsupported/);
       expect(deployment.as.kernel.db.prepare("SELECT COUNT(*) AS n FROM missions").get()).toEqual({ n: 0 });
     } finally {
       await deployment.close();

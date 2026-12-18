@@ -518,8 +518,8 @@ export const CANONICAL_RESOURCE = process.env.MCP_PAYMENTS_RESOURCE ?? DEFAULT_P
 /**
  * Legacy mode (#2095): the issuers toward which the demo client sends
  * `mission_intent` without verifying Mission Intent support, where the issuer
- * advertises no `mission_supported` member (the reference's default
- * configuration). This is the one place the setting is read:
+ * advertises none of the Mission members the client reads (the reference's
+ * default configuration). This is the one place the setting is read:
  * `MISSION_LEGACY_ISSUERS`, issuer identifiers separated by spaces, which
  * replaces topology.json's `legacyIssuers`. It is read at each call. The
  * migration to the Mission Record configuration retires legacy mode.

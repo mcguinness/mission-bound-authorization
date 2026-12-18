@@ -615,10 +615,14 @@ floor (`config/approval-floor.json`) does not apply here: `reports.read` is
 not high-risk, so the headless input still completes. A high-risk approval
 would need a browser Approver (provider-integration-port.md §3.1).
 
-**The walkthrough** (`runWalkthrough`), over real HTTP. The `mission_intent`
-targets the plain RS. The client checks profile discovery before PAR, sends
-`mission_expires_in=86400`, and checks the Mission identifier, expiry,
-Intent hash and expected account before using a token. The proposal is
+**The walkthrough** (`runWalkthrough`), over real HTTP. The client discovers
+each layer from its own member before PAR: it sends a `mission_intent`
+targeting the plain RS where the issuer advertises
+`mission_intent_supported`, a base-only request where it advertises only
+`mission_supported`, and nothing elsewhere. It sends
+`mission_expires_in=86400`, and checks the Mission identifier and expiry, and
+for an Intent request the Intent hash and expected account, before using a
+token. The proposal is
 `reports:report.read`, the request names no `scope`, and the Subject is
 `alice`. Each step prints its request and result. Expected output, abridged:
 
@@ -685,10 +689,12 @@ Do not infer support from `mission_bound_authorization_supported` or from
 the list of individual companion capabilities.
 
 The demo client (`submitMissionApproval`) verifies Mission Intent support
-from the issuer's metadata before every PAR. It skips that check only in
-legacy mode: toward an issuer the deployment lists in `legacyIssuers`
-(`config/topology.json`, or `MISSION_LEGACY_ISSUERS`) that advertises no
-`mission_supported` member. A missing member alone never skips it. The
+from the issuer's metadata before every PAR, and the Binding Profile's from
+its own member where it requires the profile, with or without
+`mission_supported`. It skips the Intent check only in legacy mode: toward an
+issuer the deployment lists in `legacyIssuers` (`config/topology.json`, or
+`MISSION_LEGACY_ISSUERS`) that advertises none of the Mission members the
+client reads. A missing `mission_supported` member alone never skips it. The
 migration to the Mission Record configuration retires legacy mode
 (`config/README.md`, `topology.json`).
 

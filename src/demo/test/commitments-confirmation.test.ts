@@ -26,7 +26,7 @@ import { type AuthorityEntry, buildAuthorizationServer, type BuiltAs, type Provi
 import { AUTHORITY_SOURCES, CANONICAL_RESOURCE } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { confirmCommitments, discoverMission } from "../src/mission-confirmation.js";
+import { confirmCommitments, discoverMissionIssuer } from "../src/mission-confirmation.js";
 
 const CLIENT = "ap-agent";
 const OTHER = "commitments-confirmation-other";
@@ -144,7 +144,7 @@ async function recordView(id: string, token: string): Promise<Record<string, unk
 
 describe("the client relies on Commitments facts only where discovery declares the document and the Mission Record GET carries approval_event_id (@spec commitments#confirming, #2095)", () => {
   it("returns the Mission's approval_event_id where the discovered metadata declares mission_commitments_supported and the GET carries it (@spec commitments#confirming, #2095)", async () => {
-    const declared = await discoverMission(issuer);
+    const declared = await discoverMissionIssuer(issuer);
     expect(declared.metadata.mission_commitments_supported).toBe(true);
     const m = mission(CLIENT);
     const confirmed = await confirmCommitments(declared, m.id, await recordToken(CLIENT));
@@ -153,7 +153,7 @@ describe("the client relies on Commitments facts only where discovery declares t
   });
 
   it("does not rely on Commitments facts where the GET omits approval_event_id, though the metadata declares the document (@spec commitments#confirming, #2095)", async () => {
-    const declared = await discoverMission(issuer);
+    const declared = await discoverMissionIssuer(issuer);
     expect(declared.metadata.mission_commitments_supported).toBe(true);
     const m = mission(OTHER);
     const token = await recordToken(OTHER);
@@ -165,7 +165,7 @@ describe("the client relies on Commitments facts only where discovery declares t
   });
 
   it("does not rely on Commitments facts where the discovered metadata does not declare the document, though the GET carries approval_event_id (@spec commitments#metadata, #2095)", async () => {
-    const discovered = await discoverMission(issuer);
+    const discovered = await discoverMissionIssuer(issuer);
     const { mission_commitments_supported: _declared, ...undeclared } = discovered.metadata;
     const found = { ...discovered, metadata: undeclared };
     const m = mission(CLIENT);
@@ -178,7 +178,7 @@ describe("the client relies on Commitments facts only where discovery declares t
 
   it("does not rely on Commitments facts where the GET's approval_event_id is not a non-empty string, though the metadata declares the document (@spec commitments#confirming, #2095)", async () => {
     // The reference never serves such a value, so the GET is stubbed.
-    const declared = await discoverMission(issuer);
+    const declared = await discoverMissionIssuer(issuer);
     expect(declared.metadata.mission_commitments_supported).toBe(true);
     for (const value of ["", 42, null, { id: "apev_x" }]) {
       const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
