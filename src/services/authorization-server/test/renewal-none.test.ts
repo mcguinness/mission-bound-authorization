@@ -51,6 +51,8 @@ const OTHER = "renewal-none-other";
 const READER = "renewal-none-reader";
 /** A public client with no refresh tokens: it cannot exercise an ending grant. */
 const PUBLIC = "renewal-none-public";
+/** A confidential client with no refresh tokens whose every token is DPoP-bound: the endpoint takes bearer tokens only. */
+const BOUND = "renewal-none-bound";
 /** The shipped agent: refresh tokens, so its Missions are `refresh`. */
 const SHIPPED = "ap-agent";
 
@@ -69,7 +71,7 @@ let dpopKeys: Keys;
 let main: Harness;
 let noEndpoint: Harness;
 
-async function registration(clientId: string, grantTypes: string[]): Promise<Json> {
+async function registration(clientId: string, grantTypes: string[], extra: Json = {}): Promise<Json> {
   const pair = (await generateKeyPair("ES256", { extractable: true })) as Keys;
   keys.set(clientId, pair);
   return {
@@ -82,6 +84,7 @@ async function registration(clientId: string, grantTypes: string[]): Promise<Jso
     token_endpoint_auth_signing_alg: "ES256",
     authorization_details_types: ["mission_resource_access"],
     jwks: { keys: [{ ...(await exportJWK(pair.publicKey)), kid: `${clientId}-auth`, alg: "ES256", use: "sig" }] },
+    ...extra,
   };
 }
 
@@ -99,7 +102,7 @@ async function start(options: Record<string, unknown>): Promise<Harness> {
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) =>
-        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, PUBLIC] } : e,
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT, OTHER, READER, PUBLIC, BOUND] } : e,
       ),
     },
     ...options,
@@ -114,6 +117,7 @@ beforeAll(async () => {
     await registration(AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE]),
     await registration(OTHER, ["authorization_code"]),
     await registration(READER, ["authorization_code"]),
+    await registration(BOUND, ["authorization_code"], { dpop_bound_access_tokens: true }),
     {
       client_id: PUBLIC,
       client_name: PUBLIC,
@@ -410,9 +414,10 @@ describe("the ending grant at the Mission Record endpoint (@spec mission-base#li
 });
 
 describe("a client that cannot exercise an ending grant gets no none Mission (@spec mission-base#lifecycle, #2095, D1409)", () => {
-  it("a public client, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for either (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+  it("a public client, a client whose tokens are all DPoP-bound, and a confidential client where no Mission Record endpoint is served, each issued no refresh tokens, are refused unauthorized_client at PAR, and no Mission exists for any of them (@spec mission-base#lifecycle, #2095, D1409)", async () => {
     for (const [h, clientId] of [
       [main, PUBLIC],
+      [main, BOUND],
       [noEndpoint, AGENT],
     ] as const) {
       const before = h.as.kernel.allMissions().length;

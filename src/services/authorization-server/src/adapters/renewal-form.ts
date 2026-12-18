@@ -31,13 +31,16 @@ const grantTypesOf = (registration: Registration): unknown[] =>
 /**
  * Whether the client of `registration` can exercise an ending grant at the
  * Mission Record endpoint: a confidential client registered for a creating
- * grant, where the endpoint is served.
+ * grant, where the endpoint is served. The endpoint accepts bearer tokens
+ * only, so a client whose every access token is sender-constrained cannot.
  */
 export function canExerciseEndingGrant(registration: Registration, endpointServed: boolean): boolean {
   const method = registration.token_endpoint_auth_method ?? "client_secret_basic";
   return (
     endpointServed &&
     (CONFIDENTIAL_AUTH_METHODS as readonly unknown[]).includes(method) &&
+    registration.dpop_bound_access_tokens !== true &&
+    registration.tls_client_certificate_bound_access_tokens !== true &&
     grantTypesOf(registration).some((g) => CREATING_GRANT_TYPES.includes(String(g)))
   );
 }

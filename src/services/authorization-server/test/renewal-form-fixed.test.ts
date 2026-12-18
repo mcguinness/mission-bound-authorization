@@ -11,7 +11,9 @@
  * - X's Mission was created `none`: its first token response carries no
  *   refresh token, and X still ends it with its recorded ending grant.
  * - Y's Mission was created `refresh`: its first token response carries a
- *   refresh token, and it holds no ending grant.
+ *   refresh token, which ends it by revocation, and it holds no ending grant.
+ *   Y's registration no longer admits the refresh grant, so the token
+ *   endpoint refuses a refresh with it.
  *
  * Missions created after the change take the new registrations, so each
  * client then holds Missions of both forms, and its ending grant ends only
@@ -247,6 +249,25 @@ afterAll(() => {
 });
 
 describe("a renewal form fixed at creation, across a change of the client's registration (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409)", () => {
+  it("a client's ending grant ends only the Mission it was recorded for: the same client's Mission with no recorded grant gets the uniform 404 and stays active (@spec mission-base#lifecycle, #2095, D1409)", async () => {
+    const kernel = (as as BuiltAs).kernel;
+    // Y holds an ending grant for y2, none for y1; X holds one for x1, none for x2.
+    for (const [clientId, other, own] of [
+      [Y, y1.missionId, y2.missionId],
+      [X, x2.missionId, x1.missionId],
+    ] as const) {
+      const authorization = await endingToken(clientId);
+      const refused = await end(other, authorization);
+      const unknown = await end("mission-that-does-not-exist", authorization);
+      expect(refused.status, clientId).toBe(404);
+      expect(await refused.text(), clientId).toBe(await unknown.text());
+      expect(kernel.get(other)?.state, clientId).toBe("active");
+      const ended = await end(own, authorization);
+      expect(ended.status, clientId).toBe(204);
+      expect(kernel.get(own)?.state, clientId).toBe("terminated");
+    }
+  });
+
   it("a later registration change gives a none Mission no refresh token and leaves its ending grant, and leaves a refresh Mission its refresh token and no ending grant (@spec mission-base#lineage, #2095, D1409)", async () => {
     const kernel = (as as BuiltAs).kernel;
     // X's Mission, created `none`, now under a registration issued refresh tokens.
@@ -277,24 +298,24 @@ describe("a renewal form fixed at creation, across a change of the client's regi
     const refused = await end(y1.missionId, yEnds);
     expect(refused.status).toBe(404);
     expect(kernel.get(y1.missionId)?.state).toBe("active");
-  });
-
-  it("a client's ending grant ends only the Mission it was recorded for: the same client's Mission with no recorded grant gets the uniform 404 and stays active (@spec mission-base#lifecycle, #2095, D1409)", async () => {
-    const kernel = (as as BuiltAs).kernel;
-    // Y holds an ending grant for y2, none for y1; X holds one for x1, none for x2.
-    for (const [clientId, other, own] of [
-      [Y, y1.missionId, y2.missionId],
-      [X, x2.missionId, x1.missionId],
-    ] as const) {
-      const authorization = await endingToken(clientId);
-      const refused = await end(other, authorization);
-      const unknown = await end("mission-that-does-not-exist", authorization);
-      expect(refused.status, clientId).toBe(404);
-      expect(await refused.text(), clientId).toBe(await unknown.text());
-      expect(kernel.get(other)?.state, clientId).toBe("active");
-      const ended = await end(own, authorization);
-      expect(ended.status, clientId).toBe(204);
-      expect(kernel.get(own)?.state, clientId).toBe("terminated");
-    }
+    // Y's registration no longer admits the refresh grant, so the token
+    // endpoint refuses a refresh; the refresh token still ends the Mission by
+    // RFC 7009 revocation.
+    const refresh = await token(Y, { grant_type: "refresh_token", refresh_token: String(y1First.body.refresh_token) });
+    expect(refresh.status, JSON.stringify(refresh.body)).toBe(400);
+    expect(refresh.body).toEqual({ error: "invalid_request", error_description: "requested grant type is not allowed for this client" });
+    const metadata = (await (await fetch(`${issuer}/.well-known/oauth-authorization-server`)).json()) as Json;
+    const revocation = await fetch(String(metadata.revocation_endpoint), {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        token: String(y1First.body.refresh_token),
+        token_type_hint: "refresh_token",
+        client_assertion: await assertion(Y),
+        client_assertion_type: JWT_BEARER,
+      }).toString(),
+    });
+    expect(revocation.status, await revocation.clone().text()).toBe(200);
+    expect(kernel.get(y1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 });
