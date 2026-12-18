@@ -1004,14 +1004,15 @@ authorization: that the Mission's client may end that Mission at the
 Mission Record endpoint ({{management}}). It MUST NOT give a Mission
 that form unless the client can already exercise that authorization
 there by a mechanism authorized for it; creating the Mission
-authorizes none. The ending authorization holds only for an access
-token issued to the client for the Mission's resource owner, so that
-one user cannot end another's Mission, unless an explicit policy of
-the authorization server establishes that the client alone holds its
+authorizes no mechanism. Unless an explicit policy of the
+authorization server establishes that the client alone holds its
 credentials and may end the Missions of every resource owner it
-serves. Confidential client authentication ({{Section 2.1 of RFC6749}})
-does not establish that. Authentication establishes who calls, and
-the recorded authorization which Mission it may end.
+serves, the ending authorization holds only for an access token
+issued to the client for the Mission's resource owner, so that one
+user cannot end another's Mission. Authenticating a confidential
+client ({{Section 2.3 of RFC6749}}) does not establish that.
+Authentication establishes who calls, and the recorded authorization
+which Mission it may end.
 
 Separating the ending from its reason lets other specifications
 extend the lifecycle without changing this document:
