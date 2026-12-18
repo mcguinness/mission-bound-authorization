@@ -1505,7 +1505,8 @@ otherwise they remain valid until their own `exp`. The AS MAY
 additionally revoke specific outstanding tokens it knows by `jti`,
 with the same effect as {{RFC7009}} revocation of each token. An
 {{RFC7009}} revocation of an access token alone leaves a Mission
-intact. Revoking its refresh lineage ends it. No separate request or additional scope is needed.
+intact. Revoking a `refresh` Mission's refresh lineage ends it. No
+separate request or additional scope is needed.
 The AS commits one termination with the same version and event rules as a record
 DELETE. Repetition preserves the first committed termination.
 
