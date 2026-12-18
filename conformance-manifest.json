@@ -13464,7 +13464,7 @@
     },
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, each profile required for every Mission by its own members instead, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
      "level": "endpoint",
      "surface": "deployment-documentation"
     }
@@ -125426,7 +125426,7 @@
     },
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, each profile required for every Mission by its own members instead, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -125472,7 +125472,7 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, each profile required for every Mission by its own members instead, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
      "level": "endpoint",
      "surface": "deployment-documentation"
     },
@@ -131619,7 +131619,7 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, each profile required for every Mission by its own members instead, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
      "level": "endpoint",
      "surface": "mission-reference"
     },
