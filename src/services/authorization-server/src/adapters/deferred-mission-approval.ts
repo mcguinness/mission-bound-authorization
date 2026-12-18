@@ -627,7 +627,7 @@ async function mintMissionToken(
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
-    refresh_token: refreshToken,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
     mission_id: record.id,

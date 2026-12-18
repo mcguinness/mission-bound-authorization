@@ -63,7 +63,7 @@ import {
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
 import { buildAuthorizationServer, type BuiltAs, resolvedAnchors } from "../src/index.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import {
   commitAtNextIssue,
   commitDuringDrain,
@@ -384,6 +384,9 @@ beforeAll(async () => {
     // subagent-extractor / subagent-invoice-extractor are shipped in config;
     // these are the endpoint suite's additional child actors.
     actorProfiles: aiAgents("subagent-actor-ok", "subagent-other", "subagent-a", "subagent-b"),
+    // The actors Child Missions are created for, registered as clients issued
+    // refresh tokens, so each child receives the refresh form (D1411).
+    testClients: actorClients("subagent-extractor", "subagent-actor-ok", "subagent-other", "subagent-a", "subagent-b"),
     testTokenSigningJwk: (await exportJWK(asSigning.privateKey)) as JWK,
   });
   asServer = as.provider.listen(PORT);

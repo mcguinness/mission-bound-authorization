@@ -1607,6 +1607,11 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
   if (!predecessor.authority_ceiling || !predecessor.ceiling_hash || !predecessor.ceiling_consented_at) {
     throw new Error("a ceiling drawdown requires a predecessor that carries a consented ceiling");
   }
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the drawdown successor's own renewal form, decided for its client now,
+  // before anything is written, keeping the predecessor's renewal
+  // constraints: never `refresh` after a `none` predecessor.
+  const renewal = kernel.renewalForCreation(predecessor.client_id, predecessor.id);
   // @spec metering#bounds (#813, ruling 2): a drawdown successor of a
   // standing-payment lineage keeps the instance's max_budget, as an
   // expansion successor does.
@@ -1823,6 +1828,7 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
     // adjudication verified, retained for the successor's audit horizon.
     activationPolicies: [{ ref: input.policy.ref, snapshot: input.policy.snapshot }],
     audiences: { inherited: successorAudiences },
+    renewal,
   });
   if (!kernel.supersedeInCallerTx(id)) {
     throw new Error("ceiling drawdown predecessor supersession failed inside the creation transaction");

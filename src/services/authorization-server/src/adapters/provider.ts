@@ -5,7 +5,7 @@
  */
 
 import { serveRecord, validateRecordPolicy } from "./mission-record.js";
-import { renewalFor, renewalNoneReachable } from "./renewal-form.js";
+import { renewalNoneReachable } from "./renewal-form.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
   type MissionStatusRateLimit,
@@ -411,21 +411,22 @@ export function missionGrantExp(expiresAt: string): number {
  * counted. It is an ordinary lineage refresh token, so refresh, rotation,
  * reuse detection and RFC 7009 apply. `scope` is the scope of the access
  * token the same response issued.
+ *
+ * @spec mission-base#token-response, mission-base#lineage (#2095, D1409,
+ * D1411): undefined, with nothing saved, for a Mission whose renewal form is
+ * not `refresh`: its token responses carry no refresh token. Every caller
+ * runs after the counted access token is saved, so it omits the member
+ * rather than failing a response whose derivation is already counted.
  */
 export async function mintLineageRefreshToken(
   opts: AdapterOptions,
   provider: Provider,
   ctx: KoaContextWithOIDC,
   d: { record: MissionRecord; grantId: string; jkt: string; gty: string; scope?: string },
-): Promise<string> {
-  // @spec mission-base#token-response (#2095, D1409): no token response under
-  // a Mission whose renewal form is not `refresh` carries a refresh token.
-  // Every path that mints here creates `refresh` Missions, so this refuses
-  // only a defect.
-  const form = opts.kernel.renewalOf(d.record.id)?.form;
-  if (form !== undefined && form !== "refresh") {
-    throw new Error(`mission ${d.record.id} has no refresh-token lineage`);
-  }
+): Promise<string | undefined> {
+  const renewal = opts.kernel.renewalOf(d.record.id);
+  if (!renewal) throw new Error(`mission ${d.record.id} is not recorded`);
+  if (renewal.form !== "refresh") return undefined;
   const rar = opts.kernel.issuableAuthoritySet(d.record);
   const resources = [
     ...new Set(rar.map((entry) => (entry as { resource?: unknown }).resource).filter((r): r is string => typeof r === "string")),
@@ -724,6 +725,9 @@ export function intentErrorToOidc(e: IntentError): Error {
       return new InvalidMissionIntentEvidence(e.message);
     case "access_denied":
       return new AccessDenied(e.message);
+    // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1411).
+    case "unauthorized_client":
+      return new errors.UnauthorizedClient(e.message);
     default:
       return new errors.InvalidRequest(e.message);
   }
@@ -3261,8 +3265,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
           // before any approval: `unauthorized_client`, since the client is
           // not authorized to obtain a Mission by this grant (RFC 6749
           // Sections 4.1.2.1 and 5.2).
-          const registration = opts.clients.find((c) => c.client_id === clientId);
-          if (!renewalFor(registration, opts.missionRecords)) {
+          if (!kernel.renewalFor(clientId)) {
             throw new errors.UnauthorizedClient(
               "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
             );
@@ -4841,7 +4844,7 @@ async function handleChildJwtBearerGrant(
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
-    refresh_token: refreshToken,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     // @spec mission#scope-projection — the projected value save() decided.
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
@@ -8730,7 +8733,8 @@ async function handleMissionDispatchGrant(
  * recorded, the token has expired, the instance is no longer active, or the
  * token carries other authority than the instance's token would carry now.
  * `lineageRefreshToken`, given only when the Dispatcher is the selected
- * Agent, mints the fresh refresh token the answer carries (#2095).
+ * Agent, mints the fresh refresh token the answer carries (#2095), where the
+ * instance renews by refresh tokens (D1411).
  */
 async function replayDispatchDelivery(
   ctx: KoaContextWithOIDC,
@@ -8738,7 +8742,7 @@ async function replayDispatchDelivery(
   record: MissionRecord,
   stored: Record<string, unknown> | undefined,
   carriedNow: unknown[],
-  lineageRefreshToken?: (scope: string | undefined) => Promise<string>,
+  lineageRefreshToken?: (scope: string | undefined) => Promise<string | undefined>,
 ): Promise<boolean> {
   const token = stored?.access_token;
   const exp = stored?.exp;
@@ -9484,15 +9488,12 @@ async function decide(
       return;
     }
   }
-  // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
-  // renewal form, from the client's registration as this decision reads it,
-  // recorded with the Mission and never read from a registration again. A
-  // client that can be given no form gets no Mission.
-  const renewal = renewalFor(
-    opts.clients.find((c) => c.client_id === String(params.client_id)),
-    opts.missionRecords,
-  );
-  if (!renewal && !committedEarlier) {
+  // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409,
+  // D1411): a client that can be given no renewal form gets no Mission. The
+  // commit decides the form again, from the same registrations and policy
+  // (kernel.approve), and records it with the Mission; it is never read from
+  // a registration again.
+  if (!opts.kernel.renewalFor(String(params.client_id)) && !committedEarlier) {
     await finish({
       error: "unauthorized_client",
       error_description: "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
@@ -9519,7 +9520,6 @@ async function decide(
     // kept with the Mission; the record names only the Approver and Subject.
     ...(interactive || service === undefined ? {} : { decisionService: service }),
     clientId: String(params.client_id),
-    ...(renewal ? { renewal } : {}),
     approvalEventId,
     ...lifetimeCeiling(params),
     ...(rendered ? { renderedExpiresAt: rendered.context.expires_at } : {}),

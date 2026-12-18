@@ -1748,10 +1748,17 @@ export function applyCarryoverInCallerTx(
         `the recomputed expiry of ${entry.child_id} exceeds the rendered ceiling`,
       );
     }
+    // @spec mission-base#creation-paths, mission-base#lineage (#2095,
+    // D1411): the replacement is a successor of the old child, so its own
+    // renewal form is decided for its client (the old child's) now and keeps
+    // the old child's renewal constraints: never `refresh` after a `none`
+    // child. A refusal rolls the whole batch back.
+    const renewal = kernel.renewalForCreation(record.client_id, oldChild.id);
     // @spec discharge#discharge-authority — a carried condition does not first
     // enter the replacement: its discharge-authority pin is the old child's,
     // inherited through the pairing, never resolved again.
     kernel.insertRecord(record, undefined, {
+      renewal,
       inheritPinsFrom: { missionId: oldChild.id, pairs },
       source: { inherited: originRoot },
       // @spec mission#transformation-capabilities (#1503 finding 7, D733

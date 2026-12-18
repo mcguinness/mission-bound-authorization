@@ -52,6 +52,7 @@ import {
   unregisterIntentSubmissionEvidenceType,
 } from "../src/index.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14477;
 const ISSUER = `http://localhost:${PORT}`;
@@ -240,6 +241,10 @@ beforeAll(async () => {
         jwks: { keys: [schedulerJwk] },
         authorization_details_types: ["mission_resource_access"],
       },
+      // A listed Agent a Dispatch Policy selects, registered as a client
+      // issued refresh tokens: an instance's form is decided for its own
+      // client (D1411).
+      ...actorClients("agent-A1"),
     ],
     // @spec mission-template#the-mission-template, approval-governance#activation-policy-commitment
     // — deployment Dispatch Policies: each held snapshot (whose digest a

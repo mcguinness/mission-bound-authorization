@@ -1584,6 +1584,11 @@ export function activateGovernedPolicy(kernel: MissionKernel, input: GovernedAct
   };
   assertGovernedPolicyRecord(unsigned, basis);
 
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // an activation has no predecessor, so the ordinary rules for its client
+  // now, before anything is signed or written.
+  const renewal = kernel.renewalForCreation(input.clientId);
+
   // Step 9: sign, then persist the record with the active Mission in ONE
   // commit. Any failure rolls back the Mission with it.
   let signed: ApprovalGovernanceRecord | undefined;
@@ -1591,6 +1596,7 @@ export function activateGovernedPolicy(kernel: MissionKernel, input: GovernedAct
     withTransaction(kernel.db, () => {
       signed = signApprovalGovernanceRecord(unsigned, kernel.statusSigner());
       kernel.insertRecord(record, undefined, {
+        renewal,
         source: resolvedSource,
         ...(deciding.evaluator ? { activationPolicies: [{ ref: deciding.ref, snapshot: deciding.evaluator }] } : {}),
         // @spec mission#transformation-capabilities (#1503 finding 7, D733

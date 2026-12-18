@@ -1586,7 +1586,7 @@ async function mintMissionAccessToken(
     issued_token_type: ACCESS_TOKEN_TOKEN_TYPE,
     token_type: "DPoP",
     expires_in: (at as unknown as { expiration: number }).expiration,
-    refresh_token: refreshToken,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     // @spec mission#scope-projection — the projected value save() decided.
     ...((at as { scope?: string }).scope ? { scope: (at as { scope?: string }).scope } : {}),
     // @spec mission#grant-binding, expansion#successor-expiry — expansion
@@ -3189,7 +3189,7 @@ async function recoverExpansion(
       issued_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       token_type: "DPoP",
       expires_in: stored.exp - nowS,
-      refresh_token: refreshToken,
+      ...(refreshToken ? { refresh_token: refreshToken } : {}),
       // @spec mission#scope-projection — a replay returns the stored token's
       // own projected `scope` (the claim save() wrote), never a fixed value.
       ...(typeof storedScope === "string" ? { scope: storedScope } : {}),

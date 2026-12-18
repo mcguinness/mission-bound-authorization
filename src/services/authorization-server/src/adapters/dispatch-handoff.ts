@@ -577,7 +577,7 @@ export async function handleDispatchHandoffRedemption(
   let freshReservation = false;
   let jwt: string;
   let at: InstanceType<Provider["AccessToken"]>;
-  let refreshToken: string;
+  let refreshToken: string | undefined;
   try {
     const agentGrant = new provider.Grant({
       accountId: record.subject.sub,
@@ -668,7 +668,7 @@ export async function handleDispatchHandoffRedemption(
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
-    refresh_token: refreshToken,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
     // @spec mission-base#token-response: the committed record values.

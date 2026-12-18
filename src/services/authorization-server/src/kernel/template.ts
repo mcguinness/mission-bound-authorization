@@ -1318,6 +1318,11 @@ export function dispatchFromTemplate(
     template: templateRef,
   };
 
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the instance's renewal form is decided for its own client, the selected
+  // Agent, never for the Dispatcher, before anything is reserved or written.
+  const renewal = kernel.renewalForCreation(recipient);
+
   // f. Reserve, insert the instance, and complete the reservation in ONE
   // kernel-db transaction (@spec mission-template#dispatch: the reservation and
   // the dispatched Mission's identifier commit atomically with the instance).
@@ -1355,6 +1360,7 @@ export function dispatchFromTemplate(
             })
           : undefined;
       kernel.insertRecord(record, undefined, {
+        renewal,
         source: { inherited: recipientRoot },
         // @spec approval-governance#activation-policy-commitment: the Dispatch Policy snapshot
         // verified above, retained for this instance's audit horizon.

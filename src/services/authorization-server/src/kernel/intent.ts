@@ -571,7 +571,11 @@ export class IntentError extends Error {
       // the AS's own policy simply derives nothing for it. Distinct from
       // `invalid_authorization_details`, which requires an actual submitted
       // proposal to be invalid against.
-      | "access_denied",
+      | "access_denied"
+      // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1411): a
+      // Mission whose client can be given no renewal form is not created; the
+      // client is not authorized to obtain one by this path.
+      | "unauthorized_client",
     message: string,
   ) {
     super(message);

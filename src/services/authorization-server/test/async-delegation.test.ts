@@ -573,7 +573,10 @@ beforeAll(async () => {
       {
         client_id: BEARER_ONLY_CLIENT_ID,
         client_name: "Invoice Extraction Sub-Agent (jwt-bearer only)",
-        grant_types: [CHILD_JWT_BEARER_GRANT_TYPE],
+        // No token-exchange grant, which is what this registration is for;
+        // issued refresh tokens, so its Child Missions receive the refresh
+        // form (D1411).
+        grant_types: [CHILD_JWT_BEARER_GRANT_TYPE, "refresh_token"],
         response_types: [],
         redirect_uris: [],
         token_endpoint_auth_method: "private_key_jwt",

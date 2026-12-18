@@ -672,7 +672,7 @@ describe("terminal tombstones and identifier nonreuse", () => {
       expect(() =>
         kernel.insertRecord(underEvent(record, "second-approval"), undefined, {
           source: { inherited: kernel.committedSourceBinding(record.id) },
-          audiences: "fresh",
+          audiences: "fresh", renewal: { form: "refresh" },
         }),
       ).toThrow(MissionIdReuseError);
 
@@ -688,7 +688,7 @@ describe("terminal tombstones and identifier nonreuse", () => {
       expect(() =>
         kernel.insertRecord(underEvent(record, "third-approval"), undefined, {
           source: { inherited: kernel.committedSourceBinding(record.id) },
-          audiences: "fresh",
+          audiences: "fresh", renewal: { form: "refresh" },
         }),
       ).toThrow(MissionIdReuseError);
       // Pruning is idempotent and never resurrects the identifier.
@@ -744,7 +744,7 @@ describe("terminal tombstones and identifier nonreuse", () => {
       expect(() =>
         kernel.insertRecord(underEvent(record, "after-prune"), undefined, {
           source: { inherited: kernel.committedSourceBinding(record.id) },
-          audiences: "fresh",
+          audiences: "fresh", renewal: { form: "refresh" },
         }),
       ).toThrow(
         MissionIdReuseError,
@@ -794,7 +794,7 @@ describe("terminal tombstones and identifier nonreuse", () => {
       b.kernel.insertRecord(
         { ...underEvent(bRecord, "b-second"), id: record.id, status_list_idx: null },
         undefined,
-        { source: { inherited: b.kernel.committedSourceBinding(bRecord.id) }, audiences: "fresh" },
+        { source: { inherited: b.kernel.committedSourceBinding(bRecord.id) }, audiences: "fresh", renewal: { form: "refresh" } },
       );
       expect(b.kernel.get(record.id)?.issuer).toBe("https://issuer-b.test");
     } finally {

@@ -116,7 +116,7 @@ import {
   type ServiceTokenPrincipal,
   type TxnArs,
 } from "./adapters/provider.js";
-import { renewalNoneReachable } from "./adapters/renewal-form.js";
+import { renewalNoneReachable, renewalResolver } from "./adapters/renewal-form.js";
 import { VerifyOnlySigningKey } from "./adapters/verify-only-signing-key.js";
 import type { CrossOrgOptions } from "./adapters/cross-org-grant.js";
 import { bindAuthoritySourceCatalog } from "./kernel/authority-source.js";
@@ -2029,6 +2029,23 @@ export async function buildAuthorizationServer(opts: {
   // the type registered into it once the kernel's database exists, below:
   // the kernel reads the map at each call, and nothing calls before then.
   const submissionEvidenceTypes = new Map<string, IntentSubmissionEvidenceType>();
+  // The client registrations this assembly serves: the provider's, and the
+  // kernel's renewal decision reads them (below).
+  const clientRegistrations: Record<string, unknown>[] = [
+    agent.metadata,
+    // The child actor is also the demo templates' selected Agent, which
+    // redeems a Dispatch Handoff (@spec mission-template#dispatch-handoff),
+    // and the shipped same-Mission delegate (@spec mission#delegation, #869).
+    ...(capabilityEnabled(opts, "child-delegation") ||
+    capabilityEnabled(opts, "templates") ||
+    capabilityEnabled(opts, "delegation")
+      ? [child.metadata]
+      : []),
+    governed.metadata,
+    ledgerReconciler.metadata,
+    ...(opts.testClients ?? []),
+    ...lifecycleClientMetadata,
+  ];
   const kernel = new MissionKernel({
     capabilityResolver: trustedCapabilityResolver(),
     issuer: opts.issuer,
@@ -2046,6 +2063,12 @@ export async function buildAuthorizationServer(opts: {
     policy: (opts.derivationPolicy ?? DERIVATION_POLICY) as never,
     // @spec derivation-limits#conformance (#2018): the capability switch.
     derivationLimits: capabilityEnabled(opts, "derivation-limits"),
+    // @spec mission-base#lineage, mission-base#lifecycle,
+    // mission-base#creation-paths (#2095, D1411): every creation path's
+    // renewal form, from the registrations the provider serves and the
+    // Mission Record policy, the same inputs as the request checks and the
+    // advertisement.
+    renewal: renewalResolver(clientRegistrations, opts.missionRecords),
     ...(opts.submissionEvidenceVerificationWork !== undefined
       ? { submissionEvidenceVerificationWork: opts.submissionEvidenceVerificationWork }
       : {}),
@@ -2255,25 +2278,9 @@ export async function buildAuthorizationServer(opts: {
   const creationIdempotency = new CreationIdempotencyStore(kernel);
   // @spec deferred-approval#deferred-approval: the Deferred Mission Approval
   // store, on the kernel database, only where the opt-in capability is on.
-  // The client registrations this assembly serves (the provider's, below).
   // @spec authority-server#join-disclosure (#1591, D708): every enrollee
   // holds the PEP role, the PDP role, or both.
   if (opts.joinEnrollment) assertJoinEnrollment(opts.joinEnrollment);
-  const clientRegistrations: Record<string, unknown>[] = [
-    agent.metadata,
-    // The child actor is also the demo templates' selected Agent, which
-    // redeems a Dispatch Handoff (@spec mission-template#dispatch-handoff),
-    // and the shipped same-Mission delegate (@spec mission#delegation, #869).
-    ...(capabilityEnabled(opts, "child-delegation") ||
-    capabilityEnabled(opts, "templates") ||
-    capabilityEnabled(opts, "delegation")
-      ? [child.metadata]
-      : []),
-    governed.metadata,
-    ledgerReconciler.metadata,
-    ...(opts.testClients ?? []),
-    ...lifecycleClientMetadata,
-  ];
   // @spec mission#intent-submission-evidence: the deployment-global required
   // evidence types, unioned with the client's registered ones, as the
   // synchronous decision applies them (requiredEvidenceTypesFor).

@@ -795,7 +795,7 @@ describe("fan-out accounting and child evidence (@spec child-delegation#fanout, 
     // for this Subject through this client, exactly as approve() would (#827).
     dKernel.insertRecord(parentRecord, undefined, {
       source: dKernel.resolveAuthoritySource({ clientId: parentRecord.client_id, subject: parentRecord.subject }),
-      audiences: "fresh",
+      audiences: "fresh", renewal: { form: "refresh" },
     });
 
     const dProposal: AuthorityEntry[] = [

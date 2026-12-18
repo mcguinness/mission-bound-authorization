@@ -78,6 +78,7 @@ import {
 } from "../src/index.js";
 import { type AsSigningKeys, loadSigningKeyRing } from "../src/kernel/signing-key-ring.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14610;
 const ISSUER = `http://localhost:${PORT}`;
@@ -477,6 +478,9 @@ beforeAll(async () => {
     issuer: ISSUER,
     signingKeys: { ring: ringFile },
     capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "delegation"]),
+    // The actors a Child Mission and a template instance are created for,
+    // registered as clients issued refresh tokens (D1411).
+    testClients: actorClients("subagent-extractor", "agent-A1"),
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: sessions,

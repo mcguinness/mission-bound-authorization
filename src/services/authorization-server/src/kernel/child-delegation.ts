@@ -922,7 +922,12 @@ export function createChildMission(kernel: MissionKernel, input: CreateChildInpu
     status_list_idx: null,
     parent: parentRef,
   };
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // a child is no successor: its renewal form is decided for the child's own
+  // client now, whatever the parent's form, and nothing is copied from it.
+  const renewal = kernel.renewalForCreation(clientId);
   kernel.insertRecord(child, assertFanout, {
+    renewal,
     source: { inherited: parentRoot },
     // @spec approval-governance#activation-policy-commitment: every child creation policy that
     // adjudicated this creation, retained for the child's audit horizon.

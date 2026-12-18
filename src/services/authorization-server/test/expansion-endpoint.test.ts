@@ -77,6 +77,7 @@ import {
   unregisterIntentSubmissionEvidenceType,
   validateMissionIntent,
 } from "../src/index.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14485;
 const ISSUER = `http://localhost:${PORT}`;
@@ -371,7 +372,9 @@ beforeAll(async () => {
       {
         client_id: CARRY_ACTOR,
         client_name: "Carryover replacement child actor (token-exchange capable)",
-        grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE, CHILD_JWT_BEARER_GRANT_TYPE],
+        // Issued refresh tokens, so its Child Missions and their carryover
+        // replacements receive the refresh form (D1411).
+        grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE, CHILD_JWT_BEARER_GRANT_TYPE, "refresh_token"],
         response_types: [],
         redirect_uris: [],
         token_endpoint_auth_method: "private_key_jwt",
@@ -379,6 +382,9 @@ beforeAll(async () => {
         jwks: { keys: [carryActorJwk] },
         authorization_details_types: ["mission_resource_access"],
       },
+      // The shipped profile's child actor, registered as a client issued
+      // refresh tokens (D1411).
+      ...actorClients("subagent-extractor"),
     ],
     // The AS ASSERTS this actor's type, exactly as config does for the shipped one.
     actorProfiles: { [CARRY_ACTOR]: "ai_agent" },

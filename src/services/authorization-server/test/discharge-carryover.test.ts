@@ -46,7 +46,7 @@ import {
   type ProviderCapability,
   validateMissionIntent,
 } from "../src/index.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import {
   ConsumerVerificationError,
   RECEIPT_TYP,
@@ -104,6 +104,8 @@ beforeAll(async () => {
     dischargeAuthority: POLICY,
     childMissionCarryover: CARRYOVER,
     actorProfiles: aiAgents("child-a", "child-b"),
+    // The child actors, registered as clients issued refresh tokens (D1411).
+    testClients: actorClients("child-a", "child-b"),
     serviceTokenPrincipals: {
       [SOURCE_TOKEN]: { principal_id: SOURCE, scopes: [MISSION_DISCHARGE_SCOPE] },
       [UNMAPPED_TOKEN]: { principal_id: "svc:unmapped-source", scopes: [MISSION_DISCHARGE_SCOPE] },

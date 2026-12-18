@@ -51,6 +51,7 @@ import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { FIXTURE_BROWSER_LOGIN, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { asTokenSigningKeyPair } from "./subject-possession.helper.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14741;
 const BARE_PORT = 14742;
@@ -426,9 +427,12 @@ beforeAll(async () => {
       approvalSessions: new ApprovalSessionStore(),
       testTokenSigningJwk: (await exportJWK(signing.privateKey)) as JWK,
       testClients: [
+        // The other child actors, registered as clients issued refresh
+        // tokens, so each Child Mission receives the refresh form (D1411).
+        ...actorClients("child-l", "carry-a", "gc-a", "gc-b"),
         {
           client_id: "child-a",
-          grant_types: [TOKEN_EXCHANGE_GRANT_TYPE],
+          grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, "refresh_token"],
           response_types: [],
           redirect_uris: [],
           token_endpoint_auth_method: "private_key_jwt",

@@ -1307,7 +1307,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
       () =>
         kernel.insertRecord({ ...forged, authority_source: { type: "service_owned" } } as never, undefined, {
           source: resolved,
-          audiences: "fresh",
+          audiences: "fresh", renewal: { form: "refresh" },
         }),
       /is not the source its approval resolved/,
     );
@@ -1325,7 +1325,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
             approval_basis: { ...forged.approval_basis, root_commitment: authorityHash(ISS, wider as never) },
           } as never,
           undefined,
-          { source: resolved, audiences: "fresh" },
+          { source: resolved, audiences: "fresh", renewal: { form: "refresh" } },
         ),
       /exceeds the authority of the user_delegated source 'alice-delegated'/,
     );

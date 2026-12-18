@@ -105,14 +105,14 @@ describe("with Derivation Limits off no Mission establishes a derivation limit (
       const fresh = (id: string, change: Partial<MissionRecord>): MissionRecord =>
         ({ ...structuredClone(base), id, ...change }) as MissionRecord;
       const count = off.as.kernel.allMissions().length;
-      expect(() => off.as.kernel.insertRecord(fresh("msn_dl_limit", { derivation_limit: 3 }), undefined, { source: { inherited: base.authority_source }, audiences: "fresh" } as never)).toThrow(
+      expect(() => off.as.kernel.insertRecord(fresh("msn_dl_limit", { derivation_limit: 3 }), undefined, { source: { inherited: base.authority_source }, audiences: "fresh", renewal: { form: "refresh" } } as never)).toThrow(
         "would establish derivation_limit 3, but this deployment does not implement Derivation Limits",
       );
       expect(() =>
         off.as.kernel.insertRecord(
           fresh("msn_dl_request", { intent: { ...base.intent, requested_derivation_limit: 5 } }),
           undefined,
-          { source: { inherited: base.authority_source }, audiences: "fresh" } as never,
+          { source: { inherited: base.authority_source }, audiences: "fresh", renewal: { form: "refresh" } } as never,
         ),
       ).toThrow("would commit requested_derivation_limit, but this deployment does not implement Derivation Limits");
       expect(off.as.kernel.allMissions()).toHaveLength(count);

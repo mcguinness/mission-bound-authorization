@@ -197,6 +197,7 @@ import {
   assertRenewalFor,
   type MissionRenewal,
   REFRESH_RENEWAL,
+  type RenewalForm,
   renewalColumns,
   renewalFromColumns,
 } from "./renewal.js";
@@ -860,12 +861,6 @@ export interface ApproveInput {
    */
   decisionService?: string;
   clientId: string;
-  /**
-   * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
-   * renewal form the creating path gives the Mission and, for `none`, the
-   * ending authorization it records. Absent: `refresh`.
-   */
-  renewal?: MissionRenewal;
   approvalEventId: string;
   /**
    * @spec mission#intent-submission-evidence — the VERIFIED evidence facts to
@@ -1036,6 +1031,19 @@ export interface KernelOptions {
    * sets `derivation_limit_ceiling`.
    */
   derivationLimits?: boolean;
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle,
+   * mission-base#creation-paths (#2095, D1409, D1411): the renewal form a
+   * Mission of `clientId` receives at its creation, or undefined where it can
+   * receive none; `predecessor` is the form of the Mission a successor
+   * replaces. The assembly decides it from the client registrations and the
+   * Mission Record policy ({@link MissionKernel.renewalForCreation} reads it).
+   * Absent, as on a kernel no assembly configures: every client is issued
+   * refresh tokens and none can end a Mission without one, so a Mission is
+   * `refresh`, a successor of a `refresh` Mission too, and a successor of
+   * any other is refused.
+   */
+  renewal?: (clientId: string, predecessor?: RenewalForm) => MissionRenewal | undefined;
   statusKey: CryptoKey;
   statusKid: string;
   /**
@@ -2835,14 +2843,20 @@ export class MissionKernel {
     // approvals are recorded, the issuer evaluates the rule, then signs, then
     // persists the record with the Mission in one transaction; a denial or a
     // failure creates no Mission. A repeated event returns its Mission below.
+    const repeated = this.findByApprovalEvent(input.approvalEventId);
     const governance =
-      this.directRule && !this.findByApprovalEvent(input.approvalEventId)
+      this.directRule && !repeated
         ? this.prepareDirectRecord(record, input, resolvedSource.rootId, ceiling?.authority_ceiling)
         : undefined;
     const insert = {
       source: resolvedSource,
       audiences: "fresh" as const,
-      ...(input.renewal ? { renewal: input.renewal } : {}),
+      // @spec mission-base#lineage, mission-base#creation-paths (#2095,
+      // D1411): no predecessor, so the ordinary rules for the client now. A
+      // repeated event creates nothing and decides no form: its insert fails
+      // on the event's uniqueness and returns the Mission the event created,
+      // so the attempt carries that Mission's own form, never written again.
+      renewal: repeated ? (this.renewalOf(repeated.id) as MissionRenewal) : this.renewalForCreation(input.clientId),
       // @spec progressive#sec-drawdown-policy (#1017, D1162): a ceiling consent pins its policy version.
       ...(ceiling?.drawdown_policy ? { drawdownPolicyConsent: ceiling.drawdown_policy } : {}),
     };
@@ -3054,19 +3068,18 @@ export class MissionKernel {
        */
       audiences: "fresh" | { inherited: readonly (readonly string[])[] };
       /**
-       * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
-       * the renewal form the creating path gives the Mission, with the ending
-       * authorization a form other than `refresh` records. Absent: `refresh`.
+       * @spec mission-base#lineage, mission-base#lifecycle,
+       * mission-base#creation-paths (#2095, D1409, D1411), REQUIRED: the
+       * renewal form the creating path decided for this Mission's client
+       * ({@link MissionKernel.renewalForCreation}), with the ending
+       * authorization a form other than `refresh` records for this Mission
+       * alone.
        */
-      renewal?: MissionRenewal;
+      renewal: MissionRenewal;
     },
   ): void {
     // @spec control-plane#isolation — one issuer owns a kernel store.
     if (record.issuer !== this.opts.issuer) throw new Error("record issuer does not own this kernel");
-    // @spec mission-base#lifecycle (#2095, D1409): a form other than
-    // `refresh` records the ending authorization to the Mission's own client.
-    assertRenewalFor(record, options.renewal ?? REFRESH_RENEWAL);
-    const renewal = renewalColumns(options.renewal ?? REFRESH_RENEWAL);
     // @spec derivation-limits#introduction (#2018): every creator funnels
     // through here, so where this AS does not implement Derivation Limits no
     // record commits its members, whatever path built it.
@@ -3185,6 +3198,13 @@ export class MissionKernel {
     // value the `approver_*` columns hold and every read returns.
     const consentPrincipal = record.approval_basis.consent_principal;
     record.approver = { iss: consentPrincipal.iss, sub: consentPrincipal.sub };
+    // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409,
+    // D1411): the form the creating path decided, refused where it decided
+    // none; a form other than `refresh` records the ending authorization to
+    // the Mission's own client.
+    if (options.renewal === undefined) throw new Error(`mission ${record.id}: the creating path decided no renewal form`);
+    assertRenewalFor(record, options.renewal);
+    const renewal = renewalColumns(options.renewal);
     withTransaction(this.db, () => {
       // @spec mission#mission-record, mission#approval-event (step 4) — the
       // creation-transaction expiry invariant, checked INDEPENDENTLY of whatever
@@ -5398,6 +5418,47 @@ export class MissionKernel {
       | undefined;
     return row ? renewalFromColumns(row.renewal_form, row.ending_authorization_json) : undefined;
   }
+
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle,
+   * mission-base#creation-paths (#2095, D1411): the renewal form a Mission of
+   * `clientId` created now would receive, or undefined where it can receive
+   * none. With `predecessorId`, the Mission is a successor that replaces that
+   * one and keeps its renewal constraints: a successor of a Mission that
+   * does not renew by refresh tokens never does. The form, and the ending
+   * authorization a `none` Mission records, are decided for this client and
+   * built anew; nothing is copied from the predecessor. This server defines
+   * no renewal grant, so no path decides `grant`.
+   */
+  renewalFor(clientId: string, predecessorId?: string): MissionRenewal | undefined {
+    let predecessor: RenewalForm | undefined;
+    if (predecessorId !== undefined) {
+      const prior = this.renewalOf(predecessorId);
+      if (!prior) throw new Error(`unknown predecessor mission ${predecessorId}`);
+      predecessor = prior.form;
+    }
+    if (this.opts.renewal) return this.opts.renewal(clientId, predecessor);
+    return predecessor === undefined || predecessor === "refresh" ? REFRESH_RENEWAL : undefined;
+  }
+
+  /**
+   * {@link renewalFor}, refused where no form is available: the creating
+   * path creates no Mission (`unauthorized_client`). Each creating path calls
+   * it before it writes, and hands the result to {@link insertRecord}.
+   */
+  renewalForCreation(clientId: string, predecessorId?: string): MissionRenewal {
+    const renewal = this.renewalFor(clientId, predecessorId);
+    if (!renewal) {
+      throw new IntentError(
+        "unauthorized_client",
+        predecessorId === undefined
+          ? `client ${clientId} receives no refresh token and cannot end a Mission at the Mission Record endpoint`
+          : `client ${clientId} cannot end a successor of a Mission that does not renew by refresh tokens at the Mission Record endpoint`,
+      );
+    }
+    return renewal;
+  }
+
 
   /**
    * @spec mission-base#approval (#2095): what decided the approval that

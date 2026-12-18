@@ -433,7 +433,7 @@ describe("Approval Context Manifest v1 unchanged (@spec mission#integrity-anchor
       // A Mission approved here only to lend the copy its committed source binding.
       const sibling = kernel.approve(approveInput(proposal));
       const copy: MissionRecord = structuredClone(template);
-      kernel.insertRecord(copy, undefined, { source: { inherited: kernel.committedSourceBinding(sibling.id) }, audiences: "fresh" });
+      kernel.insertRecord(copy, undefined, { source: { inherited: kernel.committedSourceBinding(sibling.id) }, audiences: "fresh", renewal: { form: "refresh" } });
       return { kernel, record: stored(kernel, copy.id) };
     });
     return pair as [{ kernel: MissionKernel; record: MissionRecord }, { kernel: MissionKernel; record: MissionRecord }];

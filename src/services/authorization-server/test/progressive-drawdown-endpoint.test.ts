@@ -80,7 +80,7 @@ import {
   recheckApprovalGovernanceRecord,
 } from "../src/index.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import { commitAtNextIssue, expectFenceRefusal } from "./release-fence.helper.js";
 
 const PORT = 14839;
@@ -562,7 +562,8 @@ beforeAll(async () => {
     actorProfiles: aiAgents("subagent-extractor"),
     dischargeAuthority: DISCHARGE_AUTHORITY,
     onLifecycleCommit: (c) => commits.push(c),
-    testClients,
+    // The child actor, registered as a client issued refresh tokens (D1411).
+    testClients: [...testClients, ...actorClients("subagent-extractor")],
     progressive: PROGRESSIVE,
     // A trusted headless approval service may decide an expansion deferral (#1558).
     allowHeadlessAdjudication: true,

@@ -48,7 +48,7 @@ import {
   unregisterIntentSubmissionEvidenceType,
 } from "../src/index.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 /**
@@ -254,6 +254,8 @@ beforeAll(async () => {
     allowHeadlessAdjudication: true, serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: FLOOR_SESSIONS,
     actorProfiles: aiAgents("subagent-extractor"),
+    // The child actor, registered as a client issued refresh tokens (D1411).
+    testClients: actorClients("subagent-extractor"),
     onLifecycleCommit: (c) => commits.push(c),
   });
   asServer = as.provider.listen(PORT);
