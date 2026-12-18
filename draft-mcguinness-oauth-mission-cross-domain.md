@@ -106,6 +106,7 @@ informative:
   I-D.draft-araut-oauth-transaction-tokens-for-agents:
 
   I-D.draft-ietf-oauth-transaction-tokens:
+  I-D.draft-ietf-oauth-identity-assertion-authz-grant:
   I-D.draft-fletcher-transaction-token-chaining-profile:
   I-D.draft-mcguinness-oauth-id-assertion-framework:
   I-D.draft-mcguinness-oauth-domain-authorized-issuer:
@@ -239,10 +240,19 @@ Section "Conformance"). The capability is optional: a deployment whose
 Missions never leave their issuing AS does not implement this
 document, and the issuance profile is complete without it.
 
-This profile applies the Other Issuers rules of
-{{I-D.draft-mcguinness-oauth-mission-base}}. Projection requires
-a Mission-bound access token. An identity assertion cannot stand
-in for this input.
+This profile defines the carrying token of the Other Issuers rules of
+{{I-D.draft-mcguinness-oauth-mission-base}}, whose limits bind the
+Resource AS as a receiving issuer. Projection requires a Mission-bound
+access token. An identity assertion cannot stand in for this input.
+An Identity Assertion JWT Authorization Grant
+{{I-D.draft-ietf-oauth-identity-assertion-authz-grant}} carries no
+Mission: its subject token is an identity assertion, and an access
+token is never one
+({{Section 4.3.3 of I-D.draft-ietf-oauth-identity-assertion-authz-grant}}).
+A Resource AS that also accepts such grants issues from them only
+outside any Mission, never for a Mission-governed resource, so the
+cross-domain grant is the only way this profile associates a Mission
+with issuance there.
 
 The capability is orthogonal to the family's Mission Assurance Levels
 ({{I-D.draft-mcguinness-mission-architecture}}): projection changes
@@ -517,7 +527,11 @@ derivation budget ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}},
 Section "Cross-Domain Issuance"). A refusal consumes no derivation.
 Each success produces one new single-use grant. Redemption issues
 one sender-constrained access token without a second charge, even
-if minting used the final count.
+if minting used the final count. A client MAY present the same access
+token in another exchange. The origin MUST apply every exchange check
+again, including the Mission gate and any applicable limit; a new
+exchange neither restores a spent grant nor resets any limit a
+specification places on the Mission.
 
 Because each grant lives at most 300 seconds, steady-state partner
 work re-issues grants on a lease cadence and consumes at least 12
@@ -559,7 +573,9 @@ assertion or conflicting selectors with `invalid_request`. It MUST
 NOT resolve the Mission from a client-supplied Mission identifier,
 and rejects a request that supplies one with `invalid_request`. It
 MUST NOT reconstruct permissions from the Mission when the source
-omits them. Apply the entry type's narrowing rule to the immediate
+omits them: to carry authority for a resource, the client first
+obtains an access token with entries that apply to that resource.
+Apply the entry type's narrowing rule to the immediate
 source, requested resources and current authority together. Unmapped
 or ambiguous targets fail closed.
 
@@ -646,8 +662,9 @@ A Resource AS consuming a Mission-bound cross-domain grant:
   - Binding and verification MUST use the same mechanism.
 - MUST reject a replayed cross-domain grant: it MUST track the grant's
   `jti` for the grant's validity window and refuse a second
-  presentation with `invalid_grant` ({{RFC7523}} Section 3), so a grant
-  cannot be replayed even by the party it is bound to.
+  presentation, including a concurrent one at any of its instances,
+  with `invalid_grant` ({{RFC7523}} Section 3), so a grant cannot be
+  replayed even by the party it is bound to.
 - MUST authenticate the redeeming client at redemption, by whatever
   mechanism its own token endpoint uses for client authentication,
   and MUST refuse with `invalid_client` a request whose client
@@ -802,12 +819,16 @@ a path whose minter is not the Mission's issuer
    ({{validation-at-resource-as}}); the Resource AS holds no full
    Authority Set to compare against ({{audience-scope}}).
 3. **Mission state.** The originating AS establishes that the Mission
-   is `active` when it issues the grant. The Resource AS establishes
-   active state again at redemption and at each later issuance.
-   The ordering rule in {{cross-domain-revocation}} applies.
+   is `active` when it issues the grant. The Resource AS MUST
+   establish active state again at redemption and at each later
+   issuance, retaining the verified Mission reference, holder binding,
+   authority and expiry of the redeemed grant. The ordering rule in
+   {{cross-domain-revocation}} applies.
 
-4. **Consumer checks.** A resource server applies the issuance
-   profile's resource-server requirements; the local token's `iss` is
+4. **Consumer checks.** A resource server accepts a local token only
+   under the relationship {{pre-established-trust}} configures and
+   applies the issuance profile's resource-server requirements; the
+   local token's `iss` is
    the Resource AS and its `mission.issuer` the originating AS
    ({{I-D.draft-mcguinness-oauth-mission}}, Section "Resource Server Enforcement").
 
@@ -1084,6 +1105,9 @@ disclose `authority_hash`. The Resource AS verifies the Mission's
 active state with the origin independently of the spent grant. A
 failed or unavailable check cannot establish an active token.
 
+At introspection the originating AS MUST NOT report a cross-domain
+grant active after its redemption or while its Mission is not active.
+
 A Resource AS claiming the Origin Principal profile additionally
 reports `mission.subject` on this response, under that profile's
 disclosure rule ({{origin-principal-disclosure}}).
@@ -1185,8 +1209,10 @@ revocation commit. It uses mutually authenticated communication
 under {{pre-established-trust}}. The authority checks the destination,
 holder, issuer-qualified grant identifier, deadline, effective
 entries, Mission state and any applicable count together. A cached
-response, a signature and a grant's remaining lifetime are each
-insufficient. A receiver without this coordination MUST NOT issue.
+or earlier introspection response, a signature and a grant's
+remaining lifetime are each insufficient. A receiver without this
+coordination MUST NOT issue. The issuers MUST coordinate consumption
+so that only one redemption of a grant succeeds across all instances.
 
 For example, the receiver persists a prepared, undisclosed result
 with an unpredictable operation identifier and a digest of the
@@ -1201,9 +1227,10 @@ On an uncertain outcome the receiver recovers that authenticated
 decision for the same preparation. It never issues again by assuming
 failure or by releasing a substitute. Discard a refused preparation.
 Do not deliver an expired result. The spent grant authorizes no later issuance. Renewal requires a new
-exchange. Where another profile permits onward delegation from the
-issued access token, that operation requires its own authority, fresh
-holder proof and a new coordinated decision under the retained ceiling.
+exchange. Any later issuance another profile permits, such as onward
+delegation from the issued access token, requires its own authority,
+fresh holder proof and a new coordinated decision under the retained
+ceiling, independent of the spent grant.
 
 A grant redeemed late still yields a local token whose `exp` cannot
 exceed the grant's `exp`. The base acceptance window includes all

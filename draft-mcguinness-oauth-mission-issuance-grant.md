@@ -167,9 +167,10 @@ issues for an active Mission and the client presents to the AS as a
 JWT authorization grant {{RFC7523}}. RFC 7523 defines how a client
 presents a JWT as an authorization grant and how the AS validates it.
 This profile defines what the grant contains, how the MAS issues it,
-what the AS issues in return, and how both issuers apply the direct
-grant rules of {{I-D.draft-mcguinness-oauth-mission-base}}, Section
-"Redemption and Issuance". The MAS mints from its active record.
+what the AS issues in return, and how both issuers apply the
+receiving-issuer rules of {{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Other Issuers", to a direct grant. The MAS mints from its
+active record.
 It need not issue an access token or accept a token exchange.
 The consuming AS commits one result with the MAS at redemption.
 A separate grant is required for renewal.
@@ -897,7 +898,8 @@ its original deadline. Recover an uncertain decision under
 The consuming AS MUST NOT issue a refresh token or equivalent
 renewal authority. A redeemed grant cannot authorize another token.
 Renewal requires a new direct grant at the MAS, with a new proof
-and a fresh check of the Mission.
+and a fresh check of the Mission. A new grant restores no spent grant
+and resets no limit a specification places on the Mission.
 
 ## Unavailable Mission State {#no-state-integration}
 

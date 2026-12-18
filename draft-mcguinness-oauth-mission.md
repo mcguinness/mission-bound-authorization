@@ -2640,8 +2640,8 @@ The grant binding relates to other mechanisms as follows:
   identifies the one originating Mission (`mission.id`,
   `mission.issuer`) but is not backed by a persistent local lineage. A
   Resource AS issues no refresh token under the Mission
-  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Redemption
-  and Issuance"), so it holds no destination-side grant binding.
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
+  Issuers"), so it holds no destination-side grant binding.
 - **Runtime joins.** A decision-time runtime join, in which a policy
   decision point joins an ordinary OAuth credential to a Mission per
   request, is not a Mission grant binding: it does not make the joined
