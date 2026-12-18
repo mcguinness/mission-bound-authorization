@@ -255,7 +255,13 @@ Rooting:
   its session; when the session ends, the anchor and every continuation
   handle under it cease to resolve. A continuation MUST NOT be rooted in
   a bare access token; the root is the Mission's grant or an
-  authenticated session bound to it.
+  authenticated session bound to it. Under the Mission's `none`
+  renewal form ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections
+  "Mission Grant Lineage" and "Other Issuers"), that grant or session
+  establishes the acting identity and the authorization context but
+  never an issuance period: each continued credential chains from an
+  originating Mission token, a token issued under the Mission, whose
+  expiry bounds it (Lifetime).
 
 Subset derivation:
 : The authorization a continued grant conveys MUST be derived as a subset
@@ -275,11 +281,16 @@ Lifetime:
   `expires_at`. Where a transport defines its own maximum lifetime, that
   maximum MUST be clamped to the Mission's expiry. An ID-JAG issued
   from an Identity Continuation Assertion MUST also expire no later
-  than the assertion's `exp`. Clock tolerance cannot extend this
-  bound. If less than one whole second remains under these limits
-  while the Mission is active, the issuer refuses the exchange with
-  `invalid_request` and neither Mission member before reserving the
-  assertion, recording a hop or counting a derivation.
+  than the assertion's `exp`. Under the `none` renewal form, a
+  continued credential MUST also expire no later than the originating
+  Mission token and each credential in its chain from that token, and
+  its issuer MUST establish that chain. Clock tolerance cannot extend
+  these bounds. If less than one whole second remains under these
+  limits while the Mission is active, the issuer refuses the exchange
+  with `invalid_request` and neither Mission member before reserving
+  the assertion, recording a hop or counting a derivation. Under
+  `none`, an issuer that cannot establish the chain and its expiries
+  refuses the exchange the same way.
 
 Termination:
 : When a Mission reaches a terminal state, continuation under it MUST
@@ -290,8 +301,9 @@ Termination:
   issuance. Redemption of a previously issued assertion for a local
   access token is such an issuance and requires an active Mission.
 
-Continuation is bounded in time by the Mission's expiry; that expiry is
-the continuity ceiling. The Mission's `derivation_limit`
+Continuation is bounded in time by the Mission's expiry and, under
+`none`, by the originating Mission token's; the earlier is the
+continuity ceiling. The Mission's `derivation_limit`
 ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}), where established,
 remains a bound on distinct derivations and is not a separate continuity
 ceiling. A continuation that issues a distinct new grant, such as an
@@ -393,7 +405,10 @@ not a Mission grant binding. For this transport the receiving issuer
 issues no refresh token.
 Each local issuance rechecks the active Mission with the origin
 and expires no later than the grant. A renewed continuation needs
-a fresh grant and proof. The separate cross-domain projection
+a fresh grant and proof. Under the `none` renewal form, that grant
+expires no later than the originating Mission token and each
+credential in its chain from that token
+({{authorization-continuity}}). The separate cross-domain projection
 transport uses its own carrying token.
 
 The root exchange can coincide with a cross-domain projection exchange
