@@ -371,10 +371,10 @@ describe("the ending grant at the Mission Record endpoint (@spec mission-base#li
     const none = await approved(main, AGENT);
     const end = await endpointToken(main, AGENT, "mission:read mission:end");
     expect(end.status, JSON.stringify(end.body)).toBe(200);
-    expect(end.body.scope).toBe("mission:end");
     const read = await record(main, none.missionId, "GET", bearer(end.body));
     expect(read.status, await read.clone().text()).toBe(403);
     expect(((await read.json()) as Json).error).toBe("insufficient_scope");
+    expect(end.body.scope).toBe("mission:end");
     expect(main.as.kernel.get(none.missionId)?.state).toBe("active");
   });
 
