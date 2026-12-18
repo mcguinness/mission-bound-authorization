@@ -2418,6 +2418,7 @@ describe("continuation under the none renewal form (@spec continuation#transport
       allowHeadlessAdjudication: true,
       continuationAssertionIssuers: [{ iss: CAI, jwks: { keys: [caiPub] }, attestsFor: [ISSUER5, RAS_AUD] }],
       resourceToAs: (r: string) => (r === RESOURCE ? RAS_AUD : ISSUER5),
+      crossDomainClients: [...TOPOLOGY.crossDomainClients, { targetAs: RAS_AUD, clientId: NONE_CONT, destinationClientId: NONE_CONT }],
       authoritySources: {
         ...AUTHORITY_SOURCES,
         entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_CONT] } : e)),
