@@ -5,7 +5,7 @@
  */
 
 import { serveRecord, validateRecordPolicy } from "./mission-record.js";
-import { canExerciseEndingAuthorization, renewalFor } from "./renewal-form.js";
+import { canExerciseEndingAuthorization, renewalFor, renewalNoneReachable } from "./renewal-form.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
   type MissionStatusRateLimit,
@@ -8164,6 +8164,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           !opts.progressive &&
           opts.authorityDependencyDeclared !== true &&
           !opts.kernel.keptAcrossRestarts &&
+          // @spec mission-base#lineage, mission-base#lifecycle (#2095,
+          // D1409): and no registered client receives the `none` form. The
+          // rows that form brings into play are not all verified on this
+          // server (the ending authorization's resource-owner limit is
+          // witnessed on the independent fixture only), so a configuration
+          // that can create a `none` Mission withholds the base.
+          !renewalNoneReachable(opts.clients, true) &&
           [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].every(
             (capability) => !enabled(capability) || MISSION_BASE_VERIFIED_CAPABILITIES.includes(capability),
           );

@@ -159,6 +159,22 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
     }
   });
 
+  it("is withheld, with every layer member, where a registered client would receive the none renewal form, and advertised where that client is issued refresh tokens (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409)", async () => {
+    const client = (grantTypes: string[]) => ({
+      client_id: "none-eligible",
+      client_secret: "none-eligible-secret-0123456789abcdef",
+      grant_types: grantTypes,
+      response_types: ["code"],
+      redirect_uris: ["https://none-eligible.example/cb"],
+      token_endpoint_auth_method: "client_secret_basic",
+    });
+    for (const capabilities of [[], ISSUANCE_ONLY]) {
+      expectWithheld(await metadata([...capabilities], { testClients: [client(["authorization_code"])] }));
+      const refresh = await metadata([...capabilities], { testClients: [client(["authorization_code", "refresh_token"])] });
+      expect(refresh.mission_supported).toBe(true);
+    }
+  });
+
   it("no assembly advertises a layer member without the base, and none outside the Mission Record configuration advertises either", async () => {
     const assemblies: Record<string, unknown>[] = [
       await metadata([]),
