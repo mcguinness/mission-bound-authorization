@@ -45,9 +45,10 @@ export function implementsLayers(layers: MissionLayers): boolean {
  * Submission envelope (`mission_intent`), or, where the configuration accepts
  * a base-only Mission request, `mission_expires_in`. Every check that tells
  * a Mission request from an ordinary OAuth request reads this one predicate:
- * the consent prompt, grant reuse, the approval surface and the governed
- * client rule. Under `intent-required`, a request with `mission_expires_in`
- * alone is refused at intake and never reaches them.
+ * the consent prompt, grant reuse and the approval surface. The governed
+ * client rule does not: a governed client must carry `mission_intent` under
+ * every configuration. Under `intent-required`, a request with
+ * `mission_expires_in` alone is refused at intake and never reaches them.
  */
 export function missionRequested(layers: MissionLayers, params: Record<string, unknown> | undefined): boolean {
   if (params === undefined) return false;

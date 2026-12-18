@@ -386,7 +386,7 @@ let required: Harness;
 
 beforeAll(async () => {
   noneClientKeys = (await generateKeyPair("ES256", { extractable: true })) as { privateKey: CryptoKey; publicKey: CryptoKey };
-  base = await assembly({ layers: "base-only" });
+  base = await assembly({ layers: "base-only", registeredClients: true });
   none = await assembly({ layers: "base-only", noneClient: true });
   // The Token Exchange grant is registered where an exchange profile is on;
   // `delegation` turns it on and adds no creation path.
@@ -656,18 +656,26 @@ describe("the configuration that accepts a request with or without a Mission Int
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(refused.body.error).toBe("invalid_request");
     expect(String(refused.body.error_description)).toContain("Intent Submission Evidence");
-    const accepted = await push(optional, await baseRequest(GOVERNED_CLIENT), GOVERNED_CLIENT);
+    const accepted = await push(optional, await baseRequest(CLIENT), CLIENT);
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
   });
 
-  it("accepts a Mission-governed client's base-only request, which asks for a Mission, and still refuses its authorization_details without mission_expires_in or mission_intent (@spec mission#downgrade-by-omission, mission-base#requesting, #2095, D1415)", async () => {
-    const accepted = await push(optional, await baseRequest(GOVERNED_CLIENT), GOVERNED_CLIENT);
-    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+  it("refuses invalid_request a Mission-governed client's request that carries authorization_details without mission_intent, with mission_expires_in or without it, and accepts its request that carries a Submission envelope; the base-only configuration, which cannot bind the Intent, refuses it even with one (@spec mission#mission-governed, mission#downgrade-by-omission, mission-base#requesting, #2095, D1415)", async () => {
+    const submission = { mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: FIXTURE_EXPIRES_AT } }) };
     const { mission_expires_in: _lifetime, ...ordinary } = await baseRequest(GOVERNED_CLIENT);
-    const refused = await push(optional, ordinary, GOVERNED_CLIENT);
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body).toMatchObject({ error: "invalid_request" });
-    expect(String(refused.body.error_description)).toContain("client is Mission-governed");
+    for (const request of [await baseRequest(GOVERNED_CLIENT), ordinary]) {
+      const refused = await push(optional, request, GOVERNED_CLIENT);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body).toMatchObject({ error: "invalid_request" });
+      expect(String(refused.body.error_description)).toContain("client is Mission-governed");
+    }
+    const accepted = await push(optional, await baseRequest(GOVERNED_CLIENT, submission), GOVERNED_CLIENT);
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+    for (const request of [await baseRequest(GOVERNED_CLIENT), await baseRequest(GOVERNED_CLIENT, submission)]) {
+      const refused = await push(base, request, GOVERNED_CLIENT);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(String(refused.body.error_description)).toContain("client is Mission-governed");
+    }
   });
 
   it("a second base-only request, in a user agent holding the first one's session and grant, opens its own approval interaction: no code and no Mission until it is approved, and consent_required under prompt=none (@spec mission#grant-binding-resolution, mission-base#requesting, #2095, D1415)", async () => {

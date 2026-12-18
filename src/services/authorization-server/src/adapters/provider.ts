@@ -2891,16 +2891,20 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * registered Mission-governed is refused invalid_request when its
    * authorization request carries authorization_details without
    * mission_intent.
-   * @spec mission-base#requesting (#2095, D1415): or, where the
-   * configuration accepts a base-only Mission request, without
-   * `mission_expires_in` either: a base-only request asks for a Mission too.
+   * @spec mission#mission-governed, mission-base#requesting (#2095, D1415):
+   * a base-only Mission request is no exception. A governed client's
+   * request lacking `mission_intent` is refused under every configuration,
+   * so a configuration that accepts base-only requests never lets a governed
+   * client drop its Intent; and the base-only configuration, which ignores
+   * `mission_intent`, refuses every such request of a governed client, since
+   * it cannot bind the Intent that client must carry.
    */
   function refuseGovernedWithoutIntent(ctx: unknown, client: unknown): void {
     const oidc = (ctx as unknown as { oidc: { params: Record<string, unknown>; route?: string } }).oidc;
     const governed = (client as unknown as { mission_governed?: unknown }).mission_governed === true;
     const authorizationRoute =
       oidc.route === "pushed_authorization_request" || oidc.route === "authorization" || oidc.route === "resume";
-    if (governed && authorizationRoute && !missionRequested(layersOf(opts), oidc.params)) {
+    if (governed && authorizationRoute && (oidc.params.mission_intent === undefined || !implementsLayers(layersOf(opts)))) {
       throw new errors.InvalidRequest(
         "client is Mission-governed: authorization_details is accepted only as a proposal alongside mission_intent",
       );
