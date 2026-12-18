@@ -1436,10 +1436,11 @@ Lineage" and "Other Creation Paths"). When the instance's renewal form
 is `refresh`, any other redemption issues another refresh token of the
 same lineage, which replaces none. Under another renewal form, any
 other redemption replays the recorded first response, in place of
-step 5, while its token is unexpired, the instance is active, the
-Agent proves the key the token is bound to, and the token's authority
-is within both the presented grant and the instance's current
-authority, and is otherwise refused with `invalid_grant`
+step 5, while its token is unexpired and expires no later than the
+presented grant, the instance is active, the Agent proves the key the
+token is bound to, and the token's authority is within both the
+presented grant and the instance's current authority, and is
+otherwise refused with `invalid_grant`
 ({{Section 3.1 of RFC7523}}) and neither Mission member, or as above
 for an instance that is not active. A replay consumes the presented
 grant, counts no derivation, and mints no replacement or refresh

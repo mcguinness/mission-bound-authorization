@@ -853,10 +853,11 @@ Mission's grant lineage
 Lineage" and "Other Creation Paths"). Under `refresh`, a later
 redemption issues another refresh token of that lineage, which
 replaces none. Under another form, a later presentation of the grant
-replays the recorded first response while its token is unexpired, the
-Child Mission is active, the child actor proves the key the token is
-bound to, and the token's authority is within both the presented grant
-and the Child Mission's current authority, and is otherwise refused
+replays the recorded first response while its token is unexpired and
+expires no later than the presented grant, the Child Mission is
+active, the child actor proves the key the token is bound to, and the
+token's authority is within both the presented grant and the Child
+Mission's current authority, and is otherwise refused
 with `invalid_grant` ({{Section 3.1 of RFC7523}}) and neither Mission
 member, or as {{child-state}} requires where the Child Mission is not
 active, so it issues nothing new and counts no derivation.
