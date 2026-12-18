@@ -624,7 +624,7 @@ describe("the base-only configuration over HTTP (@spec mission-base#requesting, 
     expect(base.as.kernel.allMissions()).toHaveLength(missions);
   });
 
-  it("computes and persists no Commitments anchor for a base-only Mission: no intent_hash, proposal_hash or authority_hash, and an approval basis that names neither the approval event nor the authority anchor (@spec commitments#conformance, mission-base#record, #2095, D1415)", async () => {
+  it("records and persists no Commitments anchor for a base-only Mission: no intent_hash, proposal_hash or authority_hash, and an approval basis that names neither the approval event nor the authority anchor (@spec commitments#conformance, mission-base#record, #2095, D1415)", async () => {
     const { missionId } = await approvedMission(base);
     const record = base.as.kernel.get(missionId) as unknown as Json;
     for (const member of ["intent_hash", "proposal_hash", "authority_hash"]) expect(record, member).not.toHaveProperty(member);
@@ -717,7 +717,7 @@ describe("the configuration that accepts a request with or without a Mission Int
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
   });
 
-  it("refuses invalid_request a Mission-governed client's request that carries authorization_details without mission_intent, with mission_expires_in or without it, and accepts its request that carries a Submission envelope; the base-only configuration, which cannot bind the Intent, refuses it even with one (@spec mission#mission-governed, mission#downgrade-by-omission, mission-base#requesting, #2095, D1415)", async () => {
+  it("refuses invalid_request a Mission-governed client's request without mission_intent, carrying authorization_details with mission_expires_in or without it, or a base-only request keyed on scope and resource alone, and accepts its request that carries a Submission envelope; the base-only configuration, which cannot bind the Intent, refuses it even with one (@spec mission#mission-governed, mission#downgrade-by-omission, mission-base#requesting, #2095, D1415)", async () => {
     const submission = { mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: FIXTURE_EXPIRES_AT } }) };
     const { mission_expires_in: _lifetime, ...ordinary } = await baseRequest(GOVERNED_CLIENT);
     for (const request of [await baseRequest(GOVERNED_CLIENT), ordinary]) {
@@ -726,6 +726,13 @@ describe("the configuration that accepts a request with or without a Mission Int
       expect(refused.body).toMatchObject({ error: "invalid_request" });
       expect(String(refused.body.error_description)).toContain("client is Mission-governed");
     }
+    // Nor a base-only request keyed on scope and resource alone, with no
+    // authorization_details for the type's own check to refuse.
+    const { authorization_details: _details, ...scoped } = await baseRequest(GOVERNED_CLIENT, { resource: PLAIN, scope: "reports.read" });
+    const unproposed = await push(optional, scoped, GOVERNED_CLIENT);
+    expect(unproposed.status, JSON.stringify(unproposed.body)).toBe(400);
+    expect(unproposed.body).toMatchObject({ error: "invalid_request" });
+    expect(String(unproposed.body.error_description)).toContain("client is Mission-governed");
     const accepted = await push(optional, await baseRequest(GOVERNED_CLIENT, submission), GOVERNED_CLIENT);
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
     for (const request of [await baseRequest(GOVERNED_CLIENT), await baseRequest(GOVERNED_CLIENT, submission)]) {

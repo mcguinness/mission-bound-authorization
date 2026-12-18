@@ -3366,6 +3366,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
               throw e;
             }
             refuseEarlyScope();
+            // @spec mission#mission-governed (#2095, D1415): a client
+            // registered Mission-governed carries its Intent on every Mission
+            // request, so a base-only one is refused even where it carries no
+            // `authorization_details` for the type hook to refuse.
+            if ((oidc.client as { mission_governed?: unknown } | undefined)?.mission_governed === true) {
+              throw new errors.InvalidRequest("client is Mission-governed: a Mission request carries mission_intent");
+            }
             // Evidence and deferred completion each ride a Submission envelope.
             if (requiredEvidenceTypesFor(opts, oidc.client).length > 0) {
               throw new errors.InvalidRequest("this client's Mission requests carry Intent Submission Evidence, which needs a Mission Intent");
