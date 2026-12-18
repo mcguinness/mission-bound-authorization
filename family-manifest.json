@@ -2688,7 +2688,8 @@
    "summary": "Carries a Mission Intent and authority proposal on the OAuth 2.0 Device Authorization Grant for a client with no redirect: explicit discovery with no fallback to an ordinary device grant, whole-request validation, a session bound to the exact proposal and client, a direct approval on a second device with user-code confirmation, one-time issuance with the required Mission response members, and the device grant as the root of the Mission's grant lineage.",
    "pull_when": "An agent with no redirect-capable user agent, such as a command-line agent on a remote host, must create a Mission its user approves on another device.",
    "normative_references": [
-    "draft-mcguinness-oauth-mission"
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base"
    ],
    "adoption_requires": [
     "draft-mcguinness-oauth-mission"
@@ -2697,6 +2698,7 @@
    "references": [
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approval",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-resource-access"
    ]
