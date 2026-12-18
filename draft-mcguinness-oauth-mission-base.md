@@ -337,8 +337,8 @@ document and creates one Mission, which the specification defining the
 standing approval relates to it.
 
 A Mission that a path creates from another Mission, such as a
-successor that replaces it, a child, or an instance a template
-dispatches, has its own lineage. The path decides its renewal form
+successor that replaces it or a child, or that a template dispatches,
+has its own lineage. The path decides its renewal form
 ({{lineage}}), and any ending authorization ({{lifecycle}}), for that
 Mission's client. A successor of a Mission that does not renew renews
 only under an authorization the path requires independently. No
