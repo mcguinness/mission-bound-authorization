@@ -2,7 +2,7 @@
 // credentials. Test-only clock and credentials never enter the shipped AS.
 import { createHash, randomBytes } from 'node:crypto';
 import { type Context, Hono } from 'hono';
-import { generateKeyPair, jwtVerify, SignJWT } from 'jose';
+import { compactVerify, decodeJwt, generateKeyPair, type JWTPayload, jwtVerify, SignJWT } from 'jose';
 import { listen } from './transport.js';
 
 const random = () => randomBytes(20).toString('base64url');
@@ -44,6 +44,7 @@ type InputTrust = {
   withdrawn: Set<string>;
 };
 type Proposal = {
+  client: string;
   source?: Source;
   intent?: Intent;
   until: number;
@@ -64,13 +65,30 @@ type RecordData = {
   authority_set: Entry[];
   work_id?: string;
 };
+// How a Mission renews, fixed at creation. AS-internal: never in the record.
+type Form = 'refresh' | 'grant' | 'none';
 type Mission = {
   source?: Source;
   record: RecordData;
   deadline: number;
   decision: { approver: string; work: string; completion: string };
   end?: { reason: string; terminated_at: string; cause: string; reporter: string };
+  form: Form;
+  // Local principals the AS authorized at creation to renew this Mission.
+  renewers: Set<string>;
+  // The ending grant recorded at creation for a Mission without a refresh
+  // token: its client, and for shared credentials the resource owner.
+  ending?: { client: string; owner?: string };
 };
+// A test Workload Identity Provider and the stable mapping of its
+// issuer-qualified agent identifiers to Mission clients.
+type WorkloadTrust = {
+  issuer: string;
+  key: CryptoKey;
+  principals: { iss: string; sub: string; client: string }[];
+};
+// A pushed request for a Mission Record endpoint token on behalf of a user.
+type EndpointRequest = { client: string; scope: string; until: number; challenge: string };
 type Credential = {
   mission: Mission;
   grant: string;
@@ -111,7 +129,10 @@ async function parameters(c: Context) {
 const auth = (c: Context, name: string) =>
   c.req.header('authorization') === `Basic ${Buffer.from(`${name}:test`).toString('base64')}`;
 // Registered confidential clients. Each authenticates with the test secret.
-const clients = new Set(['agent', 'rs', 'auditor', 'operator', 'record-reader', 'outsider']);
+const clients = new Set(['agent', 'worker', 'peer', 'kiosk', 'rs', 'auditor', 'operator', 'record-reader', 'outsider']);
+// Clients that may request Missions.
+const missionClients = new Set(['agent', 'worker', 'peer', 'kiosk']);
+const jwtBearer = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const secret = (id: string | null | undefined, password: string | null | undefined) =>
   id && clients.has(id) && password === 'test' ? id : null;
 // The authenticated client, null when authentication fails, undefined when absent.
@@ -126,13 +147,26 @@ const endpointScopes: Record<string, string[]> = {
   operator: ['mission:end'],
   outsider: ['mission:read', 'mission:end'],
   agent: ['mission:read'],
+  worker: ['mission:end'],
+  peer: ['mission:end'],
+  kiosk: ['mission:end'],
 };
-type Caller = { token: true; who: string; scope: string[] } | { token: false; who: string };
-export async function authority(clock: () => number, schema: boolean, profile = false, trust?: InputTrust) {
+// `who` is the token subject or authenticated client; `user` is set only for
+// a token issued to the client on behalf of a user.
+type Caller =
+  | { token: true; who: string; client: string; user?: string; scope: string[] }
+  | { token: false; who: string; client: string };
+export async function authority(
+  clock: () => number,
+  schema: boolean,
+  profile = false,
+  trust?: InputTrust,
+  workload?: WorkloadTrust,
+) {
   const app = new Hono();
   const { privateKey, publicKey } = await generateKeyPair('EdDSA');
   const missions = new Map<string, Mission>(),
-    pending = new Map<string, Proposal>(),
+    pending = new Map<string, Proposal | EndpointRequest>(),
     tokens = new Map<string, Credential>();
   const audit = new Map<string, string>();
   // Authorization codes redeemed and refresh tokens replaced, each with the
@@ -159,7 +193,16 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       'record-reader': { read: '*' },
       operator: { end: '*' },
     } as Record<string, { read?: '*' | string[]; end?: '*' | string[] }>,
+    // Each Mission client's configured renewal form ('refresh' when absent).
+    // A Mission takes the form at creation and keeps it.
+    forms: {} as Record<string, Form>,
+    // Clients whose credentials several users share.
+    shared: new Set<string>(),
   };
+  const form = (m: Mission) => m.form;
+  // Endpoint authorization codes, and renewal assertion jti values consumed.
+  const endpointCodes = new Map<string, EndpointRequest & { user: string }>();
+  const usedJti = new Set<string>();
   const endpoint = await listen(app);
   const iss = endpoint.url;
   const admitted = new Set<string>();
@@ -206,6 +249,12 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     const grant = control.policy[who]?.[op];
     return grant === '*' || (grant?.includes(id) ?? false);
   };
+  // The ending grant of this Mission: its client acting for itself, or, for
+  // shared credentials, only a token issued to it for the resource owner.
+  const endingGranted = (e: Caller, m: Mission) =>
+    m.ending !== undefined &&
+    e.client === m.ending.client &&
+    (e.token ? e.user : undefined) === m.ending.owner;
   // One credential per request: an endpoint access token, or for DELETE
   // client authentication in the Authorization header or the form body.
   async function caller(c: Context, method: 'GET' | 'DELETE'): Promise<Caller | Response> {
@@ -227,7 +276,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
           currentDate: new Date(clock() * 1000),
         });
         const scope = typeof payload.scope === 'string' ? payload.scope.split(' ') : [];
-        return { token: true, who: String(payload.sub), scope };
+        const [who, client] = [String(payload.sub), String(payload.client_id)];
+        return { token: true, who, client, ...(who !== client ? { user: who } : {}), scope };
       } catch {
         c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
         return c.json({ error: 'invalid_token' }, 401);
@@ -237,7 +287,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       const who = basic
         ? basicClient(header)
         : secret(form.get('client_id'), form.get('client_secret'));
-      if (who) return { token: false, who };
+      if (who) return { token: false, who, client: who };
       // RFC 6749 Section 5.2: 401 with a challenge for the header method.
       if (basic) c.header('WWW-Authenticate', 'Basic realm="missions"');
       return c.json({ error: 'invalid_client' }, basic ? 401 : 400);
@@ -290,11 +340,29 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     }),
   );
   app.post('/par', async (c) => {
-    if (!auth(c, 'agent')) return c.json({ error: 'invalid_client' }, 401);
+    const who = basicClient(c.req.header('authorization'));
+    if (!who || !missionClients.has(who)) return c.json({ error: 'invalid_client' }, 401);
     let p = await parameters(c);
+    // A request for a Mission Record endpoint token on behalf of a user.
+    if (p?.resource === records) {
+      const scope = (p.scope ?? '').split(' ').filter(Boolean);
+      if (
+        Object.keys(p).length !== 6 ||
+        p.client_id !== who ||
+        p.response_type !== 'code' ||
+        p.code_challenge_method !== 'S256' ||
+        !p.code_challenge ||
+        !scope.length ||
+        scope.some((v) => !endpointScopes[who]?.includes(v))
+      )
+        return c.json({ error: 'invalid_request' }, 400);
+      const uri = `urn:ietf:params:oauth:request_uri:${random()}`;
+      pending.set(uri, { client: who, scope: scope.join(' '), until: clock() + 60, challenge: p.code_challenge });
+      return c.json({ request_uri: uri, expires_in: 60 }, 201);
+    }
     let input: Awaited<ReturnType<typeof unpack>> | undefined;
     if (trust || p?.request !== undefined) {
-      if (!p?.request || p.client_id !== 'agent' || Object.keys(p).length !== 2)
+      if (!p?.request || p.client_id !== who || Object.keys(p).length !== 2)
         return c.json({ error: 'invalid_request' }, 400);
       try {
         input = await unpack(p.request);
@@ -304,7 +372,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       }
     }
     if (
-      p?.client_id !== 'agent' ||
+      p?.client_id !== who ||
       p.response_type !== 'code' ||
       p.code_challenge_method !== 'S256' ||
       !p.code_challenge ||
@@ -340,6 +408,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     }
     const uri = `urn:ietf:params:oauth:request_uri:${random()}`;
     pending.set(uri, {
+      client: who,
       ...(input ? { source: input.source } : {}),
       ...(profile ? { intent } : {}),
       until: clock() + 60,
@@ -354,19 +423,28 @@ export async function authority(clock: () => number, schema: boolean, profile = 
   // Approval interactions the AS allocates: opening a pushed request consumes
   // its request_uri, so each request has at most one interaction, and the
   // approval event identifier is allocated with it, before any decision.
-  const interactions = new Map<string, { req: Proposal; approvalEventId: string }>();
+  const interactions = new Map<
+    string,
+    { req: Proposal | EndpointRequest; approvalEventId: string; person: string }
+  >();
   // The first outcome of each interaction: a retried delivery receives it again.
-  const decisions = new Map<string, { id: string; code: string } | { error: string }>();
+  const decisions = new Map<string, { code: string; id?: string } | { error: string }>();
   // Trusted decision surface. The test principal opens the pushed request and
   // reads the stored disclosure before approving. Only this principal can
-  // resolve a pending request.
+  // resolve a pending Mission request. Any test user can authorize an
+  // endpoint token for itself.
+  const approver = schema ? 'manager' : 'alice';
+  const users = schema ? ['manager'] : ['alice', 'bob'];
   app.get('/authorize', (c) => {
     const uri = c.req.query('request_uri') ?? '',
-      p = pending.get(uri);
-    if (!auth(c, schema ? 'manager' : 'alice') || !p || clock() >= p.until) return c.body(null, 403);
+      p = pending.get(uri),
+      person = users.find((u) => auth(c, u));
+    if (!person || !p || clock() >= p.until || (!('scope' in p) && person !== approver))
+      return c.body(null, 403);
     pending.delete(uri);
     const interaction = random();
-    interactions.set(interaction, { req: p, approvalEventId: random() });
+    interactions.set(interaction, { req: p, approvalEventId: random(), person });
+    if ('scope' in p) return c.json({ interaction, scope: p.scope });
     return c.json({
       interaction,
       entry: p.entry,
@@ -378,12 +456,13 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     });
   });
   app.post('/authorize', async (c) => {
-    const who = schema ? 'manager' : 'alice';
-    if (!auth(c, who)) return c.body(null, 403);
+    const who = users.find((u) => auth(c, u));
+    if (!who) return c.body(null, 403);
     const p = await parameters(c),
       interaction = p?.interaction ?? '',
       opened = interactions.get(interaction),
       req = opened?.req;
+    if (opened && opened.person !== who) return c.body(null, 403);
     const prior = decisions.get(interaction);
     if (prior) return 'error' in prior ? c.json(prior, 403) : c.json(prior);
     if (!opened || !req || clock() >= req.until) return c.json({ error: 'access_denied' }, 403);
@@ -393,6 +472,12 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     };
     if (p?.decision === 'deny') return refuse();
     if (p?.decision !== 'approve') return c.json({ error: 'access_denied' }, 403);
+    if ('scope' in req) {
+      const code = random();
+      endpointCodes.set(code, { ...req, until: clock() + 60, user: who });
+      decisions.set(interaction, { code });
+      return c.json({ code });
+    }
     if (req.source && withdrawn(req.source)) return refuse();
     const id = random(),
       code = random(),
@@ -419,18 +504,27 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       ...facts,
       id,
       issuer: iss,
-      client_id: 'agent',
+      client_id: req.client,
       sub: 'alice',
       authority_set: [req.entry],
       created_at: iso(clock()),
       expires_at: iso(deadline),
       ...(schema ? { work_id: random() } : {}),
     };
-    const mission = {
+    // The renewal form, the renewal authorization and the ending grant are
+    // fixed here, at creation, from the client's configuration.
+    const client = req.client,
+      configured = control.forms[client] ?? 'refresh';
+    const mission: Mission = {
       ...(req.source ? { source: req.source } : {}),
       record,
       deadline,
       decision: { approver: who, work: req.description, completion: req.completion },
+      form: configured,
+      renewers: new Set(configured === 'grant' ? [client] : []),
+      ...(configured === 'refresh'
+        ? {}
+        : { ending: { client, ...(control.shared.has(client) ? { owner: record.sub } : {}) } }),
     };
     missions.set(id, mission);
     tokens.set(code, {
@@ -465,39 +559,149 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     const scope = (p.scope ?? '').split(' ').filter(Boolean);
     if (!scope.length || scope.some((v) => !endpointScopes[who]?.includes(v)))
       return c.json({ error: 'invalid_scope' }, 400);
-    const access_token = await new SignJWT({ client_id: who, scope: scope.join(' ') })
+    return endpointToken(c, who, who, scope.join(' '));
+  }
+  // A Mission Record endpoint token. Its subject is the client acting for
+  // itself, or the user it was issued for.
+  async function endpointToken(c: Context, who: string, sub: string, scope: string) {
+    const access_token = await new SignJWT({ client_id: who, scope })
       .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
       .setIssuer(iss)
-      .setSubject(who)
+      .setSubject(sub)
       .setAudience(records)
       .setIssuedAt(clock())
       .setJti(random())
       .setExpirationTime(clock() + 600)
       .sign(privateKey);
-    return c.json({ access_token, token_type: 'Bearer', expires_in: 600, scope: scope.join(' ') });
+    return c.json({ access_token, token_type: 'Bearer', expires_in: 600, scope });
+  }
+  const access = 'urn:ietf:params:oauth:token-type:access_token';
+  const accessToken = (m: Mission, e: Entry, exp: number) =>
+    control.opaque
+      ? Promise.resolve(random())
+      : new SignJWT({
+          mission: { issuer: iss, id: m.record.id },
+          client_id: m.record.client_id,
+          sub: m.record.sub,
+          authorization_details: [e],
+          ...(schema ? { work_id: m.record.work_id } : {}),
+        })
+          .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
+          .setIssuer(iss)
+          .setAudience(control.resource)
+          .setIssuedAt(clock())
+          .setJti(random())
+          .setExpirationTime(exp)
+          .sign(privateKey);
+  // The fixture's renewal grant: an RFC 7523 JWT bearer assertion from the
+  // test Workload Identity Provider, presented without client authentication.
+  // Its `mission` claim only selects. Every failure before the Mission gate,
+  // including an unknown Mission and one the principal may not renew, is the
+  // same bare invalid_grant.
+  async function renew(c: Context, p: Record<string, string>) {
+    if (!workload) return c.json({ error: 'unsupported_grant_type' }, 400);
+    const bare = () => c.json({ error: 'invalid_grant' }, 400);
+    let a: JWTPayload;
+    try {
+      const { protectedHeader } = await compactVerify(p.assertion ?? '', workload.key, {
+        algorithms: ['ES256'],
+      });
+      if (protectedHeader.typ !== 'example-workload-grant+jwt') return bare();
+      a = decodeJwt(p.assertion ?? '');
+    } catch {
+      return bare();
+    }
+    const selector = a.mission as { id?: unknown; issuer?: unknown } | undefined;
+    if (
+      a.iss !== workload.issuer ||
+      a.aud !== iss ||
+      !a.sub ||
+      !a.jti ||
+      a.iat === undefined ||
+      a.exp === undefined ||
+      a.iat > clock() ||
+      a.exp - a.iat > 60 ||
+      typeof selector?.id !== 'string' ||
+      selector.issuer !== iss
+    )
+      return bare();
+    const { jti, exp: until } = a;
+    if (clock() >= until) return bare();
+    if (usedJti.has(jti)) return bare();
+    const principal = workload.principals.find((x) => x.iss === a.iss && x.sub === a.sub)?.client;
+    const m = missions.get(selector.id);
+    if (!principal || !m || form(m) !== 'grant' || !m.renewers.has(principal)) return bare();
+    if (p.resource !== control.resource) return c.json({ error: 'invalid_target' }, 400);
+    const ended = () => c.json({ error: 'invalid_grant', mission_error: m.end?.reason }, 400);
+    if (state(m) !== 'active') return ended();
+    const approved = m.record.authority_set[0];
+    const requested =
+      p.authorization_details === undefined ? [approved] : parse(p.authorization_details);
+    if (
+      !approved ||
+      !Array.isArray(requested) ||
+      requested.length !== 1 ||
+      !entry(requested[0], control.resource) ||
+      requested[0].max_minor > approved.max_minor
+    )
+      return c.json({ error: 'invalid_authorization_details' }, 400);
+    const e = requested[0];
+    const exp = Math.min(m.deadline, clock() + 60);
+    const jwt = await accessToken(m, e, exp);
+    // Nothing asynchronous between the final checks and consuming the jti.
+    if (usedJti.has(jti)) return bare();
+    if (state(m) !== 'active') return ended();
+    if (!control.mint) return c.json({ error: 'temporarily_unavailable' }, 503);
+    usedJti.add(jti);
+    tokens.set(jwt, { mission: m, entry: e, deadline: exp, grant: access });
+    audit.set(digest(jwt), m.record.id);
+    return c.json({
+      access_token: jwt,
+      token_type: 'Bearer',
+      expires_in: exp - clock(),
+      mission_id: m.record.id,
+      mission_expires_at: m.record.expires_at,
+      authorization_details: [e],
+      work_id: m.record.work_id,
+    });
   }
   app.post('/token', async (c) => {
-    const who = basicClient(c.req.header('authorization'));
-    if (!who) return c.json({ error: 'invalid_client' }, 401);
+    const header = c.req.header('authorization');
     const p = await parameters(c);
+    if (p?.grant_type === jwtBearer && header === undefined) return renew(c, p);
+    const who = basicClient(header);
+    if (!who) return c.json({ error: 'invalid_client' }, 401);
     if (!p) return c.json({ error: 'invalid_request' }, 400);
     if (p.grant_type === 'client_credentials') return clientToken(c, who, p);
-    if (who !== 'agent') return c.json({ error: 'unauthorized_client' }, 400);
+    if (!missionClients.has(who)) return c.json({ error: 'unauthorized_client' }, 400);
     const exchange = p.grant_type === 'urn:ietf:params:oauth:grant-type:token-exchange';
     const first = p.grant_type === 'authorization_code';
+    // An endpoint authorization code: a token for the user who authorized it.
+    const delegated = first ? endpointCodes.get(p.code ?? '') : undefined;
+    if (delegated) {
+      if (
+        delegated.client !== who ||
+        delegated.challenge !== digest(p.code_verifier ?? '') ||
+        clock() >= delegated.until ||
+        p.resource !== records
+      )
+        return c.json({ error: 'invalid_grant' }, 400);
+      endpointCodes.delete(p.code ?? '');
+      return endpointToken(c, who, delegated.user, delegated.scope);
+    }
     // RFC 6749 Section 4.1.2: replay of a redeemed code, or presentation of a
     // replaced refresh token, revokes the lineage. A Mission that already ended
-    // keeps its reason. The refusal carries neither Mission member.
+    // keeps its reason. The refusal carries neither Mission member. Another
+    // client's presentation is refused and revokes nothing.
     const replayed = first
       ? spent.get(p.code ?? '')
       : p.grant_type === 'refresh_token'
         ? spent.get(p.refresh_token ?? '')
         : undefined;
     if (replayed) {
-      end(replayed, 'lineage_replay', who);
+      if (replayed.record.client_id === who) end(replayed, 'lineage_replay', who);
       return c.json({ error: 'invalid_grant' }, 400);
     }
-    const access = 'urn:ietf:params:oauth:token-type:access_token';
     if (
       exchange &&
       (p.subject_token_type !== access ||
@@ -511,6 +715,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     const invalid = exchange ? 'invalid_request' : 'invalid_grant';
     if (
       !src ||
+      src.mission.record.client_id !== who ||
       src.grant !== (exchange ? access : p.grant_type) ||
       (first && src.challenge !== digest(p.code_verifier ?? ''))
     )
@@ -532,36 +737,22 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     )
       return c.json({ error: 'invalid_authorization_details' }, 400);
     const e = requested[0];
-    const ref = { issuer: iss, id: m.record.id };
     const exp = Math.min(m.deadline, clock() + 60, exchange ? src.deadline : Infinity);
-    const claims = {
-      mission: ref,
-      client_id: 'agent',
-      sub: 'alice',
-      authorization_details: [e],
-      ...(schema ? { work_id: m.record.work_id } : {}),
-    };
-    const jwt = control.opaque
-      ? random()
-      : await new SignJWT(claims)
-          .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
-          .setIssuer(iss)
-          .setAudience(control.resource)
-          .setIssuedAt(clock())
-          .setJti(random())
-          .setExpirationTime(exp)
-          .sign(privateKey);
+    const jwt = await accessToken(m, e, exp);
     // Nothing asynchronous between the final state check and consumption.
     if (tokens.get(k) !== src) return c.json({ error: invalid }, 400);
     if (state(m) !== 'active') return c.json({ error: invalid, mission_error: m.end?.reason }, 400);
     if (!control.mint || clock() >= Math.min(src.deadline, exp))
       return c.json({ error: 'temporarily_unavailable' }, 503);
     const rotating = p.grant_type === 'refresh_token' && control.rotate;
-    const refresh = first || rotating ? random() : undefined;
-    if (refresh) {
+    // Only a `refresh` Mission's lineage carries refresh tokens.
+    const refresh = (first && form(m) === 'refresh') || rotating ? random() : undefined;
+    if (first || rotating) {
       tokens.delete(k);
       spent.set(k, m);
-      tokens.set(refresh!, {
+    }
+    if (refresh) {
+      tokens.set(refresh, {
         mission: m,
         entry: src.entry,
         deadline: m.deadline,
@@ -579,7 +770,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       expires_in: exp - clock(),
       refresh_token: refresh,
       issued_token_type: exchange ? access : undefined,
-      mission_id: ref.id,
+      mission_id: m.record.id,
       mission_expires_at: m.record.expires_at,
       authorization_details: [e],
       work_id: m.record.work_id,
@@ -601,7 +792,7 @@ export async function authority(clock: () => number, schema: boolean, profile = 
       iss,
       aud: control.resource,
       exp: src.deadline,
-      client_id: 'agent',
+      client_id: src.mission.record.client_id,
       mission: { issuer: iss, id: src.mission.record.id },
       authorization_details: [src.entry],
       work_id: src.mission.record.work_id,
@@ -617,8 +808,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     if (!p?.token) return c.json({ error: 'invalid_request' }, 400);
     const src = tokens.get(p.token);
     if (!src) return c.body(null, 200);
-    // Every Mission credential here was issued to the agent.
-    if (who !== 'agent') return c.json({ error: 'invalid_request' }, 400);
+    // Only the Mission's client revokes its credentials.
+    if (who !== src.mission.record.client_id) return c.json({ error: 'invalid_request' }, 400);
     if (src.grant === 'refresh_token') end(src.mission, 'lineage_revoked', who);
     if (src.grant === 'urn:ietf:params:oauth:token-type:access_token') tokens.delete(p.token);
     return c.body(null, 200);
@@ -694,7 +885,8 @@ export async function authority(clock: () => number, schema: boolean, profile = 
     if (ender instanceof Response) return ender;
     if (ender.token && !ender.scope.includes('mission:end')) return scopeDenied(c, 'mission:end');
     const m = missions.get(c.req.param('id'));
-    if (!m || !allowed(ender.who, 'end', m.record.id)) return c.body(null, 404);
+    if (!m || !(allowed(ender.who, 'end', m.record.id) || endingGranted(ender, m)))
+      return c.body(null, 404);
     end(m, 'terminated', ender.who);
     return c.body(null, 204);
   });

@@ -121,6 +121,52 @@ confirmation failures. This example uses fixed trust and a local
 withdrawal set. It does not implement a general Intent Token issuer,
 Pattern A, delegated inputs or cumulative limits across instances.
 
+## Renewal forms and the workload grant
+
+`renewal.test.ts` exercises the `grant` and `none` forms. The Mission
+clients `agent`, `worker`, `peer` and `kiosk` are confidential. Each
+has a configured form, `refresh` unless a test sets another. The AS
+fixes the form when approval creates the Mission, so a later
+configuration change leaves it unchanged. The Mission Record does not
+show it. The first token response of a `grant` or `none` Mission
+carries no refresh token. Both forms use the same PAR, approval and
+code redemption. The base allows only `refresh` or `none` on the
+authorization code path, so a `grant` Mission here is a fixture
+creation path that reuses the code transport. It does not witness the
+code path's form.
+
+A test Workload Identity Provider, `https://wip.example`, signs
+renewal assertions with its own ES256 key and JOSE `typ`
+`example-workload-grant+jwt`. The assertion is shaped like a workload
+authorization grant but is not one: it carries the base's `mission`
+claim (`id`, `issuer`) as its selector. Its other claims are `iss`,
+`sub` (the agent identifier), `aud` (the AS issuer), `iat`, `exp` at
+most 60 seconds later, and `jti`. It is presented at the token
+endpoint as an RFC 7523 JWT bearer assertion, without client
+authentication. Fixture configuration maps the issuer-qualified pair
+(`iss`, `sub`) to a Mission client, so no agent needs its own
+registration. At creation a `grant` Mission records that client as the
+party that may renew it. A renewal checks the signature, `typ`,
+issuer, audience, lifetime, an unused `jti`, the mapping and the
+Mission's renewal authorization. Any failure, including an unknown
+Mission, is `invalid_grant` with no Mission member. Only then does an
+ended Mission get `mission_error`. A renewal stays within the Approved
+Authority, carries no refresh token and consumes its `jti` only when
+it issues. The assertion is a bearer credential: the fixture adds no
+holder binding.
+
+At creation of a `grant` or `none` Mission the AS records an ending
+grant to the Mission's client for that Mission alone. The client uses
+it at the Mission Record endpoint with client authentication or a
+client credentials token carrying `mission:end`. A client flagged as
+sharing its credentials among users ends the Mission only with an
+endpoint token issued to it for the Mission's resource owner. It
+obtains one through PAR with the endpoint as `resource` and
+`scope=mission:end`, the user's approval and code redemption. The test
+users are Alice and Bob. Withdrawal is the external case's withdrawal
+set, checked at renewal. The fixture does not model `mission_refused`
+or an AS that declines a form its client cannot end.
+
 ## Boundaries of the evidence
 
 The composed run exercises direct approval, first-response confirmation
