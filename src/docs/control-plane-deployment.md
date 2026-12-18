@@ -514,6 +514,7 @@ a check at the next guarded transaction, after that write committed.
 | `approval_reservations` | `kernel.ts` | statement (`reserveApproval` and `recordApprovalOutcome`, the authorization response a resume gave a decision, each with its bounded prune of lapsed reservations; the full prune at open; `sweepExpired`, the scheduled sweep the AS runs on its `expirySweep` interval with no request, approval or restart, which deletes every lapsed reservation and erases every recorded response past its `outcome_expires_at`); boot (the outcome columns' migration) |
 | `approval_decision_provenance` | `kernel.ts` | managed (with the Mission insert at the approval decision) |
 | `lineage_revocations` | `kernel.ts` | statement (`requestLineageRevocation`, before the `revoked` transition it ends the Mission with) |
+| `none_first_deliveries` | `kernel.ts` | statement (`claimFirstDelivery`, `recordFirstDelivery` and `releaseFirstDelivery`: a `none` Mission's first token response at a child grant or Dispatch Handoff redemption, claimed before it is minted, then recorded for replay or released) |
 | `authority_source_bindings` | `source-binding-store.ts` | managed (with the Mission insert; boot reconciliation) |
 | `continuation_anchors`, `continuation_handles` | `continuation-store.ts` | managed (rooting, termination); statement (a continuation hop's `mint`) |
 | `mission_tombstones` | `tombstones.ts` | managed (with the terminal transition); boot (detail pruning) |

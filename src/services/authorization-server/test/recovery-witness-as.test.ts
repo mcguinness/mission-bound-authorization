@@ -437,6 +437,7 @@ const KERNEL_TABLE_INVENTORY = [
   "mission_deferred_authorization_codes",
   "mission_tombstones",
   "missions",
+  "none_first_deliveries",
   "progressive_refusals",
   "recovery_marker",
   "request_provenance_pairs",
