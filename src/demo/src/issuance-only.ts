@@ -21,6 +21,7 @@ import {
   buildAuthorizationServer,
   type BuiltAs,
   MISSION_APPROVAL_SCOPE,
+  type MissionLayers,
   type ProviderCapability,
   type ServiceTokenPrincipal,
   type SigningKeySource,
@@ -86,6 +87,14 @@ export interface IssuanceOnlyOptions {
    * (`kernelStoreFromEnv`), which requires a key ring; `close` closes it.
    */
   kernelStore?: KernelStoreConfig;
+  /**
+   * @spec mission-base#requesting, mission-base#metadata (#2095, D1415): the
+   * Mission documents the AS implements. Absent: `intent-required`, the
+   * shipped deployment. `base-only` runs the base alone, which the
+   * walkthrough discovers from `mission_supported` and drives with a request
+   * of the base's members only.
+   */
+  missionLayers?: MissionLayers;
 }
 
 /**
@@ -154,10 +163,12 @@ export async function startIssuanceOnly(opts: IssuanceOnlyOptions): Promise<Issu
     capabilities: ISSUANCE_ONLY_CAPABILITIES,
     missionRecords: {
       // @spec commitments#confirming (#2095): the demo client may read its
-      // Mission's approval_event_id, so it can confirm the commitments.
-      clients: [{ id: "ap-agent", scopes: ["mission:read"], approvalEvent: true }],
+      // Mission's approval_event_id, so it can confirm the commitments,
+      // wherever the AS implements Commitments.
+      clients: [{ id: "ap-agent", scopes: ["mission:read"], ...(opts.missionLayers === "base-only" ? {} : { approvalEvent: true }) }],
       operators: [{ ...operator, owners: ["ap-agent"] }],
     },
+    ...(opts.missionLayers ? { missionLayers: opts.missionLayers } : {}),
     ...(opts.signingKeys ? { signingKeys: opts.signingKeys } : {}),
     ...(opts.kernelStore ? { kernelStore: opts.kernelStore } : {}),
   });
