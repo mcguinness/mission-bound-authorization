@@ -545,10 +545,7 @@ The MAS MUST apply the following rules:
    enforcement point that the Mission Join Assertion endpoint admits,
    receives `not_found` ({{minting-errors}}).
 2. **State gate.** The MAS mints a grant only while its own record
-   shows the Mission `active`, and otherwise refuses. It mints none
-   for a Mission whose renewal form is `none`
-   ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission
-   Grant Lineage").
+   shows the Mission `active`, and otherwise refuses.
 3. **Subset and audience.** The grant's `authorization_details` MUST
    be a subset, under the issuance profile's subset rule
    ({{I-D.draft-mcguinness-oauth-mission}}, Section "Subset Rule"), of
@@ -633,7 +630,7 @@ endpoints, naming this endpoint's Protected Resource Metadata.
 
 | `error` | HTTP | Condition |
 |---|---|---|
-| `invalid_request` | 400 | A missing or malformed member, an unparseable body, or a Mission whose renewal form is `none` |
+| `invalid_request` | 400 | A missing or malformed member, or an unparseable body |
 | `invalid_client` | 400 | Direct client authentication failed and its method defines no other error, only one of `client_assertion_type` and `client_assertion` is present, or no credential was presented where no access-token scheme is accepted |
 | `invalid_dpop_proof`, `use_dpop_nonce` | 400 | A DPoP proof presented for key binding ({{minting-request}}), with no DPoP-bound access token authenticating the request, fails the checks of {{Section 4.3 of RFC9449}}, carries `ath`, or lacks a nonce the MAS requires ({{Section 8 of RFC9449}}); a proof that constrains an authenticating access token fails as `unauthorized` |
 | `unauthorized` | 401 | Access-token authentication failed, or no credential was presented where an access-token scheme is accepted |
@@ -648,10 +645,9 @@ endpoints, naming this endpoint's Protected Resource Metadata.
 `not_found` covers both an unknown Mission and a requester that is
 not the recorded client, so the response is not a membership oracle.
 `invalid_audience`, `mission_not_active`,
-`invalid_authorization_details`, `derivations_exhausted`, and
-`invalid_request` for a `none` Mission reach only the authenticated
-recorded client, to which Mission state is already visible. HTTP 409
-carries `mission_refusal` for suspension
+`invalid_authorization_details`, and `derivations_exhausted` reach
+only the authenticated recorded client, to which Mission state is
+already visible. HTTP 409 carries `mission_refusal` for suspension
 or `derivations_exhausted`, and `mission_error` only for an ending.
 No refusal counts or creates a grant. An unavailable state source
 returns HTTP 503 `unavailable` with neither member.
@@ -904,6 +900,14 @@ renewal authority. A redeemed grant cannot authorize another token.
 Renewal requires a new direct grant at the MAS, with a new proof
 and a fresh check of the Mission. A new grant restores no spent grant
 and resets no limit a specification places on the Mission.
+
+A Mission whose grants a MAS mints renews in the `grant` form of
+{{I-D.draft-mcguinness-oauth-mission-base}} (Section "Mission Grant
+Lineage"): each grant is a renewal grant, the recorded client
+authenticated as rule 1 of {{minting-rules}} requires holds that
+Mission's renewal authorization, and the holder proof of rule 5 is
+its holder verification. A MAS gives such a Mission no other form, so
+it mints no grant for a Mission that does not renew.
 
 ## Unavailable Mission State {#no-state-integration}
 
