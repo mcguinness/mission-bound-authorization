@@ -842,14 +842,19 @@ The parent provides the child client with the submitted Intent
 and any independently expected local Subject through their authenticated
 task channel. The channel binds the task to the Child Mission's
 `mission_id`, the issuer and the child client. Each token response
-to the child on redemption includes a refresh token, `mission_intent_hash` and
-`mission_subject`, so a child that missed an earlier response confirms
-the Intent and Subject from a later one. The first such response is
-the first token response under the Child Mission to its client, so it
-starts the Child Mission's grant lineage
+to the child on redemption includes `mission_intent_hash` and
+`mission_subject`, and a refresh token when the Child Mission's
+renewal form is `refresh`, so a child that missed an earlier response
+confirms the Intent and Subject from a later one, a replay of the
+first included. The first such response is the first token response
+under the Child Mission to its client, so it starts the Child
+Mission's grant lineage
 ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
-Lineage" and "Other Creation Paths"); a later redemption issues another
-refresh token of that lineage, which replaces none.
+Lineage" and "Other Creation Paths"). Under `refresh`, a later
+redemption issues another refresh token of that lineage, which
+replaces none. Under another form, a later presentation of the grant
+replays the recorded first response while a token could issue, and is
+otherwise refused, so it issues nothing new.
 
 The child client MUST verify `mission_intent_hash` against the submitted
 Intent and `mission_subject` against any independently expected local
@@ -858,6 +863,15 @@ no independent expectation. Only a flow that lets the Approver choose
 the account may use the returned pair when no account was expected.
 A missing confirmation, a lost expectation or a mismatch prevents
 use.
+
+The Mission Issuer decides the Child Mission's renewal form, and any
+ending authorization for the child actor as its client, as
+{{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other Creation
+Paths" requires. Under `none`, every token under the Child Mission
+expires no later than the child-bound grant the child actor redeems
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
+Lineage" and "Grants for Another Client"), so the Child Mission's
+working life is at most that grant's lifetime.
 
 ## Request Processing {#request-processing}
 
@@ -950,8 +964,10 @@ of the same `(client, creation_request_id)`:
   original has expired (the assertion is deliberately short-lived,
   {{I-D.draft-mcguinness-oauth-mission-issuance-grant}}), provided
   the Child Mission remains `active` under the conditions of
-  {{child-state}} and the requester re-establishes the recorded
-  authorization context. Re-minting is a delivery event with
+  {{child-state}}, the requester re-establishes the recorded
+  authorization context and, when the Child Mission's renewal form is
+  `none`, the child actor has not redeemed a grant ({{grant-type}}),
+  and is otherwise refused. Re-minting is a delivery event with
   ordinary issuance accounting; it MUST NOT create a second Child
   Mission, count a second time against `max_children`
   ({{fanout-accounting}}), or record a second Child Evidence object
