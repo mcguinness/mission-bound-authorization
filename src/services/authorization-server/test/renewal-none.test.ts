@@ -124,12 +124,13 @@ async function start(options: Record<string, unknown>): Promise<Harness> {
 beforeAll(async () => {
   dpopKeys = (await generateKeyPair("ES256", { extractable: true })) as Keys;
   const testClients = [
-    await registration(AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE]),
-    await registration(OTHER, ["authorization_code"]),
-    await registration(READER, ["authorization_code"]),
+    // Each client the policy names lists the client credentials grant itself.
+    await registration(AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE, "client_credentials"]),
+    await registration(OTHER, ["authorization_code", "client_credentials"]),
+    await registration(READER, ["authorization_code", "client_credentials"]),
     await registration(UNNAMED, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE]),
-    await registration(READ_ONLY, ["authorization_code"]),
-    await registration(BOUND, ["authorization_code"], { dpop_bound_access_tokens: true }),
+    await registration(READ_ONLY, ["authorization_code", "client_credentials"]),
+    await registration(BOUND, ["authorization_code", "client_credentials"], { dpop_bound_access_tokens: true }),
     {
       client_id: PUBLIC,
       client_name: PUBLIC,
@@ -422,19 +423,19 @@ describe("ending a none Mission at the Mission Record endpoint under the explici
     expect(unknown.status).toBe(404);
     expect(await refused.text()).toBe(await unknown.text());
     expect(main.as.kernel.get(mine.missionId)?.state).toBe("active");
-    // The shipped client holds a refresh Mission and no policy entry: creating
-    // a Mission added no client credentials grant to its registration and no
-    // scope value to give it.
+    // The shipped client holds a refresh Mission and no policy entry here:
+    // its registration permits the client credentials grant, but only the
+    // policy gives the endpoint's scope values, so the request names an
+    // invalid target. The unnamed client's registration does not permit the
+    // grant, and neither the policy nor its Missions added it.
     await approved(main, SHIPPED);
     const shipped = await endpointToken(main, SHIPPED, "mission:end");
     expect(shipped.status, JSON.stringify(shipped.body)).toBe(400);
+    expect(shipped.body.error).toBe("invalid_target");
     expect(shipped.body).not.toHaveProperty("access_token");
     const unnamed = await endpointToken(main, UNNAMED, "mission:end");
     expect(unnamed.status, JSON.stringify(unnamed.body)).toBe(400);
-    expect(unnamed.body).not.toHaveProperty("access_token");
-    for (const body of [shipped.body, unnamed.body]) {
-      expect(body).toEqual({ error: "invalid_request", error_description: "requested grant type is not allowed for this client" });
-    }
+    expect(unnamed.body).toEqual({ error: "invalid_request", error_description: "requested grant type is not allowed for this client" });
   });
 
   it("mission:end authorizes no read: the endpoint token of a client the policy lets end only carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1411)", async () => {

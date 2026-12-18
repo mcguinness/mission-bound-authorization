@@ -1844,6 +1844,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // @spec device-authorization (#1202): the device_code grant exists only
     // where the opt-in capability is on.
     [DEVICE_CODE_GRANT_TYPE, enabled("device-authorization")],
+    // @spec mission-base#management (#2095, D1411): the client credentials
+    // grant exists only where the Mission Record endpoint, or the test seam,
+    // enables it. A registration lists it itself; nothing adds it.
+    ["client_credentials", !!opts.missionRecords || opts.testClientCredentials === true],
   ]);
   // Filtered under an absent set too: the opt-in device grant is off there.
   if (opts.missionRecords) validateRecordPolicy(opts.missionRecords, opts.clients);
@@ -1852,7 +1856,6 @@ export function buildProvider(opts: AdapterOptions): Provider {
     return Array.isArray(grantTypes)
       ? { ...c, grant_types: [...new Set([
           ...grantTypes.filter((g) => grantEnabled.get(String(g)) !== false),
-          ...(opts.missionRecords?.clients.some((entry) => entry.id === c.client_id) ? ["client_credentials"] : []),
         ])] }
       : c;
   });

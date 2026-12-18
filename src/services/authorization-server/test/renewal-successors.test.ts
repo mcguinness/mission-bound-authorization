@@ -96,8 +96,9 @@ async function registration(clientId: string, grantTypes: string[], responseType
 
 beforeAll(async () => {
   const testClients = [
-    await registration(NONE_AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE], ["code"]),
-    await registration(NONE_CHILD, [CHILD_JWT_BEARER_GRANT_TYPE], []),
+    // Each client the policy names lists the client credentials grant itself.
+    await registration(NONE_AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE, "client_credentials"], ["code"]),
+    await registration(NONE_CHILD, [CHILD_JWT_BEARER_GRANT_TYPE, "client_credentials"], []),
     await registration(UNNAMED_CHILD, [CHILD_JWT_BEARER_GRANT_TYPE], []),
   ];
   server = createServer();

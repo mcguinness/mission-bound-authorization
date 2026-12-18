@@ -29,6 +29,12 @@ export function validateRecordPolicy(policy: RecordPolicy, clients: Record<strin
     if (!grant.id || !grant.scopes.length || ids.has(grant.id) || !client || !(CONFIDENTIAL_AUTH_METHODS as readonly string[]).includes(String(client.token_endpoint_auth_method))) {
       throw new Error("record access requires a unique registered confidential client");
     }
+    // @spec mission-base#management (#2095, D1411): the endpoint token comes
+    // by the client credentials grant, which the client's own registration
+    // permits; the server never adds a grant type to a registration.
+    if (!Array.isArray(client.grant_types) || !client.grant_types.includes("client_credentials")) {
+      throw new Error(`record access for client ${grant.id} requires its registration to list the client_credentials grant type`);
+    }
     ids.add(grant.id);
   }
   for (const op of policy.operators) {

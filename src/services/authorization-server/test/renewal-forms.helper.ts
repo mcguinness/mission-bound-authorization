@@ -28,7 +28,12 @@ export function renewalSetup(clients: Record<string, ClientRenewal>): {
   return {
     registrations: entries.map(([id, kind]) => ({
       client_id: id,
-      grant_types: kind === "refresh" || kind === "refresh+ends" ? ["authorization_code", "refresh_token"] : ["authorization_code"],
+      grant_types: [
+        "authorization_code",
+        ...(kind === "refresh" || kind === "refresh+ends" ? ["refresh_token"] : []),
+        // A client the policy names lists the client credentials grant itself.
+        ...(kind === "none" || kind === "refresh+ends" ? ["client_credentials"] : []),
+      ],
       token_endpoint_auth_method: "private_key_jwt",
     })),
     policy: {

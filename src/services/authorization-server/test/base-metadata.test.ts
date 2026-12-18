@@ -163,7 +163,8 @@ describe("the base member on the Mission Record configuration (@spec mission-bas
     const client = (grantTypes: string[]) => ({
       client_id: "none-eligible",
       client_secret: "none-eligible-secret-0123456789abcdef",
-      grant_types: grantTypes,
+      // The client credentials grant a policy entry needs is its own.
+      grant_types: [...grantTypes, "client_credentials"],
       response_types: ["code"],
       redirect_uris: ["https://none-eligible.example/cb"],
       token_endpoint_auth_method: "client_secret_basic",

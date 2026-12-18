@@ -140,9 +140,10 @@ beforeAll(async () => {
       {
         client_id: TYPES_CLIENT,
         // Issued refresh tokens, so its Missions are `refresh`: the record
-        // policy lets it read, not end, so it could be given no other form
-        // (@spec mission-base#lineage, #2095, D1411).
-        grant_types: ["authorization_code", "refresh_token"],
+        // policy lets it read, not end, so it could be given no other form;
+        // the client credentials grant that policy needs is its own
+        // (@spec mission-base#lineage, mission-base#management, #2095, D1411).
+        grant_types: ["authorization_code", "refresh_token", "client_credentials"],
         response_types: ["code"],
         redirect_uris: [REDIRECT_URI],
         authorization_details_types: ["mission_resource_access", RECORDS_TYPE, PARAMETERS_TYPE],

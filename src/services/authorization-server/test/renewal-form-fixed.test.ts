@@ -18,6 +18,11 @@
  *   policy is withdrawn. Nothing is restored: an endpoint token W obtained
  *   before ends nothing, W obtains no new one, still receives no refresh
  *   token and gets no new Mission. An operator still ends W's Mission.
+ * - G, issued no refresh tokens and named, withdraws the client credentials
+ *   grant from its registration, so the policy no longer names it either.
+ *   Nothing re-adds the grant: G's endpoint token from before ends nothing
+ *   and its token request is refused as a grant type its registration does
+ *   not permit. A policy that still named G would refuse the build.
  * - K, issued no refresh tokens and named, rotates its key. K authenticates
  *   with the new key only and still ends its `none` Mission.
  *
@@ -53,8 +58,11 @@ const X = "renewal-fixed-x";
 const R = "renewal-fixed-r";
 const W = "renewal-fixed-w";
 const K = "renewal-fixed-k";
+const G = "renewal-fixed-g";
 const WITH_REFRESH = ["authorization_code", "refresh_token"];
 const WITHOUT_REFRESH = ["authorization_code"];
+/** The grant that obtains an endpoint token: a client the policy names lists it itself. */
+const CC = "client_credentials";
 const OPERATOR = { id: "renewal-fixed-stop", secret: crypto.randomUUID() };
 
 type Json = Record<string, unknown>;
@@ -237,17 +245,19 @@ let x1: { missionId: string; code: string };
 let r1: { missionId: string; code: string };
 let w1: { missionId: string; code: string };
 let k1: { missionId: string; code: string };
+let g1: { missionId: string; code: string };
 let x2: { missionId: string; code: string };
 /** First token responses: X's and R's redeemed after the change, W's and K's before it. */
 let x1First: { status: number; body: Json };
 let r1First: { status: number; body: Json };
 let w1First: { status: number; body: Json };
 let k1First: { status: number; body: Json };
-/** The endpoint token W obtained while the policy named it. */
+/** The endpoint tokens W and G obtained while the policy named them. */
 let wEnds: string;
+let gEnds: string;
 
 beforeAll(async () => {
-  for (const kid of [`${X}-1`, `${R}-1`, `${W}-1`, `${K}-1`, `${K}-2`]) await newKey(kid);
+  for (const kid of [`${X}-1`, `${R}-1`, `${W}-1`, `${K}-1`, `${K}-2`, `${G}-1`]) await newKey(kid);
   setStorage(memory);
   server = createServer((req, res) => {
     if (handler) handler(req, res);
@@ -264,10 +274,11 @@ beforeAll(async () => {
 
   // Before the change.
   await boot({
-    [X]: { grantTypes: WITHOUT_REFRESH, kid: `${X}-1`, ends: true },
+    [X]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${X}-1`, ends: true },
     [R]: { grantTypes: WITH_REFRESH, kid: `${R}-1`, ends: false },
-    [W]: { grantTypes: WITHOUT_REFRESH, kid: `${W}-1`, ends: true },
-    [K]: { grantTypes: WITHOUT_REFRESH, kid: `${K}-1`, ends: true },
+    [W]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${W}-1`, ends: true },
+    [K]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${K}-1`, ends: true },
+    [G]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${G}-1`, ends: true },
   });
   x1 = await approved(X);
   r1 = await approved(R);
@@ -276,13 +287,16 @@ beforeAll(async () => {
   wEnds = await endingToken(W);
   k1 = await approved(K);
   k1First = await redeem(K, k1.code);
+  g1 = await approved(G);
+  gEnds = await endingToken(G);
   shutdown();
   // After it, on the same kernel and provider memory.
   await boot({
-    [X]: { grantTypes: WITH_REFRESH, kid: `${X}-1`, ends: true },
+    [X]: { grantTypes: [...WITH_REFRESH, CC], kid: `${X}-1`, ends: true },
     [R]: { grantTypes: WITHOUT_REFRESH, kid: `${R}-1`, ends: false },
-    [W]: { grantTypes: WITHOUT_REFRESH, kid: `${W}-1`, ends: false },
-    [K]: { grantTypes: WITHOUT_REFRESH, kid: `${K}-2`, ends: true },
+    [W]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${W}-1`, ends: false },
+    [K]: { grantTypes: [...WITHOUT_REFRESH, CC], kid: `${K}-2`, ends: true },
+    [G]: { grantTypes: WITHOUT_REFRESH, kid: `${G}-1`, ends: false },
   });
   x1First = await redeem(X, x1.code);
   r1First = await redeem(R, r1.code);
@@ -361,10 +375,12 @@ describe("a renewal form fixed at creation, across a later registration change (
     expect(refused.status, await refused.clone().text()).toBe(404);
     expect(await refused.text()).toBe(await unknown.text());
     expect(kernel.get(w1.missionId)?.state).toBe("active");
-    // No new endpoint token: the client credentials grant came only with the policy.
+    // No new endpoint token: its registration still permits the client
+    // credentials grant, but only the policy gives the endpoint's scope values.
     const again = await token(W, { grant_type: "client_credentials", resource: `${issuer}/missions`, scope: "mission:end" });
     expect(again.status, JSON.stringify(again.body)).toBe(400);
-    expect(again.body).toEqual(GRANT_TYPE_NOT_ALLOWED);
+    expect(again.body.error).toBe("invalid_target");
+    expect(again.body).not.toHaveProperty("access_token");
     // Still no refresh token, and the form recorded at creation.
     const renewal = await token(W, { grant_type: "refresh_token", refresh_token: String(w1First.body.access_token) });
     expect(renewal.status, JSON.stringify(renewal.body)).toBe(400);
@@ -392,5 +408,37 @@ describe("a renewal form fixed at creation, across a later registration change (
     const ended = await end(k1.missionId, await endingToken(K));
     expect(ended.status, await ended.clone().text()).toBe(204);
     expect(kernel.get(k1.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+
+  it("withdrawing the client credentials grant from a registration is not undone: the endpoint token from before ends nothing, the token request is refused as a grant type the registration does not permit, and a policy that still named the client refuses the build (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
+    const kernel = (as as BuiltAs).kernel;
+    expect(kernel.renewalOf(g1.missionId)).toEqual({ form: "none", ending: { client_id: G } });
+    const refused = await end(g1.missionId, gEnds);
+    expect(refused.status, await refused.clone().text()).toBe(404);
+    expect(kernel.get(g1.missionId)?.state).toBe("active");
+    const again = await token(G, { grant_type: "client_credentials", resource: `${issuer}/missions`, scope: "mission:end" });
+    expect(again.status, JSON.stringify(again.body)).toBe(400);
+    expect(again.body).toEqual(GRANT_TYPE_NOT_ALLOWED);
+    // The server adds no grant type to a registration: a policy naming a
+    // client whose registration lacks the grant is refused at build.
+    await expect(
+      buildAuthorizationServer({
+        issuer: "http://127.0.0.1:1",
+        capabilities: new Set(),
+        serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+        missionRecords: { clients: [{ id: G, scopes: ["mission:end"] }], operators: [{ ...OPERATOR, owners: [G] }] },
+        testClients: [
+          {
+            client_id: G,
+            grant_types: WITHOUT_REFRESH,
+            response_types: ["code"],
+            redirect_uris: [REDIRECT_URI],
+            token_endpoint_auth_method: "private_key_jwt",
+            token_endpoint_auth_signing_alg: "ES256",
+            jwks: { keys: [publicJwks.get(`${G}-1`)] },
+          },
+        ],
+      } as never),
+    ).rejects.toThrow(`record access for client ${G} requires its registration to list the client_credentials grant type`);
   });
 });
