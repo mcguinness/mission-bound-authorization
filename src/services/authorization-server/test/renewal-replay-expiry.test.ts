@@ -16,6 +16,11 @@
  *   handoff grant a `none` instance's Dispatcher obtains expires with its one
  *   delivered token, so that grant is signed here with the AS token key.
  *
+ * And @spec mission-template#handoff-redemption step 4, RFC 7523 Section 3.1
+ * (#2095, D1415): a handoff grant presented while another redemption of it
+ * holds its jti is refused `invalid_grant`, counting nothing, and redeems
+ * once that redemption releases it.
+ *
  * The file runs on a controlled clock (D1091). The browser approvals come
  * before the clock moves, inside the approval floor's age bound.
  */
@@ -459,5 +464,30 @@ describe("a none Mission's delivered first response replays to a later grant onl
     const ended = await redeem(NONE_AGENT, shorter, agentKeys);
     refusedWith(ended, "invalid_grant");
     expect(ended.body.mission_error).toBe("revoked");
+  });
+});
+
+describe("a Dispatch Handoff grant presented while another redemption of it is in progress (@spec mission-template#handoff-redemption, RFC 7523 Section 3.1, #2095, D1415)", () => {
+  it("is refused invalid_grant with no token and nothing counted, and once that redemption releases the grant having issued nothing, the same grant redeems (@spec mission-template#handoff-redemption, RFC 7523 Section 3.1, #2095, D1415)", async () => {
+    const keys = await newKeys();
+    const delivered = await dispatch(keys, await newTemplate(SHIPPED, NONE_AGENT));
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    const instance = delivered.body.mission_id as string;
+    const grant = await handoffGrant(SHIPPED, keys, delivered.body.access_token as string);
+    const { jti } = decodeJwt(grant);
+    // Another redemption of the grant holds its jti.
+    expect(as.kernel.dispatchHandoffs.reserve({ jti: jti as string, missionId: instance, expMs: expOf(grant) * 1000 })).toBe("reserved");
+    const counted = as.kernel.get(instance)?.derivation_count;
+    const agentKeys = await newKeys();
+    const refused = await redeem(NONE_AGENT, grant, agentKeys);
+    refusedWith(refused, "invalid_grant");
+    expect(refused.body.error_description).toContain("in progress");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(as.kernel.get(instance)).toMatchObject({ state: "active", derivation_count: counted });
+    // That redemption issues nothing and releases the grant: it redeems.
+    as.kernel.dispatchHandoffs.release(jti as string);
+    const redeemed = await redeem(NONE_AGENT, grant, agentKeys);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(typeof redeemed.body.access_token).toBe("string");
   });
 });

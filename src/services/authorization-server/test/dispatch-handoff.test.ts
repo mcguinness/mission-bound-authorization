@@ -1586,11 +1586,11 @@ describe("Dispatch Handoff: redemption refusals (@spec mission-template#dispatch
     const results = await Promise.all([redeem(grant), redeem(grant, "agent", otherDpop)]);
     const statuses = results.map((r) => r.status).sort();
     expect(statuses).toEqual([200, 400]);
-    // The loser met the winner's reservation (retryable) or its consumption.
-    const loser = results.find((r) => r.status === 400) as Response;
-    expect(((await loser.json()) as { error_description?: string }).error_description).toMatch(
-      /in progress; retry|already redeemed/,
-    );
+    // The loser met the winner's reservation (retryable) or its consumption,
+    // refused invalid_grant either way (RFC 7523 Section 3.1, D1415).
+    const loser = (await (results.find((r) => r.status === 400) as Response).json()) as { error?: string; error_description?: string };
+    expect(loser.error).toBe("invalid_grant");
+    expect(loser.error_description).toMatch(/in progress; retry|already redeemed/);
     // Once the winner has its token, a retry is a replay.
     const after = await err(await redeem(grant));
     expect(after.error).toBe("invalid_grant");

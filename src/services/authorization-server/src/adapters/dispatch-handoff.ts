@@ -564,8 +564,13 @@ export async function handleDispatchHandoffRedemption(
     refuse(ctx, "invalid_grant", "dispatch handoff grant was already redeemed");
     return;
   }
+  // @spec mission-template#handoff-redemption step 4, RFC 7523 Section 3.1
+  // (#2095, D1415): a presentation while another redemption holds the jti is
+  // a further presentation of the grant, refused invalid_grant. That
+  // redemption releases the jti if it issues nothing, so the grant can then
+  // redeem.
   if (taken === "in-progress") {
-    txError(ctx, 400, "invalid_request", "a redemption of this dispatch handoff grant is in progress; retry with the same grant");
+    refuse(ctx, "invalid_grant", "a redemption of this dispatch handoff grant is in progress; retry with the same grant");
     return;
   }
   // @spec mission-base#lineage (#2095, D1411): an instance that does not
