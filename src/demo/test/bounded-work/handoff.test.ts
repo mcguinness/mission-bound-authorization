@@ -23,23 +23,29 @@ async function post(url: string, path: string, value: unknown, secret = '') {
   });
   return { status: r.status, ...(await r.json()) };
 }
-async function handoff(path: 'exchange' | 'direct') {
+// The issuing authority. Each Mission has a recorded client and a renewal form
+// fixed at creation: W is `refresh`, N is `none`. A requester authenticates as
+// a client with its own credential; the operator sets policy.
+async function issuance(path: 'exchange' | 'direct') {
   const folder = mkdtempSync(join(tmpdir(), 'mission-proof-'));
   const db = new DatabaseSync(join(folder, 'authority.db'));
-  const file = join(folder, 'consumer.db');
-  let journal = new DatabaseSync(file);
   db.exec(
-    "CREATE TABLE work(id TEXT PRIMARY KEY, active INTEGER, ceiling INTEGER); INSERT INTO work VALUES ('W',1,50000); CREATE TABLE grants(id TEXT PRIMARY KEY, deadline INTEGER, ceiling INTEGER, result TEXT, reservation TEXT)",
+    "CREATE TABLE work(id TEXT PRIMARY KEY, active INTEGER, ceiling INTEGER, client TEXT, form TEXT); INSERT INTO work VALUES ('W',1,50000,'agent','refresh'), ('N',1,50000,'agent','none'); CREATE TABLE grants(id TEXT PRIMARY KEY, mission TEXT, deadline INTEGER, ceiling INTEGER, result TEXT, reservation TEXT)",
   );
-  journal.exec('CREATE TABLE prepared(id TEXT PRIMARY KEY, token TEXT, delivered INTEGER)');
   const authority = generateKeyPairSync('ed25519'),
-    receiver = generateKeyPairSync('ed25519'),
     holder = generateKeyPairSync('ed25519');
   const jkt = await calculateJwkThumbprint(await exportJWK(holder.publicKey));
   const consumer = 'https://consumer.example',
     target = 'https://pay.example',
     secret = randomUUID(),
-    operator = randomUUID();
+    operator = randomUUID(),
+    agent = randomUUID(),
+    peer = randomUUID();
+  const requesters = new Map<string, string>([
+    [agent, 'agent'],
+    [peer, 'peer'],
+  ]);
+  const control = { partition: false };
   const a = new Hono();
   const origin = await listen(a);
   const now = () => T0;
@@ -54,18 +60,25 @@ async function handoff(path: 'exchange' | 'direct') {
     max_minor,
   });
   const type = path === 'exchange' ? 'mission-carrying-token+jwt' : 'mission-issuance-grant+jwt';
-  const source = await new SignJWT({ mission: { issuer, id: 'W' }, max: 40000, cnf: { jkt } })
-    .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
-    .setIssuer(issuer)
-    .setAudience(target)
-    .setExpirationTime(now() + 120)
-    .sign(authority.privateKey);
+  // An access token under a Mission: the subject token of an exchange.
+  const subject = (id: string, exp: number) =>
+    new SignJWT({ mission: { issuer, id }, max: 40000, cnf: { jkt } })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
+      .setIssuer(issuer)
+      .setAudience(target)
+      .setExpirationTime(exp)
+      .sign(authority.privateKey);
+  const source = await subject('W', now() + 120);
   a.post('/mint', async (c) => {
-    if (c.req.header('authorization') !== `Bearer ${operator}`) return c.json({}, 403);
+    const bearer = /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1];
+    const requester = requesters.get(bearer ?? '');
+    if (!requester) return c.json({}, 403);
+    const body = await c.req.json();
     let max = 50000,
-      deadline = now() + 90;
+      deadline = now() + 90,
+      mission = String(body.mission);
     if (path === 'exchange') {
-      const { payload } = await jwtVerify((await c.req.json()).source, authority.publicKey, {
+      const { payload } = await jwtVerify(body.source, authority.publicKey, {
         issuer,
         audience: target,
         typ: 'at+jwt',
@@ -73,10 +86,19 @@ async function handoff(path: 'exchange' | 'direct') {
       });
       max = Number(payload.max);
       deadline = Math.min(deadline, payload.exp!);
+      mission = String((payload.mission as { id?: unknown }).id);
+    } else {
+      // A direct grant comes from the Mission's record. Anyone but its recorded
+      // client gets the same not_found as an unknown Mission; the recorded
+      // client of a `none` Mission gets invalid_request. Token Exchange above
+      // still carries a `none` Mission, no later than its subject token.
+      const work = db.prepare('SELECT client, form FROM work WHERE id=?').get(mission);
+      if (!work || work.client !== requester) return c.json({ error: 'not_found' }, 404);
+      if (work.form === 'none') return c.json({ error: 'invalid_request' }, 400);
     }
     const id = randomUUID();
     const token = await new SignJWT({
-      mission: { issuer, id: 'W', expires_at: missionDeadline },
+      mission: { issuer, id: mission, expires_at: missionDeadline },
       sub: 'alice',
       authorization_details: [entry(max)],
       client_id: 'agent',
@@ -93,17 +115,18 @@ async function handoff(path: 'exchange' | 'direct') {
       .sign(authority.privateKey);
     const ok = db
       .prepare(
-        'INSERT INTO grants SELECT ?,?,?,NULL,NULL FROM work WHERE id=? AND active=1 AND ceiling>=?',
+        'INSERT INTO grants SELECT ?,?,?,?,NULL,NULL FROM work WHERE id=? AND active=1 AND ceiling>=?',
       )
-      .run(id, deadline, max, 'W', max);
+      .run(id, mission, deadline, max, mission, max);
     return ok.changes ? c.json({ id, token }) : c.json({}, 409);
   });
   a.post('/policy', async (c) => {
     if (c.req.header('authorization') !== `Bearer ${operator}`) return c.json({}, 403);
-    const { max, end } = await c.req.json();
-    db.prepare('UPDATE work SET ceiling=min(ceiling,?), active=min(active,?)').run(
+    const { max, end, mission = 'W' } = await c.req.json();
+    db.prepare('UPDATE work SET ceiling=min(ceiling,?), active=min(active,?) WHERE id=?').run(
       max,
       end ? 0 : 1,
+      mission,
     );
     return c.json({});
   });
@@ -118,28 +141,63 @@ async function handoff(path: 'exchange' | 'direct') {
       .run(hash(code), id, now());
     return ok.changes ? c.json({}) : c.json({}, 409);
   });
-  let partition = false;
   a.post('/decision', async (c) => {
     if (c.req.header('authorization') !== `Bearer ${secret}`) return c.json({}, 403);
-    if (partition) return c.json({}, 503);
+    if (control.partition) return c.json({}, 503);
     const { id, result, max, deadline, code, recover } = await c.req.json();
+    const mission = db.prepare('SELECT mission FROM grants WHERE id=?').get(id)?.mission;
     const ref = hash(
-      JSON.stringify([consumer, issuer, 'W', id, 'agent', jkt, target, max, deadline, result]),
+      JSON.stringify([consumer, issuer, mission, id, 'agent', jkt, target, max, deadline, result]),
     );
     if (recover) {
       const ok = db
-        .prepare("SELECT 1 FROM grants WHERE id=? AND result=? AND deadline>? AND EXISTS(SELECT 1 FROM work WHERE id='W' AND active=1 AND ceiling>=?)")
+        .prepare('SELECT 1 FROM grants WHERE id=? AND result=? AND deadline>? AND EXISTS(SELECT 1 FROM work WHERE work.id=grants.mission AND active=1 AND ceiling>=?)')
         .get(id, ref, now(), max);
       return ok ? c.json({ ref }) : c.json({}, 409);
     }
     // One write orders release with competing consumption, revocation and policy.
     const ok = db
       .prepare(
-        "UPDATE grants SET result=? WHERE id=? AND result IS NULL AND reservation IS ? AND deadline>=? AND ?>? AND ceiling>=? AND EXISTS(SELECT 1 FROM work WHERE id='W' AND active=1 AND ceiling>=?)",
+        'UPDATE grants SET result=? WHERE id=? AND result IS NULL AND reservation IS ? AND deadline>=? AND ?>? AND ceiling>=? AND EXISTS(SELECT 1 FROM work WHERE work.id=grants.mission AND active=1 AND ceiling>=?)',
       )
       .run(ref, id, code ? hash(code) : null, deadline, deadline, now(), max, max);
     return ok.changes ? c.json({ ref }) : c.json({}, 409);
   });
+  return {
+    folder,
+    db,
+    authority,
+    holder,
+    jkt,
+    consumer,
+    target,
+    secret,
+    operator,
+    agent,
+    peer,
+    control,
+    issuer,
+    now,
+    missionDeadline,
+    entry,
+    type,
+    source,
+    subject,
+    close: async () => {
+      await origin.close();
+      db.close();
+      rmSync(folder, { recursive: true, force: true });
+    },
+  };
+}
+async function handoff(path: 'exchange' | 'direct') {
+  const s = await issuance(path);
+  const { db, authority, holder, jkt, consumer, target, secret, operator, control, issuer } = s;
+  const { now, missionDeadline, entry, type, source } = s;
+  const file = join(s.folder, 'consumer.db');
+  let journal = new DatabaseSync(file);
+  journal.exec('CREATE TABLE prepared(id TEXT PRIMARY KEY, token TEXT, delivered INTEGER)');
+  const receiver = generateKeyPairSync('ed25519');
   let beforeCommit = async () => {};
   let loseReply = false;
   const recv = () => {
@@ -196,7 +254,8 @@ async function handoff(path: 'exchange' | 'direct') {
         // Transport failure is ambiguous. Keep the exact preparation for
         // recovery and never release on timeout, 5xx or a different result.
         const result = hash(token);
-        const expected = hash(JSON.stringify([consumer, issuer, 'W', id, 'agent', jkt, target, max, deadline, result]));
+        const mission = (p.mission as { id: string }).id;
+        const expected = hash(JSON.stringify([consumer, issuer, mission, id, 'agent', jkt, target, max, deadline, result]));
         const decision = await post(issuer, '/decision', { id, deadline, max, result, code }, secret).catch(() => undefined);
         if (decision?.status === 409) {
           journal.prepare('DELETE FROM prepared WHERE id=? AND delivered=0').run(id);
@@ -214,7 +273,7 @@ async function handoff(path: 'exchange' | 'direct') {
   };
   const one = await recv(),
     two = await recv();
-  const mint = () => post(issuer, '/mint', { source }, operator);
+  const mint = () => post(issuer, '/mint', { source, mission: 'W' }, s.agent);
   async function redeem(url: string, grant: string, max = 20000, code?: string) {
     const proof = await new SignJWT({ ath: hash(grant), max, code })
       .setProtectedHeader({ alg: 'EdDSA', typ: 'example-proof+jwt' })
@@ -270,14 +329,14 @@ async function handoff(path: 'exchange' | 'direct') {
     expect(payload.exp).toBeLessThanOrEqual(checked.payload.exp!);
     expect(payload.authority_hash).toBeUndefined();
     const stranded = await mint();
-    partition = true;
+    control.partition = true;
     const failed = await redeem(one.url, stranded.token);
     expect(failed.status).toBe(503);
     expect(failed.access_token).toBeUndefined();
     expect(journal.prepare('SELECT delivered FROM prepared WHERE id=?').get(stranded.id)?.delivered).toBe(0);
     // No new preparation may race an unresolved result.
     expect((await redeem(two.url, stranded.token)).status).toBe(409);
-    partition = false;
+    control.partition = false;
     expect(db.prepare('SELECT result FROM grants WHERE id=?').get(stranded.id)?.result).toBeNull();
     loseReply = true;
     expect((await redeem(one.url, lost.token)).status).toBe(503);
@@ -302,10 +361,10 @@ async function handoff(path: 'exchange' | 'direct') {
       result: hash(result),
     };
     expect((await post(issuer, '/decision', query, operator)).status).toBe(403);
-    partition = true;
+    control.partition = true;
     expect((await post(issuer, '/decision', query, secret)).status).toBe(503);
     expect(journal.prepare('SELECT delivered FROM prepared WHERE id=?').get(lost.id)?.delivered).toBe(0);
-    partition = false;
+    control.partition = false;
     expect(
       (await post(issuer, '/decision', { ...query, result: hash('different') }, secret)).status,
     ).toBe(409);
@@ -337,10 +396,8 @@ async function handoff(path: 'exchange' | 'direct') {
   } finally {
     await one.close();
     await two.close();
-    await origin.close();
     journal.close();
-    db.close();
-    rmSync(folder, { recursive: true, force: true });
+    await s.close();
   }
 }
 it('serializes exchange handoffs with narrowing, ending, replay and lost replies', async () => {
@@ -348,4 +405,42 @@ it('serializes exchange handoffs with narrowing, ending, replay and lost replies
 });
 it('serializes direct handoffs with narrowing, ending, replay and lost replies', async () => {
   await handoff('direct');
+});
+it('a none Mission gets no direct grant: its recorded client gets invalid_request and any other requester not_found (@spec issuance-grant#minting-rules, #minting-errors, #2095, D1411)', async () => {
+  const s = await issuance('direct');
+  try {
+    const mint = (credential: string, mission: string) =>
+      post(s.issuer, '/mint', { mission }, credential);
+    const count = () => s.db.prepare('SELECT count(*) AS n FROM grants').get()?.n;
+    expect(await mint(s.agent, 'N')).toEqual({ status: 400, error: 'invalid_request' });
+    const unknown = await mint(s.agent, 'X');
+    expect(unknown).toEqual({ status: 404, error: 'not_found' });
+    for (const mission of ['N', 'W', 'X']) expect(await mint(s.peer, mission)).toEqual(unknown);
+    expect(count()).toBe(0);
+    // The same client still gets a direct grant from its `refresh` Mission.
+    expect(await mint(s.agent, 'W')).toMatchObject({ status: 200, token: expect.any(String) });
+    expect(count()).toBe(1);
+  } finally {
+    await s.close();
+  }
+});
+it('a none Mission still gets a carrying token by exchange that expires no later than its subject token (@spec mission-base#lineage, #2095, D1411)', async () => {
+  const s = await issuance('exchange');
+  try {
+    // N's subject token expires before the issuer's own 90-second bound.
+    const source = await s.subject('N', s.now() + 45);
+    const carried = await post(s.issuer, '/mint', { source }, s.agent);
+    expect(carried).toMatchObject({ status: 200, token: expect.any(String) });
+    const { payload } = await jwtVerify(carried.token, s.authority.publicKey, {
+      issuer: s.issuer,
+      audience: s.consumer,
+      typ: 'mission-carrying-token+jwt',
+      currentDate: at,
+    });
+    expect(payload.mission).toEqual({ issuer: s.issuer, id: 'N', expires_at: s.missionDeadline });
+    expect(payload.authorization_details).toEqual([s.entry(40000)]);
+    expect(payload.exp).toBeLessThanOrEqual(s.now() + 45);
+  } finally {
+    await s.close();
+  }
 });

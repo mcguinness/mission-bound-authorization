@@ -23,7 +23,9 @@ returns it outside the entry. The RS compares the task reference with
 the authenticated value. A different or missing reference fails.
 
 The client is confidential. The test approval channel authenticates
-Alice directly, or her manager in the schema case. Opening a pushed
+Alice or Bob directly, or Alice's manager in the schema case. In the
+base case the user who approves a Mission request is its resource
+owner; a signed external input names Alice. Opening a pushed
 request consumes its `request_uri` and starts an interaction the AS
 allocates, with its approval event identifier. The decision names that
 interaction, and a retried or competing delivery receives the first
@@ -125,15 +127,16 @@ Pattern A, delegated inputs or cumulative limits across instances.
 
 `renewal.test.ts` exercises the `grant` and `none` forms. The Mission
 clients `agent`, `worker`, `peer` and `kiosk` are confidential. Each
-has a configured form, `refresh` unless a test sets another. The AS
-fixes the form when approval creates the Mission, so a later
-configuration change leaves it unchanged. The Mission Record does not
-show it. The first token response of a `grant` or `none` Mission
-carries no refresh token. Both forms use the same PAR, approval and
-code redemption. The base allows only `refresh` or `none` on the
-authorization code path, so a `grant` Mission here is a fixture
-creation path that reuses the code transport. It does not witness the
-code path's form.
+has a configured form, `refresh` unless a test sets another, and a
+registration: the Mission Record endpoint scope values it may obtain
+(`mission:end` for all but `agent`) and whether it may receive refresh
+tokens. The AS fixes the form when approval creates the Mission, so a
+later configuration or registration change leaves it unchanged. The
+Mission Record does not show it. The first token response of a `grant`
+or `none` Mission carries no refresh token. Both forms use the same
+PAR, approval and code redemption. On the code path the base admits
+`grant` where a renewal grant's specification applies to the client;
+the fixture's workload assertion plays that specification here.
 
 A test Workload Identity Provider, `https://wip.example`, signs
 renewal assertions with its own ES256 key and JOSE `typ`
@@ -141,37 +144,62 @@ renewal assertions with its own ES256 key and JOSE `typ`
 authorization grant but is not one: it carries the base's `mission`
 claim (`id`, `issuer`) as its selector. Its other claims are `iss`,
 `sub` (the agent identifier), `aud` (the AS issuer), `iat`, `exp` at
-most 60 seconds later, and `jti`. It is presented at the token
-endpoint as an RFC 7523 JWT bearer assertion, without client
-authentication. Fixture configuration maps the issuer-qualified pair
-(`iss`, `sub`) to a Mission client, so no agent needs its own
-registration. At creation a `grant` Mission records that client as the
-party that may renew it. A renewal checks the signature, `typ`,
-issuer, audience, lifetime, an unused `jti`, the mapping and the
-Mission's renewal authorization. Any failure, including an unknown
-Mission, is `invalid_grant` with no Mission member. Only then does an
-ended Mission get `mission_error`. A renewal stays within the Approved
-Authority, carries no refresh token and consumes its `jti` only when
-it issues. The assertion is a bearer credential: the fixture adds no
-holder binding.
+most 60 seconds later, `jti`, and optionally `cnf.jkt` (RFC 7800). It
+is presented at the token endpoint as an RFC 7523 JWT bearer
+assertion, without client authentication. Fixture configuration maps
+the issuer-qualified pair (`iss`, `sub`) to a Mission client, so no
+agent needs its own registration. At creation a `grant` Mission
+records that client as the party that may renew it. A renewal checks
+the signature, `typ`, issuer, audience, lifetime, an unused `jti`, a
+DPoP proof (RFC 9449) for the `cnf.jkt` key when the assertion carries
+one, the mapping and the Mission's renewal authorization. Any failure,
+including a missing or other-key proof and an unknown Mission, is
+`invalid_grant` with no Mission member; a proof that fails RFC 9449's
+own checks is `invalid_dpop_proof`. Only then does an ended Mission get
+`mission_error`, and after that a suspended one `mission_refused` with
+`mission_refusal: "suspended"`. A renewal stays within the Approved
+Authority, carries no refresh token, binds its access token to the
+proof's key when one is presented, and consumes its `jti` only when it
+issues, so the same assertion succeeds once a suspension clears.
+
+`suspended` stands for a state another specification registers, which
+a test sets and clears. While it holds, an exchange gets
+`invalid_request` with `mission_refusal`, introspection reports the
+Mission's tokens inactive, and a first issuance through a validated
+code spends the code and ends the Mission `revoked`, as the base
+requires.
 
 At creation of a `grant` or `none` Mission the AS records an ending
-authorization to the Mission's client for that Mission alone. The client uses
-it at the Mission Record endpoint with client authentication or a
-client credentials token carrying `mission:end`. A client flagged as
-sharing its credentials among users ends the Mission only with an
-endpoint token issued to it for the Mission's resource owner. It
-obtains one through PAR with the endpoint as `resource` and
-`scope=mission:end`, the user's approval and code redemption. The test
-users are Alice and Bob. Withdrawal is the external case's withdrawal
-set, checked at renewal. The fixture does not model `mission_refused`
-or an AS that declines a form its client cannot end.
+authorization for that Mission's client and resource owner. It holds
+for an endpoint token issued to the client for that owner, which the
+client obtains through PAR with the endpoint as `resource` and
+`scope=mission:end`, the owner's approval and code redemption. It
+holds for the client acting for itself (client authentication, or a
+client credentials token carrying `mission:end`) only where the
+fixture's explicit client-wide policy named the client when the
+Mission was created; a later policy change neither widens nor narrows
+it. A token for another user never ends the Mission. The AS gives a
+form other than `refresh` only where the client can already exercise
+that authorization: through its registered `mission:end`, or through
+client authentication under the policy. Otherwise the Mission is
+`refresh`, or no Mission is created for a registration without
+refresh tokens. Creating a Mission grants no scope or grant type, and
+withdrawing `mission:end` later stays withdrawn. Rotating a client's
+secret disables the old one and keeps the client's ending
+authorizations. Withdrawal is the external case's withdrawal set,
+checked at renewal. With opaque tokens, an active introspection
+response for a Mission that ends within an access token's 60 seconds
+carries an `exp` no later than its `expires_at`.
 
 ## Boundaries of the evidence
 
 The composed run exercises direct approval, first-response confirmation
 and the same enforcement contract. The handoff tests run separate HTTP
-endpoints and SQLite journals for exchange and direct grants. They
+endpoints and SQLite journals for exchange and direct grants. Each
+Mission in the issuer's database has a recorded client and a renewal
+form. A direct grant goes only to the recorded client, and never from
+the `none` Mission, which still gets a carrying token by exchange that
+expires no later than its subject token. The tests
 use illustrative authenticated messages, inject narrowing and ending
 between preparation and commitment, race two receivers and reopen
 the preparation journal after a lost reply. They refuse to release a prepared

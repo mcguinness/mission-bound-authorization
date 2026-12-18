@@ -575,7 +575,8 @@ it('two resource owners sharing one confidential client each end only their own 
     expect([(await f.get(alice.mission_id)).sub, (await f.get(bob.mission_id)).sub]).toEqual(['alice', 'bob']);
     const forAlice = await f.delegated('kiosk', 'alice');
     const forBob = await f.delegated('kiosk', 'bob');
-    const own = [basic('kiosk'), await f.credential('kiosk', 'mission:end')];
+    const ownToken = await f.credential('kiosk', 'mission:end');
+    const own = [basic('kiosk'), ownToken];
     // Authenticating as the confidential client establishes no authority over
     // the Missions of the users it serves.
     for (const credential of own)
@@ -595,8 +596,8 @@ it('two resource owners sharing one confidential client each end only their own 
     const bob2 = await f.create('kiosk', { user: 'bob' });
     // A token for one user still ends nothing of another user's.
     expect(await f.end(bob2.mission_id, forAlice)).toEqual({ status: 404 });
-    expect(await f.end(alice2.mission_id, own[1])).toEqual({ status: 204 });
-    expect(await f.end(bob2.mission_id, own[1])).toEqual({ status: 204 });
+    expect(await f.end(alice2.mission_id, ownToken)).toEqual({ status: 204 });
+    expect(await f.end(bob2.mission_id, ownToken)).toEqual({ status: 204 });
     expect((await f.get(alice2.mission_id)).termination).toMatchObject({ reason: 'revoked' });
     expect((await f.get(bob2.mission_id)).termination).toMatchObject({ reason: 'revoked' });
   } finally {
