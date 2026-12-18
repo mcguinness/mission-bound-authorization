@@ -1527,6 +1527,49 @@ async function mintMissionAccessToken(
   jkt: string,
   recoveryAudience?: string,
 ): Promise<boolean> {
+  // @spec mission-base#lineage (#2095, D1411): a successor that does not
+  // renew by refresh tokens has one first response, claimed in the kernel
+  // atomically: a recovery that reaches here while the completion mints,
+  // before its delivery is recorded, mints nothing.
+  let firstClaim: string | undefined;
+  if (opts.kernel.renewalOf(mission.id)?.form !== "refresh") {
+    const first = opts.kernel.claimFirstDelivery(mission.id);
+    if (first.kind !== "claimed") {
+      txError(ctx, 400, "invalid_grant", "the successor renews by nothing: its first token response is being or was delivered");
+      return false;
+    }
+    firstClaim = first.claim;
+  }
+  let minted = false;
+  try {
+    minted = await mintSuccessorToken(opts, provider, ctx, mission, tokenRar, jkt, recoveryAudience);
+    return minted;
+  } finally {
+    if (firstClaim) {
+      const delivered = ctx.body as Record<string, unknown>;
+      if (minted) {
+        opts.kernel.recordFirstDelivery(mission.id, firstClaim, {
+          response: delivered,
+          jkt,
+          exp: Math.floor(Date.now() / 1000) + (delivered.expires_in as number),
+        });
+      } else {
+        opts.kernel.releaseFirstDelivery(mission.id, firstClaim);
+      }
+    }
+  }
+}
+
+/** {@link mintMissionAccessToken}'s mint: the successor's token response, set on `ctx`. */
+async function mintSuccessorToken(
+  opts: AdapterOptions,
+  provider: Provider,
+  ctx: KoaContextWithOIDC,
+  mission: MissionRecord,
+  tokenRar: AuthorityEntry[],
+  jkt: string,
+  recoveryAudience?: string,
+): Promise<boolean> {
   const client = ctx.oidc.client as NonNullable<typeof ctx.oidc.client>;
   if (client.clientId !== mission.client_id) {
     txError(ctx, 400, "invalid_grant", "acting client is not the mission client");
