@@ -258,13 +258,16 @@ advertise it otherwise:
   every required composed document and applies this profile's choices
   ({{choices}}) to every Mission it issues. Absent means `false`.
 
-It also advertises each composed document's own member:
-`mission_supported`, `mission_intent_supported`,
-`mission_approval_ceremony_supported`, and
-`mission_commitments_supported`. Those four show only that the
-documents are implemented, not that their choices apply to every
-Mission: a server can implement all four and still issue Missions
-without an Intent. A client relies on this profile's promises only at
+It also advertises each required layer's own member:
+`mission_intent_supported`, `mission_approval_ceremony_supported`,
+and `mission_commitments_supported`. It does not advertise the base's
+`mission_supported` ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Authorization Server Metadata"), since it refuses a Mission
+request without `mission_intent` ({{choices}}). The layer members show
+only that the layers are implemented, not that their choices apply to
+every Mission: a server can implement all three layers and still
+accept a Mission request without an Intent, which it declares with
+`mission_supported`. A client relies on this profile's promises only at
 an authorization server that advertises
 `mission_binding_profile_supported`, and still confirms each Mission
 through `mission_intent_hash` and `mission_subject` ({{choices}}), and
@@ -276,7 +279,7 @@ metadata member declares.
 
 A conforming authorization server offers one operation that reads,
 and one that revokes, a Mission by its identifier: the base's Mission
-Record endpoint.
+Record endpoint, which it advertises as `mission_record_endpoint`.
 
 A resource server declares Mission-governed operations with
 `mission_required` in its protected resource metadata {{RFC9728}}, as
@@ -327,11 +330,12 @@ particular, a specification that relies on the original proposal
 requires the optional Derivation layer and a request that supplied
 a proposal.
 
-Other cited parts map as follows. Authorization Server Metadata and
-Protected Resource Metadata are the base's "Authorization Server
-Metadata" and "Resource Server Enforcement", with the members renamed
-`mission_supported` and `mission_required`. Authority Proposal is
-composed through the optional OAuth 2.0 Mission Derivation.
+Other cited parts map as follows. Authorization Server Metadata is
+this profile's {{conformance}}, with the member renamed
+`mission_binding_profile_supported`, and Protected Resource Metadata
+is the base's "Resource Server Enforcement", with the member renamed
+`mission_required`. Authority Proposal is composed through the
+optional OAuth 2.0 Mission Derivation.
 Delegation Constraints, Claim Reservation, and Error and Challenge
 Mapping are not composed ({{not-composed}}).
 
