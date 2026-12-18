@@ -2654,7 +2654,7 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     expect(optedIn.access_token).toBe(completed.access_token);
   });
 
-  it("a retry of the completed operation whose successor's grant no longer exists delivers nothing while the successor is active: refused invalid_grant with neither Mission member, counting nothing (#2095, D1383 P0)", async () => {
+  it("a retry of the completed operation whose successor's grant no longer exists delivers nothing while the successor is active: refused invalid_request with neither Mission member, counting nothing (@spec expansion#creation-recovery, #2095, D1383 P0, D1415)", async () => {
     const { pred, creationRequestId, code } = await openDeferral();
     await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
       approveDeferral(code);
@@ -2665,7 +2665,7 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
       const count = as.kernel.get(successorId)?.derivation_count;
       const refused = await initiate(pred.accessToken, creationRequestId, "deferred");
       expect(refused.status, JSON.stringify(refused)).toBe(400);
-      expect(refused.error).toBe("invalid_grant");
+      expect(refused.error).toBe("invalid_request");
       expect(refused.error_description).toBe("the successor mission's grant is no longer valid");
       expect(refused).not.toHaveProperty("mission_error");
       expect(refused).not.toHaveProperty("access_token");
@@ -2803,7 +2803,7 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     });
   });
 
-  it("the recovery of a completed operation whose successor's stored lifecycle cannot be read is refused 503 temporarily_unavailable to the successor's own client with neither Mission member and no token; a successor recorded under another client is refused invalid_grant before its lifecycle is read, never the 503; once restored, the recovery delivers (@spec mission-base#gating, expansion#creation-recovery, #2095, D1378)", async () => {
+  it("the recovery of a completed operation whose successor's stored lifecycle cannot be read is refused 503 temporarily_unavailable to the successor's own client with neither Mission member and no token; a successor recorded under another client is refused invalid_request before its lifecycle is read, never the 503; once restored, the recovery delivers (@spec mission-base#gating, expansion#creation-recovery, #2095, D1378, D1415)", async () => {
     const { pred, creationRequestId, code } = await openDeferral();
     await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
       approveDeferral(code);
@@ -2822,7 +2822,7 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
         as.kernel.db.prepare("UPDATE missions SET client_id = ? WHERE id = ?").run(CARRY_ACTOR, successorId);
         const other = await initiate(pred.accessToken, creationRequestId, "deferred");
         expect(other.status, JSON.stringify(other)).toBe(400);
-        expect(other.error).toBe("invalid_grant");
+        expect(other.error).toBe("invalid_request");
         expect(other.error_description).toBe("acting client is not the mission client");
         for (const member of ["mission_error", "mission_refusal", "access_token", "refresh_token"]) {
           expect(other, member).not.toHaveProperty(member);

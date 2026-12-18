@@ -3192,8 +3192,12 @@ async function recoverExpansion(
     );
     return;
   }
+  // @spec expansion#creation-recovery, expansion#creation-revalidation
+  // (#2095, D1415): a recovery that delivers nothing is a Token Exchange
+  // refusal, invalid_request (RFC 8693 Section 2.2.2), here and below; only
+  // a successor that is not active carries a Mission member, its own.
   if (presenterJkt !== op.cnfJkt) {
-    txError(ctx, 400, "invalid_grant", "possession proof does not match the recorded confirmation key");
+    txError(ctx, 400, "invalid_request", "possession proof does not match the recorded confirmation key");
     return;
   }
   // @spec expansion#creation-revalidation (#1177): an operation recorded in
@@ -3230,7 +3234,7 @@ async function recoverExpansion(
   // completed: deliver for the ALREADY-CREATED successor.
   const successor = op.missionId ? opts.kernel.get(op.missionId) : undefined;
   if (!successor) {
-    txError(ctx, 400, "invalid_grant", "recorded successor mission not found");
+    txError(ctx, 400, "invalid_request", "recorded successor mission not found");
     return;
   }
   // Only the successor's own client (the predecessor's, which it inherits)
@@ -3238,7 +3242,7 @@ async function recoverExpansion(
   // (#2095): any other client is refused before the lifecycle is read, so it
   // learns neither the state nor that the stored lifecycle cannot be read.
   if (!isMissionClient(ctx, successor)) {
-    txError(ctx, 400, "invalid_grant", "acting client is not the mission client");
+    txError(ctx, 400, "invalid_request", "acting client is not the mission client");
     return;
   }
   // The successor's own state and mission_error, never the predecessor's.
@@ -3253,7 +3257,7 @@ async function recoverExpansion(
   // @spec mission-base#gating (#2095, D1383 P0): a successor whose grant
   // lineage was revoked or lost redelivers nothing under it.
   if (lineage && (await grantEndedUnderActiveMission(opts, provider, successor, lineage))) {
-    txError(ctx, 400, "invalid_grant", "the successor mission's grant is no longer valid");
+    txError(ctx, 400, "invalid_request", "the successor mission's grant is no longer valid");
     return;
   }
   // Keep the original target even if a different resource is now first.
