@@ -746,7 +746,9 @@ Exchange, the issued token expires no later than the subject token
 ({{exchange}}). At redemption by another grant type at the Mission's
 issuer, the grant's expiry bounds when it can be redeemed.
 Credentials issued at redemption follow the Mission's lifetime
-limits and any stricter limits the defining specification imposes.
+limits, under the `none` form expire no later than the grant
+({{lineage}}), and follow any stricter limits the defining
+specification imposes.
 
 At a JWT bearer grant redemption, after the checks that establish
 the grant's validity and its presenter's entitlement, a refusal
