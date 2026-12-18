@@ -319,9 +319,14 @@ it('a replayed renewal assertion is refused and two concurrent presentations yie
     expect(both.filter((r) => r.status === 200)).toHaveLength(1);
     expect(both.find((r) => r.status !== 200)).toEqual(bare);
     expect(await f.renew(jwt)).toEqual(bare);
-    expect(await f.renew(await f.assertion('agent-1', mission_id))).toMatchObject({
-      status: 200,
-      mission_id,
+    const last = await f.assertion('agent-1', mission_id);
+    expect(await f.renew(last)).toMatchObject({ status: 200, mission_id });
+    // After the Mission ends, a replay still gets no Mission member.
+    expect(await f.end(mission_id, basic('worker'))).toEqual({ status: 204 });
+    expect(await f.renew(last)).toEqual(bare);
+    expect(await f.renew(await f.assertion('agent-1', mission_id))).toEqual({
+      ...bare,
+      mission_error: 'revoked',
     });
   } finally {
     await f.close();
@@ -358,6 +363,9 @@ it('an assertion naming another principal\'s Mission gets the same bare invalid_
       mission_id: theirs.mission_id,
     });
     expect(await f.renew(await f.assertion('agent-1', id))).toMatchObject({ status: 200, mission_id: id });
+    // Ended, another principal's Mission still looks unknown.
+    expect(await f.end(theirs.mission_id, basic('peer'))).toEqual({ status: 204 });
+    expect(await f.renew(await f.assertion('agent-1', theirs.mission_id))).toEqual(unknown);
   } finally {
     await f.close();
   }
@@ -469,7 +477,9 @@ it('a later configuration change keeps each Mission\'s form and ending grant (@s
   try {
     const refresh = await f.create('worker');
     expect(refresh.refresh_token).toEqual(expect.any(String));
+    const kept = await f.approve('worker');
     f.as.control.forms.worker = 'none';
+    expect((await kept.redeem()).refresh_token).toEqual(expect.any(String));
     const none = await f.approve('worker');
     f.as.control.forms.worker = 'grant';
     const grant = await f.create('worker');
