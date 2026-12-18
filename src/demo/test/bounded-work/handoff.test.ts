@@ -60,9 +60,9 @@ async function issuance(path: 'exchange' | 'direct') {
     max_minor,
   });
   const type = path === 'exchange' ? 'mission-carrying-token+jwt' : 'mission-issuance-grant+jwt';
-  // An access token under a Mission: the subject token of an exchange.
-  const subject = (id: string, exp: number) =>
-    new SignJWT({ mission: { issuer, id }, max: 40000, cnf: { jkt } })
+  // An access token issued to a client under a Mission: the subject token of an exchange.
+  const subject = (id: string, exp: number, client = 'agent') =>
+    new SignJWT({ mission: { issuer, id }, client_id: client, max: 40000, cnf: { jkt } })
       .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
       .setIssuer(issuer)
       .setAudience(target)
@@ -84,9 +84,12 @@ async function issuance(path: 'exchange' | 'direct') {
         typ: 'at+jwt',
         currentDate: at,
       });
+      mission = String((payload.mission as { id?: unknown }).id);
+      // Only the Mission's client exchanges, and only a subject token issued to it.
+      const work = db.prepare('SELECT client FROM work WHERE id=?').get(mission);
+      if (payload.client_id !== requester || work?.client !== requester) return c.json({}, 403);
       max = Number(payload.max);
       deadline = Math.min(deadline, payload.exp!);
-      mission = String((payload.mission as { id?: unknown }).id);
     } else {
       // A direct grant comes from the Mission's record. Anyone but its recorded
       // client gets the same not_found as an unknown Mission; the recorded
@@ -101,7 +104,7 @@ async function issuance(path: 'exchange' | 'direct') {
       mission: { issuer, id: mission, expires_at: missionDeadline },
       sub: 'alice',
       authorization_details: [entry(max)],
-      client_id: 'agent',
+      client_id: requester,
       cnf: { jkt },
       max,
       resource: target,
@@ -442,5 +445,39 @@ it('a none Mission still gets a carrying token by exchange that expires no later
     expect(payload.exp).toBeLessThanOrEqual(s.now() + 45);
   } finally {
     await s.close();
+  }
+});
+it('another authenticated client can neither mint a direct grant for a Mission it is not the client of nor exchange a token issued to another client (@spec issuance-grant#minting-rules, mission-base#exchange, #2095, D1411)', async () => {
+  const count = (s: Awaited<ReturnType<typeof issuance>>) =>
+    s.db.prepare('SELECT count(*) AS n FROM grants').get()?.n;
+  const direct = await issuance('direct');
+  try {
+    const mint = (credential: string) => post(direct.issuer, '/mint', { mission: 'W' }, credential);
+    expect(await mint(direct.peer)).toEqual({ status: 404, error: 'not_found' });
+    expect(await mint(randomUUID())).toEqual({ status: 403 });
+    expect(count(direct)).toBe(0);
+    expect(await mint(direct.agent)).toMatchObject({ status: 200, token: expect.any(String) });
+    expect(count(direct)).toBe(1);
+  } finally {
+    await direct.close();
+  }
+  const exchange = await issuance('exchange');
+  try {
+    const mint = (source: string, credential: string) =>
+      post(exchange.issuer, '/mint', { source }, credential);
+    // W's client is agent. One token is issued to agent, one to peer.
+    const toPeer = await exchange.subject('W', exchange.now() + 60, 'peer');
+    expect(await mint(exchange.source, exchange.peer)).toEqual({ status: 403 });
+    expect(await mint(toPeer, exchange.agent)).toEqual({ status: 403 });
+    expect(await mint(toPeer, exchange.peer)).toEqual({ status: 403 });
+    expect(await mint(exchange.source, randomUUID())).toEqual({ status: 403 });
+    expect(count(exchange)).toBe(0);
+    expect(await mint(exchange.source, exchange.agent)).toMatchObject({
+      status: 200,
+      token: expect.any(String),
+    });
+    expect(count(exchange)).toBe(1);
+  } finally {
+    await exchange.close();
   }
 });
