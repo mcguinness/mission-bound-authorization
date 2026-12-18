@@ -171,8 +171,8 @@
     "content_sha256": "8fa58ddaeba1cdace35b5ec5f3443a3581eec959614875d7c2c4bf86b9741a30"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "d8021aa2c9f0cfdce70e0998ce2f56e66bc3e0c3",
-    "content_sha256": "5c45824e17496b47bb1f29cf5c8404148213a20a0d9ec7d6b830b305ba9d564c"
+    "revision": "3963d1669757598b717242dac692c00959a9745b",
+    "content_sha256": "60fde034b1a870a24869a0e2120be9d4f0e0425626937ddb75fb259c53122cb5"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
@@ -121552,7 +121552,7 @@
    "id": "base.creation-paths.successor-own-renewal",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "creation-paths",
-   "text": "A Mission that a path creates from another Mission, such as a successor that replaces it, a child, or an instance a template dispatches, has its own lineage. The path decides its renewal form ({{lineage}}), and any ending authorization ({{lifecycle}}), for that Mission's client.",
+   "text": "A Mission that a path creates from another Mission, such as a successor that replaces it or a child, or that a template dispatches, has its own lineage. The path decides its renewal form ({{lineage}}), and any ending authorization ({{lifecycle}}), for that Mission's client.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -122736,19 +122736,13 @@
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
-     "name": "a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411) > a none child's token redeemed a minute after its grant was issued expires no later than the grant, while a refresh child's token keeps its own lifetime past its grant (@spec mission-base#another-client, #2095, D1411)",
-     "level": "endpoint",
-     "surface": "token-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/renewal-none-redelivery.test.ts",
      "name": "a none Mission's creating credential presented again never mints a token with a fresh period (@spec mission-base#lineage, #2095, D1411) > a none instance's Agent token redeemed a minute after its handoff grant was issued expires no later than the grant, while a refresh instance's Agent token keeps its own lifetime past it (@spec mission-base#another-client, #2095, D1411)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 round 2 review fixes (D1411). Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). The child grant and the Dispatch Handoff grant are Token-Exchange-issued grants redeemed by JWT bearer; under `none` each token expires no later than its grant."
+   "notes": "Stage 2 round 2 review fixes (D1411). Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). The child grant and the Dispatch Handoff grant are Token-Exchange-issued grants redeemed by JWT bearer; under `none` each token expires no later than its grant. The child grant is redeemed into the Child Mission, not under its own Mission, so only the Dispatch Handoff witness fits this section (re-review)."
   },
   {
    "id": "base.exchange.unbound-subject-confidential",
@@ -124228,15 +124222,9 @@
      "name": "a rotated client secret still ends the client's Missions and the old secret authenticates nothing (@spec mission-base#lifecycle, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/renewal-form-fixed.test.ts",
-     "name": "a renewal form fixed at creation, across a later registration change (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1409, D1411) > withdrawing exclusive control does not narrow the breadth recorded at creation: the client still ends its none Mission by the mechanism it keeps, and gets no new none Mission (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Main-server citations dropped: its endpoint decides by the Mission Record policy, so its tests do not exercise the recorded authorization. Witnessed on the main authorization server (Stage 2 round 2 review fixes, D1411). The endpoint reads the breadth recorded at creation for a `none` Mission; withdrawing exclusive control later does not narrow it."
+   "notes": "Stage 2 (D1409): renewal forms and the ending grant. Stage 2 (D1409) cold-read fixes. Witnessed by the independent bounded-work fixture authorization server (Stage 2 C5, D1409). Witnessed on the main authorization server (Stage 2 C5, D1409). Witnessed on the independent fixture (Stage 2 round 2, D1411). Witnessed on the main authorization server (Stage 2 round 2, D1411). Main-server citations dropped: its endpoint decides by the Mission Record policy, so its tests do not exercise the recorded authorization. The main server's citation is withdrawn: its endpoint decides by the Mission Record policy and does not read the recorded authorization (re-review S7)."
   },
   {
    "id": "base.lifecycle.no-form-without-ending",
