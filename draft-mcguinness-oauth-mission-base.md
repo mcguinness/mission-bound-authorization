@@ -167,8 +167,8 @@ Approved Authority:
   Mission.
 
 Mission grant lineage:
-: How the Mission's client obtains further tokens under a Mission
-  ({{lineage}}).
+: The refresh tokens or renewal authorization through which the
+  Mission's client obtains further tokens under a Mission ({{lineage}}).
 
 Mission-bound token:
 : An access token or refresh token issued under a Mission.
@@ -433,8 +433,9 @@ record, or a part of it, is exchanged.
 
 The token response that starts the Mission's grant lineage
 ({{lineage}}) MUST carry a refresh token when the Mission's renewal
-form is `refresh`. Under another form, no token response under the
-Mission carries one. Besides the tokens and the granted
+form is `refresh`. Under another form, the authorization server MUST
+NOT issue a refresh token under the Mission. Besides the tokens and the
+granted
 `authorization_details` ({{Section 7 of RFC9396}}), the response that
 starts the lineage MUST carry:
 
@@ -474,17 +475,20 @@ changes. The form is not a member of the Mission Record:
   that Mission only, even where the grant can serve other contexts.
   The grant identifies the Mission as its specification defines, and
   that identification authorizes nothing.
-- `none`: no renewal. The client has the tokens of the first response
-  and those of exchanges that cannot outlast them ({{exchange}}).
-  Further work needs a new Mission.
+- `none`: no renewal. After the first response, every token issued
+  under the Mission derives from one of its tokens and expires no
+  later than that token ({{exchange}}, {{another-client}}), and no
+  credential issued from the Mission's record gives a fresh period
+  ({{other-issuers}}). Further work needs a new Mission.
 
-On the authorization code path the form is `refresh`, or `none` where
-the authorization server decides not to issue refresh tokens to the
-client ({{Section 4.14.2 of RFC9700}}). A creation path, or the
+On the authorization code path the form is `refresh`, `none` where the
+authorization server decides not to issue refresh tokens to the client
+({{Section 4.14.2 of RFC9700}}), or `grant` where a renewal grant's
+specification applies to the client. A creation path, or the
 specification of a renewal grant, that admits both `grant` and `none`
 says how the client tells them apart. A Mission has a form other than
 `refresh` only where its client can end it without a refresh token
-({{lifecycle}}).
+({{lifecycle}}); where no form is available, it creates no Mission.
 
 Every refresh token the authorization server issues under the Mission
 belongs to its lineage and to no other Mission. A lineage can hold
@@ -540,7 +544,8 @@ entry of `authorization_details` MUST meet three conditions:
 1. **Within the bound.** It is an entry of the bound carried
    unchanged, or a narrowing of one such entry under a comparison that
    the entry's type defines, and it never combines rights from several
-   entries. At the first issuance and at refresh, the bound is the
+   entries. At the first issuance, at refresh and at a renewal grant,
+   the bound is the
    Approved Authority: a refresh can ask for any authority the
    Mission's grant lineage holds, as a refresh under
    {{Section 6 of RFC6749}} can ask for any scope originally granted.
@@ -906,8 +911,9 @@ replaced one is refused as replay, with neither member. At refresh,
 `mission_refused` is returned only for
 a token that remains usable. At a renewal grant ({{lineage}}), it
 first validates the grant as its specification requires, including
-its issuer, integrity, audience, expiry, holder binding and single
-use, and confirms that the Mission's renewal authorization covers the
+its issuer, integrity, audience, expiry, any holder binding, and that
+it was not used before, and confirms that the Mission's renewal
+authorization covers the
 party the grant authenticates. It refuses a grant that fails these
 checks, or that identifies a Mission whose renewal authorization does
 not cover that party, with `invalid_grant` and neither `mission_error`
@@ -1383,8 +1389,8 @@ including another issuer under {{other-issuers}}:
 - issue a token under a Mission that is not `active` at the instant of
   issuance, report a token as active at introspection while its
   Mission is not active, or reactivate an ended Mission;
-- issue a refresh token, or renew a Mission, outside the Mission's
-  grant lineage;
+- issue a refresh token outside the Mission's grant lineage, or renew
+  a Mission whose renewal form does not permit it;
 - issue a token under a Mission from another token under that Mission,
   by exchange or by redemption at another issuer, that expires later
   than that token or exceeds the
