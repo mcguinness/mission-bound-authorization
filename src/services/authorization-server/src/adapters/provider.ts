@@ -4760,10 +4760,12 @@ async function handleChildJwtBearerGrant(
     throw new errors.InvalidGrant("child grant assertion does not match the mission record");
   }
   // @spec mission-base#lineage (#2095, D1411): a Child Mission that does not
-  // renew by refresh tokens renews by nothing. Its first token response
-  // started its lineage, so its child grant presented again issues nothing:
-  // every later token under it derives from one of its tokens.
-  if (record.grant_id && kernel.renewalOf(record.id)?.form !== "refresh") {
+  // renew by refresh tokens renews by nothing. Once a token was issued under
+  // it (a counted derivation: its first response, and every token derived
+  // from one), its child grant presented again issues nothing. A first
+  // redemption the gate refused issued nothing and counted nothing, so its
+  // retry still redeems.
+  if ((record.derivation_count ?? 0) > 0 && kernel.renewalOf(record.id)?.form !== "refresh") {
     throw new errors.InvalidGrant("the Child Mission renews by nothing: its first token response was delivered");
   }
 

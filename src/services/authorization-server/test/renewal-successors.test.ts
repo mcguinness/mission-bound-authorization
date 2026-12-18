@@ -381,4 +381,17 @@ describe("a none Child Mission renews by nothing once its first token response i
     const refreshAgain = await redeemChild(CHILD, refresh.body.access_token as string);
     expect(refreshAgain.status, JSON.stringify(refreshAgain.body)).toBe(200);
   });
+
+  it("a none child's first redemption refused while its parent is suspended issues nothing, so its retry once the parent resumes still redeems, 200 with no refresh token (@spec mission-base#lineage, #2095, D1411)", async () => {
+    const parent = await issueMission(SHIPPED);
+    const created = await createChild(SHIPPED, parent, NONE_CHILD);
+    as.kernel.transition(parent.missionId, "suspend");
+    const refused = await redeemChild(NONE_CHILD, created.body.access_token as string);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body).not.toHaveProperty("access_token");
+    as.kernel.transition(parent.missionId, "resume");
+    const redeemed = await redeemChild(NONE_CHILD, created.body.access_token as string);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(redeemed.body).not.toHaveProperty("refresh_token");
+  });
 });
