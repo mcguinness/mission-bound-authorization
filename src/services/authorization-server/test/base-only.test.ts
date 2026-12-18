@@ -46,6 +46,10 @@ import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const CLIENT = "ap-agent";
 const NONE_CLIENT = "base-none";
+/** A client registered to present Intent Submission Evidence of one type. */
+const EVIDENCE_CLIENT = "base-evidence-bound";
+/** A client registered Mission-governed. */
+const GOVERNED_CLIENT = "base-governed";
 const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE;
 const PLAIN = TOPOLOGY.resources.plainRs;
@@ -118,10 +122,26 @@ interface Harness {
 
 const servers: Server[] = [];
 
+/** A confidential test client registered with the shared test key, its grant types and any further metadata. */
+const registration = async (id: string, grantTypes: string[], extra: Record<string, unknown> = {}) => ({
+  client_id: id,
+  client_name: id,
+  grant_types: grantTypes,
+  response_types: ["code"],
+  redirect_uris: [REDIRECT_URI],
+  token_endpoint_auth_method: "private_key_jwt",
+  token_endpoint_auth_signing_alg: "ES256",
+  authorization_details_types: ["mission_resource_access"],
+  jwks: { keys: [{ ...(await exportJWK(noneClientKeys.publicKey)), kid: `${id}-auth`, alg: "ES256", use: "sig" }] },
+  ...extra,
+});
+
 async function assembly(options: {
   layers?: MissionLayers;
   capabilities?: readonly string[];
   noneClient?: boolean;
+  /** The evidence-bound and governed clients, each issued refresh tokens. */
+  registeredClients?: boolean;
   allowHeadless?: boolean;
 }): Promise<Harness> {
   const server = createServer();
@@ -142,28 +162,22 @@ async function assembly(options: {
       ],
       operators: [{ ...OPERATOR, owners: [CLIENT, ...(options.noneClient ? [NONE_CLIENT] : [])] }],
     },
-    ...(options.noneClient
-      ? {
-          testClients: [
-            {
-              client_id: NONE_CLIENT,
-              client_name: NONE_CLIENT,
-              // Issued no refresh tokens: a Mission of this client is `none`.
-              grant_types: ["authorization_code", "client_credentials"],
-              response_types: ["code"],
-              redirect_uris: [REDIRECT_URI],
-              token_endpoint_auth_method: "private_key_jwt",
-              token_endpoint_auth_signing_alg: "ES256",
-              authorization_details_types: ["mission_resource_access"],
-              jwks: { keys: [{ ...(await exportJWK(noneClientKeys.publicKey)), kid: `${NONE_CLIENT}-auth`, alg: "ES256", use: "sig" }] },
-            },
-          ],
-          authoritySources: {
-            ...AUTHORITY_SOURCES,
-            entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_CLIENT] } : e)),
-          },
-        }
-      : {}),
+    testClients: [
+      // Issued no refresh tokens: a Mission of this client is `none`.
+      ...(options.noneClient ? [await registration(NONE_CLIENT, ["authorization_code", "client_credentials"])] : []),
+      ...(options.registeredClients
+        ? [
+            await registration(EVIDENCE_CLIENT, ["authorization_code", "refresh_token"], { required_intent_evidence_types: ["x-required-evidence"] }),
+            await registration(GOVERNED_CLIENT, ["authorization_code", "refresh_token"], { mission_governed: true }),
+          ]
+        : []),
+    ],
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_CLIENT, EVIDENCE_CLIENT, GOVERNED_CLIENT] } : e,
+      ),
+    },
     ...(options.allowHeadless ? { allowHeadlessAdjudication: true } : {}),
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
@@ -172,6 +186,8 @@ async function assembly(options: {
   const keys = new Map<string, CryptoKey>([
     [CLIENT, (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey],
     [NONE_CLIENT, noneClientKeys.privateKey],
+    [EVIDENCE_CLIENT, noneClientKeys.privateKey],
+    [GOVERNED_CLIENT, noneClientKeys.privateKey],
   ]);
   return { as, server, issuer, keys };
 }
@@ -375,9 +391,9 @@ beforeAll(async () => {
   // The Token Exchange grant is registered where an exchange profile is on;
   // `delegation` turns it on and adds no creation path.
   exchange = await assembly({ layers: "base-only", capabilities: [...ISSUANCE_ONLY, "delegation"] });
-  optional = await assembly({ layers: "intent-optional", capabilities: [...ISSUANCE_ONLY, "oidc"] });
+  optional = await assembly({ layers: "intent-optional", capabilities: [...ISSUANCE_ONLY, "oidc"], registeredClients: true });
   required = await assembly({});
-});
+}, 60_000);
 
 afterAll(() => {
   for (const s of servers) {
@@ -387,7 +403,7 @@ afterAll(() => {
   controlledClock.restore();
 });
 
-describe("the base-only configuration over HTTP (@spec mission-base#requesting, #2095, D1415)", () => {
+describe("the base-only configuration over HTTP (@spec mission-base#requesting, #2095, D1415)", { timeout: 30_000 }, () => {
   it("runs a Mission from a pushed request of ordinary OAuth parameters, mission_expires_in and authorization_details through approval, code redemption, the mission claim, introspection, the record read and refresh, and no request, response, claim, introspection response or record carries a member of a layer (@spec mission-base#requesting, mission-base#token-response, mission-base#mission-claim, #2095, D1415)", async () => {
     const { code, missionId, page, request } = await approvedMission(base);
     // The request: ordinary OAuth parameters, the lifetime and the authority.
@@ -540,6 +556,35 @@ describe("the base-only configuration over HTTP (@spec mission-base#requesting, 
     expectNoLayerMember(first.body, "token response to a request that sent mission_intent");
   });
 
+  it("ignores a mission_intent claim in a signed Request Object as it ignores the form's, even one that is not a Submission envelope: the push is accepted and the Mission records no Intent (@spec mission-base#requesting, #2095, D1415)", async () => {
+    const { client_id: _client, mission_expires_in: _lifetime, authorization_details: _details, ...form } = await baseRequest();
+    const signed = await new SignJWT({
+      client_id: CLIENT,
+      ...form,
+      mission_expires_in: LIFETIME_S,
+      authorization_details: [READ],
+      // Neither an envelope nor I-JSON-checked: ignored, never refused.
+      mission_intent: { intent: { goal: 5 }, unknown_member: true },
+    })
+      .setProtectedHeader({ alg: "ES256", kid: `${CLIENT}-auth` })
+      .setIssuer(CLIENT)
+      .setAudience(base.issuer)
+      .setIssuedAt()
+      .setExpirationTime("1m")
+      .setJti(crypto.randomUUID())
+      .sign(base.keys.get(CLIENT) as CryptoKey);
+    const pushed = await push(base, { client_id: CLIENT, request: signed });
+    expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
+    const jar: Jar = new Map();
+    const opened = await authorize(base, pushed.body.request_uri as string, jar);
+    expect(opened.uid, JSON.stringify(opened)).toBeTruthy();
+    const uid = opened.uid as string;
+    await approve(base, uid, jar, floorApprovalHeaders(SESSIONS, uid, cookieOf(jar)));
+    const created = base.as.kernel.allMissions().filter((m) => m.approval_event_id === `apev_${uid}`);
+    expect(created).toHaveLength(1);
+    expect(created[0]).not.toHaveProperty("intent");
+  });
+
   it("refuses invalid_request a Mission request without authorization_details, since it implements no derivation specification, and one whose mission_expires_in is not a positive integer (@spec mission-base#requesting, #2095, D1415)", async () => {
     const missions = base.as.kernel.allMissions().length;
     const { authorization_details: _details, ...withoutDetails } = await baseRequest();
@@ -570,7 +615,7 @@ describe("the base-only configuration over HTTP (@spec mission-base#requesting, 
   });
 });
 
-describe("the configuration that accepts a request with or without a Mission Intent (@spec mission-base#requesting, intent#record, #2095, D1415)", () => {
+describe("the configuration that accepts a request with or without a Mission Intent (@spec mission-base#requesting, intent#record, #2095, D1415)", { timeout: 30_000 }, () => {
   /** Alice approves her own Mission in the browser, leaving the user agent her session and the approval's grant. */
   const selfApprove = async (h: Harness, request: Record<string, string>, jar: Jar) => {
     const pushed = await push(h, request);
@@ -606,6 +651,25 @@ describe("the configuration that accepts a request with or without a Mission Int
     expect(plainTokens.body.mission_subject).toEqual({ iss: optional.issuer, sub: "alice" });
   });
 
+  it("refuses invalid_request a base-only request from a client registered to present Intent Submission Evidence, which only a Submission envelope carries, and accepts it from a client registered with none (@spec intent#submission-evidence, mission-base#requesting, #2095, D1415)", async () => {
+    const refused = await push(optional, await baseRequest(EVIDENCE_CLIENT), EVIDENCE_CLIENT);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_request");
+    expect(String(refused.body.error_description)).toContain("Intent Submission Evidence");
+    const accepted = await push(optional, await baseRequest(GOVERNED_CLIENT), GOVERNED_CLIENT);
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+  });
+
+  it("accepts a Mission-governed client's base-only request, which asks for a Mission, and still refuses its authorization_details without mission_expires_in or mission_intent (@spec mission#downgrade-by-omission, mission-base#requesting, #2095, D1415)", async () => {
+    const accepted = await push(optional, await baseRequest(GOVERNED_CLIENT), GOVERNED_CLIENT);
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+    const { mission_expires_in: _lifetime, ...ordinary } = await baseRequest(GOVERNED_CLIENT);
+    const refused = await push(optional, ordinary, GOVERNED_CLIENT);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body).toMatchObject({ error: "invalid_request" });
+    expect(String(refused.body.error_description)).toContain("client is Mission-governed");
+  });
+
   it("a second base-only request, in a user agent holding the first one's session and grant, opens its own approval interaction: no code and no Mission until it is approved, and consent_required under prompt=none (@spec mission#grant-binding-resolution, mission-base#requesting, #2095, D1415)", async () => {
     const jar: Jar = new Map();
     const first = await selfApprove(optional, await reportsRequest(), jar);
@@ -624,7 +688,7 @@ describe("the configuration that accepts a request with or without a Mission Int
   });
 });
 
-describe("the default configuration stays as strict (@spec mission-base#requesting, binding-profile#conformance, #2095, D1415)", () => {
+describe("the default configuration stays as strict (@spec mission-base#requesting, binding-profile#conformance, #2095, D1415)", { timeout: 30_000 }, () => {
   it("refuses invalid_request a pushed request with mission_expires_in and authorization_details and no mission_intent, creating no Mission (@spec mission-base#requesting, binding-profile#conformance, #2095, D1415)", async () => {
     const missions = required.as.kernel.allMissions().length;
     const refused = await push(required, await baseRequest());

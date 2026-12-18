@@ -274,8 +274,12 @@ export function takeParIntake(req: IncomingMessage): ParIntake | undefined {
  *   the envelope and the Intent before the RAR check (#1512). These checks
  *   only refuse; the validator acts on the value once the signature is
  *   verified.
+ * - @spec mission-base#requesting (#2095, D1415): where the configuration
+ *   implements no Mission Intent (`intent` false), the `mission_intent` claim
+ *   is ignored as the form's value is: neither its duplicates, its numbers
+ *   nor its envelope are checked, and nothing reads it.
  */
-export function requestObjectIntake(validateSubmission: (submission: string) => void) {
+export function requestObjectIntake(validateSubmission: (submission: string) => void, intent = true) {
   return async (ctx: KoaContextWithOIDC, _claims: unknown, header: Record<string, unknown>, client: unknown): Promise<void> => {
     const route = ctx.oidc.route;
     if (route !== "pushed_authorization_request" && route !== "authorization") {
@@ -320,14 +324,14 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
       return at === undefined ? undefined : refuseDuplicate(ctx, String(jws), header, client, where, at);
     };
     await refuse("request-object");
-    await refuse("intent");
+    if (intent) await refuse("intent");
     // @spec intent#intent-hash, intent#processing (step 1), commitments#algorithm
     // (#2096): the claims are re-serialized below, which writes a number
     // beyond the binary64 range as null, so such a number is refused here,
     // by where it is, before anything adapts it. A string survives
     // re-serialization as its escape and is checked by the validators.
     const nonFinite = (claim: string) => nonFiniteNumberAt((payload as Record<string, JsonValue>)[claim], [claim]);
-    const inEnvelope = nonFinite("mission_intent");
+    const inEnvelope = intent ? nonFinite("mission_intent") : undefined;
     if (inEnvelope !== undefined) {
       return refuseSigned(new errors.InvalidRequest(`mission_intent is not I-JSON: ${beyondBinary64(inEnvelope)}`));
     }
@@ -336,7 +340,7 @@ export function requestObjectIntake(validateSubmission: (submission: string) => 
     const texts = new Map(parsed.roundedIntegers.map((r) => [jsonPointer(r.at), r.text]));
     let submission: string | undefined;
     try {
-      submission = requestObjectSubmission(payload, texts);
+      submission = intent ? requestObjectSubmission(payload, texts) : undefined;
       if (submission !== undefined) validateSubmission(submission);
     } catch (e) {
       return refuseSigned(e as Error);

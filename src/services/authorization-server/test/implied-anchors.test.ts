@@ -87,7 +87,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const makeKernel = (opts: { recordAnchors?: boolean; file?: string; recording?: boolean } = {}) =>
+const makeKernel = (opts: { recordAnchors?: boolean; file?: string; recording?: boolean; intent?: "required" | "optional" } = {}) =>
   new MissionKernel({
     issuer: ISS,
     policy: DERIVATION_POLICY as never,
@@ -97,6 +97,7 @@ const makeKernel = (opts: { recordAnchors?: boolean; file?: string; recording?: 
     now,
     actorProfiles: aiAgents("subagent-extractor"),
     ...(opts.recordAnchors !== undefined ? { recordAnchors: opts.recordAnchors } : {}),
+    ...(opts.intent ? { intent: opts.intent } : {}),
     ...(opts.file ? { store: { file: opts.file } } : {}),
     ...(opts.recording
       ? {
@@ -536,8 +537,8 @@ CREATE TABLE IF NOT EXISTS missions (
 `;
 
 describe("migration: nullable anchor columns (@spec mission#record-content-members, #1917)", () => {
-  /** A file-backed store created with the pre-#1917 table, holding Missions a kernel approved, with their anchors. */
-  const preRebuildStore = () => {
+  /** A file-backed store created with the pre-#1917 table (or `ddl`), holding Missions a kernel approved, with their anchors. */
+  const preRebuildStore = (ddl = PRE_1917_MISSIONS) => {
     const dir = mkdtempSync(join(tmpdir(), "implied-anchors-"));
     const source = makeKernel({ file: join(dir, "source.db") });
     const ids = [approve(source).id, approve(source, null).id];
@@ -550,7 +551,7 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
     const rows = source.db.prepare("SELECT * FROM missions ORDER BY id").all() as Array<Record<string, unknown>>;
     source.db.close();
     const file = join(dir, "kernel.db");
-    const db = openStore(PRE_1917_MISSIONS, { file });
+    const db = openStore(ddl, { file });
     const legacy = new Set((db.prepare("PRAGMA table_info(missions)").all() as Array<{ name: string }>).map((c) => c.name));
     const columns = Object.keys(rows[0] as object).filter((c) => legacy.has(c));
     const insert = db.prepare(
@@ -620,6 +621,39 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
     expect(after.rows.map((row) => Object.fromEntries(Object.entries(row as object).filter(([name]) => !ADDED.includes(name))))).toEqual(
       before.rows,
     );
+  });
+
+  // Mutation: the earlier guard, which rebuilds only a store whose
+  // intent_hash is NOT NULL, leaves this store's intent_json NOT NULL, and a
+  // Mission without an Intent cannot commit.
+  it("rebuilds once a store created after #1917, whose anchor columns are nullable and whose intent_json is NOT NULL, keeping every record byte-identical, and a Mission without a Mission Intent then commits with no Intent (@spec intent#record, #2095, D1415)", () => {
+    const { file, ids, records } = preRebuildStore(
+      PRE_1917_MISSIONS.replace("intent_hash TEXT NOT NULL", "intent_hash TEXT").replace("authority_hash TEXT NOT NULL", "authority_hash TEXT"),
+    );
+    const before = inspect(file);
+    expect(notnull(before, "intent_json")).toBe(1);
+    expect(notnull(before, "intent_hash")).toBe(0);
+    const kernel = makeKernel({ file, intent: "optional" });
+    try {
+      for (const [i, id] of ids.entries()) {
+        expect(canonicalize(stored(kernel, id) as never)).toBe(canonicalize(records[i] as never));
+      }
+      const { intent: _intent, ...input } = approveInput(PROPOSAL);
+      const created = kernel.approve({ ...input, requestedLifetimeS: 3600 });
+      expect(stored(kernel, created.id)).not.toHaveProperty("intent");
+      expect(stored(kernel, created.id)).not.toHaveProperty("intent_hash");
+      expect(kernel.db.prepare("SELECT intent_json, intent_hash FROM missions WHERE id = ?").get(created.id)).toEqual({ intent_json: null, intent_hash: null });
+    } finally {
+      kernel.db.close();
+    }
+    const after = inspect(file);
+    expect(notnull(after, "intent_json")).toBe(0);
+    expect(ADDED.reduce((sql, name) => sql.replace(new RegExp(`,\\s*${name} TEXT`), ""), after.sql.replace('CREATE TABLE "missions"', "CREATE TABLE missions"))).toBe(
+      before.sql.replace("intent_json TEXT NOT NULL", "intent_json TEXT"),
+    );
+    // Every stored value of the earlier rows, rowids included, is unchanged.
+    const earlier = after.rows.slice(0, before.rows.length);
+    expect(earlier.map((row) => Object.fromEntries(Object.entries(row as object).filter(([name]) => !ADDED.includes(name))))).toEqual(before.rows);
   });
 
   // Mutation: removing the notnull guard rebuilds on every open, and the

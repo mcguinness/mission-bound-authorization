@@ -3054,17 +3054,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
       requestObjects: {
         enabled: true,
         requireSignedRequestObject: false,
+        // @spec mission-base#requesting (#2095, D1415): where no Mission
+        // Intent is implemented the hook ignores the `mission_intent` claim,
+        // as the validator below ignores the form's value.
         assertJwtClaimsAndHeader: requestObjectIntake((submission) => {
-          // @spec mission-base#requesting (#2095, D1415): ignored where no
-          // Mission Intent is implemented, as the form's value is.
-          if (!implementsLayers(layersOf(opts))) return;
           try {
             kernel.validateSubmission(submission, undefined, { deferEvidenceDispatch: true });
           } catch (e) {
             if (e instanceof IntentError) throw intentErrorToOidc(e);
             throw e;
           }
-        }),
+        }, implementsLayers(layersOf(opts))),
       },
       richAuthorizationRequests: {
         enabled: true,
