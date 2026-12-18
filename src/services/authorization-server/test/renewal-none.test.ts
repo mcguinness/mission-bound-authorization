@@ -445,6 +445,23 @@ describe("ending a none Mission at the Mission Record endpoint under the explici
     expect(unnamed.body).toEqual({ error: "invalid_request", error_description: "requested grant type is not allowed for this client" });
   });
 
+  it("a DELETE of a none Mission reads its recorded ending authorization: one that names another client ends nothing, the uniform 404, though the policy grants the caller mission:end, while the Mission as recorded is ended (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)", async () => {
+    const tampered = await approved(main, AGENT);
+    const intact = await approved(main, AGENT);
+    main.as.kernel.db
+      .prepare("UPDATE missions SET ending_authorization_json = ? WHERE id = ?")
+      .run(JSON.stringify({ client_id: OTHER, breadth: "client-wide" }), tampered.missionId);
+    const end = await endpointToken(main, AGENT, "mission:end");
+    expect(end.status, JSON.stringify(end.body)).toBe(200);
+    const refused = await record(main, tampered.missionId, "DELETE", bearer(end.body));
+    const unknown = await record(main, "mission-that-does-not-exist", "DELETE", bearer(end.body));
+    expect(refused.status, await refused.clone().text()).toBe(404);
+    expect(await refused.text()).toBe(await unknown.text());
+    expect(main.as.kernel.get(tampered.missionId)?.state).toBe("active");
+    const ended = await record(main, intact.missionId, "DELETE", bearer(end.body));
+    expect(ended.status, await ended.clone().text()).toBe(204);
+  });
+
   it("mission:end authorizes no read: the endpoint token of a client the policy lets end only carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1411)", async () => {
     const none = await approved(main, AGENT);
     const end = await endpointToken(main, AGENT, "mission:read mission:end");

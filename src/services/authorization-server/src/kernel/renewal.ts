@@ -59,9 +59,12 @@ export function renewalFromColumns(form: unknown, ending: unknown): MissionRenew
   if ((form !== "none" && form !== "grant") || typeof ending !== "string") {
     throw new Error("a stored renewal form is not readable");
   }
-  const parsed = JSON.parse(ending) as EndingAuthorization;
-  if (typeof parsed?.client_id !== "string" || parsed.breadth !== "client-wide") {
+  const parsed = JSON.parse(ending) as Partial<EndingAuthorization>;
+  // A row stored before the breadth was recorded reads as client-wide, the
+  // only breadth this server records.
+  const breadth = parsed?.breadth ?? "client-wide";
+  if (typeof parsed?.client_id !== "string" || breadth !== "client-wide") {
     throw new Error("a stored ending authorization is not readable");
   }
-  return { form, ending: parsed };
+  return { form, ending: { client_id: parsed.client_id, breadth } };
 }

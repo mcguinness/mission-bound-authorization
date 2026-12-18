@@ -19,6 +19,7 @@ import { DERIVATION_POLICY } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
 import { renewalFor } from "../src/adapters/renewal-form.js";
+import { renewalFromColumns } from "../src/kernel/renewal.js";
 import { MissionKernel, validateMissionIntent } from "../src/index.js";
 import { FIRST_DELIVERY_CLAIM_STALE_S, FirstDeliveryClaimLostError } from "../src/kernel/kernel.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
@@ -67,6 +68,20 @@ describe("the renewal decision (@spec mission-base#lineage, mission-base#creatio
     for (const id of ["c-refresh", "c-both", "c-none", "c-neither"]) {
       expect(renewalFor(registrationOf(id), policy, "refresh"), id).toEqual(renewalFor(registrationOf(id), policy));
     }
+  });
+});
+
+describe("a stored ending authorization (@spec mission-base#lifecycle, #2095, D1411)", () => {
+  it("reads with its recorded breadth, reads a row stored without one as client-wide, and refuses any other breadth (@spec mission-base#lifecycle, #2095, D1411)", () => {
+    expect(renewalFromColumns("none", JSON.stringify({ client_id: "c", breadth: "client-wide" }))).toEqual({
+      form: "none",
+      ending: { client_id: "c", breadth: "client-wide" },
+    });
+    expect(renewalFromColumns("none", JSON.stringify({ client_id: "c" }))).toEqual({
+      form: "none",
+      ending: { client_id: "c", breadth: "client-wide" },
+    });
+    expect(() => renewalFromColumns("none", JSON.stringify({ client_id: "c", breadth: "resource-owner" }))).toThrow(/not readable/);
   });
 });
 

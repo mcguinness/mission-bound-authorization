@@ -126,11 +126,11 @@ export async function serveRecord(
   // authorization. The breadth is recorded at creation: this server records
   // an ending authorization only where the policy stated the client's
   // exclusive control then, so it is client-wide, and a later edit of
-  // `exclusiveControl` does not narrow it. The mechanism is read here, at
+  // `exclusiveControl` does not narrow it; a DELETE of a Mission that does
+  // not renew by refresh tokens reads it (below). The mechanism is read at
   // each request: an endpoint token by the client credentials grant and the
-  // policy's `mission:end` for the token's client, which covers every Mission
-  // of that client. Withdrawing the mechanism restores nothing, even under an
-  // endpoint token issued before.
+  // policy's `mission:end` for the token's client. Withdrawing the mechanism
+  // restores nothing, even under an endpoint token issued before.
   if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
   if (/^Basic /i.test(auth)) {
     if (read) return fail(401, "unauthorized", 'Bearer realm="missions"');
@@ -151,6 +151,18 @@ export async function serveRecord(
   try {
     const record = kernel.observedRecord(id);
     if (!record || !(op ? op.owners.includes(record.client_id) : grant?.id === record.client_id)) return fail(404, "not_found");
+    // @spec mission-base#lifecycle, mission-base#management (#2095, D1411):
+    // a client token ends a Mission that does not renew by refresh tokens
+    // only where that Mission's recorded ending authorization names the
+    // token's client with a breadth that covers a token issued for no
+    // resource owner: client-wide, as recorded at creation. The mechanism,
+    // the policy's `mission:end` for the token's client, was read above.
+    if (!read && grant) {
+      const renewal = kernel.renewalOf(id);
+      if (renewal && renewal.form !== "refresh" && !(renewal.ending.client_id === grant.id && renewal.ending.breadth === "client-wide")) {
+        return fail(404, "not_found");
+      }
+    }
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
     if (!read) {
       if (record.state !== "terminated") kernel.transition(id, "revoke");
