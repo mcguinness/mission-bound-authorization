@@ -27,8 +27,8 @@
     "content_sha256": "a0e28d624e53041ecde9426c6e557a014c367987de662e162f9f6bbc77e0cd27"
    },
    "draft-mcguinness-mission-runtime-oauth.md": {
-    "revision": "24d314e4d665b102e32e84c5394c64cf00915956",
-    "content_sha256": "239e404cfc25941079d9471ad8174b02fe48fd95a46e8c71a5e9d12a5221dc55"
+    "revision": "44fc2a4d13864d8c9834d531823659c6c89a58c4",
+    "content_sha256": "b6cf846bf60db366905040e60bd32247cdad6d45a77100486722c561a05377a8"
    },
    "draft-mcguinness-mission-substrate.md": {
     "revision": "443822f0e3b0715c2f9b17f166b8ee2aa08f2cb6",
@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "6b782b39cda5f77662984ef72f614f9b8678b929",
-    "content_sha256": "44a13409a6bcf052c725acc104b0a6ae9a0e1f3c3e17f5d6e67f8dd41658e1af"
+    "revision": "27e8e4286b88162ef92df855a63d93955f5a64c2",
+    "content_sha256": "f8772b3a1d78dda3ec13a2811ddca6186f86e20bcca47ec9d3b3dadcb9ab0b2e"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -115,8 +115,8 @@
     "content_sha256": "c25e75210473dc9727dd08a7453c480e9cd64858be8a79cf7542cd035144559d"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
-    "revision": "98f1eef1c9b5645acef95d621d2ce08b33f257f8",
-    "content_sha256": "e44141dfdca832d466b3bcf90762dcf53ab949437fc99ea24872e37265f4e30d"
+    "revision": "44fc2a4d13864d8c9834d531823659c6c89a58c4",
+    "content_sha256": "f396efe45eb2ec16efba2deec5e8deb79b960fe9df7194555cb2a345f6c35a79"
    },
    "draft-mcguinness-oauth-mission-approved-set-verification.md": {
     "revision": "65037204039a9db7a234ed095700bf63461827fd",
@@ -13473,7 +13473,7 @@
    "id": "derivation-limits.enforcement.cap-refusal-code-every-path",
    "spec": "draft-mcguinness-oauth-mission-derivation-limits.md",
    "anchor": "enforcement",
-   "text": "The AS adds `mission_refusal` with the value `derivations_exhausted` to the token error response ({{Section 5.2 of RFC6749}}) with the error code of the path: `mission_refused` at refresh and `invalid_request` at Token Exchange, unless the specification that defines the path or its issuer relationship names another code, such as `mission_refused` at a Template handoff redemption ({{I-D.draft-mcguinness-oauth-mission-template}}, Section \"Redemption\"). The refusal preserves a usable grant and is not counted ({{counted-operations}}).",
+   "text": "The AS adds `mission_refusal` with the value `derivations_exhausted` to the token error response ({{Section 5.2 of RFC6749}}) with the error code of the path: `mission_refused` at refresh and `invalid_request` at Token Exchange, as the base assigns them, unless the specification that defines the path or its issuer relationship names another code; a Template handoff redemption uses `mission_refused` ({{I-D.draft-mcguinness-oauth-mission-template}}, Section \"Redemption\"). The refusal preserves a usable grant and is not counted ({{counted-operations}}).",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -13508,7 +13508,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1376, D1371, #2095. Partial: the cited witnesses exercise Token Exchange only. The refresh path (refresh-precheck.test.ts, cited on derivation-limits.counting.failed-derivations-not-counted), the Template handoff exchange and redemption (template.handoff.exchange-counted, template.handoff.redemption-refusal-signal) and the Progressive drawdown (progressive.drawdown-derivation.exhaustion-refuses) are witnessed on their own rows; no witness covers every path."
+   "notes": "D1376, D1371, #2095. Partial: the cited witnesses exercise Token Exchange only. The refresh path (refresh-precheck.test.ts, cited on derivation-limits.counting.failed-derivations-not-counted), the Template handoff exchange and redemption (template.handoff.exchange-counted, template.handoff.redemption-refusal-signal) and the Progressive drawdown (progressive.drawdown-derivation.exhaustion-refuses) are witnessed on their own rows; no witness covers every path. Stage 2 round 4 (D1415): the base assigns the codes."
   },
   {
    "id": "core.lifecycle.effective-active-before-reliance",
