@@ -167,8 +167,10 @@ Approved Authority:
   Mission.
 
 Mission grant lineage:
-: The refresh tokens the authorization server issues under a Mission
-  to the Mission's client ({{lineage}}).
+: How the Mission's client obtains further tokens under a Mission: the
+  refresh tokens the authorization server issues under the Mission to
+  that client, or the renewal authorization it records for the Mission
+  ({{lineage}}).
 
 Mission-bound token:
 : An access token or refresh token issued under a Mission.
@@ -316,7 +318,9 @@ the activation of a standing approval. Such a path:
   delivers, and starts the Mission's lineage at its first token
   response to the Mission's client ({{lineage}}), which can follow
   creation when the Mission's client is not the party that requested
-  it; it issues no refresh token under the Mission before then. Where
+  it; it issues no refresh token under the Mission before then, and
+  it says how the Mission's client learns the Mission's renewal form
+  ({{lineage}}). Where
   the requesting client already holds a code for a pending request,
   approval binds that code to the grant. Before approval the code
   conveys no authority;
@@ -432,9 +436,11 @@ record, or a part of it, is exchanged.
 ## Token Response {#token-response}
 
 The token response that starts the Mission's grant lineage
-({{lineage}}) MUST carry a refresh token, so that the client can
-always end its Mission ({{lifecycle}}), and, besides the tokens and
-the granted `authorization_details` ({{Section 7 of RFC9396}}):
+({{lineage}}) MUST carry a refresh token when the Mission's renewal
+form is `refresh`. Under another form, no token response under the
+Mission carries one. Besides the tokens and the granted
+`authorization_details` ({{Section 7 of RFC9396}}), the response that
+starts the lineage MUST carry:
 
 `mission_id`:
 : A string: the Mission Identifier. It is a reference only; presenting
@@ -460,15 +466,38 @@ Mission's authority for the Mission's whole lifetime.
 A Mission's grant lineage starts at the first token response under
 the Mission to its client: the redemption of its authorization code
 ({{approval}}), or the response a creation path defines
-({{creation-paths}}). That response carries the lineage's first
-refresh token ({{token-response}}). Every refresh token the
-authorization server issues under the Mission belongs to its lineage
-and to no other Mission. A lineage can hold several refresh tokens,
-each rotating on its own; issuing one revokes none, and the refresh
-check refuses a token that rotation replaced ({{gating}}).
-Each Mission has its own lineage: creating a Mission replaces no
-refresh token the client already holds, for this or any other Mission
-or grant.
+({{creation-paths}}). It renews in the Mission's renewal form, which
+the authorization server fixes when it creates the Mission and never
+changes. The form is not a member of the Mission Record:
+
+- `refresh`: by refresh tokens, the first in that response
+  ({{token-response}}).
+- `grant`: by a renewal grant that another specification defines,
+  which authenticates its presenter independently of every earlier
+  credential. The authorization server records which party may renew
+  the Mission by that grant. That renewal authorization belongs to
+  that Mission only, even where the grant can serve other contexts.
+  The grant identifies the Mission as its specification defines, and
+  that identification authorizes nothing.
+- `none`: no renewal. The client has the tokens of the first response
+  and those of exchanges that cannot outlast them ({{exchange}}).
+  Further work needs a new Mission.
+
+On the authorization code path the form is `refresh`, or `none` where
+the authorization server decides not to issue refresh tokens to the
+client ({{Section 4.14.2 of RFC9700}}). A creation path, or the
+specification of a renewal grant, that admits both `grant` and `none`
+says how the client tells them apart. A Mission has a form other than
+`refresh` only where its client can end it without a refresh token
+({{lifecycle}}).
+
+Every refresh token the authorization server issues under the Mission
+belongs to its lineage and to no other Mission. A lineage can hold
+several refresh tokens, each rotating on its own; issuing one revokes
+none, and the refresh check refuses a token that rotation replaced
+({{gating}}). Each Mission has its own lineage: creating a Mission
+replaces no refresh token or renewal authorization the client already
+holds, for this or any other Mission or grant.
 The authorization server refuses a refresh token that resolves to a
 Mission but does not belong to its grant lineage with `invalid_grant`
 and neither `mission_error` nor `mission_refusal` ({{gating}}).
@@ -927,8 +956,17 @@ when it has not been replaced and the authorization server still
 recognizes it, including one it revoked when the Mission ended; a
 replaced one is refused as replay, with neither member. At refresh,
 `mission_refused` is returned only for
-a token that remains usable. At Token Exchange it follows the order of
-{{exchange}}. It returns `mission_error`, `mission_refused`, or
+a token that remains usable. At a renewal grant ({{lineage}}), it
+first validates the grant as its specification requires, including
+its issuer, integrity, audience, expiry, holder binding and single
+use, and confirms that the Mission's renewal authorization covers the
+party the grant authenticates. It refuses a grant that fails these
+checks, or that identifies a Mission whose renewal authorization does
+not cover that party, with `invalid_grant` and neither `mission_error`
+nor `mission_refusal`. It then refuses with `mission_error` a renewal
+under a Mission that has ended, and only then with `mission_refused`.
+At Token Exchange it follows the order of {{exchange}}. It returns
+`mission_error`, `mission_refused`, or
 `mission_refusal` only to a request that passes the checks preceding
 this gate.
 
@@ -1381,7 +1419,8 @@ including another issuer under {{other-issuers}}:
 - issue a token under a Mission that is not `active` at the instant of
   issuance, report a token as active at introspection while its
   Mission is not active, or reactivate an ended Mission;
-- issue a refresh token outside the Mission's grant lineage;
+- issue a refresh token, or renew a Mission, outside the Mission's
+  grant lineage;
 - issue a token from another token, by exchange or by redemption at
   another issuer, that expires later than that token or exceeds the
   bound the subset rule sets against it, or to a party that has not
@@ -1471,7 +1510,11 @@ that the refresh token was issued to it ({{Section 6 of RFC6749}}).
 Where several users' devices can obtain the client's credentials, that
 check does not separate them, and binding the refresh token to a
 proof-of-possession key {{RFC9449}} does. The
-security best current practice {{RFC9700}} applies.
+security best current practice {{RFC9700}} applies. Under the `grant`
+form, a Mission's authority lasts as long as a party its renewal
+authorization covers can obtain a renewal grant; the grant's
+specification bounds theft of the grant, for example by short
+lifetimes, single use and holder binding.
 
 **Acceptance after ending.** A resource server can accept a token
 issued before a Mission ended until the acceptance window closes: at
@@ -1758,11 +1801,11 @@ HTTP/1.1 204 No Content
   hook for derived authority, and extension points bounded by limits
   no extension crosses, with registries for states, termination and
   refusal reasons, and members.
-- A Mission's grant lineage is the refresh tokens the authorization
-  server issues under the Mission to its client, starting at that
-  client's first token response under the Mission. A lineage can hold
-  several refresh tokens, and the refresh check refuses a replaced
-  one.
+- A Mission's grant lineage starts at its client's first token
+  response under the Mission and renews in the form fixed when the
+  Mission is created: by refresh tokens, by a renewal grant another
+  specification defines, or not at all. A lineage can hold several
+  refresh tokens, and the refresh check refuses a replaced one.
 - A refresh token that resolves to a Mission but does not belong to
   its grant lineage is refused `invalid_grant` with neither Mission
   member.
