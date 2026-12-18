@@ -2456,10 +2456,12 @@ this document, {{discovery}}.
 
 - `mission_child_delegation_supported`
 
-This document requests registration of `parent` on the Mission
-Record and the `mission` claim in the "OAuth Mission Members"
-registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
-Controller is the IETF and the reference is {{parent-member}}.
+This document requests registration in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}) of `parent` on
+the Mission Record, the `mission` claim and `termination`, and of
+`origin`, `origin_reason` and `carried_to` on `termination`. The
+Change Controller is the IETF. The references are {{parent-member}}
+and {{child-state}}.
 
 This document defines one closed set of symbolic codes: the child
 creation denial reasons ({{denial-reasons}}). They ride the shared
@@ -2480,9 +2482,9 @@ there, Change Controller IETF, and Reference this document,
 It requests registration of one reason in the Mission Termination
 Reasons registry ({{I-D.draft-mcguinness-oauth-mission-base}}):
 
-| Value | Semantics | Members | Change Controller | Reference |
-|---|---|---|---|---|
-| `parent_terminated` | A terminal cascade trigger on the Child Mission's Parent Mission terminated it under `immediate` cascade. | `parent` (REQUIRED), `origin` (OPTIONAL), `origin_reason` (OPTIONAL), `carried_to` (CONDITIONAL) | IETF | this document, {{child-state}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `parent_terminated` | A terminal cascade trigger on the Child Mission's Parent Mission terminated it under `immediate` cascade. | IETF | this document, {{child-state}} |
 
 ## Media Type Registration
 
