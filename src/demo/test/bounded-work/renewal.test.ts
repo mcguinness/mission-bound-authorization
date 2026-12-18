@@ -548,10 +548,10 @@ it('with shared client credentials only a token for the resource owner ends the 
     ])
       expect(await f.end(mission.mission_id, credential)).toEqual({ status: 404 });
     expect((await f.get(mission.mission_id)).state).toBe('active');
-    // Recorded at creation: clearing the flag later does not widen the grant.
+    // Recorded at creation: clearing the flag later does not widen the authorization.
     f.as.control.shared.delete('kiosk');
     expect(await f.end(mission.mission_id, basic('kiosk'))).toEqual({ status: 404 });
-    // Alice's token ends only the Mission that holds the grant.
+    // Alice's token ends only the Mission that holds the authorization.
     f.as.control.forms.kiosk = 'refresh';
     const other = await f.create('kiosk');
     expect(await f.end(other.mission_id, forAlice)).toEqual({ status: 404 });
