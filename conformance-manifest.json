@@ -125266,7 +125266,7 @@
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
-     "name": "challenges each resource refusal with the error code the base assigns and the metadata location",
+     "name": "challenges each resource refusal with an RFC 6750 error code or mission_denial and the metadata location, and the client learns a refused or ended Mission from the authorization server (@spec mission-base#challenge, mission-base#rs-enforcement, mission-base#gating, #2095, D1415)",
      "level": "endpoint",
      "surface": "resource-operation"
     }
@@ -125329,9 +125329,15 @@
      "name": "what this configuration does not implement is refused as the binding states (#2009 P5 step 4) > the base record endpoint needs neither a lifecycle capability nor a status signature",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Both OAuth and OpenID metadata identify the same record URL. A deployment without signed Status still exposes the endpoint. Stage 2 round 4 (D1415)."
+   "notes": "Both OAuth and OpenID metadata identify the same record URL. A deployment without signed Status still exposes the endpoint. Stage 2 round 4 (D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415)."
   },
   {
    "id": "base.metadata.supported-base-only",
@@ -125350,9 +125356,16 @@
     "normative": "An authorization server advertises `mission_supported` only where it accepts a Mission request using only the base's members; a configuration that requires an extension or profile for every Mission withholds it and advertises that extension's or profile's member."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 4 (D1415)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "Stage 2 round 4 (D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415). Partial until the main server witnesses it."
   },
   {
    "id": "base.extension-points.issuer-limits",
@@ -131396,9 +131409,15 @@
      "name": "an assembly whose kernel is kept across restarts withholds the Mission metadata, as a decision delivered again after a restart receives a code the restarted provider never held (@spec mission-base#metadata, mission-base#approval, #2095) > the same Mission Record assembly advertises the base and every layer in memory, and none of them with its kernel kept in a file and the provider's cookie-signing keys kept with it; both serve the Mission Record endpoint",
      "level": "endpoint",
      "surface": "mission-reference"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "profile isolates W1 and W2 with introspect validation",
+     "level": "endpoint",
+     "surface": "mission-reference"
     }
    ],
-   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path, a Progressive ceiling, a capability whose base rows are not verified or a declared authority dependency withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds the four members and the profile member, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises them with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel. Stage 2 round 4 (D1415). Its cited tests asserted `mission_supported` on the profile configuration; re-witnessed once the reference follows the revised discovery."
+   "notes": "Reference AS (Round 11): the minimal Mission Record configuration advertises the four members, each true; a server allowing headless adjudication withholds the Approval Ceremony member, and one with another creation path, a Progressive ceiling, a capability whose base rows are not verified or a declared authority dependency withholds the base and every layer member. The independent fixture serves all of them and asserts mission_supported and the profile member. Round 12 (#2095): an assembly whose kernel is kept across restarts withholds the four members and the profile member, conservatively, as the provider's codes and grants do not survive a restart (provider-state durability, tracked apart from these rows; base.approval.duplicate-delivery-outcome-across-restart); the same Mission Record assembly advertises them with the kernel in memory (approval-retry-restart.test.ts). Proved by advertising the metadata on a kept kernel. Stage 2 round 4 (D1415). Its cited tests asserted `mission_supported` on the profile configuration; re-witnessed once the reference follows the revised discovery. Witnessed on the independent fixture (Stage 2 round 4, D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415). The fixture profile runs assert the four layer members and no `mission_supported`."
   },
   {
    "id": "binding-profile.conformance.no-base-member",
@@ -131417,9 +131436,16 @@
     "normative": "A Binding Profile server, which refuses a Mission request without `mission_intent`, does not advertise `mission_supported`."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 round 4 (D1415)."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "advertises mission_supported exactly where a request using only the base's members is accepted, the profile by its own members alone, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)",
+     "level": "endpoint",
+     "surface": "mission-reference"
+    }
+   ],
+   "notes": "Stage 2 round 4 (D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415). Fixture profile mode; the main server follows."
   },
   {
    "id": "binding-profile.conformance.client-relies",
