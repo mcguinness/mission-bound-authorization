@@ -84,24 +84,36 @@ export function declaresMissionRequests(metadata: Record<string, unknown>): bool
 
 // The client keeps these expectations independently of the token response.
 // @spec mission-base#requesting, binding-profile#conformance
-// A request that used only the base's members (`intent` undefined) is
-// confirmed by the base's members alone, and one that carried an Intent by
-// its hash and the Subject as well.
-// @spec mission-base#token-response, intent#confirming
-export function confirmMission(
-  issuer: string, intent: unknown, response: Record<string, unknown>, expectedAccount?: string,
-): string {
-  const subject = response.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
+/**
+ * A response to a request that used only the base's members, confirmed by the
+ * base's members: the Mission identifier and expiry, with the tokens.
+ * @spec mission-base#token-response
+ */
+export function confirmBaseMission(response: Record<string, unknown>): string {
   const id = response.mission_id;
   const until = response.mission_expires_at;
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]+$/.test(id) ||
       typeof until !== "string" || !(Date.parse(until) > Date.now()) ||
-      (intent !== undefined && (
-        response.mission_intent_hash !== intentHash(issuer, intent as never) ||
-        subject?.iss !== issuer || typeof subject.sub !== "string" || !subject.sub ||
-        (expectedAccount !== undefined && subject.sub !== expectedAccount))) ||
       typeof response.access_token !== "string" || !response.access_token ||
       typeof response.refresh_token !== "string" || !response.refresh_token) {
+    throw new Error("Unconfirmed Mission response");
+  }
+  return id;
+}
+
+// The client keeps these expectations independently of the token response.
+// A request that carried an Intent is confirmed by its hash and the Subject
+// as well as the base's members.
+// @spec mission-base#requesting, binding-profile#conformance
+export function confirmMission(
+  issuer: string, intent: unknown, response: Record<string, unknown>, expectedAccount?: string,
+): string {
+  const id = confirmBaseMission(response);
+  const subject = response.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
+  if (intent === undefined ||
+      response.mission_intent_hash !== intentHash(issuer, intent as never) ||
+      subject?.iss !== issuer || typeof subject.sub !== "string" || !subject.sub ||
+      (expectedAccount !== undefined && subject.sub !== expectedAccount)) {
     throw new Error("Unconfirmed Mission response");
   }
   return id;

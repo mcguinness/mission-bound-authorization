@@ -33,7 +33,7 @@ import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { exportJWK, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAIN_RS_AUDIENCE, runWalkthrough } from "../src/issuance-only.js";
-import { confirmMission } from "../src/mission-confirmation.js";
+import { confirmBaseMission, confirmMission } from "../src/mission-confirmation.js";
 import { submitMissionApproval } from "../src/oauth-client.js";
 
 const AS_URL = "http://localhost:14982";
@@ -158,7 +158,7 @@ describe("the issuance-only walkthrough discovers each Mission layer from its ow
     expect(run.urls).toEqual([METADATA_URL]);
   });
 
-  it("confirms a base-only Mission by mission_id and mission_expires_at, and refuses a response to a request that carried an Intent but omits its hash and Subject (@spec mission-base#token-response, intent#confirming, #2095, D1415)", () => {
+  it("confirms a base-only Mission by mission_id and mission_expires_at, and refuses a response to a request that carried an Intent, or names none, but omits its hash and Subject (@spec mission-base#token-response, intent#confirming, #2095, D1415)", () => {
     const intent = { goal: "Read the quarterly reports", target_resources: [PLAIN_RS_AUDIENCE], expires_at: "2027-01-01T00:00:00Z" };
     const response = {
       access_token: "at",
@@ -166,9 +166,12 @@ describe("the issuance-only walkthrough discovers each Mission layer from its ow
       mission_id: "msn_base",
       mission_expires_at: new Date(Date.now() + 3600_000).toISOString(),
     };
-    expect(confirmMission(AS_URL, undefined, response, "alice")).toBe("msn_base");
+    expect(confirmBaseMission(response)).toBe("msn_base");
+    expect(() => confirmBaseMission({ ...response, mission_id: undefined })).toThrow("Unconfirmed Mission response");
+    // A request that carried an Intent is never confirmed as base-only, nor
+    // is one whose Intent cannot be read back.
     expect(() => confirmMission(AS_URL, intent, response, "alice")).toThrow("Unconfirmed Mission response");
-    expect(() => confirmMission(AS_URL, undefined, { ...response, mission_id: undefined })).toThrow("Unconfirmed Mission response");
+    expect(() => confirmMission(AS_URL, undefined, response, "alice")).toThrow("Unconfirmed Mission response");
   });
 });
 

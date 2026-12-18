@@ -30,7 +30,7 @@ import { IssuerKeys } from "@mission/core";
 import { DEV_SERVICE_TOKEN, INTROSPECTION_PRINCIPALS, readTopologyKeys, TOPOLOGY, type Topology, trustedKids } from "@mission/demo-data";
 import { startPlainResourceServer } from "@mission/plain-rs";
 import { renderApproval } from "./approval-console.js";
-import { confirmMission, deleteMission, discoverMissionRequest } from "./mission-confirmation.js";
+import { confirmBaseMission, confirmMission, deleteMission, discoverMissionRequest } from "./mission-confirmation.js";
 import {
   type CryptoKey,
   decodeJwt,
@@ -395,7 +395,8 @@ export async function runWalkthrough(
     resource: audience,
   });
   // The walkthrough knows the expected account through the task setup.
-  const missionId = exchanged.status === 200 ? confirmMission(asUrl, withIntent ? intent : undefined, exchanged.body, "alice") : "";
+  const missionId =
+    exchanged.status !== 200 ? "" : withIntent ? confirmMission(asUrl, intent, exchanged.body, "alice") : confirmBaseMission(exchanged.body);
   const accessToken = String(exchanged.body.access_token ?? "");
   const refreshToken = String(exchanged.body.refresh_token ?? "");
   const claims = accessToken ? decodeJwt(accessToken) : {};
