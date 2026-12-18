@@ -17,6 +17,9 @@
  * - A child creation's recovery re-mints an expired child grant for a `none`
  *   Child Mission only while its child actor has redeemed none; a `refresh`
  *   child's recovery keeps re-minting.
+ * - A carryover replacement's retrieval mints a child grant for a `none`
+ *   replacement only while its child actor has redeemed none; a `refresh`
+ *   replacement's retrieval keeps minting one.
  *
  * One authorization server, its record policy naming the `none` clients with
  * `mission:end`. The file runs on a controlled clock (D1091).
@@ -53,6 +56,12 @@ const NONE_AGENT = "renewal-successors-none-agent";
 const NONE_CHILD = "renewal-successors-none-child";
 /** A child actor issued no refresh tokens that the policy does not name: it can be given no form. */
 const UNNAMED_CHILD = "renewal-successors-unnamed-child";
+/**
+ * A child actor issued no refresh tokens that the policy lets end its own
+ * Missions, registered for the token exchange that retrieves a carryover
+ * replacement.
+ */
+const NONE_CARRY = "renewal-successors-none-carry";
 
 type Json = Record<string, unknown>;
 type Reply = { status: number; body: Json };
@@ -103,6 +112,7 @@ beforeAll(async () => {
     await registration(NONE_AGENT, ["authorization_code", TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE, "client_credentials"], ["code"]),
     await registration(NONE_CHILD, [CHILD_JWT_BEARER_GRANT_TYPE, "client_credentials"], []),
     await registration(UNNAMED_CHILD, [CHILD_JWT_BEARER_GRANT_TYPE], []),
+    await registration(NONE_CARRY, [CHILD_JWT_BEARER_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE, "client_credentials"], []),
   ];
   server = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -115,7 +125,7 @@ beforeAll(async () => {
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
-    actorProfiles: aiAgents(NONE_CHILD, UNNAMED_CHILD),
+    actorProfiles: aiAgents(NONE_CHILD, UNNAMED_CHILD, NONE_CARRY),
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_AGENT] } : e)),
@@ -127,8 +137,9 @@ beforeAll(async () => {
       clients: [
         { id: NONE_AGENT, scopes: ["mission:end"], exclusiveControl: true },
         { id: NONE_CHILD, scopes: ["mission:end"], exclusiveControl: true },
+        { id: NONE_CARRY, scopes: ["mission:end"], exclusiveControl: true },
       ],
-      operators: [{ id: "renewal-successors-stop", secret: crypto.randomUUID(), owners: [NONE_AGENT, NONE_CHILD] }],
+      operators: [{ id: "renewal-successors-stop", secret: crypto.randomUUID(), owners: [NONE_AGENT, NONE_CHILD, NONE_CARRY] }],
     },
     testClients,
   } as never);
@@ -378,6 +389,65 @@ describe("a Child Mission is evaluated for the child's own client (@spec mission
     expect(created.body).not.toHaveProperty("access_token");
     expect(as.kernel.allMissions()).toHaveLength(before);
     expect(as.kernel.allMissions().filter((m) => m.client_id === UNNAMED_CHILD)).toEqual([]);
+  });
+});
+
+describe("a carryover replacement's retrieval mints a none replacement's child grant only while its child actor has redeemed none (@spec child-delegation#carryover-commit, child-delegation#creation-idempotency, mission-base#lineage, #2095, D1413)", () => {
+  it("a none replacement's retrieval mints a fresh child grant each time before its child actor redeems one, and once it has, is refused invalid_grant with no grant; a refresh replacement's retrieval keeps minting one after its redemption (@spec child-delegation#carryover-commit, mission-base#lineage, #2095, D1413)", async () => {
+    const parent = await issueMission(SHIPPED, readOnly());
+    const olds = new Map<string, string>();
+    for (const actor of [NONE_CARRY, CHILD]) {
+      const created = await createChild(SHIPPED, parent, actor);
+      expect(created.status, `${actor}: ${JSON.stringify(created.body)}`).toBe(200);
+      olds.set(created.body.mission_id as string, actor);
+    }
+    const completed = await expanded(SHIPPED, parent);
+    expect(completed.status, JSON.stringify(completed.body)).toBe(200);
+    const replacements = completed.body.carryover_replacements as { mission_id: string; related_to: string }[];
+    expect(replacements).toHaveLength(2);
+    const replacementOf = (actor: string) =>
+      replacements.find((r) => olds.get(r.related_to) === actor)?.mission_id as string;
+    const none = replacementOf(NONE_CARRY);
+    const refresh = replacementOf(CHILD);
+    expect(as.kernel.renewalOf(none)).toEqual({ form: "none", ending: { client_id: NONE_CARRY, breadth: "client-wide" } });
+    expect(as.kernel.renewalOf(refresh)).toEqual({ form: "refresh" });
+    const retrieve = async (actor: string, replacementId: string) =>
+      tokenAs(actor, await newKeys(), {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        requested_token_type: JWT_TOKEN_TYPE,
+        carryover_replacement: replacementId,
+      });
+
+    // Before the replacement's first redemption, each retrieval mints a fresh grant.
+    const first = await retrieve(NONE_CARRY, none);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const second = await retrieve(NONE_CARRY, none);
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect(second.body.mission_id).toBe(none);
+    expect(second.body.access_token).not.toBe(first.body.access_token);
+    const redeemed = await redeemChild(NONE_CARRY, second.body.access_token as string);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(redeemed.body).not.toHaveProperty("refresh_token");
+
+    // Once it has redeemed one: refused, with no grant.
+    const refused = await retrieve(NONE_CARRY, none);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_grant");
+    expect(refused.body).not.toHaveProperty("access_token");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(as.kernel.get(none)?.state).toBe("active");
+
+    // A refresh replacement keeps receiving a fresh grant after its redemption.
+    const refreshGrant = await retrieve(CHILD, refresh);
+    expect(refreshGrant.status, JSON.stringify(refreshGrant.body)).toBe(200);
+    const refreshRedeemed = await redeemChild(CHILD, refreshGrant.body.access_token as string);
+    expect(refreshRedeemed.status, JSON.stringify(refreshRedeemed.body)).toBe(200);
+    expect(typeof refreshRedeemed.body.refresh_token).toBe("string");
+    const again = await retrieve(CHILD, refresh);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body.access_token).not.toBe(refreshGrant.body.access_token);
+    const redeemedAgain = await redeemChild(CHILD, again.body.access_token as string);
+    expect(redeemedAgain.status, JSON.stringify(redeemedAgain.body)).toBe(200);
   });
 });
 

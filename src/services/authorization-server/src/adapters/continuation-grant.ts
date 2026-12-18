@@ -1747,7 +1747,8 @@ function readProposalParam(
  * Retrieval repeats no approval and creates no duplicate replacement. It
  * returns the retained authenticated Carryover Evidence and the child-bound
  * grant, minting a fresh grant only under the ordinary current lifecycle and
- * authorization checks.
+ * authorization checks and, for a replacement that does not renew by refresh
+ * tokens, only while its child actor has redeemed no grant (#2095, D1413).
  */
 async function retrieveCarryoverResult(
   opts: AdapterOptions,
@@ -1795,6 +1796,20 @@ async function retrieveCarryoverResult(
   const replacement = readableLifecycle(opts.kernel, retrieved.replacement);
   if (replacement.state !== "active") {
     refuseInactiveMission(ctx, replacement, `replacement mission is ${replacement.state}`);
+    return;
+  }
+  // @spec child-delegation#creation-idempotency, mission-base#lineage
+  // (#2095, D1413): a replacement that does not renew by refresh tokens has
+  // its child grant minted again only while its child actor has redeemed
+  // none, as at a child creation's recovery. A claimed or recorded first
+  // response on its client channel counts as redeemed; the retrieval is then
+  // refused as one that can no longer deliver, minting nothing. A `refresh`
+  // replacement keeps receiving a fresh grant.
+  if (
+    opts.kernel.renewalOf(retrieved.replacement.id)?.form !== "refresh" &&
+    opts.kernel.firstDeliveryClaimed(retrieved.replacement.id, "client")
+  ) {
+    txError(ctx, 400, "invalid_grant", "the replacement renews by nothing: its child actor has redeemed a grant, so none is minted again");
     return;
   }
   if (!opts.childGrantKey || !opts.childGrantKid || !opts.childGrantAlg) {
