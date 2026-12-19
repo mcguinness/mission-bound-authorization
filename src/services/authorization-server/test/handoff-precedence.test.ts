@@ -260,19 +260,39 @@ describe("a Dispatch Handoff redemption reads the instance's state after validat
     }
   });
 
-  it("an invalid, expired or wrongly presented grant gets its credential error and no Mission diagnostic, whatever the instance's state: a proof for another endpoint under a suspended instance invalid_dpop_proof, a grant whose signature fails invalid_grant, and a grant past its exp under an ended instance invalid_grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)", async () => {
+  it("a handoff another redemption holds unconfirmed, presented under a suspended instance, is refused invalid_grant as in progress with no Mission diagnostic, never mission_refused; once that redemption releases it, it is refused mission_refused, and it redeems once the instance resumes (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)", async () => {
     const keys = await newKeys();
-    const suspended = await handoff();
-    as.kernel.transition(suspended.instanceId, "suspend");
-    refusedWithout(await redeem(suspended.grant, keys, `${issuer}/elsewhere`), "invalid_dpop_proof", "proof for another endpoint");
-    const [header, payload, signature] = suspended.grant.split(".") as [string, string, string];
-    const tampered = `${header}.${payload}.${signature.slice(0, -4)}${signature.slice(-4) === "AAAA" ? "BBBB" : "AAAA"}`;
-    refusedWithout(await redeem(tampered, keys), "invalid_grant", "grant whose signature fails");
-    expect(as.kernel.dispatchHandoffs.consumed(suspended.jti)).toBe(false);
+    const held = await handoff();
+    // Another redemption has taken the jti and has not yet confirmed or released it.
+    expect(as.kernel.dispatchHandoffs.reserve({ jti: held.jti, missionId: held.instanceId, expMs: (decodeJwt(held.grant).exp as number) * 1000 })).toBe("reserved");
+    as.kernel.transition(held.instanceId, "suspend");
+    const refused = await redeem(held.grant, keys);
+    refusedWithout(refused, "invalid_grant", "held handoff, suspended instance");
+    expect(refused.body.error_description).toMatch(/in progress/);
+    as.kernel.dispatchHandoffs.release(held.jti);
+    const usable = await redeem(held.grant, keys);
+    expect(usable.status, JSON.stringify(usable.body)).toBe(400);
+    expect(usable.body).toMatchObject({ error: "mission_refused", mission_refusal: "suspended" });
+    as.kernel.transition(held.instanceId, "resume");
+    expect((await redeem(held.grant, keys)).status).toBe(200);
+  });
 
-    const lapsed = await handoff();
-    as.kernel.transition(lapsed.instanceId, "revoke");
-    controlledClock.advance(((decodeJwt(lapsed.grant).exp as number) + 1) * 1000 - Date.now());
-    refusedWithout(await redeem(lapsed.grant, keys), "invalid_grant", "grant past its exp");
+  it("an invalid, expired or wrongly presented grant gets its credential error and no Mission diagnostic, whatever the instance's state: a proof for another endpoint invalid_dpop_proof, a grant whose signature fails invalid_grant, and a grant past its exp invalid_grant, each under an ended and under a suspended instance (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)", async () => {
+    const keys = await newKeys();
+    for (const transition of ["revoke", "suspend"] as const) {
+      const presented = await handoff();
+      as.kernel.transition(presented.instanceId, transition);
+      refusedWithout(await redeem(presented.grant, keys, `${issuer}/elsewhere`), "invalid_dpop_proof", `proof for another endpoint, ${transition}`);
+      const [header, payload, signature] = presented.grant.split(".") as [string, string, string];
+      const tampered = `${header}.${payload}.${signature.slice(0, -4)}${signature.slice(-4) === "AAAA" ? "BBBB" : "AAAA"}`;
+      refusedWithout(await redeem(tampered, keys), "invalid_grant", `grant whose signature fails, ${transition}`);
+      expect(as.kernel.dispatchHandoffs.consumed(presented.jti), transition).toBe(false);
+    }
+    for (const transition of ["revoke", "suspend"] as const) {
+      const lapsed = await handoff();
+      as.kernel.transition(lapsed.instanceId, transition);
+      controlledClock.advance(((decodeJwt(lapsed.grant).exp as number) + 1) * 1000 - Date.now());
+      refusedWithout(await redeem(lapsed.grant, keys), "invalid_grant", `grant past its exp, ${transition}`);
+    }
   });
 });

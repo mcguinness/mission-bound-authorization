@@ -532,21 +532,28 @@ export async function handleDispatchHandoffRedemption(
   // validated and before the grant is taken. An ended Mission is refused
   // invalid_grant with its mission_error, whether or not the grant was
   // consumed. A continuing refusal (a suspended instance or ancestor) tells
-  // the presenter the grant stays usable, so it is given only for a grant not
-  // yet consumed; a consumed grant is refused as already redeemed, with no
-  // Mission diagnostic. The atomic single-use reservation below, the counted
-  // gate and the release-time check are unchanged.
+  // the presenter the grant stays usable, so it is given only for a grant no
+  // redemption holds; a consumed grant is refused as already redeemed, and
+  // one another redemption holds unconfirmed as in progress (that redemption
+  // can still confirm it), each with no Mission diagnostic. The atomic
+  // single-use reservation below, the counted gate and the release-time check
+  // are unchanged.
   try {
     kernel.gateActive(record.id);
   } catch (e) {
     const refusal = gateRefusal(opts, e, record.id);
-    if (
+    const held =
       refusal instanceof MissionGrantError &&
       refusal.missionError !== undefined &&
-      CONTINUING_REFUSALS.has(refusal.missionError) &&
-      kernel.dispatchHandoffs.consumed(grant.jti)
-    ) {
+      CONTINUING_REFUSALS.has(refusal.missionError)
+        ? kernel.dispatchHandoffs.held(grant.jti)
+        : undefined;
+    if (held === "consumed") {
       refuse(ctx, "invalid_grant", "dispatch handoff grant was already redeemed");
+      return;
+    }
+    if (held === "in-progress") {
+      refuse(ctx, "invalid_grant", "another redemption of this dispatch handoff grant is in progress; the grant redeems only if that redemption issues nothing");
       return;
     }
     throw refusal;
