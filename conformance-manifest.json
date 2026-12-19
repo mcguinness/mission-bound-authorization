@@ -65554,7 +65554,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a handoff redemption of an unconsumed grant under a suspended instance, or one whose derivation limit is exhausted, is refused mission_refused with mission_refusal suspended or derivations_exhausted, issues no token, takes and counts nothing, and the same grant redeems once the instance can be issued to again"
+    "normative": "a handoff redemption of an unconsumed grant under a suspended instance, or one whose derivation limit is exhausted, is refused mission_refused with mission_refusal suspended or derivations_exhausted, issues no token and leaves the grant unconsumed (under suspension it neither takes the grant nor counts a derivation), and the same grant redeems once the instance can be issued to again"
    },
    "level": "endpoint",
    "coverage": "tested",
