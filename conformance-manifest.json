@@ -387,6 +387,7 @@
    "base.opaque-mission-access-tokens",
    "base.kept-approval-interactions",
    "base.renewal-grant",
+   "base.renewal-refresh",
    "base.renewal-none"
   ]
  },
@@ -123242,7 +123243,7 @@
    "notes": "#2095 (D1386)."
   },
   {
-   "id": "base.gating.ended-refusal-non-exchange",
+   "id": "base.gating.ended-refusal-code",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
    "text": "For an ended Mission the authorization server refuses with `invalid_grant` ({{Section 5.2 of RFC6749}}) at any grant type other than Token Exchange.",
@@ -123250,6 +123251,53 @@
    "strength": "stated",
    "applicability": {
     "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "An otherwise valid authorization code under an ended Mission is refused `invalid_grant` with `mission_error`."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > an otherwise valid code after the record DELETE is refused invalid_grant with mission_error revoked and is consumed: presented again it is refused bare (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Replaces `base.gating.ended-refusal-non-exchange` for the authorization code path, the base's issuance grant type (D1419 housekeeping, Stage 3 W0, D1422). Unconditional: a Mission with the `grant` or `none` renewal form still redeems a code. The refresh path is `base.gating.ended-refusal-refresh`."
+  },
+  {
+   "id": "base.gating.ended-refusal-refresh",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "For an ended Mission the authorization server refuses with `invalid_grant` ({{Section 5.2 of RFC6749}}) at any grant type other than Token Exchange.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "base.renewal-refresh"
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -123351,7 +123399,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. Refresh and the authorization code, the base's grant types; witnessed by the refresh refusal under an ended Mission."
+   "notes": "Replaces `base.gating.ended-refusal-non-exchange` for the refresh path (D1419 housekeeping, Stage 3 W0, D1422): applies where the authorization server issues refresh tokens. The authorization code path is `base.gating.ended-refusal-code`."
   },
   {
    "id": "base.gating.ended-refusal-renewal-grant",
@@ -125756,7 +125804,7 @@
      "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: an ordinary token receives HTTP 401 at a governed operation under local validation; `invalid_token` and `resource_metadata` are not asserted."
+   "notes": "Independent HTTP fixture, #2095. Partial: under local validation an ordinary token at a governed operation receives HTTP 401 with `error=\"invalid_token\"`, `mission_denial=\"mission_required\"` and `resource_metadata` (corrected in Stage 3 W0, D1422); the introspection-mode run asserts no refusal of an ordinary token, and no reference resource server is a witness."
   },
   {
    "id": "base.rs-enforcement.mission-denial",
