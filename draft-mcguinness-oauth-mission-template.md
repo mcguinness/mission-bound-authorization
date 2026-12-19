@@ -1415,9 +1415,10 @@ is refused with the error that failure calls for, such as
 ({{Section 5 of RFC9449}}), and neither Mission member, whatever the
 instance's state. A redemption under an instance that has ended is
 refused with `invalid_grant` and `mission_error`, even when the grant
-has been consumed. While the instance has not ended, a consumed grant
-is refused with `invalid_grant` and neither Mission member (step 4),
-and any other redemption refused because of the instance, such as
+has been consumed. While the instance has not ended, a consumed grant,
+or one held by an unfinished redemption, is refused with
+`invalid_grant` and neither Mission member (step 4), and any other
+redemption refused because of the instance, such as
 under a `suspended` instance or an exhausted derivation limit, is
 refused with `mission_refused` and `mission_refusal` and leaves the
 grant redeemable ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
@@ -2062,8 +2063,9 @@ the object by that value.
   redemption, `invalid_request` at the exchange. OAuth 2.0 Mission
   becomes a normative reference. A redemption reads the instance's
   state only after the grant and its presenter are validated, and a
-  consumed grant is refused with `invalid_grant` and neither Mission
-  member unless the instance has ended, never with `mission_refused`.
+  consumed grant, or one held by an unfinished redemption, is refused
+  with `invalid_grant` and neither Mission member unless the instance
+  has ended, never with `mission_refused`.
 
 - An instance created from a Dispatch carrying a proposal records
   `proposed_authority`, its `proposal_hash` recorded or implied
