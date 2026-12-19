@@ -123293,9 +123293,16 @@
     "normative": "A `mission_refused` refusal preserves the presented credential: its absolute expiry is neither shortened nor extended, a retry before that expiry succeeds once the condition clears, a retry after it is refused, and repeated refusals never reset it."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A renewal grant under a continuing condition."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal grant refused with mission_refused keeps its original expiry: repeated refusals neither consume it nor shorten or extend its lifetime, a retry before that expiry succeeds once the suspension clears, and one at or after it gets the bare invalid_grant (@spec mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A renewal grant under a continuing condition. Witnessed on the independent fixture: all five properties under repeated suspension refusals."
   },
   {
    "id": "base.gating.refused-keeps-expiry-another-client",
