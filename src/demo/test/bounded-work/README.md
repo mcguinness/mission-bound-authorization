@@ -20,8 +20,10 @@ and a positive safe integer `max_minor` in cents. Only the integer can
 decrease. No aggregation, coercion or conversion applies when entries
 are compared. Before review the schema server can enrich a request: it
 resolves a configured merchant alias to `shop`, and refuses an alias it
-does not know. The manager sees both entries and approves the canonical
-one. The record, every token and the RS use `shop`, and the decision
+does not know. The schema profile defines an alias and its canonical
+identifier as one merchant, so the enriched entry grants no more than
+the requested one. The manager sees both entries and approves the
+canonical one. The record, every token and the RS use `shop`, and the decision
 view keeps the submitted entry. In the schema
 case the AS binds its assigned `work_id` to exactly one Mission and
 returns it outside the entry. The RS compares the task reference with
