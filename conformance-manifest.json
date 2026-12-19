@@ -120529,9 +120529,15 @@
      "name": "refuses only the Mission an ending notification names",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "stops relying on a Mission at once when told it ended, and a cached or relayed active response observed before never restores it (@spec mission-base#window, #2095, D1422)",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A notice from the token's authorization server stops reliance under local validation, one from another issuer does not, and a notice stops only the Mission it names (supporting); learning through introspection or a Mission Record read is not exercised."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. A notice from the token's authorization server stops reliance under local validation, one from another issuer does not, and a notice stops only the Mission it names (supporting); learning through introspection or a Mission Record read is not exercised. Stage 3 W1b (D1422): under introspection with the bounded cache on, an ending notice stops reliance at once although the cached active response is 1 second old, and a relayed active response observed before the ending never restores it; W2 continues."
   },
   {
    "id": "base.mission-claim.jwt-lifetime",
@@ -120626,8 +120632,22 @@
     "normative": "A resource server reuses an introspection response only while its age from the authorization server's observation, including caching, fits within the window."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reuses a cached introspection response only while its age is under the bound, never resets that age on a hit, and refuses past it when introspection is unavailable (@spec mission-base#window, #2095, D1422)",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "counts a cached introspection response's age from the authorization server's observation, through transit and an intermediate cache (@spec mission-base#window, #2095, D1422)",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Independent HTTP fixture, Stage 3 W1b (D1422). The only witness is the independent bounded-work fixture, not the reference AS. The resource's bounded introspection cache (optional, off by default; a 20-second bound inside the fixture's 60-second window) reuses a response at ages 10 and 19 after the Mission ended and refuses at 20, a hit never resetting the age; the age counts from the authorization server's observation through 15 seconds of transit and through an intermediate cache's copy served with `Date` and `Age`, either alone, or both."
   },
   {
    "id": "base.window.rs-fail-closed",
@@ -120653,9 +120673,15 @@
      "name": "stops immediately on knowledge, denies stale introspection and never extends the approved deadline",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "reuses a cached introspection response only while its age is under the bound, never resets that age on a hit, and refuses past it when introspection is unavailable (@spec mission-base#window, #2095, D1422)",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: an unavailable introspection endpoint yields refusal; an unbounded clock or delay is not exercised."
+   "notes": "Independent HTTP fixture, #2095. Partial: an unavailable introspection endpoint yields refusal; an unbounded clock or delay is not exercised. Stage 3 W1b (D1422): with introspection unavailable, a cached response is used only within its age bound and the operation is refused past it; a malformed or negative `Age` is coded to refuse but not exercised."
   },
   {
    "id": "base.management.end-once",
@@ -120760,16 +120786,22 @@
     "normative": "A client requiring an extension rejects missing or inconsistent confirmation."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "refuses to use a first token response without mission_id or without a consistent confirmation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "discards a first response whose signed-input confirmation is absent or names another input or Mission, revoking its tokens unused (@spec mission-base#extension-points, mission-base#requesting, #2095, D1422)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The fixture's client refuses a first token response whose `mission_intent_hash` or `mission_subject` is absent or inconsistent under the profile."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The fixture's client refuses a first token response whose `mission_intent_hash` or `mission_subject` is absent or inconsistent under the profile, and (Stage 3 W1b, D1422) one whose extension confirmation of the signed input is absent, from a server that ignores the input, or names another input, Mission or issuer; it never calls the resource with that response's token and revokes it, which then introspects inactive."
   },
   {
    "id": "base.requesting.details-required",
