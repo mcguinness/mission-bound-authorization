@@ -43,8 +43,9 @@ async function setup(
   external = false,
   // The resource's introspection cache bound, and an intermediate cache
   // between the resource and the introspection endpoint. Both off by default.
-  // The resource's acceptance window and configured clock tolerance.
-  options: { cache?: number; relay?: boolean; window?: number; tolerance?: number } = {},
+  // The resource's acceptance window and configured clock tolerance, and a
+  // rewriting proxy in front of the introspection endpoint.
+  options: { cache?: number; relay?: boolean; window?: number; tolerance?: number; via?: boolean } = {},
 ) {
   let now = T0;
   const origin = await generateKeyPair('ES256');
@@ -94,10 +95,12 @@ async function setup(
     relay.url = served.url;
     relay.close = served.close;
   }
+  const via = options.via ? await proxy(as.url) : undefined;
   // The resource verifies JWTs with the keys the AS publishes at its jwks_uri.
   const rs = await payments(as.url, as.jwks, () => now, mode, schema, {
     ...(options.cache !== undefined ? { cache: options.cache } : {}),
     ...(options.relay ? { introspection: `${relay.url}/introspect` } : {}),
+    ...(via ? { introspection: `${via.url}/introspect` } : {}),
     ...(options.window !== undefined ? { window: options.window } : {}),
     ...(options.tolerance !== undefined ? { tolerance: options.tolerance } : {}),
   });
@@ -289,11 +292,13 @@ async function setup(
       now += n;
     },
     relay,
+    via,
     // Another consumer's lookup through the intermediate cache.
     prime: (token: string) => wire(`${relay.url}/introspect`, basic('rs'), { token }),
     close: async () => {
       await rs.close();
       await relay.close();
+      await via?.close();
       await as.close();
     },
   };
@@ -2011,6 +2016,251 @@ it('acts only on the error code for a mission_denial value it does not recognize
     expect(required.sent).toEqual(['/par']);
   } finally {
     await h.close();
+    await f.close();
+  }
+});
+// RFC 9449 for the tests that probe the resource's sender constraint: a proof,
+// a token request bound to a key, and a payment under either scheme.
+const proof = async (key: CryptoKeyPair, htu: string, iat: number, token?: string) =>
+  new SignJWT({ htm: 'POST', htu, iat, jti: randomBytes(16).toString('hex'), ...(token ? { ath: digest(token) } : {}) })
+    .setProtectedHeader({ alg: 'ES256', typ: 'dpop+jwt', jwk: await exportJWK(key.publicKey) })
+    .sign(key.privateKey);
+async function bind(f: Awaited<ReturnType<typeof setup>>, key: CryptoKeyPair, fields: Record<string, string>) {
+  const res = await fetch(f.meta.token_endpoint, {
+    method: 'POST',
+    headers: { authorization: basic('agent'), dpop: await proof(key, f.meta.token_endpoint, f.now()) },
+    body: new URLSearchParams({ resource: f.rs.url, ...fields }),
+  });
+  return { status: res.status, ...(await res.json()) };
+}
+async function present(f: Awaited<ReturnType<typeof setup>>, token: string, scheme: 'Bearer' | 'DPoP', key?: CryptoKeyPair) {
+  const res = await fetch(`${f.rs.url}/pay`, {
+    method: 'POST',
+    headers: {
+      authorization: `${scheme} ${token}`,
+      'content-type': 'application/json',
+      ...(key ? { dpop: await proof(key, `${f.rs.url}/pay`, f.now(), token) } : {}),
+    },
+    body: JSON.stringify({ amount: 1, currency: 'USD', merchant: 'shop' }),
+  });
+  return [res.status, res.headers.get('www-authenticate')];
+}
+it('refuses an ordinary token at the governed operation with invalid_token, mission_denial mission_required and the metadata location, under local validation and introspection (@spec mission-base#rs-enforcement, #2095, D1422, D1424)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, false);
+    try {
+      // A credential issued before the deployment classified the resource.
+      f.as.control.governed = false;
+      const ordinary = await f.send({ grant_type: 'client_credentials' });
+      f.as.control.governed = true;
+      expect(ordinary).toMatchObject({ status: 200, token_type: 'Bearer' });
+      if (mode === 'introspect')
+        expect(await wire(f.meta.introspection_endpoint, basic('rs'), { token: ordinary.access_token })).toMatchObject({
+          status: 200,
+          active: true,
+          aud: f.rs.url,
+        });
+      const denied = await f.call(ordinary.access_token, 1);
+      expect([denied.status, denied.headers.get('www-authenticate')]).toEqual([
+        401,
+        `Bearer error="invalid_token", mission_denial="mission_required", resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`,
+      ]);
+      // A Mission-bound token at the same operation is accepted.
+      expect((await f.call((await f.start()).access_token, 1)).status).toBe(200);
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('adds mission_denial only for a token it has validated, sender constraint included, and that is addressed to it: a DPoP-bound token presented as Bearer or with another key\'s proof, a token for another audience and an expired token get invalid_token alone (@spec mission-base#challenge, mission-base#rs-enforcement, #2095, D1422, D1424)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, false);
+    try {
+      const [mine, other] = [await generateKeyPair('ES256'), await generateKeyPair('ES256')];
+      const location = `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`;
+      const alone = (scheme: string) => [401, `${scheme} error="invalid_token", ${location}`];
+      const required = (scheme: string) => [401, `${scheme} error="invalid_token", mission_denial="mission_required", ${location}`];
+      // An ordinary token bound to the client's key, issued before the classification.
+      f.as.control.governed = false;
+      const bound = await bind(f, mine, { grant_type: 'client_credentials' });
+      const plain = await f.send({ grant_type: 'client_credentials' });
+      f.as.control.governed = true;
+      expect([bound.token_type, plain.token_type]).toEqual(['DPoP', 'Bearer']);
+      // Validated, addressed here and presented by its holder: the attribute.
+      expect(await present(f, bound.access_token, 'DPoP', mine)).toEqual(required('DPoP'));
+      expect(await present(f, plain.access_token, 'Bearer')).toEqual(required('Bearer'));
+      // The sender constraint fails: as Bearer, with another key's proof, or with no proof.
+      expect(await present(f, bound.access_token, 'Bearer')).toEqual(alone('Bearer'));
+      expect(await present(f, bound.access_token, 'DPoP', other)).toEqual(alone('DPoP'));
+      expect(await present(f, bound.access_token, 'DPoP')).toEqual(alone('DPoP'));
+      // Addressed to another resource: an ordinary token the AS issued for it.
+      const here = f.as.control.resource;
+      Object.assign(f.as.control, { resource: 'https://other.example', governed: false });
+      const elsewhere = await f.send({ grant_type: 'client_credentials', resource: 'https://other.example' });
+      Object.assign(f.as.control, { resource: here, governed: true });
+      expect(decodeJwt(elsewhere.access_token).aud).toBe('https://other.example');
+      expect(await present(f, elsewhere.access_token, 'Bearer')).toEqual(alone('Bearer'));
+      // A Mission-bound token the client bound to its key at refresh is refused
+      // unless its holder presents it.
+      const w = await f.start();
+      const held = await bind(f, mine, { grant_type: 'refresh_token', refresh_token: w.refresh_token });
+      expect(held).toMatchObject({ status: 200, token_type: 'DPoP', mission_id: w.mission_id });
+      expect(await present(f, held.access_token, 'Bearer')).toEqual(alone('Bearer'));
+      expect(await present(f, held.access_token, 'DPoP', other)).toEqual(alone('DPoP'));
+      expect((await present(f, held.access_token, 'DPoP', mine))[0]).toBe(200);
+      // Expired: invalid_token alone.
+      f.advance(60);
+      expect(await present(f, plain.access_token, 'Bearer')).toEqual(alone('Bearer'));
+      expect(await present(f, bound.access_token, 'DPoP', mine)).toEqual(alone('DPoP'));
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('stops relying on a Mission as soon as an introspection response reports that it ended, refusing its other tokens while their cached responses are within the age bound (@spec mission-base#window, #2095, D1422, D1424)', async () => {
+  const f = await setup('introspect', false, false, false, { cache: 20 });
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    // A second token of W1, not yet presented.
+    const later = await f.refresh(one.refresh_token);
+    for (const t of [one, two]) expect((await f.call(t.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect((await f.end(one.mission_id)).status).toBe(204);
+    // A bare inactive response says nothing about the Mission: W1's cached
+    // response is still reused within its bound.
+    expect((await f.call(later.access_token, 1)).status).toBe(401);
+    expect((await f.call(one.access_token, 1)).status).toBe(200);
+    // The issuer now discloses the Mission's state in the inactive response.
+    f.as.control.disclose = true;
+    expect(await wire(f.meta.introspection_endpoint, basic('rs'), { token: later.access_token })).toMatchObject({
+      status: 200,
+      active: false,
+      mission: { issuer: f.as.url, id: one.mission_id, state: 'terminated', termination: { reason: 'revoked' } },
+    });
+    expect((await f.call(later.access_token, 1)).status).toBe(401);
+    // At once, though W1's cached response is 1 second old and its token live.
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    expect((await f.call(two.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('relies on no Mission that an introspection response reports in a state other than active, recognized or not, and relies on it again once a later response reports it active (@spec mission-base#lifecycle, #2095, D1422, D1424)', async () => {
+  const f = await setup('introspect', false, false, false, { cache: 20, via: true });
+  try {
+    for (const state of ['suspended', 'example_paused']) {
+      const w = await f.start();
+      // A second token of the Mission, not yet presented.
+      const other = await f.refresh(w.refresh_token);
+      expect((await f.call(w.access_token, 1)).status).toBe(200);
+      f.advance(1);
+      // The response for the second token reports the Mission in that state.
+      f.via!.control.rewrite = (seen, reply) =>
+        seen.fields.token === other.access_token
+          ? json(reply, (b) => ({ ...b, mission: { ...(b.mission as object), state } }))
+          : undefined;
+      expect((await f.call(other.access_token, 1)).status).toBe(401);
+      // The first token's cached response restores nothing.
+      expect((await f.call(w.access_token, 1)).status).toBe(401);
+      // A later response that reports it active does.
+      f.via!.control.rewrite = undefined;
+      f.advance(1);
+      expect((await f.call(other.access_token, 1)).status).toBe(200);
+      expect((await f.call(w.access_token, 1)).status).toBe(200);
+    }
+  } finally {
+    await f.close();
+  }
+});
+it('refuses at the earlier of the Mission\'s expires_at and the end of the acceptance window, measured on a faked clock, under local validation and a cached introspection response (@spec mission-base#window, #2095, D1422, D1424)', async () => {
+  // 300-second tokens and 30 seconds of configured tolerance, which the window leaves no room for.
+  const f = await setup('local', false, false, false, { tolerance: 30 });
+  try {
+    f.as.control.ttl = 300;
+    // The window ends first: the token is minted at the instant the Mission ends.
+    const w = await f.start(900);
+    const ending = f.now();
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    f.advance(299);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect(f.now()).toBe(ending + 300);
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+  } finally {
+    await f.close();
+  }
+  // expires_at comes first: a 30-second Mission and 300-second tokens, with no tolerance.
+  for (const mode of ['local', 'introspect'] as const) {
+    const g = await setup(mode, false, false, false, mode === 'introspect' ? { cache: 300 } : {});
+    try {
+      g.as.control.ttl = 300;
+      const short = await g.start(30);
+      const until = Date.parse(short.mission_expires_at) / 1000;
+      expect(until).toBe(g.now() + 30);
+      expect((await g.call(short.access_token, 1)).status).toBe(200);
+      // Under introspection only the cached observation answers from here.
+      g.as.control.online = false;
+      g.advance(29);
+      expect((await g.call(short.access_token, 1)).status).toBe(200);
+      g.advance(1);
+      expect(g.now()).toBe(until);
+      expect((await g.call(short.access_token, 1)).status).toBe(401);
+    } finally {
+      await g.close();
+    }
+  }
+});
+it('refuses an operation when it cannot establish the Mission\'s state: introspection unavailable or unreachable with no usable cached observation, or a response whose age it cannot bound (@spec mission-base#window, #2095, D1422, D1424)', async () => {
+  const f = await setup('introspect', false, false, false, { cache: 20, via: true });
+  try {
+    const w = await f.start();
+    // Unavailable, with nothing cached.
+    f.as.control.online = false;
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    f.as.control.online = true;
+    // An age the resource cannot bound: Age malformed, negative or fractional.
+    for (const age of ['soon', '-5', '1.5']) {
+      f.via!.control.rewrite = (_, reply) => {
+        const headers = new Headers(reply.headers);
+        headers.set('age', age);
+        return { ...reply, headers };
+      };
+      expect((await f.call(w.access_token, 1)).status).toBe(401);
+    }
+    f.via!.control.rewrite = undefined;
+    // A usable observation, then an outage that outlasts its bound.
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    f.as.control.online = false;
+    f.advance(19);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    // Unreachable: nothing answers at the introspection endpoint.
+    f.as.control.online = true;
+    const v = await f.start();
+    await f.via!.close();
+    expect((await f.call(v.access_token, 1)).status).toBe(401);
+  } finally {
+    await f.close();
+  }
+});
+it('bounds by the window the age of an introspection response that an intermediate cache serves, even when it keeps no cache of its own (@spec mission-base#window, #2095, D1422, D1424)', async () => {
+  // A 120-second window, 300-second tokens, and no cache at the resource.
+  const f = await setup('introspect', false, false, false, { relay: true, window: 120 });
+  try {
+    f.as.control.ttl = 300;
+    const w = await f.start();
+    expect(await f.prime(w.access_token)).toMatchObject({ status: 200, active: true });
+    f.relay.hold = true;
+    f.advance(119);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    // Age 120, while the token's exp is 180 seconds away.
+    f.advance(1);
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    f.relay.hold = false;
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+  } finally {
     await f.close();
   }
 });

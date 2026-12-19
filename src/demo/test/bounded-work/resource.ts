@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { calculateJwkThumbprint, createRemoteJWKSet, EmbeddedJWK, jwtVerify } from 'jose';
 import { listen } from './transport.js';
 
 // A separate consumer. It knows only the trusted issuer, its keys (a JWKS URL,
@@ -34,8 +35,23 @@ export async function payments(
   const key = typeof keys === 'string' ? createRemoteJWKSet(new URL(keys)) : keys;
   const app = new Hono();
   const resource = await listen(app);
-  // Missions whose ending the issuer reported over an authenticated channel.
+  // Missions whose ending the issuer reported: over an authenticated channel,
+  // or in an introspection response. Ending is final.
   const ended = new Set<string>();
+  // The latest state the issuer reported for each Mission in an introspection
+  // response, with the instant it observed it. Any state other than `active`,
+  // recognized or not, permits no reliance until a later observation reports
+  // `active`.
+  const learned = new Map<string, { state: string; observed: number }>();
+  function learn(claims: Record<string, unknown>, observed: number) {
+    const m = claims.mission as { issuer?: unknown; id?: unknown; state?: unknown } | undefined;
+    if (!m || m.issuer !== issuer || typeof m.id !== 'string') return;
+    // An active token shows an active Mission when no state is disclosed.
+    const state = typeof m.state === 'string' ? m.state : claims.active === true ? 'active' : undefined;
+    if (state === 'terminated') ended.add(m.id);
+    else if (state !== undefined && observed >= (learned.get(m.id)?.observed ?? -Infinity))
+      learned.set(m.id, { state, observed });
+  }
   const metadata = '/.well-known/oauth-protected-resource';
   app.get(metadata, (c) =>
     c.json({ resource: resource.url, mission_required: true, authorization_servers: [issuer] }),
@@ -58,17 +74,22 @@ export async function payments(
     });
     if (!r.ok) return null;
     const claims = await r.json();
-    if (bound === undefined) return claims;
     cached.delete(token);
     // The AS observed no later than its Date, and no later than this request's
     // sending less any Age an intermediate cache added (RFC 9111 Section 4.2.3).
+    // An age it cannot bound establishes nothing.
     const date = Date.parse(r.headers.get('date') ?? '') / 1000;
     const age = Number(r.headers.get('age') ?? 0);
     if (!Number.isSafeInteger(age) || age < 0) return null;
     const observed = Math.min(Number.isFinite(date) ? date : Infinity, sent - age);
-    // A response whose age already reaches the bound establishes nothing.
-    if (clock() - observed >= bound) return null;
-    if (claims.active === true) cached.set(token, { claims, observed });
+    // A response whose age already reaches the bound, the cache's or else the
+    // window, establishes nothing.
+    if (clock() - observed >= (bound ?? window)) return null;
+    learn(claims, observed);
+    // Only a response that shows the Mission active is kept.
+    const shown = (claims.mission as { state?: unknown } | undefined)?.state;
+    if (bound !== undefined && claims.active === true && (shown ?? 'active') === 'active')
+      cached.set(token, { claims, observed });
     return claims;
   }
   // Local validation accepts a JWT until its `exp`, allowing the configured
@@ -101,15 +122,46 @@ export async function payments(
       return null;
     }
   }
+  // DPoP proofs seen (RFC 9449 Section 11.1).
+  const proofs = new Set<string>();
+  // The thumbprint of the key that signed a valid DPoP proof for this request
+  // and this token (RFC 9449 Section 4.3), or undefined.
+  async function holder(proof: string | undefined, token: string) {
+    if (!proof) return undefined;
+    try {
+      const { payload, protectedHeader } = await jwtVerify(proof, EmbeddedJWK, {
+        typ: 'dpop+jwt',
+        algorithms: ['ES256', 'EdDSA'],
+        currentDate: new Date(clock() * 1000),
+      });
+      const { htm, htu, iat, jti, ath } = payload;
+      if (
+        htm !== 'POST' ||
+        htu !== `${resource.url}/pay` ||
+        typeof iat !== 'number' ||
+        Math.abs(iat - clock()) > 60 ||
+        typeof jti !== 'string' ||
+        proofs.has(jti) ||
+        ath !== createHash('sha256').update(token).digest('base64url') ||
+        !protectedHeader.jwk
+      )
+        return undefined;
+      proofs.add(jti);
+      return await calculateJwkThumbprint(protectedHeader.jwk);
+    } catch {
+      return undefined;
+    }
+  }
   app.post('/pay', async (c) => {
-    // Every challenge names this resource's metadata (RFC 9728 Section 5.1).
+    const [, scheme = 'Bearer', token] = /^(Bearer|DPoP) (\S+)$/.exec(c.req.header('authorization') ?? '') ?? [];
+    // Every challenge names this resource's metadata (RFC 9728 Section 5.1),
+    // under the scheme the request used.
     const deny = (status: 401 | 403, ...attributes: string[]) => {
       const location = `resource_metadata="${resource.url}${metadata}"`;
-      c.header('WWW-Authenticate', `Bearer ${[...attributes, location].join(', ')}`);
+      c.header('WWW-Authenticate', `${scheme} ${[...attributes, location].join(', ')}`);
       return c.body(null, status);
     };
     const invalid = 'error="invalid_token"';
-    const token = c.req.header('authorization')?.match(/^Bearer (\S+)$/)?.[1];
     // RFC 6750 Section 3.1 error codes and `mission_denial` only. The client
     // learns why a Mission ended, or that it is refused, from the issuer.
     // No credentials: a challenge without an error code.
@@ -124,11 +176,28 @@ export async function payments(
       (mode === 'introspect' && (claims.exp <= clock() || claims.active !== true))
     )
       return deny(401, invalid);
+    // The sender constraint (RFC 9449 Section 7): a token bound to a key needs
+    // the DPoP scheme and a proof by that key, and an unbound token the Bearer
+    // scheme. Only a token validated this far, addressed here and presented by
+    // its holder, gets a Mission attribute.
+    const jkt = (claims.cnf as { jkt?: unknown } | undefined)?.jkt;
+    if (
+      jkt !== undefined
+        ? scheme !== 'DPoP' || (await holder(c.req.header('dpop'), token)) !== jkt
+        : scheme !== 'Bearer'
+    )
+      return deny(401, invalid);
     const ref = claims.mission;
     if (!ref) return deny(401, invalid, 'mission_denial="mission_required"');
     if (ref.issuer !== issuer || typeof ref.id !== 'string' || !ref.id) return deny(401, invalid);
-    // An ended Mission takes precedence over every other refusal.
-    if (ended.has(ref.id)) return deny(401, invalid);
+    // A Mission that ended, or that the issuer last reported in any state other
+    // than active, takes precedence over every other refusal.
+    if (
+      ended.has(ref.id) ||
+      (ref.state !== undefined && ref.state !== 'active') ||
+      (learned.get(ref.id)?.state ?? 'active') !== 'active'
+    )
+      return deny(401, invalid);
     const t = await c.req.json().catch(() => null);
     if (!t || typeof t !== 'object') return c.body(null, 400);
     const scope = 'error="insufficient_scope"';

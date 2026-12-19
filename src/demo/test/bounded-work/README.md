@@ -64,9 +64,25 @@ observation: the earlier of the response's `Date`, which the AS sets
 from the test clock, and the request's sending less any `Age`
 (RFC 9111 Section 4.2.3). A hit never resets it. A response already
 that old establishes nothing, and an unavailable lookup past the bound
-refuses. A notice that the Mission ended stops reliance at once. A test
-intermediate cache adds transit delay, or serves a kept response with
-its `Date`, its `Age` or both. Its challenges carry `resource_metadata`. The
+refuses. Without a cache of its own the resource still bounds a
+response's age by the window, and an `Age` it cannot parse as a
+non-negative integer establishes nothing. A notice that the Mission
+ended stops reliance at once, and so does an introspection response
+that reports it `terminated`. A response that reports any other state
+than `active`, recognized or not, stops reliance on the Mission until a
+later observation reports it active; the resource keeps no such
+response. The AS discloses the Mission's state in an inactive response
+only when a test turns that on (`control.disclose`), as the reference
+does; otherwise `{"active":false}` says nothing about the Mission. A
+test intermediate cache adds transit delay, or serves a kept response
+with its `Date`, its `Age` or both. A test proxy (`proxy.ts`) in front
+of the introspection endpoint can rewrite a response. The resource
+enforces a DPoP binding (RFC 9449): a token with `cnf.jkt` needs the
+`DPoP` scheme and a proof by that key, and only a token it has
+validated this way and that is addressed to it gets a `mission_denial`
+attribute. The AS binds an ordinary token, or a refreshed access token,
+to the key of a DPoP proof presented at the token endpoint. Its
+challenges carry `resource_metadata`. The
 deployment classifies the resource as Mission-governed, so the AS
 issues no ordinary token for it. A test clears that classification
 only to mint a credential issued before it. A labelled hook rewrites
@@ -326,8 +342,8 @@ is `invalid_grant` with no Mission member. Only then does an ended Mission get
 Authority, carries no refresh token, binds its access token to the
 proof's key when one is presented, and consumes its `jti` only when it
 issues, so the same assertion succeeds once a suspension clears. The
-payment resource does not check DPoP, so it does not enforce that
-access token binding.
+payment resource enforces a DPoP binding on every token it receives,
+but no test presents a renewed bound token to it.
 
 `suspended` stands for a state another specification registers, which
 a test sets and clears. While it holds, an exchange gets

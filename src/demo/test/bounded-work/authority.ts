@@ -186,6 +186,8 @@ export async function authority(
     pending = new Map<string, Proposal | EndpointRequest>(),
     tokens = new Map<string, Credential>();
   const audit = new Map<string, string>();
+  // Ordinary access tokens issued for the payment resource, for introspection.
+  const ordinary = new Map<string, { client: string; aud: string; exp: number; jkt?: string }>();
   // Authorization codes redeemed and refresh tokens replaced, each with the
   // Mission whose lineage it belonged to. A later presentation is replay.
   const spent = new Map<string, Mission>();
@@ -218,6 +220,11 @@ export async function authority(
     // ignores the signed external input in it and answers a base success,
     // with no confirmation of the input in the approval interaction.
     ignoreInput: false,
+    // Introspection discloses the Mission's state, and its termination, in the
+    // inactive response for a Mission-bound token whose Mission is not active,
+    // as the reference does. Off by default: the response is then
+    // `{"active":false}` alone.
+    disclose: false,
     // Per-Mission policy for the Mission Record endpoint: the subjects or
     // operator clients that may read or end each Mission ('*' for all).
     policy: {
@@ -729,16 +736,21 @@ export async function authority(
     if (p.resource !== records) {
       if (p.resource !== control.resource || control.governed)
         return c.json({ error: 'invalid_target' }, 400);
+      // Bound to the key of a DPoP proof when one is presented (RFC 9449).
+      const jkt = await proofKey(c);
+      if (jkt === null) return c.json({ error: 'invalid_dpop_proof' }, 400);
+      const exp = clock() + control.ttl;
       const access_token = await signed(
-        new SignJWT({ client_id: who })
+        new SignJWT({ client_id: who, ...(jkt ? { cnf: { jkt } } : {}) })
           .setIssuer(iss)
           .setSubject(who)
           .setAudience(control.resource)
           .setIssuedAt(clock())
           .setJti(random())
-          .setExpirationTime(clock() + control.ttl),
+          .setExpirationTime(exp),
       );
-      return c.json({ access_token, token_type: 'Bearer', expires_in: control.ttl });
+      ordinary.set(access_token, { client: who, aud: control.resource, exp, ...(jkt ? { jkt } : {}) });
+      return c.json({ access_token, token_type: jkt ? 'DPoP' : 'Bearer', expires_in: control.ttl });
     }
     const scope = (p.scope ?? '').split(' ').filter(Boolean);
     if (!scope.length || scope.some((v) => !control.scopes[who]?.includes(v)))
@@ -960,7 +972,10 @@ export async function authority(
       return c.json({ error: 'invalid_authorization_details' }, 400);
     const e = requested[0];
     const exp = Math.min(m.deadline, clock() + control.ttl, exchange ? src.deadline : Infinity);
-    const jwt = await accessToken(m, e, exp);
+    // A refresh with a DPoP proof binds the new access token to its key (RFC 9449).
+    const jkt = p.grant_type === 'refresh_token' ? await proofKey(c) : undefined;
+    if (jkt === null) return c.json({ error: 'invalid_dpop_proof' }, 400);
+    const jwt = await accessToken(m, e, exp, jkt);
     // Nothing asynchronous between the final state check and consumption.
     if (tokens.get(k) !== src) return c.json({ error: invalid }, 400);
     if (state(m) !== 'active') return gate(c, m, grant, k);
@@ -985,11 +1000,11 @@ export async function authority(
         grant: 'refresh_token',
       });
     }
-    tokens.set(jwt, { mission: m, entry: e, deadline: exp, grant: access });
+    tokens.set(jwt, { mission: m, entry: e, deadline: exp, grant: access, ...(jkt ? { jkt } : {}) });
     audit.set(digest(jwt), m.record.id);
     const response = {
       access_token: jwt,
-      token_type: 'Bearer',
+      token_type: jkt ? 'DPoP' : 'Bearer',
       ...(first && profile
         ? { mission_intent_hash: m.record.intent_hash, mission_subject: { iss, sub: m.record.sub } }
         : {}),
@@ -1008,7 +1023,35 @@ export async function authority(
     if (!control.online) return c.body(null, 503);
     // The instant of this observation, on the test clock (RFC 9110 Section 6.6.1).
     c.header('Date', new Date(clock() * 1000).toUTCString());
-    const src = tokens.get((await parameters(c))?.token ?? '');
+    const token = (await parameters(c))?.token ?? '';
+    const plain = ordinary.get(token);
+    if (plain)
+      return c.json(
+        clock() >= plain.exp
+          ? { active: false }
+          : {
+              active: true,
+              iss,
+              aud: plain.aud,
+              exp: plain.exp,
+              client_id: plain.client,
+              sub: plain.client,
+              ...(plain.jkt ? { cnf: { jkt: plain.jkt } } : {}),
+            },
+      );
+    const src = tokens.get(token);
+    if (control.disclose && src?.grant === access && state(src.mission) !== 'active') {
+      const m = src.mission;
+      return c.json({
+        active: false,
+        mission: {
+          issuer: iss,
+          id: m.record.id,
+          state: state(m),
+          ...(m.end ? { termination: { reason: m.end.reason, terminated_at: m.end.terminated_at } } : {}),
+        },
+      });
+    }
     if (
       src?.grant !== 'urn:ietf:params:oauth:token-type:access_token' ||
       clock() >= src.deadline ||
