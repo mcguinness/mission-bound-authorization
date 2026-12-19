@@ -2109,7 +2109,9 @@ the record transaction.
 
 The Mission Issuer MUST provide idempotent retrieval of the committed
 replacement result through the child-creation completion surface to the
-authenticated and authorized child actor.
+authenticated and authorized child actor. Retrieval by another client
+is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}) and
+neither Mission member.
 
 The deterministic event identifier is a correlation/idempotency key, never
 a bearer credential. Retrieval repeats no approval, creates no duplicate
