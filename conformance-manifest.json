@@ -379,6 +379,7 @@
    "harness.exposure-qualification",
    "base.other-creation-paths",
    "base.token-exchange",
+   "base.exchange-token-types",
    "base.grants-for-another-client",
    "base.continuing-refusals",
    "base.public-clients",
@@ -120863,9 +120864,21 @@
      "name": "the narrowing exchange's bound is the presented token's authority (@spec mission-base#subset, mission#self-exchange rule 2, #2095) > refuses a request beyond the presented token's authority, though the Mission allows it, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-subset.test.ts",
+     "name": "the payment type's own comparison narrows its entries at first issuance, refresh and exchange (@spec mission-base#subset, mission-base#token-request, mission-base#refresh, mission-base#exchange, D1424) > bounds an exchange by the presented token: a token narrowed to 25000 cannot be exchanged for 40000, which the approval admits",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the same-Mission exchange with no request is bounded by the Mission's effective authority as well as the presented token (@spec mission-base#subset, mission-base#exchange, D1424) > refuses invalid_grant, issuing nothing, a token the AS signed for more than the Mission approves, though its issuance is recorded; the issued token's own entry is exchanged as it stands",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. A token narrowed by a first exchange, exchanged again, yields only its own authority when the request is absent, and a request for the removed authority, which the Mission still allows, is refused."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. A token narrowed by a first exchange, exchanged again, yields only its own authority when the request is absent, and a request for the removed authority, which the Mission still allows, is refused. Stage 3 W1a (D1424): a token narrowed to 25000 cannot be exchanged for 40000 that the approval admits, and an exchange is bounded by the Mission's effective authority as well as the presented token."
   },
   {
    "id": "base.window.stop",
@@ -122052,16 +122065,34 @@
     "normative": "Refresh and exchange responses under a Mission carry `mission_id` and `mission_expires_at`."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "base isolates W1 and W2 with local validation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refresh-settlement.test.ts",
+     "name": "a refresh response carries the Mission's committed identifier and expiry, and no first-issuance member (@spec mission-base#token-response, mission-intent#confirming, mission-approval-ceremony#confirming, D1424) > carries mission_id and mission_expires_at exactly as the code exchange and the record give them, on a refresh, rotating or not, under a configuration implementing the Intent and Approval Ceremony layers, and neither mission_intent_hash nor mission_subject",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-reading.test.ts",
+     "name": "the base flow reads a payment entry keyed by locations (@spec mission-base#subset, mission-base#token-response, mission-base#introspection, mission-base#exchange, D1424) > refreshes the access token with the entry as approved, and with no scope member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/narrowing-exchange.test.ts",
+     "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Partial: asserts `mission_id` on an exchange and a refresh response; `mission_expires_at` is not asserted."
+   "notes": "Independent HTTP fixture and the reference, #2095. Stage 3 W1a (D1424): refresh responses, rotating or not and under a layered configuration, and same-Mission exchange responses carry `mission_id` and `mission_expires_at` exactly as committed, and a refresh carries no first-issuance member. The fixture asserts `mission_id` on an exchange and a refresh response."
   },
   {
    "id": "base.token-response.public-client-refresh",
@@ -123004,9 +123035,33 @@
      "name": "the conditions on each issued entry, on the candidate configuration (@spec mission-base#subset, #2095) > of entries approved for two resources, a token for one carries only the entries for that resource, each within the Approved Authority and within the request (@spec mission-base#subset, #2095)",
      "surface": "token-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-subset.test.ts",
+     "name": "the payment type's own comparison narrows its entries at first issuance, refresh and exchange (@spec mission-base#subset, mission-base#token-request, mission-base#refresh, mission-base#exchange, D1424) > issues 25000 of an approved 50000 at each stage, as requested",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-subset.test.ts",
+     "name": "the payment type's own comparison narrows its entries at first issuance, refresh and exchange (@spec mission-base#subset, mission-base#token-request, mission-base#refresh, mission-base#exchange, D1424) > refuses 60000 of an approved 50000, the same amount at other locations, another action, another currency and another merchant, at each stage",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-reading.test.ts",
+     "name": "an entry of a registered type applies to an audience only where its locations name it (@spec mission-base#subset condition 3, D1424) > matches an audience by the entry's locations, compared as strings, and only for a registered type",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-reading.test.ts",
+     "name": "the base flow reads a payment entry keyed by locations (@spec mission-base#subset, mission-base#token-response, mission-base#introspection, mission-base#exchange, D1424) > refreshes for an audience only the entries its locations name: a refresh naming an entry at the other audience is refused invalid_target, and the entry at both is refreshed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): of entries approved for two resources, each token (code, refresh defaulted and named) carries only its audience's entries, within the Approved Authority and the request. Proved by carrying every entry with the save-time backstop disabled."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): of entries approved for two resources, each token (code, refresh defaulted and named) carries only its audience's entries, within the Approved Authority and the request. Proved by carrying every entry with the save-time backstop disabled. Stage 3 W1a (D1424): condition 1 under a deployment-defined type's own comparison (25000 of 50000 issued; more, other locations, action, currency or merchant refused), and condition 3 from `locations`, at first issuance, refresh and exchange."
   },
   {
    "id": "base.subset.renewal-grant-bound",
@@ -123067,9 +123122,15 @@
      "name": "the conditions on each issued entry, on the candidate configuration (@spec mission-base#subset, #2095) > refuses invalid_authorization_details, at code redemption and at refresh, a requested entry its type cannot compare: a member the type does not define, and a cap in a currency the approved cap does not use (@spec mission-base#subset, #2095)",
      "surface": "token-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-subset.test.ts",
+     "name": "the payment type's own comparison narrows its entries at first issuance, refresh and exchange (@spec mission-base#subset, mission-base#token-request, mission-base#refresh, mission-base#exchange, D1424) > refuses by the type's definition, never rounded, an unsafe integer, a fraction, a fraction binary64 reads as an integer, and an unknown member, before any comparison, at each stage",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): an entry with a member its type does not define, and a cap in another currency, are refused invalid_authorization_details at code redemption and at refresh. Proved by removing the within-grant refusal (the comparison layer alone is backed by it)."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): an entry with a member its type does not define, and a cap in another currency, are refused invalid_authorization_details at code redemption and at refresh. Proved by removing the within-grant refusal (the comparison layer alone is backed by it). Stage 3 W1a (D1424): an unsafe integer, a fraction, a fraction binary64 reads as an integer and an unknown member are refused by the type's definition, never rounded, at each stage."
   },
   {
    "id": "base.subset.invalid-target",
@@ -123101,9 +123162,27 @@
      "name": "the exchange selector (@spec mission#delegation) > with delegation on, an audience naming the requester itself selects no delegation: the narrowing exchange refuses a client audience invalid_target, issuing and counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-subset.test.ts",
+     "name": "the comparison decides only whether one entry is within another: never the audience, and never by throwing or by any answer but true (@spec mission-base#subset, D1424) > refuses an entry for an audience its locations do not name invalid_target, though the comparison admits it within the approved entry",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-reading.test.ts",
+     "name": "the base flow reads a payment entry keyed by locations (@spec mission-base#subset, mission-base#token-response, mission-base#introspection, mission-base#exchange, D1424) > issues an entry at both audiences for each of them, and refuses a token for an audience the entry's locations do not name",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/registered-type-reading.test.ts",
+     "name": "the base flow reads a payment entry keyed by locations (@spec mission-base#subset, mission-base#token-response, mission-base#introspection, mission-base#exchange, D1424) > refreshes for an audience only the entries its locations name: a refresh naming an entry at the other audience is refused invalid_target, and the entry at both is refreshed",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. A narrowing exchange naming no authorization_details, with an audience no entry of the bound applies to (the requester's own client_id), is refused invalid_target with no token and nothing counted, with requested_token_type given or omitted; with delegation enabled the same request selects no designation and is refused the same way."
+   "notes": "#2095. A narrowing exchange naming no authorization_details, with an audience no entry of the bound applies to (the requester's own client_id), is refused invalid_target with no token and nothing counted, with requested_token_type given or omitted; with delegation enabled the same request selects no designation and is refused the same way. Stage 3 W1a (D1424): an entry for an audience its `locations` do not name is refused `invalid_target` though the type's comparison admits it."
   },
   {
    "id": "base.subset.grant-for-another-client",
@@ -123193,9 +123272,15 @@
      "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > unsupported combinations are refused invalid_request before anything is read or counted: a designation request or a redemption carrying another exchange's selector, or request_refresh_token",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "Token Exchange alone on the base-only configuration selects only the same-Mission exchange (@spec mission-base#exchange, mission-base#exchange-types, Stage 3 W1a RC6, D1424) > serves the same-Mission exchange, and refuses invalid_request, issuing nothing, each exchange token type a profile defines and each other operation: the designation and its redemption, the handoff grant, the child's JWT authorization grant, a Chain Presentation, an Identity Continuation Assertion and an Expansion; the JWT bearer grant is unsupported_grant_type",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. Several operations: a designation subject with an Expansion parameter; a recognized operation not served: Expansion where only delegation is enabled. Each is refused invalid_request with no token, no Mission created and no derivation counted. A recognized operation not served, a refresh token family (request_refresh_token), is refused invalid_request before the subject token is read, issuing, recording and counting nothing. #2095 (D1386): the designation and its redemption are selected by the designation token type; the delegated-exchange witness is renamed accordingly."
+   "notes": "#2095. Several operations: a designation subject with an Expansion parameter; a recognized operation not served: Expansion where only delegation is enabled. Each is refused invalid_request with no token, no Mission created and no derivation counted. A recognized operation not served, a refresh token family (request_refresh_token), is refused invalid_request before the subject token is read, issuing, recording and counting nothing. #2095 (D1386): the designation and its redemption are selected by the designation token type; the delegated-exchange witness is renamed accordingly. Stage 3 W1a (D1424): Token Exchange alone refuses each exchange token type a profile defines and each other operation `invalid_request`, issuing nothing."
   },
   {
    "id": "base.exchange.subject-key-proof",
@@ -123227,9 +123312,21 @@
      "name": "invalid or unacceptable subject tokens at the narrowing exchange (@spec mission-base#exchange, RFC 8693 Section 2.2.2, #2095) > refuses %s with invalid_request, no Mission diagnostic and no count",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > refuses a DPoP-bound subject token without a proof, or with a proof under another key, invalid_request at step 3 with no Mission member, even under an ended Mission",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > refuses a subject token bound by another sender-constraint mechanism invalid_request at step 3, with or without a proof",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095. A Mission access token presented under a DPoP proof by another key, and one re-signed bound to a key the proof does not use, are each refused invalid_request with no token and nothing counted."
+   "notes": "#2095. A Mission access token presented under a DPoP proof by another key, and one re-signed bound to a key the proof does not use, are each refused invalid_request with no token and nothing counted. Stage 3 W1a (D1424): with the Bearer exchange configured, a DPoP-bound subject token without a proof or with a proof under another key, and a subject token bound by another mechanism, are refused at step 3."
   },
   {
    "id": "base.exchange.subject-token-type",
@@ -123340,8 +123437,11 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
-    "kind": "capability",
-    "capability": "base.token-exchange"
+    "kind": "capabilities",
+    "all_of": [
+     "base.token-exchange",
+     "base.exchange-token-types"
+    ]
    },
    "profiles": [],
    "surface": "token-endpoint",
@@ -123399,9 +123499,15 @@
      "name": "an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095) > delegated exchange: an expired designation is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "Token Exchange alone on the base-only configuration selects only the same-Mission exchange (@spec mission-base#exchange, mission-base#exchange-types, Stage 3 W1a RC6, D1424) > serves the same-Mission exchange, and refuses invalid_request, issuing nothing, each exchange token type a profile defines and each other operation: the designation and its redemption, the handoff grant, the child's JWT authorization grant, a Chain Presentation, an Identity Continuation Assertion and an Expansion; the JWT bearer grant is unsupported_grant_type",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type. The base's step order holds for both types and the designation's redemption: issuance gating answers before the subject token's own expiry or revocation. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
+   "notes": "#2095 (D1386). Partial: every rule of the exchange section is a broad set; the witnesses cover the Mission claim, subset, expiry, gating and possession for the designation and the handoff grant, not each rule for each type. The base's step order holds for both types and the designation's redemption: issuance gating answers before the subject token's own expiry or revocation. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). Applicability (D1424): the row applies where an exchange and at least one token type another specification defines are both enabled (`base.exchange-token-types`), not to Token Exchange alone; the cited test shows Token Exchange alone defines no such type and refuses each one `invalid_request` (supporting)."
   },
   {
    "id": "base.another-client.entitlement-replaces-step-2",
@@ -124257,9 +124363,40 @@
     "normative": "An exchange of a subject token that is not sender-constrained is refused unless the client authenticates as a confidential client."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > issues a Bearer token, with no cnf and no refresh token and under the subject token's grant, to an authenticated confidential client exchanging a subject token that is not sender-constrained without a proof",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > binds the token to the proven key where the confidential client exchanging a subject token that is not sender-constrained presents a valid DPoP proof",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > refuses a public client exchanging a subject token that is not sender-constrained, with or without a DPoP proof, invalid_request at step 3 with no Mission member, even under an ended Mission; a confidential client past step 3 learns the Mission ended",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > refuses a confidential client exchanging another client's subject token that is not sender-constrained, with or without a DPoP proof, invalid_request with no Mission member, even under an ended Mission; its own client is issued a Bearer token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > requires a DPoP proof of a client registered dpop_bound_access_tokens whatever the configuration: refused invalid_dpop_proof without one, and issued with one",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). Stage 3 W1a (D1424 option A): witnessed with the Bearer exchange configured (`bearerTokenExchange`, off by default). A confidential client exchanging an unbound subject token gets a Bearer token without a proof and a token bound to the proven key with one; a public client, with or without a proof, and another confidential client's unbound token are refused `invalid_request` at step 3 with no Mission member, even under an ended Mission; a client registered `dpop_bound_access_tokens` still needs a proof. With the option off, every Mission access token is DPoP-bound and an unbound subject token is refused for every client, which is stricter."
   },
   {
    "id": "base.exchange.token-type-refusal",
@@ -124319,7 +124456,7 @@
     "normative": "A Token Exchange that issues a token under the same Mission carries no refresh token in its response."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -124350,9 +124487,27 @@
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > issues a Bearer token, with no cnf and no refresh token and under the subject token's grant, to an authenticated confidential client exchanging a subject token that is not sender-constrained without a proof",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > issues a DPoP-bound token for a DPoP-bound subject token with a proof under its key, to a confidential or a public client",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "Token Exchange alone on the base-only configuration selects only the same-Mission exchange (@spec mission-base#exchange, mission-base#exchange-types, Stage 3 W1a RC6, D1424) > serves the same-Mission exchange, and refuses invalid_request, issuing nothing, each exchange token type a profile defines and each other operation: the designation and its redemption, the handoff grant, the child's JWT authorization grant, a Chain Presentation, an Identity Continuation Assertion and an Expansion; the JWT bearer grant is unsupported_grant_type",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal)."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). Stage 3 W1a (D1424): on the base-only configuration with Token Exchange alone, Bearer and DPoP-bound same-Mission exchange responses carry no refresh token, and the issued token resolves to the subject token's grant (no new lineage). The designation and handoff responses fall under base.exchange-types.exchange-rules-apply."
   },
   {
    "id": "base.exchange.check-order",
@@ -124372,7 +124527,7 @@
     "normative": "An exchange of a Mission-bound token is refused at the first failing check, in the stated order, with `invalid_request` or the step's own code."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -124463,9 +124618,51 @@
      "name": "the narrowing exchange checks in the base's order (@spec mission-base#exchange, #2095) > the subset rule's member and matcher refusals wait for issuance gating and the token's own validity: under an ended Mission a request carrying locations, an unsupported member or a malformed matcher gets mission_error, and with an expired token under an active Mission it is refused invalid_request with no Mission member (#2096, D1405)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 1 to 4 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 1 before step 2: a subject token this AS did not issue, one with no Mission, or one whose entry fails its type's definition, presented by another client with the token's key, is refused for itself, not for the client; the issued token presented so answers step 2",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 1 to 4 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 2 before step 3: the subject token presented by another client, confidential or public, under a key other than its own, is refused as not its client's, not for the key; its own client under that key is refused for the key",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 1 to 4 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 3 before step 4: under a revoked Mission, a proof under another key is refused for the key with no Mission member, so the request learns nothing of the Mission; with the token's key the Mission's end answers in mission_error",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 1 to 4 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 4 before step 6: under a revoked Mission, a request the subset step refuses, for an amount beyond the approval, an entry failing its type's definition, or an audience the entry does not name, answers the Mission's end",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 4 to 6 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 4 before step 5: an expired subject token under a revoked Mission answers the Mission's end in mission_error; the same expiry under an active Mission answers the token's expiry with no Mission member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 4 to 6 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 5 before step 6: an expired subject token under an active Mission, with a request the subset step refuses, answers the token's expiry; a valid token with the same requests answers the subset step's own codes",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/token-exchange-capability.test.ts",
+     "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 4 to 6 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 4 before step 5 where the token expires with its Mission: past the Mission's expiry, the expired token answers the Mission's end, mission_error expired",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal). D1404: step 4 before step 6's limit reading: under a revoked Mission a narrowing request with max_children 0, or max_depth 1.0000000000000001, answers mission_error revoked with invalid_request, as a refresh answers it with invalid_grant. Proved by moving the Token Exchange limit check into the request parse, ahead of the gate (invalid_authorization_details instead). D1405: steps 4 and 5 before step 6's member and matcher checks: a narrowing request carrying `locations`, an unsupported member or a malformed delegate matcher answers mission_error revoked, with invalid_request, under a revoked Mission, and invalid_request with no Mission member for an expired token under an active one; with the token valid the same request is refused invalid_authorization_details. Those checks had run while the request was parsed, ahead of step 1. Proved by moving both back into the parse, and the matcher check alone (invalid_authorization_details instead). Text that does not parse, is not an array, or that the strict reader cannot read is still refused while the request is parsed."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Partial: exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5); step 1 before steps 2 and 3 is not exercised. #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). The row stays partial. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). D1404: step 4 before step 6's limit reading: under a revoked Mission a narrowing request with max_children 0, or max_depth 1.0000000000000001, answers mission_error revoked with invalid_request, as a refresh answers it with invalid_grant. Proved by moving the Token Exchange limit check into the request parse, ahead of the gate (invalid_authorization_details instead). D1405: steps 4 and 5 before step 6's member and matcher checks: a narrowing request carrying `locations`, an unsupported member or a malformed delegate matcher answers mission_error revoked, with invalid_request, under a revoked Mission, and invalid_request with no Mission member for an expired token under an active one; with the token valid the same request is refused invalid_authorization_details. Those checks had run while the request was parsed, ahead of step 1. Proved by moving both back into the parse, and the matcher check alone (invalid_authorization_details instead). Text that does not parse, is not an array, or that the strict reader cannot read is still refused while the request is parsed. Stage 3 W1a (D1424): every adjacent pair (1 before 2, 2 before 3, 3 before 4, 4 before 5, 5 before 6, and 4 before 6) on the base-only configuration with Token Exchange alone, each beside controls in which the later step fails alone; the Mission's own expiry precedes the token's."
   },
   {
    "id": "base.exchange.issued-token-bounds",
@@ -124555,9 +124752,21 @@
      "name": "Dispatch Handoff: the handoff to the selected Agent and its continuation (@spec mission-template#dispatch-handoff) > the Dispatcher's handoff grant names the Agent; the Agent redeems it with its own key for an access token and the first refresh token of the instance's grant lineage, refreshes the lineage, then narrows its token",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > issues a Bearer token, with no cnf and no refresh token and under the subject token's grant, to an authenticated confidential client exchanging a subject token that is not sender-constrained without a proof",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/bearer-exchange.test.ts",
+     "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > binds the token to the proven key where the confidential client exchanging a subject token that is not sender-constrained presents a valid DPoP proof",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386). Scoped key binding: own-use tokens are DPoP-bound to the request's proof key; the two grants for another client are bound to the client they name."
+   "notes": "#2095 (D1386). Scoped key binding: own-use tokens are DPoP-bound to the request's proof key; the two grants for another client are bound to the client they name. Stage 3 W1a (D1424): with the Bearer exchange configured, the token is bound to the request's proof key where there is one and is a Bearer token where there is none."
   },
   {
    "id": "base.receiving-issuer.trust-relationship",
@@ -126557,9 +126766,15 @@
      "name": "the issuance-only walkthrough against a base-only authorization server, with the reference's scope projection at plain-rs (@spec mission-base#requesting, #2095, D1415, D1422) > discovers mission_supported and no layer, requests a Mission with the base's members only, is approved, confirms it by mission_id, uses it and ends it at the Mission Record endpoint, after which refresh is refused; the Mission records no Intent (@spec mission-base#requesting, mission-base#metadata, mission-base#token-response, mission-base#management, #2095, D1415)",
      "level": "endpoint",
      "surface": "deployment-documentation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-metadata.test.ts",
+     "name": "each deployment row's members on the Mission Record configuration (@spec mission-base#metadata, binding-profile#conformance, #2095, D1415) > base only beside Token Exchange alone: mission_supported and the exchange grant, and no layer or profile member; the layered configurations withhold every layer member beside it, and a profile defining an exchange token type withholds every member (@spec mission-base#metadata, mission-base#exchange, mission-base#exchange-types, Stage 3 W1a RC6, D1424)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
     }
    ],
-   "notes": "Stage 2 round 4 (D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415). Partial until the main server witnesses it. Witnessed on the main authorization server (Stage 2 round 4, D1415). A demo client runs against a real base-only server."
+   "notes": "Stage 2 round 4 (D1415). Witnessed on the independent fixture (Stage 2 round 4, D1415). Partial until the main server witnesses it. Witnessed on the main authorization server (Stage 2 round 4, D1415). A demo client runs against a real base-only server. Stage 3 W1a (D1424): the base-only configuration with Token Exchange alone advertises exactly `mission_supported` and the exchange grant."
   },
   {
    "id": "base.extension-points.issuer-limits",
